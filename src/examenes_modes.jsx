@@ -102,7 +102,7 @@ function StudentMode({ shell, density, nivel='I2', test='TEST1', opcion, plan, e
   const tema = NIVEL_TEMA[nivel] || NIVEL_TEMA['I2'];
   const initialAttemptStatus = String((backend && backend.initialStatus) || '').toUpperCase();
   const [stage, setStage] = useState(
-    initialAttemptStatus === 'SUBMITTED' || initialAttemptStatus === 'REVIEWED'
+    ['SUBMITTED','PENDING_REVIEW','REVIEWED'].includes(initialAttemptStatus)
       ? 'sent'
       : ((backend && backend.attemptId) ? 'taking' : 'lobby')
   ); // lobby | taking | sent
@@ -111,7 +111,7 @@ function StudentMode({ shell, density, nivel='I2', test='TEST1', opcion, plan, e
   const [saveMsg, setSaveMsg] = useState('');
   // A successful written attempt can require a separate R57 cycle sync.
   // Do not mislabel it as an unsent exam or expose server internals.
-  const [reposicionSyncPending, setReposicionSyncPending] = useState(false);
+  const [reposicionSyncPending, setReposicionSyncPending] = useState(() => !!(backend && backend.initialReposicionSyncPending));
   const [sending, setSending] = useState(false);
   const [dirty, setDirty] = useState(false);
   const [missingWarningShown, setMissingWarningShown] = useState(false);
@@ -280,9 +280,15 @@ function StudentMode({ shell, density, nivel='I2', test='TEST1', opcion, plan, e
           return;
         }
         if (typeof r.remaining_sec === 'number') setTimeLeftSec(Math.max(0, r.remaining_sec));
-        if (String(r.status || '').toUpperCase() === 'SUBMITTED') {
+        if (['SUBMITTED','PENDING_REVIEW','REVIEWED'].includes(String(r.status || '').toUpperCase())) {
           dirtyRef.current = false;
           setDirty(false);
+          // Heartbeat does not certify the separate cycle. Keep a warning
+          // until the authenticated panel can verify it on a fresh load.
+          const act=backend && backend.activation;
+          if (act && (act.REPOSICION_ID || String(act.TIPO||'').toUpperCase()==='REPOSICION')) {
+            setReposicionSyncPending(r.reposicion_sync_estado!=='CONFIRMADA');
+          }
           setStage('sent');
           return;
         }
@@ -471,7 +477,7 @@ function SentCard({ exam, tema, opcion, plan, attemptId, answers = {}, meta = {}
         <h2 className="ascard-title">Examen enviado</h2>
         <p className="sent-msg">Entrega recibida.</p>
         {reposicionSyncPending && <div role="status" data-r57-sync-pending="true" style={{margin:'12px 0',padding:'12px 14px',background:'#FFF4D6',border:'1px solid #D3A752',borderRadius:10,color:'#573A0A',fontSize:13}}>
-          <b>Entrega confirmada. Actualización de reposición pendiente.</b> Tu examen quedó enviado, pero el estado de la reposición aún se está sincronizando. No volvás a contestarlo. Si el aviso continúa, contactá a la administración e indicá el número de intento mostrado abajo.
+          <b>Entrega confirmada. Estado de reposición pendiente de verificar.</b> Tu examen quedó enviado. La sincronización de la reposición todavía no está confirmada. No volvás a contestarlo. Recargá el panel para consultar el estado; si el aviso continúa, contactá a la administración e indicá el número de intento.
         </div>}
         <div className="sent-state"><span className="sent-dot" />En revisión docente</div>
         <div className="sent-grid">

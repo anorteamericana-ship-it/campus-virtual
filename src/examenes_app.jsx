@@ -319,6 +319,17 @@ function f111ExamPublicContractSafe(publicExam, activation) {
   return scan(publicExam);
 }
 
+function f111InitialReposicionSyncPending(live,attempt) {
+  const activation=live && live.activation;
+  if (!activation || !attempt || !['SUBMITTED','PENDING_REVIEW','REVIEWED'].includes(String(attempt.STATUS||'').toUpperCase())) return false;
+  if (!activation.REPOSICION_ID && String(activation.TIPO||'').toUpperCase()!=='REPOSICION') return false;
+  // A missing/ambiguous server proof is not confirmation; never infer sync
+  // from the fact that the written answers were received.
+  return !attempt.ATTEMPT_ID || !activation.ACTIVATION_ID ||
+    String(attempt.ACTIVATION_ID||'')!==String(activation.ACTIVATION_ID) ||
+    live.reposicion_sync_estado!=='CONFIRMADA';
+}
+
 function StudentLiveExamApp() {
   const [live, setLive] = React.useState(null);
   const [loading, setLoading] = React.useState(true);
@@ -416,6 +427,7 @@ function StudentLiveExamApp() {
     </StudentLiveStatusCard>;
   }
   return <StudentMode
+    key={String(activation.ACTIVATION_ID||'')+'|'+String(attemptId||'')}
     shell="premium" density="comfy"
     nivel={cfg.nivel} test={cfg.test} opcion={cfg.opcion} plan={cfg.plan}
     examOverride={publicExam}
@@ -424,6 +436,7 @@ function StudentLiveExamApp() {
       attemptId,
       initialAnswers,
       initialStatus:currentAttempt && currentAttempt.STATUS || '',
+      initialReposicionSyncPending:f111InitialReposicionSyncPending(live,currentAttempt),
       submittedAt:currentAttempt && currentAttempt.SUBMITTED_AT || '',
       onStart:startAttempt,
       onSave:saveAttempt,
