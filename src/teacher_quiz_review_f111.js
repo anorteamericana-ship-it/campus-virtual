@@ -354,14 +354,14 @@ function buildB1TeacherOpenControls(lesson,preferredGroup){
      'Disponible para apertura docente. Si la fecha ya pasó, puede aplicarse hoy sin cambiar el calendario ni notas anteriores.':
      'No elegible según fecha, clase o permisos')+
     (data.fecha_programada?' · Fecha original: '+data.fecha_programada:'')+
-    (data.estado==='ABIERTO'?' · Podés reenviar invitación sin cerrar ni reiniciar el Quiz.':'');
+    (data.estado==='ABIERTO'&&data.puede_reenviar===true?' · Podés reenviar invitación sin cerrar ni reiniciar el Quiz.':'');
    void refreshRoster();
   }catch(e){toggle.textContent='NO DISPONIBLE';status.textContent='Servidor: '+String(e.message||e);toggle.disabled=true;
    rosterBox.replaceChildren(make('p','No se pudo consultar el estado del Quiz.'));}
  }
  studentsBtn.addEventListener('click',()=>{if(!busy)void refreshRoster()});
  resendBtn.addEventListener('click',async()=>{
-  if(busy||!info||info.estado!=='ABIERTO'||!select.value)return;
+  if(busy||!info||info.estado!=='ABIERTO'||info.puede_reenviar!==true||!select.value)return;
   if(!window.confirm('¿Reenviar la invitación interna del Quiz al grupo '+select.value+
     '? Los estudiantes pendientes y con borrador volverán a ver el aviso en Evaluaciones. No se borran respuestas ni entregas.'))return;
   busy=true;resendBtn.disabled=true;select.disabled=true;
