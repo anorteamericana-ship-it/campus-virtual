@@ -98,20 +98,27 @@ async function api(fn,payload={}){
 function message(t){$('notice').textContent=t}
 function isComplete(val,spec){
  const t=String(val||'');
+ if(spec.type==='multi')return t.trim().length>0&&t.split(',').length===Number(spec.cap||2);
  if(spec.type!=='compound')return t.trim().length>0;
  try{const v=JSON.parse(t);return Array.isArray(v)&&v.length===spec.fields.length&&v.every(x=>String(x||'').trim())}catch(_){return false}
 }
 function answerCount(){return sections.reduce((n,s)=>n+s.items.filter(x=>{
  const k=x[0],type=s.type==='compound'?'compound':s.type;
- return isComplete(answers[k],{type,fields:x[2]||[]});
+ return isComplete(answers[k],{type,fields:x[2]||[],cap:s.maxSelections||2});
 }).length,0)}
+function partialMulti(){
+ return sections.some(s=>s.type==='multi'&&s.items.some(q=>{
+  const v=String(answers[q[0]]||'');return v!==''&&v.split(',').length!==Number(s.maxSelections||2);
+ }));
+}
 function controlState(){
  $('save').disabled=busy||finished||uncertain||!live;
- $('submit').disabled=busy||finished||uncertain||!live||!audioUrl||answerCount()===0;
+ $('submit').disabled=busy||finished||uncertain||!live||!audioUrl||answerCount()===0||partialMulti();
+ $('submit').title=partialMulti()?'Completá las selecciones múltiples iniciadas o dejalas vacías.':'';
 }
 function progress(){
  const n=answerCount();
- $('progress').textContent=n+'/'+total+' reactivos completos · '+Math.round(n/total*100)+'%'+(preview?' (sin guardar)':'');
+ $('progress').textContent=n+'/'+total+' reactivos completos · '+Math.round(n/total*100)+'%'+(preview?' (sin guardar)':'')+(partialMulti()?' · Completá o vaciá las selecciones múltiples iniciadas.':'');
  $('fill').style.width=Math.round(n/total*100)+'%';controlState();
 }
 function onChange(key,value){
@@ -229,7 +236,7 @@ $('save').onclick=()=>{dirty=true;clearTimeout(saveTimer);void save()};
 $('previous').onclick=()=>{if(active>0){active--;render()}};
 $('next').onclick=()=>{if(active<sections.length-1){active++;render()}};
 $('submit').onclick=async()=>{
- if(!live||busy||finished||uncertain||!audioUrl||answerCount()===0)return;
+ if(!live||busy||finished||uncertain||!audioUrl||answerCount()===0||partialMulti())return;
  if(!confirm('¿Entregar Quiz '+data.quiz+'? Las respuestas no podrán editarse después.'))return;
  clearTimeout(saveTimer);busy=true;controlState();
  try{
