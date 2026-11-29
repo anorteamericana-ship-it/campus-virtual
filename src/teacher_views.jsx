@@ -1150,6 +1150,16 @@ function ClosedAttendanceEditorF111({meta,lesson,riel,onClose,onSaved}) {
   </div>;
 }
 
+// COORD-22: a completed class is not proof of a created reposicion.
+function tvReposicionClosureNoticeF111(res) {
+  if (!res || res.ok !== true) return '';
+  const r=res.reposiciones;
+  if (!r && res.reposiciones_sync_pending !== true) return '';
+  if (r && (r.ok === false || r.estado === 'EVENTO_NO_CONCILIADO')) return 'Clase cerrada. El evento de examen requiere revisión administrativa. No reabras la clase para reintentar.';
+  if (res.reposiciones_sync_pending === true || (r && (r.requiere_revision === true || r.estado === 'PENDIENTE_FLUJO_R57'))) return 'Clase cerrada. No se confirma una reposición automática. La solicitud debe seguir el procedimiento autorizado R57. No reabras la clase.';
+  return '';
+}
+
 function LessonDrawerF82({ lesson, meta, roster, asistenciaDetalle, comentariosDetalle, onClose, onChanged, onNavigate, activeSession, activeSessionReady=true, activeSessionError=false }) {
   const [detalle,setDetalle]=React.useState(null), [loading,setLoading]=React.useState(true), [sesion,setSesion]=React.useState(null);
   const [sessionCheck,setSessionCheck]=React.useState('loading');
@@ -1157,6 +1167,7 @@ function LessonDrawerF82({ lesson, meta, roster, asistenciaDetalle, comentariosD
   const [closedAttendanceEditing,setClosedAttendanceEditing]=React.useState(false);
   const [closedAttendanceOverride,setClosedAttendanceOverride]=React.useState(null);
   const [closedAttendanceNotice,setClosedAttendanceNotice]=React.useState('');
+  const [reposicionClosureNotice,setReposicionClosureNotice]=React.useState(null);
   const [draftAttendance,setDraftAttendance]=React.useState({});
   const [draftSaved,setDraftSaved]=React.useState('{}');
   const [draftComments,setDraftComments]=React.useState({});
@@ -1384,6 +1395,7 @@ function LessonDrawerF82({ lesson, meta, roster, asistenciaDetalle, comentariosD
               Editar lista
             </button>}
           </div>}
+          {esExamen&&(closed||sesionCerrada)&&canOperateRail&&<div role="status" data-f111-repos-closure-notice="true" style={{padding:'10px 12px',background:'#FFF4D6',color:'#573A0A',borderRadius:9,marginBottom:10,fontSize:12}}>{reposicionClosureNotice?.key===JSON.stringify([code,nivel,lesson?.leccion,rielLeccion])?reposicionClosureNotice.text:'Clase cerrada. Consultá el estado individual de reposiciones por el procedimiento autorizado; el cierre no confirma una reposición. No reabras la clase para solicitarla.'}</div>}
           {closedAttendanceNotice&&<div role="status"
             style={{padding:'8px 12px',background:'#EAF6EF',borderRadius:9,
               color:'#166534',fontSize:12,marginBottom:10}}>{closedAttendanceNotice}</div>}
@@ -1413,7 +1425,7 @@ function LessonDrawerF82({ lesson, meta, roster, asistenciaDetalle, comentariosD
       onSaved={(fresh,count)=>{setClosedAttendanceOverride(fresh);
         setClosedAttendanceNotice('Cambios guardados.');
         setClosedAttendanceEditing(false);onChanged&&onChanged();}}/>}
-    {attendanceOpen&&typeof ModalCierreLeccion==='function'&&<ModalCierreLeccion initialAttendance={draftAttendance} initialComments={draftComments} requireExplicitAttendance={true} lec={{cod_grupo:code,nivel,leccion:lesson.leccion,fecha:lesson.fecha,turno:tvLessonHoraLabel(lesson,meta),hora_inicio:rielLeccion==='ican'?(meta?.hora_i_ican||meta?.hora_inicio_ican||lesson.hora_inicio||''):(lesson.hora_inicio||''),hora_fin:rielLeccion==='ican'?(meta?.hora_f_ican||meta?.hora_fin_ican||lesson.hora_fin||''):(lesson.hora_fin||''),tipo:lesson.tipo,riel:rielLeccion,programa:meta?.programa||'',progress_check:lesson?.progress_check===true,horario_label:tvGrupoLabel(meta).full,estado:lesson.estado}} docenteNombre={meta?.docente||''} registradoPor={meta?.docente||''} submitLabel="Guardar asistencia y cerrar clase" submitFn={(body)=>postTeacher('docenteCerrarClaseConAsistenciaF87',body,45000)} onClose={()=>setAttendanceOpen(false)} onSuccess={(res)=>{setAttendanceOpen(false);setSesion(res?.sesion||{ESTADO:'CERRADA'});setSessionCheck('ok');window.dispatchEvent(new CustomEvent('an:teacher-session-changed'));onChanged&&onChanged();}} onSolicitudEnviada={()=>{setAttendanceOpen(false);onChanged&&onChanged();}}/>}
+    {attendanceOpen&&typeof ModalCierreLeccion==='function'&&<ModalCierreLeccion initialAttendance={draftAttendance} initialComments={draftComments} requireExplicitAttendance={true} lec={{cod_grupo:code,nivel,leccion:lesson.leccion,fecha:lesson.fecha,turno:tvLessonHoraLabel(lesson,meta),hora_inicio:rielLeccion==='ican'?(meta?.hora_i_ican||meta?.hora_inicio_ican||lesson.hora_inicio||''):(lesson.hora_inicio||''),hora_fin:rielLeccion==='ican'?(meta?.hora_f_ican||meta?.hora_fin_ican||lesson.hora_fin||''):(lesson.hora_fin||''),tipo:lesson.tipo,riel:rielLeccion,programa:meta?.programa||'',progress_check:lesson?.progress_check===true,horario_label:tvGrupoLabel(meta).full,estado:lesson.estado}} docenteNombre={meta?.docente||''} registradoPor={meta?.docente||''} submitLabel="Guardar asistencia y cerrar clase" submitFn={(body)=>postTeacher('docenteCerrarClaseConAsistenciaF87',body,45000)} onClose={()=>setAttendanceOpen(false)} onSuccess={(res)=>{const warning=tvReposicionClosureNoticeF111(res);setReposicionClosureNotice(warning?{key:JSON.stringify([code,nivel,lesson?.leccion,rielLeccion]),text:warning}:null);setAttendanceOpen(false);setSesion(res?.sesion||{ESTADO:'CERRADA'});setSessionCheck('ok');window.dispatchEvent(new CustomEvent('an:teacher-session-changed'));onChanged&&onChanged();}} onSolicitudEnviada={()=>{setAttendanceOpen(false);onChanged&&onChanged();}}/>}
     {suspOpen&&typeof ModalSolicitarSuspension==='function'&&<ModalSolicitarSuspension lec={{cod_grupo:code,nivel,leccion:lesson.leccion,fecha:lesson.fecha,turno:lesson.turno,tipo:lesson.tipo,estado:lesson.estado,hora_inicio:lesson.hora_inicio,hora_fin:lesson.hora_fin,riel:rielLeccion}} solicitante={meta?.docente||''} onCerrar={()=>setSuspOpen(false)} onEnviada={()=>{setSuspOpen(false);onChanged&&onChanged();}}/>}
   </>;
 }

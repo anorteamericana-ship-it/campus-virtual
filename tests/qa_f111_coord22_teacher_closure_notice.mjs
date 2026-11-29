@@ -1,0 +1,14 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+const s=fs.readFileSync(new URL('../src/teacher_views.jsx',import.meta.url),'utf8');
+const f=new Function(s.slice(s.indexOf('function tvReposicionClosureNoticeF111('),s.indexOf('function LessonDrawerF82('))+';return tvReposicionClosureNoticeF111;')();
+assert.equal(f(null),'');
+assert.equal(f({ok:false,reposiciones_sync_pending:true}),'');
+assert.equal(f({ok:true,reposiciones:null}),'');
+assert.match(f({ok:true,reposiciones:{ok:false}}),/revisión administrativa/);
+assert.match(f({ok:true,reposiciones:{ok:true,estado:'PENDIENTE_FLUJO_R57'}}),/No se confirma/);
+assert.match(f({ok:true,reposiciones_sync_pending:true}),/No reabras/);
+assert.equal(f({ok:true,reposiciones:{ok:true,creadas:1}}),'');
+assert(s.includes('data-f111-repos-closure-notice="true"')&&s.includes('reposicionClosureNotice?.key===JSON.stringify([code,nivel,lesson?.leccion,rielLeccion])'));
+assert(s.includes('setReposicionClosureNotice(warning?')&&s.includes("setSesion(res?.sesion||{ESTADO:'CERRADA'})"));
+console.log('COORD22 teacher closure notice: 9 assertions PASS');
