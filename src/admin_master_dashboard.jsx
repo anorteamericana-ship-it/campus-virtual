@@ -1,4 +1,4 @@
-// F98.4-Z6-CS21A94 · Panel Maestro depurado + CONAPE automático cada 30 minutos
+// CAP09-R3: Panel Maestro read-only refresh; APEX through explicit monitor.
 /* global React, Icon, MasterFmtNumber, MasterFmtMoney, MasterSparkline, MasterBarLineChart, MasterDonut, MasterFunnel, MasterHorizontalRanking, MasterHeatmap, MasterRadar, MasterMultiLineChart */
 
 const MASTER_PANEL_BUILD = 'F98.4-Z6-CS21A94';
@@ -56,6 +56,39 @@ function MasterConapeMovementsTable({data,onRefresh}){
     <div className="master-conape-month-table-wrap"><table className="master-conape-month-table"><thead><tr><th>Estudiante</th><th>Movimiento</th><th>Desembolso</th><th>Periodo</th><th>Campus</th><th>Detectado</th><th>Contacto</th></tr></thead><tbody>{rows.map((r,i)=>{const phone=masterWhatsAppPhone(r.phone),text=`Hola ${String(r.name||'').split(' ')[0]}, CONAPE actualizó el desembolso ${r.disbursement||''} correspondiente a ${monthName} ${r.year||''}. Te recordamos mantener tu pago puntual con la Academia Norteamericana. Muchas gracias.`;return <tr key={r.id||`${r.cedula}-${i}`} className={!r.linked?'has-alert':''}><td><strong>{r.name||'Sin nombre'}</strong><small>{r.cedula}{r.code?` · ${r.code}`:''}</small></td><td><span className="master-conape-movement-badge">{masterConapeTypeLabel(r.type)}</span></td><td><b>#{r.disbursement||'—'}</b><small>{r.eventDate||'—'}</small></td><td>{String(r.month||'').padStart(2,'0')}/{r.year||'—'}</td><td>{r.linked?<span className="master-link-status linked">Vinculado</span>:<span className="master-link-status unlinked">Sin vínculo</span>}<small>{r.group||'Sin grupo'}</small></td><td>{r.detectedAt||'—'}</td><td>{phone?<a className="master-wa-action" href={`https://wa.me/${phone}?text=${encodeURIComponent(text)}`} target="_blank" rel="noreferrer">WA Recordar pago</a>:<span className="master-no-phone">Sin teléfono</span>}</td></tr>;})}</tbody></table>{!rows.length&&<MasterEmpty text="CONAPE todavía no reporta movimientos con fecha del mes actual. Use Actualizar CONAPE ahora para consultar en vivo."/>}</div>
   </section>;
 }
+const MASTER_R3_CONCEPTS={ACADEMICO:'Pago académico',ANTICIPO_ACADEMICO:'Anticipo académico',SOSTENIMIENTO:'Sostenimiento',EQUIPO_COMPUTO:'Equipo de cómputo',OTRO:'Otro concepto',SIN_DESEMBOLSO:'Aprobado sin desembolso',RETIRO_REPORTADO:'Retiro reportado',POSIBLE_ACADEMICO:'Posible pago académico',POSIBLE_ANTICIPO:'Posible anticipo',POR_CONFIRMAR:'Concepto por confirmar'};
+function masterR3Date(value){if(!value)return 'Sin lectura confirmada';const d=new Date(value);return Number.isNaN(d.getTime())?'Fecha no verificable':d.toLocaleString('es-CR',{timeZone:'America/Costa_Rica'});}
+function MasterConapeNovedadesR3(){
+  const [filter,setFilter]=React.useState('PENDIENTE'),[page,setPage]=React.useState(0),[data,setData]=React.useState(null),[busy,setBusy]=React.useState(false),[error,setError]=React.useState(''),[editor,setEditor]=React.useState(null);
+  const inFlight=React.useRef(false),generation=React.useRef(0);
+  const load=React.useCallback(async()=>{
+    const gen=++generation.current;setBusy(true);setError('');
+    try{const result=await masterAction('getConapeNovedadesR3',{estado:filter,pagina:page});if(gen===generation.current)setData(result);}
+    catch(_){if(gen===generation.current){setData(null);setError('No se pudo confirmar la bandeja. No se marcará como actualizada.');}}
+    finally{if(gen===generation.current)setBusy(false);}
+  },[filter,page]);
+  React.useEffect(()=>{load();return()=>{generation.current++;}},[load]);
+  const consult=async()=>{if(inFlight.current)return;inFlight.current=true;setBusy(true);setError('');try{await masterAction('actualizarPanelConapeAhora');}catch(_){setError('No se confirmó la consulta APEX. Revisá el estado del último intento.');}finally{await load();inFlight.current=false;}};
+  const save=async()=>{if(!editor||inFlight.current)return;inFlight.current=true;setBusy(true);setError('');
+    try{const r=editor.row;await masterAction('revisarConapeNovedadR3',{movimiento_id:r.id,numero:r.number,mes:r.month,anio:r.year,concepto:editor.concept,nivel:editor.level,evidencia_ref:editor.evidence,confirmar_revision:true});setEditor(null);await load();}
+    catch(_){setError('No se confirmó la revisión. Conservá la evidencia y verificá la novedad antes de reintentar.');}
+    finally{inFlight.current=false;setBusy(false);}
+  };
+  const filters={PENDIENTE:'Nuevas por revisar',REVISADO:'Revisadas',HISTORICO:'Historial previo',NO_CONFIRMADO:'Conciliación requerida'},summary=data?.summary||{},last=data?.lastAttempt,success=data?.lastSuccess;
+  return <section className="master-card" style={{marginBottom:16}} aria-label="Centro de novedades CONAPE">
+    <header><div><span>Monitor APEX · separado de pagos</span><h3>Centro de Novedades CONAPE</h3><p>Última lectura confirmada: {masterR3Date(success?.finished)} · {data?.scheduledConfigured?'Programación habilitada en configuración (verificar ejecución)':'Programación no habilitada'}</p></div><div><button type="button" className="btn btn-ghost" disabled={busy} onClick={load}>Recargar bandeja</button> <button type="button" className="btn btn-primary" disabled={busy||data?.blocked} onClick={consult}>Consultar APEX ahora</button></div></header>
+    {last&&<p style={{fontSize:13}}>Último intento: {last.state} · {masterR3Date(last.finished||last.started)} · correo: {last.mail||'—'}</p>}
+    {data?.blocked&&<div role="alert" style={{padding:10,border:'1px solid #b45309',borderRadius:8}}>Hay un corte incompleto. No se ejecutará otra consulta hasta conciliarlo.</div>}
+    {error&&<p role="alert" style={{color:'#b42318'}}>{error}</p>}
+    <p style={{fontSize:12}}>Fuente: último desembolso reportado por prestatario; no constituye historial bancario completo. Revisar una novedad no aplica pagos ni modifica morosidad.</p>
+    <div style={{display:'flex',gap:8,flexWrap:'wrap',marginBottom:12}}>{Object.entries(filters).map(([k,label])=><button type="button" key={k} disabled={busy} aria-pressed={filter===k} className={filter===k?'btn btn-primary':'btn btn-ghost'} onClick={()=>{setPage(0);setFilter(k);setEditor(null)}}>{label} ({data?summary[k]:'—'})</button>)}</div>
+    {busy&&<p role="status">Consultando…</p>}
+    {data&&<div style={{overflowX:'auto'}}><table className="master-conape-month-table"><thead><tr><th>Estudiante</th><th>Desembolso / periodo</th><th>Concepto y nivel</th><th>Detectado</th><th>Acción</th></tr></thead><tbody>{(data.rows||[]).map(r=><tr key={r.id}><td><strong>{r.name||'Sin nombre'}</strong><small>{r.code||'Sin vínculo'}</small></td><td>{r.number||'—'} · {r.month?String(r.month).padStart(2,'0')+'/'+r.year:'—'}<small>{r.type.replaceAll('_',' ')}</small></td><td><b>{MASTER_R3_CONCEPTS[r.classification?.concept]||'Por confirmar'}</b> {r.classification?.level||''}<small>{r.classification?.reason}</small></td><td>{masterR3Date(r.detected)}</td><td>{['PENDIENTE','HISTORICO'].includes(r.state)&&<button type="button" disabled={busy} onClick={()=>setEditor({row:r,concept:r.type==='APROBADO_SIN_DESEMBOLSO'?'SIN_DESEMBOLSO':r.type==='DESEMBOLSO_REMOVIDO'?'RETIRO_REPORTADO':'',level:r.classification?.level||'',evidence:''})}>Registrar revisión</button>}{r.state==='REVISADO'&&'Revisada'}{r.state==='NO_CONFIRMADO'&&'Bloqueada'}</td></tr>)}</tbody></table>{!data.rows?.length&&!busy&&<p>No hay movimientos en este filtro.</p>}</div>}
+    {editor&&<div style={{padding:12,border:'1px solid #cbd5e1',borderRadius:8,marginTop:12}}><h4>Revisar {editor.row.name||'movimiento'} · {editor.row.number||'—'}</h4><p>Consultá el contrato o documento de desembolso. No incluyás cédulas, credenciales ni datos bancarios en la referencia.</p><div style={{display:'flex',gap:10,flexWrap:'wrap'}}><label>Concepto <select value={editor.concept} onChange={e=>setEditor(x=>({...x,concept:e.target.value}))}><option value="">Seleccionar</option>{Object.entries(MASTER_R3_CONCEPTS).filter(([k])=>!['POSIBLE_ACADEMICO','POSIBLE_ANTICIPO','POR_CONFIRMAR'].includes(k)).map(([k,label])=><option key={k} value={k}>{label}</option>)}</select></label><label>Nivel <select value={editor.level} onChange={e=>setEditor(x=>({...x,level:e.target.value}))}><option value="">Sin definir</option>{['B1','B2','I1','I2'].map(k=><option key={k}>{k}</option>)}</select></label><label>Referencia de evidencia <input maxLength={120} value={editor.evidence} onChange={e=>setEditor(x=>({...x,evidence:e.target.value}))} placeholder="Referencia documental"/></label></div><p><button type="button" disabled={busy||!editor.concept||editor.evidence.trim().length<5||(['ACADEMICO','ANTICIPO_ACADEMICO'].includes(editor.concept)&&!editor.level)} onClick={save}>Confirmar revisión, sin aplicar pago</button> <button type="button" disabled={busy} onClick={()=>setEditor(null)}>Cancelar</button></p></div>}
+    {data&&<div style={{display:'flex',gap:8,justifyContent:'flex-end',alignItems:'center',marginTop:10}}><button disabled={busy||page===0} onClick={()=>{setEditor(null);setPage(p=>p-1)}}>Anterior</button><span>Página {page+1} · {data.total} movimientos</span><button disabled={busy||(page+1)*50>=data.total} onClick={()=>{setEditor(null);setPage(p=>p+1)}}>Siguiente</button></div>}
+  </section>;
+}
+
 function masterSumArrays(arrays) {
   const out=Array(12).fill(0); (arrays||[]).forEach(a=>(a||[]).forEach((v,i)=>out[i]+=Number(v||0))); return out;
 }
@@ -81,40 +114,16 @@ function masterCsvDownload(name, rows) {
 function useMasterData() {
   const [state,setState]=React.useState({loading:true,error:'',data:null});
   const runningRef=React.useRef(false);
-  const lastSyncRef=React.useRef(0);
-  const load=React.useCallback(async({refresh=false,syncConape=false,silent=false}={})=>{
-    if(runningRef.current)return;
-    runningRef.current=true;
-    if(!silent)setState(current=>({...current,loading:true,error:''}));
-    let conapeAutoSync=null;
-    try{
-      if(syncConape){
-        try{
-          const sync=await masterAction('actualizarPanelConapeAhora');
-          conapeAutoSync={...sync,error:''};
-        }catch(error){
-          conapeAutoSync={ok:false,error:masterSafeUserError(error?.message||String(error),'No se pudo sincronizar CONAPE. Intentá de nuevo.','sincronizar_conape'),movimientos_registrados:0,nuevos:0};
-        }
-        lastSyncRef.current=Date.now();
-      }
-      const dashboard=await masterPost({refresh:refresh||syncConape});
-      if(!dashboard?.ok)throw new Error(dashboard?.mensaje||dashboard?.error||'No se pudo cargar');
-      dashboard.conapeAutoSync=conapeAutoSync||state.data?.conapeAutoSync||null;
+  const load=React.useCallback(async({refresh=false,silent=false}={})=>{
+    if(runningRef.current)return;runningRef.current=true;
+    if(!silent)setState(x=>({...x,loading:true,error:''}));
+    try{const dashboard=await masterPost({refresh});if(!dashboard?.ok)throw Error('No se pudo cargar el Panel Maestro.');
       setState({loading:false,error:'',data:dashboard});
-    }catch(error){
-      setState(current=>({loading:false,error:masterSafeUserError(error?.message||String(error),'No se pudo actualizar el Panel Maestro. Intentá de nuevo.','cargar_panel_maestro'),data:current.data}));
-    }finally{
-      runningRef.current=false;
-    }
+    }catch(error){setState(x=>({...x,loading:false,error:masterSafeUserError(error?.message,'No se pudo recargar el Panel Maestro.','cargar_panel_maestro')}));}
+    finally{runningRef.current=false;}
   },[]);
-  React.useEffect(()=>{
-    load({refresh:true,syncConape:true});
-    const timer=window.setInterval(()=>load({refresh:true,syncConape:true,silent:true}),30*60*1000);
-    const onFocus=()=>{if(Date.now()-lastSyncRef.current>=30*60*1000)load({refresh:true,syncConape:true,silent:true});};
-    window.addEventListener('focus',onFocus);
-    return()=>{window.clearInterval(timer);window.removeEventListener('focus',onFocus);};
-  },[load]);
-  return {...state,refetch:()=>load({refresh:true,syncConape:true})};
+  React.useEffect(()=>{load({refresh:true});},[load]);
+  return {...state,refetch:()=>load({refresh:true})};
 }
 
 function MasterKpi({ label, value, sub, trend, tone='#16294f', icon='chart', values=[] }) {
@@ -894,16 +903,13 @@ function AdminMasterDashboard({onNavigate}) {
     masterCsvDownload(`panel_maestro_${section}_${year}.csv`,[['Mes',`Matrículas ${year}`,`Matrículas ${compareYear}`,`Cobros ${year}`],...MASTER_MONTHS.map((m,i)=>[m,p[i]||0,c[i]||0,inc[i]||0])]);
   };
   const selectedMeta=MASTER_SECTIONS.find(item=>item.id===section)||MASTER_SECTIONS[0];
-  const syncMeta=data?.conapeAutoSync||{};
-  const syncCount=Math.max(0,Number(syncMeta.movimientos_registrados??syncMeta.nuevos??0)||0);
-  const syncFailed=!!syncMeta.error;
-  const syncLabel=syncFailed?'CONAPE pendiente':`${syncCount} desembolso${syncCount===1?'':'s'} nuevo${syncCount===1?'':'s'}`;
+
   const dashboardBusy=loading||trackingState.loading;
   return <div className="master-admin" data-build={MASTER_PANEL_BUILD}>
-    <header className="master-header"><div><div className="master-title-line"><h1>Panel Maestro Super Admin</h1><span>Datos reales · CO</span></div><p>Control institucional y analítica integral · actualizado {data.generatedAt||'—'}</p></div><div className="master-actions"><span className={`master-conape-auto-chip ${syncFailed?'warn':'ok'}`} title={syncFailed?'La última sincronización de CONAPE no se completó.':'CONAPE se consulta al entrar y cada 30 minutos.'}>{syncLabel}</span><button onClick={()=>{refetch();if(section==='seguimiento')trackingState.refetch();}} disabled={dashboardBusy}><span aria-hidden="true">↻</span>{dashboardBusy?'Sincronizando…':'Sincronizar'}</button><button onClick={exportCurrent}><Icon name="download" size={15}/>Exportar CSV</button></div></header>
+    <header className="master-header"><div><div className="master-title-line"><h1>Panel Maestro Super Admin</h1><span>Datos reales · CO</span></div><p>Control institucional y analítica integral · actualizado {data.generatedAt||'—'}</p></div><div className="master-actions"><button type="button" onClick={()=>setSection('conape')} title="Abrir bandeja de novedades sin consultar APEX">Novedades CONAPE</button><button onClick={()=>{refetch();if(section==='seguimiento')trackingState.refetch();}} disabled={dashboardBusy}><span aria-hidden="true">↻</span>{dashboardBusy?'Recargando…':'Recargar panel'}</button><button onClick={exportCurrent}><Icon name="download" size={15}/>Exportar CSV</button></div></header>
     {error&&data&&<div className="master-inline-warning">Última actualización incompleta: {error}</div>}
     <nav className="master-section-nav" aria-label="Secciones del Panel Maestro">{MASTER_SECTIONS.map(item=><button key={item.id} className={section===item.id?'active':''} style={{'--section-color':item.color}} onClick={()=>setSection(item.id)}><i/><Icon name={item.icon} size={16}/><span>{item.label}</span></button>)}</nav>
-    <main className="master-content"><div className="master-section-heading"><div><span>{selectedMeta.label}</span><h2>{section==='resumen'?'Visión ejecutiva de la academia':section==='ventas'?'Analítica comercial y matrículas':section==='academica'?'Control operativo académico en tiempo real':section==='estudiantes'?'Retención, asistencia y riesgo estudiantil':section==='seguimiento'?'Prioridades operativas, rescate y seguimiento humano por grupo':section==='cobranza'?'Cobros aplicados, cartera activa y morosidad':section==='conape'?'Financiamiento, desembolsos y vinculación institucional':section==='docentes'?'Carga, cumplimiento y salud operativa docente':section==='examenes'?'Aplicación, revisión y rendimiento académico':section==='alertas'?'Centro transversal de alertas y pendientes institucionales':section==='tendencias'?'Evolución multianual de la Academia':selectedMeta.label}</h2></div></div>{section==='conape'&&<MasterConapeRecruitmentProbe/>}{section==='resumen'?<MasterResumen data={data} year={year} compareYear={compareYear} advisors={advisors} setSection={setSection}/>:section==='ventas'?<MasterVentas data={data} year={year} compareYear={compareYear} advisors={advisors}/>:section==='academica'?<MasterAcademica data={data} year={year} filters={academicFilters}/>:section==='estudiantes'?<MasterEstudiantes data={data} year={year} filters={studentFilters}/>:section==='seguimiento'?<MasterSeguimiento state={trackingState} filters={trackingFilters} onRefresh={trackingState.refetch} onNavigate={onNavigate}/>:section==='cobranza'?<MasterCobranza data={data} year={year} compareYear={compareYear} filters={collectionFilters} onRefresh={refetch}/>:section==='conape'?<MasterConape data={data} year={year} compareYear={compareYear} filters={conapeFilters}/>:section==='docentes'?<MasterDocentes data={data} year={year} filters={teacherFilters}/>:section==='examenes'?<MasterExamenes data={data} year={year} compareYear={compareYear} filters={examFilters}/>:section==='alertas'?<MasterAlertas data={data} year={year} filters={alertFilters} setSection={setSection}/>:section==='tendencias'?<MasterTendencias data={data} year={year} compareYear={compareYear}/>:<MasterPendingSection section={section}/>}</main>
+    <main className="master-content"><div className="master-section-heading"><div><span>{selectedMeta.label}</span><h2>{section==='resumen'?'Visión ejecutiva de la academia':section==='ventas'?'Analítica comercial y matrículas':section==='academica'?'Control operativo académico en tiempo real':section==='estudiantes'?'Retención, asistencia y riesgo estudiantil':section==='seguimiento'?'Prioridades operativas, rescate y seguimiento humano por grupo':section==='cobranza'?'Cobros aplicados, cartera activa y morosidad':section==='conape'?'Financiamiento, desembolsos y vinculación institucional':section==='docentes'?'Carga, cumplimiento y salud operativa docente':section==='examenes'?'Aplicación, revisión y rendimiento académico':section==='alertas'?'Centro transversal de alertas y pendientes institucionales':section==='tendencias'?'Evolución multianual de la Academia':selectedMeta.label}</h2></div></div>{section==='conape'&&<><MasterConapeNovedadesR3/><MasterConapeRecruitmentProbe/></>}{section==='resumen'?<MasterResumen data={data} year={year} compareYear={compareYear} advisors={advisors} setSection={setSection}/>:section==='ventas'?<MasterVentas data={data} year={year} compareYear={compareYear} advisors={advisors}/>:section==='academica'?<MasterAcademica data={data} year={year} filters={academicFilters}/>:section==='estudiantes'?<MasterEstudiantes data={data} year={year} filters={studentFilters}/>:section==='seguimiento'?<MasterSeguimiento state={trackingState} filters={trackingFilters} onRefresh={trackingState.refetch} onNavigate={onNavigate}/>:section==='cobranza'?<MasterCobranza data={data} year={year} compareYear={compareYear} filters={collectionFilters} onRefresh={refetch}/>:section==='conape'?<MasterConape data={data} year={year} compareYear={compareYear} filters={conapeFilters}/>:section==='docentes'?<MasterDocentes data={data} year={year} filters={teacherFilters}/>:section==='examenes'?<MasterExamenes data={data} year={year} compareYear={compareYear} filters={examFilters}/>:section==='alertas'?<MasterAlertas data={data} year={year} filters={alertFilters} setSection={setSection}/>:section==='tendencias'?<MasterTendencias data={data} year={year} compareYear={compareYear}/>:<MasterPendingSection section={section}/>}</main>
   </div>;
 }
 
