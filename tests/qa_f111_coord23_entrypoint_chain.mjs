@@ -1,0 +1,13 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+const read=p=>fs.readFileSync(new URL('../'+p,import.meta.url),'utf8');
+const campus=read('campus.html'),app=read('src/app.jsx'),teacher=read('src/teacher_views.jsx'),modal=read('src/vista_docente.jsx'),exams=read('modulos/examenes.html'),bundle=read('src/examenes_bundle.jsx');
+assert(/src="src\/app\.jsx\?[^"]*&coord=F111COORD23"/.test(campus));
+assert.equal((app.match(/src\/teacher_views\.jsx\?[^']*&coord=F111COORD23'/g)||[]).length,2);
+assert(app.includes('files={F96_LAZY.teacher_views}')&&app.includes('component="GruposView"'));
+assert(teacher.includes("postTeacher('docenteCerrarClaseConAsistenciaF87'"));
+assert(modal.includes('onSuccess && onSuccess(res)'));
+assert(exams.includes("../src/examenes_bundle.jsx?v="));
+assert(bundle.includes('initialReposicionSyncPending:f111InitialReposicionSyncPending(live,currentAttempt)'));
+assert(bundle.includes("live.reposicion_sync_estado!=='CONFIRMADA'"));
+console.log('COORD23 actual entrypoint chain: 8 static assertions PASS');
