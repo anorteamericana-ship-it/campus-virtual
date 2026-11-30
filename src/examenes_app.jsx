@@ -330,6 +330,27 @@ function f111InitialReposicionSyncPending(live,attempt) {
     live.reposicion_sync_estado!=='CONFIRMADA';
 }
 
+function f111ExplicitWrittenCycle(search) {
+  const p=new URLSearchParams(search||''),payload={};
+  for(const [lower,upper] of [['activation_id','ACTIVATION_ID'],['reposicion_id','REPOSICION_ID']]){
+    const values=[...p.getAll(lower),...p.getAll(upper)].map(x=>String(x).trim());
+    if(values.length){if(!values[0]||values.some(v=>v!==values[0]))return {ok:false,explicit:true,payload:{}};payload[lower]=values[0];}
+  }
+  return {ok:true,explicit:Object.keys(payload).length>0,payload};
+}
+function f111WrittenCycleResponseSafe(cycle,r){
+  if(!r||r.assigned!==true)return true;
+  const a=r.activation||{},t=r.current_attempt;
+  if(cycle.explicit&&(!a.ACTIVATION_ID||
+     (cycle.payload.activation_id&&String(a.ACTIVATION_ID)!==cycle.payload.activation_id)||
+     (cycle.payload.reposicion_id&&String(a.REPOSICION_ID||'')!==cycle.payload.reposicion_id)))return false;
+  if(r.summary_only===true)return cycle.explicit&&!!t?.ATTEMPT_ID&&
+    String(t.ACTIVATION_ID||'')===String(a.ACTIVATION_ID||'')&&
+    ['SUBMITTED','PENDING_REVIEW','REVIEWED'].includes(String(t.STATUS||'').toUpperCase())&&
+    r.availability?.available===false;
+  return true;
+}
+
 function StudentLiveExamApp() {
   const [live, setLive] = React.useState(null);
   const [loading, setLoading] = React.useState(true);
@@ -341,7 +362,10 @@ function StudentLiveExamApp() {
   const load = React.useCallback(() => {
     setLoading(true); setError('');
     const ses = getCampusParentSession() || {};
+    const cycle=f111ExplicitWrittenCycle(window.location.search);
+    if(!cycle.ok){setError('La referencia del ciclo de examen es inválida.');setLoading(false);return;}
     examPostLive('examGetStudentLivePanel', {
+      ...cycle.payload,
       cod_grupo_hint: ses.grupoActivo || ses.grupo || ses.cod_grupo || '',
       nivel_hint: ses.nivel_activo || ses.nivel || '',
       codigo_hint: ses.codigo || '',
@@ -353,7 +377,7 @@ function StudentLiveExamApp() {
           // Compatibilidad: si el backend F27/F43+ aún no está instalado, intenta
           // el endpoint viejo. Si también falla, mostramos un mensaje accionable.
           const errTxt = String((r && (r.error || r.mensaje)) || '').toLowerCase();
-          if (r && (errTxt.includes('desconocid') || errTxt.includes('no reconoc'))) {
+          if (!cycle.explicit && r && (errTxt.includes('desconocid') || errTxt.includes('no reconoc'))) {
             return examPostLive('examGetStudentAssignment', { client_meta:{ source:'student_iframe_f52_fallback_backend_desfasado' } });
           }
           throw r || { error:'respuesta_invalida' };
@@ -362,6 +386,7 @@ function StudentLiveExamApp() {
       })
       .then(r => {
         if (!r || r.ok === false) throw r || { error:'respuesta_invalida' };
+        if(!f111WrittenCycleResponseSafe(cycle,r))throw {error:'ciclo_explicito_no_coincide'};
         setLive(r);
         const a = r.current_attempt || null;
         setCurrentAttempt(a);
@@ -385,6 +410,7 @@ function StudentLiveExamApp() {
   const initialAnswers = parseExamAnswersJson(currentAttempt && (currentAttempt.ANSWERS_JSON || currentAttempt.answers_json));
 
   const startAttempt = async () => {
+    if(live?.summary_only===true)return {ok:false,error:'resumen_solo_lectura'};
     const r = await examPostLive('examStartAttempt', { activation_id: activation && activation.ACTIVATION_ID, client_meta:{ source:'student_iframe_f43_start' }, user_agent: navigator.userAgent });
     if (r && r.ok) {
       setAttemptId(r.attempt_id || '');
@@ -394,10 +420,12 @@ function StudentLiveExamApp() {
     return r;
   };
   const saveAttempt = async (answers, meta = {}) => {
+    if(live?.summary_only===true)return {ok:false,error:'resumen_solo_lectura'};
     const source = meta && meta.source === 'auto' ? 'student_iframe_f95_auto_save' : 'student_iframe_f95_manual_save';
     return await examPostLive('examSaveAttemptDraft', { attempt_id: attemptId, answers, client_meta:{ source, answered:Object.keys(answers || {}).length } });
   };
   const submitAttempt = async (answers, meta = {}) => {
+    if(live?.summary_only===true)return {ok:false,error:'resumen_solo_lectura'};
     const autoSubmit = !!(meta && meta.autoSubmit);
     const r = await examPostLive('examSubmitAttempt', {
       attempt_id: attemptId,
@@ -410,6 +438,7 @@ function StudentLiveExamApp() {
     return r;
   };
   const heartbeatAttempt = async () => {
+    if(live?.summary_only===true)return {ok:false,error:'resumen_solo_lectura'};
     return await examPostLive('examHeartbeatAttempt', { attempt_id: attemptId, client_meta:{ source:'student_iframe_f43_heartbeat' } });
   };
 

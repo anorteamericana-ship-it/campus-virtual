@@ -1,0 +1,8 @@
+import fs from 'node:fs';
+const read=p=>fs.readFileSync(new URL('../'+p,import.meta.url),'utf8');
+const a=read('src/examenes_app.jsx'),b=read('src/examenes_bundle.jsx');
+const extract=s=>s.slice(s.indexOf('function f111ExplicitWrittenCycle('),s.indexOf('function StudentLiveExamApp() {'));
+if(extract(a)!==extract(b))throw Error('source/bundle mismatch');
+const count=new Function(extract(a)+"let checks=0;const check=(v)=>{if(!v)throw Error('check '+(checks+1));checks++};\nconst cycle=f111ExplicitWrittenCycle('?activation_id=A&reposicion_id=R');\nconst a={ACTIVATION_ID:'A',REPOSICION_ID:'R'},t={ATTEMPT_ID:'T',ACTIVATION_ID:'A',STATUS:'SUBMITTED'};\nconst receipt={assigned:true,summary_only:true,activation:a,current_attempt:t,availability:{available:false}};\ncheck(cycle.ok&&cycle.explicit&&cycle.payload.activation_id==='A');\ncheck(!f111ExplicitWrittenCycle('?activation_id=A&ACTIVATION_ID=B').ok);\ncheck(!f111ExplicitWrittenCycle('?reposicion_id=').ok);\ncheck(f111WrittenCycleResponseSafe(cycle,receipt));\ncheck(!f111WrittenCycleResponseSafe(cycle,{...receipt,activation:{...a,REPOSICION_ID:'X'}}));\ncheck(!f111WrittenCycleResponseSafe(cycle,{...receipt,current_attempt:{...t,STATUS:'STARTED'}}));\ncheck(!f111WrittenCycleResponseSafe(cycle,{...receipt,availability:{available:true}}));\ncheck(!f111WrittenCycleResponseSafe(f111ExplicitWrittenCycle(''),receipt));\ncheck(f111WrittenCycleResponseSafe(cycle,{assigned:false}));"+'return checks;')();
+for(const s of [a,b]){if(!s.includes('!cycle.explicit && r')||!s.includes('...cycle.payload')||(s.match(/if\(live\?\.summary_only===true\)return/g)||[]).length!==4)throw Error('guard missing');}
+console.log('COORD24 cycle UI: '+count+' isolated + 2 static source/bundle guards');
