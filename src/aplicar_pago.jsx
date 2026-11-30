@@ -616,12 +616,17 @@ function Paso4AP({
       // v4.15: si CONAPE no se sincronizó lo dejamos en la consola — y además lo
       // pasamos a la pantalla de confirmación para que el admin lo vea.
       let driveConfirmado=false, replicaVerificada=false, conapeDecision='PENDIENTE';
-      if(data.operacion_id&&window.confirm('Pago local confirmado. ¿Autorizás actualizar ahora el expediente de este estudiante en CONAPE?')){
-        conapeDecision='AUTORIZADO';
+      if(data.operacion_id){
         try{
-          const exported=await postAP({fn:'sincronizarConapePuestaAlDia',codigo:est?.CODIGO||est?.rec_m,operacion_id:data.operacion_id},120000);
+          const target={codigo:est?.CODIGO||est?.rec_m,operacion_id:data.operacion_id};
+          const preview=await postAP({fn:'previsualizarConapeR3',...target},120000);
+          const detail=(preview.changes||[]).map(c=>c.table+' · '+c.action+'\nAntes: '+JSON.stringify(c.before)+'\nDespués: '+JSON.stringify(c.after)).join('\n\n')||'No hay cambios de filas; se verificará el expediente.';
+          if(window.confirm('Pago local confirmado. ¿Autorizás actualizar CONAPE?\n\n'+detail)){
+          conapeDecision='AUTORIZADO';
+          const exported=await postAP({fn:'sincronizarConapePuestaAlDia',...target,preview_hash:preview.preview_hash,confirmar_conape:true},120000);
           driveConfirmado=exported?.ok===true&&exported?.drive_confirmado===true;
           replicaVerificada=exported?.replica_postgres_verificada===true;
+          }
         }catch(_){conapeDecision='REVISAR';}
       }
       const conapeSyncFallo = !driveConfirmado;
