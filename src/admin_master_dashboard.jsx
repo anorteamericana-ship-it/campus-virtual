@@ -68,7 +68,7 @@ function MasterConapeNovedadesR3(){
     finally{if(gen===generation.current)setBusy(false);}
   },[filter,page]);
   React.useEffect(()=>{load();return()=>{generation.current++;}},[load]);
-  const consult=async()=>{if(inFlight.current)return;inFlight.current=true;setBusy(true);setError('');try{await masterAction('actualizarPanelConapeAhora');}catch(_){setError('No se confirmó la consulta APEX. Revisá el estado del último intento.');}finally{await load();inFlight.current=false;}};
+  const consult=async()=>{if(inFlight.current)return;inFlight.current=true;setBusy(true);setError('');let failed=false;try{await masterAction('actualizarPanelConapeAhora');}catch(_){failed=true;}finally{await load();if(failed)setError('No se confirmó la consulta APEX. Revisá el estado del último intento.');inFlight.current=false;}};
   const save=async()=>{if(!editor||inFlight.current)return;inFlight.current=true;setBusy(true);setError('');
     try{const r=editor.row;await masterAction('revisarConapeNovedadR3',{movimiento_id:r.id,numero:r.number,mes:r.month,anio:r.year,concepto:editor.concept,nivel:editor.level,evidencia_ref:editor.evidence,confirmar_revision:true});setEditor(null);await load();}
     catch(_){setError('No se confirmó la revisión. Conservá la evidencia y verificá la novedad antes de reintentar.');}
@@ -76,7 +76,7 @@ function MasterConapeNovedadesR3(){
   };
   const filters={PENDIENTE:'Nuevas por revisar',REVISADO:'Revisadas',HISTORICO:'Historial previo',NO_CONFIRMADO:'Conciliación requerida'},summary=data?.summary||{},last=data?.lastAttempt,success=data?.lastSuccess;
   return <section className="master-card" style={{marginBottom:16}} aria-label="Centro de novedades CONAPE">
-    <header><div><span>Monitor APEX · separado de pagos</span><h3>Centro de Novedades CONAPE</h3><p>Última lectura confirmada: {masterR3Date(success?.finished)} · {data?.scheduledConfigured?'Programación habilitada en configuración (verificar ejecución)':'Programación no habilitada'}</p></div><div><button type="button" className="btn btn-ghost" disabled={busy} onClick={load}>Recargar bandeja</button> <button type="button" className="btn btn-primary" disabled={busy||data?.blocked} onClick={consult}>Consultar APEX ahora</button></div></header>
+    <header><div><span>Monitor APEX · separado de pagos</span><h3>Centro de Novedades CONAPE</h3><p>Última lectura confirmada: {masterR3Date(success?.finished)} · {!data?'Estado de programación por consultar':data.scheduledConfigured?'Programación habilitada en configuración (verificar ejecución)':'Programación no habilitada'}</p></div><div><button type="button" className="btn btn-ghost" disabled={busy} onClick={load}>Recargar bandeja</button> <button type="button" className="btn btn-primary" disabled={busy||data?.blocked} onClick={consult}>Consultar APEX ahora</button></div></header>
     {last&&<p style={{fontSize:13}}>Último intento: {last.state} · {masterR3Date(last.finished||last.started)} · correo: {last.mail||'—'}</p>}
     {data?.blocked&&<div role="alert" style={{padding:10,border:'1px solid #b45309',borderRadius:8}}>Hay un corte incompleto. No se ejecutará otra consulta hasta conciliarlo.</div>}
     {error&&<p role="alert" style={{color:'#b42318'}}>{error}</p>}
