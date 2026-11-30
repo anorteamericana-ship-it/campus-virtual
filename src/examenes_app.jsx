@@ -336,7 +336,10 @@ function f111ExplicitWrittenCycle(search) {
     const values=[...p.getAll(lower),...p.getAll(upper)].map(x=>String(x).trim());
     if(values.length){if(!values[0]||values.some(v=>v!==values[0]))return {ok:false,explicit:true,payload:{}};payload[lower]=values[0];}
   }
-  return {ok:true,explicit:Object.keys(payload).length>0,payload};
+  const explicit=Object.keys(payload).length>0,receipt=p.getAll('summary_only');
+  if(receipt.length&&(receipt.some(v=>v!=='1')||!explicit))return {ok:false,explicit:true,payload:{}};
+  if(receipt.length)payload.summary_only=true;
+  return {ok:true,explicit,payload};
 }
 function f111WrittenCycleResponseSafe(cycle,r){
   if(!r||r.assigned!==true)return true;
@@ -344,6 +347,7 @@ function f111WrittenCycleResponseSafe(cycle,r){
   if(cycle.explicit&&(!a.ACTIVATION_ID||
      (cycle.payload.activation_id&&String(a.ACTIVATION_ID)!==cycle.payload.activation_id)||
      (cycle.payload.reposicion_id&&String(a.REPOSICION_ID||'')!==cycle.payload.reposicion_id)))return false;
+  if(cycle.payload.summary_only===true&&r.summary_only!==true)return false;
   if(r.summary_only===true)return cycle.explicit&&!!t?.ATTEMPT_ID&&
     String(t.ACTIVATION_ID||'')===String(a.ACTIVATION_ID||'')&&
     ['SUBMITTED','PENDING_REVIEW','REVIEWED'].includes(String(t.STATUS||'').toUpperCase())&&

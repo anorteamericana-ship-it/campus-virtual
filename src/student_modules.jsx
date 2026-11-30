@@ -493,6 +493,14 @@ function _smFooterStatusF108_(estatus) {
 
 const studentGradesT = label => window.AN_I18N?.t(label) || label;
 const studentGradesLevel = code => window.AN_I18N?.getLang?.()==='en'?window.AN_I18N.level(code):NIVEL_NOMBRE_SM[code];
+// COORD25: links originate only in the authenticated reposMiEstadoF92 response.
+function _smWrittenReceiptLinksF111_(rows,nivel,codigo){
+ const txt=x=>String(x??'').trim(),up=x=>txt(x).toUpperCase();
+ if(!Array.isArray(rows)||!txt(codigo)||!['B1','B2','I1','I2'].includes(up(nivel)))return [];
+ const counts=new Map();for(const r of rows){const id=txt(r?.REPOSICION_ID);counts.set(id,(counts.get(id)||0)+1);}
+ return rows.filter(r=>{const id=txt(r?.REPOSICION_ID);return /^(R57|REP)-[A-Za-z0-9_-]+$/.test(id)&&counts.get(id)===1&&txt(r.COD_ESTUDIANTE)===txt(codigo)&&up(r.NIVEL)===up(nivel)&&up(r.TIPO_EXAMEN)==='ESCRITO'&&[18,32].includes(Number(r.LECCION))&&['AUTORIZADA_48H','PROGRAMADA','ENTREGADA_POR_REVISAR','APLICADA'].includes(up(r.ESTADO));}).map(r=>({id:txt(r.REPOSICION_ID),lesson:Number(r.LECCION),src:'modulos/examenes.html?view=student&summary_only=1&reposicion_id='+encodeURIComponent(txt(r.REPOSICION_ID))+'&v=F111COORD25RECEIPT'}));
+}
+
 function NotasView({ onNavigate }) {
   const { usr, data, loading, error, reload } = useEstudianteDeSesion();
   const codigo = usr?.codigo || '';
@@ -514,7 +522,7 @@ function NotasView({ onNavigate }) {
   React.useEffect(() => {
     if (!codigo) return;
     let cancelled = false;
-    setReposErr('');
+    setReposErr(''); setReposRows([]);
     postStudentModules('reposMiEstadoF92', { codigo })
       .then(r => { if (!cancelled) setReposRows(r?.ok && Array.isArray(r.rows) ? r.rows : []); })
       .catch(() => { if (!cancelled) { setReposRows([]); setReposErr('Sin conexión'); } });
@@ -526,16 +534,18 @@ function NotasView({ onNavigate }) {
     <GuardSesion usr={usr}>
       {loading && !data ? <SkeletonTable /> : error ? <ErrorState message={studentGradesT(error)} onRetry={reload} /> : evalErr ?
         <ErrorState message={studentGradesT(evalErr)} onRetry={()=>setEvalRetry(n=>n+1)} /> :
-        <NotasContenido data={data} evaluaciones={evaluaciones} evalErr={evalErr} reposRows={reposRows} reposErr={reposErr} onNavigate={onNavigate} />}
+        <NotasContenido codigo={codigo} data={data} evaluaciones={evaluaciones} evalErr={evalErr} reposRows={reposRows} reposErr={reposErr} onNavigate={onNavigate} />}
     </GuardSesion>
   </div>;
 }
 
-function NotasContenido({ data, evaluaciones, evalErr, reposRows, reposErr, onNavigate }) {
+function NotasContenido({ codigo, data, evaluaciones, evalErr, reposRows, reposErr, onNavigate }) {
   const niveles = data?.niveles || {};
   const nivelActivo = calcularNivelActivoSM(niveles);
   const [selectedLevel, setSelectedLevel] = React.useState(nivelActivo || 'B1');
   const [filter, setFilter] = React.useState('all');
+  const [receiptId,setReceiptId]=React.useState('');
+  React.useEffect(()=>setReceiptId(''),[codigo,selectedLevel]);
   React.useEffect(() => { if (nivelActivo) setSelectedLevel(nivelActivo); }, [nivelActivo]);
 
   const selected = selectedLevel || nivelActivo || 'B1';
@@ -555,6 +565,8 @@ function NotasContenido({ data, evaluaciones, evalErr, reposRows, reposErr, onNa
     !_smRepoTieneNotaOficial_(r, evaluaciones)
   );
   const pendingAlert = activeRepos[0] || null;
+  const receiptLinks=_smWrittenReceiptLinksF111_(reposRows,selected,codigo);
+  const receipt=receiptLinks.find(r=>r.id===receiptId);
 
   const gradeLetter = (pct) => pct >= 95?'A+':pct >= 90?'A':pct >= 85?'A-':pct >= 80?'B+':pct >= 75?'B':pct >= 70?'B-':pct >= 65?'C':'D';
   const gradeColor = (g) => g?.startsWith('A')?'var(--ok)':g?.startsWith('B')?'var(--an-navy)':g?.startsWith('C')?'var(--warn)':'var(--danger)';
@@ -571,6 +583,7 @@ function NotasContenido({ data, evaluaciones, evalErr, reposRows, reposErr, onNa
         <div style={{display:'flex',flexDirection:'column',alignItems:'flex-end',gap:8}}><span style={{padding:'7px 12px',borderRadius:999,background:'#fff',border:`1px solid ${tone.border}`,color:tone.kicker,fontSize:11,fontWeight:900}}>{String(pendingAlert.SOLICITUD_ESTADO||pendingAlert.ESTADO||'').replaceAll('_',' ')}</span><button className="btn btn-primary" type="button" onClick={()=>onNavigate&&onNavigate('solicitudes_estudiante')}>{studentGradesT('Ir a Solicitudes')}</button></div>
       </div></section>; })()}
 
+    {receiptLinks.length>0&&<section className="card" style={{padding:18}}><div className="card-title">{studentGradesT('Consultar entrega de reposición escrita')}</div><p>Consulta de solo lectura. La Academia verifica si existe una entrega cerrada para este expediente; no inicia ni reenvía un examen.</p><div style={{display:'flex',gap:8,flexWrap:'wrap'}}>{receiptLinks.map(r=><button key={r.id} type="button" className="btn btn-ghost" onClick={()=>setReceiptId(r.id)}>L{r.lesson} · {r.id}</button>)}</div>{receipt&&<><button type="button" className="btn btn-ghost" onClick={()=>setReceiptId('')}>Cerrar consulta</button><iframe key={receipt.id} title="Resumen escrito de solo lectura" src={receipt.src} style={{width:'100%',minHeight:660,border:0}} /></>}</section>}
     <section className="card" style={{padding:18}}>
       <div className="card-title" style={{marginBottom:14}}>{studentGradesT('Resumen por nivel')}</div>
       <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(180px,1fr))',gap:12}}>{['B1','B2','I1','I2'].map(n=>{const est=estatusDe(niveles,n)||(n===nivelActivo?'CA':'PE'),resumen=_smGradeSummaryF108_(n,niveles,evaluaciones,reposRows),active=n===selected,color=NIVEL_COLOR_SM[n]||'var(--an-navy)';return <button key={n} type="button" onClick={()=>setSelectedLevel(n)} style={{border:`2px solid ${active?color:'var(--line)'}`,background:active?`color-mix(in srgb, ${color} 8%, white)`:'#fff',borderRadius:18,padding:16,textAlign:'left',cursor:'pointer',fontFamily:'inherit'}}><div style={{display:'flex',justifyContent:'space-between',alignItems:'center'}}><span style={{fontSize:10.5,fontWeight:900,letterSpacing:'.13em',textTransform:'uppercase',color:'var(--ink-3)'}}>{studentGradesLevel(n)}</span>{active&&<span style={{fontSize:10,fontWeight:900,color}}>{n===nivelActivo?studentGradesT('ACTUAL'):studentGradesT('VISTA')}</span>}</div><div style={{fontFamily:'var(--f-serif)',fontSize:28,lineHeight:1,color,marginTop:8}}>{n}</div><div style={{fontSize:12,color:'var(--ink-2)',marginTop:4}}>{resumen.label}</div><div style={{marginTop:8}}><Chip tone={_smChipToneByStatus_(est)} dot>{studentGradesT(ESTATUS_LABEL_SM[est]||est||'Pendiente')}</Chip></div></button>})}</div>
