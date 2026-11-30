@@ -620,6 +620,7 @@ function Paso4AP({
         try{
           const target={codigo:est?.CODIGO||est?.rec_m,operacion_id:data.operacion_id};
           const preview=await postAP({fn:'previsualizarConapeR3',...target},120000);
+          if(preview?.ok!==true||!preview.preview_hash)throw Error('No se confirmó la vista previa CONAPE.');
           const detail=(preview.changes||[]).map(c=>c.table+' · '+c.action+'\nAntes: '+JSON.stringify(c.before)+'\nDespués: '+JSON.stringify(c.after)).join('\n\n')||'No hay cambios de filas; se verificará el expediente.';
           if(window.confirm('Pago local confirmado. ¿Autorizás actualizar CONAPE?\n\n'+detail)){
           conapeDecision='AUTORIZADO';
@@ -678,7 +679,7 @@ function Paso4AP({
         </div>
         {confirmado.anticipoFuturo && (
           <div style={{padding:'12px 16px',marginBottom:14,borderRadius:10,background:'#FFF8E9',color:'#75480B',textAlign:'left',fontSize:13}}>
-            {niv} permanece PE{nivelPrevio ? (', y ' + nivelPrevio + ' permanece CA') : ' antes de iniciar'}. No se reporta el nivel anticipado como NO/SI en morosidad CONAPE hasta su activación académica.
+            {niv} permanece PE{nivelPrevio ? (', y ' + nivelPrevio + ' permanece CA') : ' antes de iniciar'}. La condición académica permanece PE. CONAPE podrá reflejar MORA NO si el anticipo contractual completo se confirma.
           </div>
         )}
         {confirmado.driveConfirmado&&!confirmado.replicaVerificada&&<div style={{padding:12,marginBottom:12}}>Drive confirmado · réplica PostgreSQL pendiente de verificación.</div>}
