@@ -180,8 +180,12 @@ function AgIndIntentoFinancieroCS21A36({intento,color,nivel,certificadoRegistro}
     try{
       const check=await postInline('getComprobantes',{numero_documento:receipt.doc,consulta_en:Date.now()},45000),current=availableReceipts(check.comprobantes).find(x=>norm(x.doc)===norm(receipt.doc));if(!current)throw new Error(`El comprobante ${receipt.doc} ya fue agotado o retirado.`);if(total>receiptSaldo(current)+.01)throw new Error(`El saldo cambió. Disponible ahora: ${money(receiptSaldo(current))}.`);
       if(!requestIdRef.current)requestIdRef.current=requestId();
-      const result=await postInline('aplicarPago',{request_id:requestIdRef.current,doc:receipt.doc,monto_total:total,cod_estudiante:ctx.codigo,rubros:selected},100000),syncOk=result?.conape_sync===true||result?.conape_sync?.ok===true;
-      requestIdRef.current='';const message=`Pago aplicado · recibo(s) ${(result?.recibos||[]).join(', ')||'generados'}${syncOk?' · CONAPE actualizado':' · CONAPE pendiente'}`;setSuccess({message,syncOk});setReceipt(null);setAmounts({});setSelectedCargos({});setTimeout(()=>ctx.refresh?.(message),1100);
+      const result=await postInline('aplicarPago',{request_id:requestIdRef.current,doc:receipt.doc,monto_total:total,cod_estudiante:ctx.codigo,rubros:selected,sincronizar_conape:false},100000);
+      let syncOk=false;
+      if(result?.operacion_id&&window.confirm('Pago aplicado localmente. ¿Autorizás actualizar CONAPE para este expediente?')){
+        try{const exported=await postInline('sincronizarConapePuestaAlDia',{codigo:ctx.codigo,operacion_id:result.operacion_id},120000);syncOk=exported?.ok===true&&exported?.drive_confirmado===true;}catch(_){}
+      }
+      requestIdRef.current='';const message=`Pago aplicado · recibo(s) ${(result?.recibos||[]).join(', ')||'generados'}${syncOk?' · Drive confirmado; réplica pendiente':' · CONAPE pendiente'}`;setSuccess({message,syncOk});setReceipt(null);setAmounts({});setSelectedCargos({});setTimeout(()=>ctx.refresh?.(message),1100);
     }catch(e){setError(inlineFinanceSafeUserError(e?.message || String(e), 'No pudimos aplicar el pago. Revisá los datos e intentá de nuevo.', 'aplicar_pago'));}finally{setApplying(false);}
   }
 
@@ -369,10 +373,13 @@ function AgIndAnticipoConape({codigo,nivel,color}){
       if(!idRef.current)idRef.current=requestId();
       const result=await postInline('aplicarPago',{
         request_id:idRef.current,doc:receipt.doc,monto_total:finance.total,
-        cod_estudiante:codigo,anticipo_futuro:true,rubros
+        cod_estudiante:codigo,anticipo_futuro:true,sincronizar_conape:false,rubros
       },100000);
-      const synced=result?.conape_sync===true||result?.conape_sync?.ok===true;
-      const msg='Anticipo '+nivel+' registrado: '+money(finance.total)+' · Recibos '+(result.recibos||[]).join(', ')+(synced?' · CONAPE actualizado':' · CONAPE pendiente de conciliación');
+      let synced=false;
+      if(result?.operacion_id&&window.confirm('Anticipo local confirmado. ¿Autorizás actualizar CONAPE para este expediente?')){
+        try{const exported=await postInline('sincronizarConapePuestaAlDia',{codigo,operacion_id:result.operacion_id},120000);synced=exported?.ok===true&&exported?.drive_confirmado===true;}catch(_){}
+      }
+      const msg='Anticipo '+nivel+' registrado: '+money(finance.total)+' · Recibos '+(result.recibos||[]).join(', ')+(synced?' · Drive confirmado; réplica pendiente':' · CONAPE pendiente de conciliación');
       idRef.current='';setSuccess(msg);setReceipt(null);setAccepted(false);
       ctx?.refresh?.(msg);
     }catch(e){

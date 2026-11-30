@@ -608,13 +608,23 @@ function Paso4AP({
         monto_total:    total,
         cod_estudiante: est?.CODIGO || est?.rec_m,
         anticipo_futuro: anticipoFuturo,
+        sincronizar_conape: false,
         rubros,
       });
       if (!data.ok) { setErrLocal(apSafeUserError(data?.error || data?.mensaje, 'No se pudo aplicar el pago. Revisá los datos e intentá de nuevo.', 'aplicar_pago')); return; }
       requestIdRef.current = '';
       // v4.15: si CONAPE no se sincronizó lo dejamos en la consola — y además lo
       // pasamos a la pantalla de confirmación para que el admin lo vea.
-      const conapeSyncFallo = data.conape_sync === false;
+      let driveConfirmado=false, replicaVerificada=false, conapeDecision='PENDIENTE';
+      if(data.operacion_id&&window.confirm('Pago local confirmado. ¿Autorizás actualizar ahora el expediente de este estudiante en CONAPE?')){
+        conapeDecision='AUTORIZADO';
+        try{
+          const exported=await postAP({fn:'sincronizarConapePuestaAlDia',codigo:est?.CODIGO||est?.rec_m,operacion_id:data.operacion_id},120000);
+          driveConfirmado=exported?.ok===true&&exported?.drive_confirmado===true;
+          replicaVerificada=exported?.replica_postgres_verificada===true;
+        }catch(_){conapeDecision='REVISAR';}
+      }
+      const conapeSyncFallo = !driveConfirmado;
       if (conapeSyncFallo) {
         console.warn('CONAPE no sincronizado — tablas 4-7 requieren sync manual');
       }
@@ -630,7 +640,7 @@ function Paso4AP({
         recibos:        data.recibos || [],
         monto:          total,
         saldoRestante:  data.saldo_restante ?? (saldo - total),
-        conapeSyncFallo,
+        conapeSyncFallo, driveConfirmado, replicaVerificada, conapeDecision,
         anticipoFuturo,
       });
     } catch(e) {
@@ -666,6 +676,7 @@ function Paso4AP({
             {niv} permanece PE{nivelPrevio ? (', y ' + nivelPrevio + ' permanece CA') : ' antes de iniciar'}. No se reporta el nivel anticipado como NO/SI en morosidad CONAPE hasta su activación académica.
           </div>
         )}
+        {confirmado.driveConfirmado&&!confirmado.replicaVerificada&&<div style={{padding:12,marginBottom:12}}>Drive confirmado · réplica PostgreSQL pendiente de verificación.</div>}
         {confirmado.conapeSyncFallo && (
           <div style={{
             padding:'12px 16px', marginBottom:16,
@@ -677,8 +688,7 @@ function Paso4AP({
           }}>
             <span style={{ fontSize:16, lineHeight:1 }}>⚠</span>
             <span>
-              CONAPE no pudo sincronizarse automáticamente. El pago se aplicó correctamente,
-              pero deberás verificar el estado en la sección <strong>CONAPE</strong>.
+              El pago local quedó aplicado. {confirmado.conapeDecision==='PENDIENTE'?'CONAPE permanece pendiente por decisión administrativa.':'La exportación no se confirmó; revisá CONAPE sin repetir el pago.'}
             </span>
           </div>
         )}

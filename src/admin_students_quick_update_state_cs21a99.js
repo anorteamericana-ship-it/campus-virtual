@@ -43,7 +43,11 @@ function useQuickUpdate(props){const estudiante=props.estudiante||{},actual=uppe
   if(syncingRef.current||busy)return;
   syncingRef.current=true;setBusy('conape');setError('');
   try{
-    const r=await post('sincronizarConapePuestaAlDia',{codigo,operacion_id:payment?.operacion_id||'',request_id:conapeReq.current},120000);
+    const pending=academic?.conape_pendiente;
+    const proof=payment?.operacion_id?{operacion_id:payment.operacion_id}:
+      (pending?.pendiente_registrado===true&&pending?.pendiente_id&&pending?.huella_proyeccion?{pendiente_id:pending.pendiente_id,huella_proyeccion:pending.huella_proyeccion,confirmar_conape:true}:null);
+    if(!proof)throw Error('No existe una autorización verificable para este expediente. El cambio local permanece guardado.');
+    const r=await post('sincronizarConapePuestaAlDia',{codigo,...proof,request_id:conapeReq.current},120000);
     setConape(r);await loadFreshAndReturn(r);
   }catch(e){
     setError(quickUpdateSafeUserError(e?.message||String(e),'No se pudo confirmar CONAPE. Consultá su estado antes de volver a intentarlo; los pagos y la aprobación no se repetirán.','sincronizar_conape'));
