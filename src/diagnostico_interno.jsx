@@ -126,7 +126,8 @@ function DiagnosticoInternoView(){
   const applyMora=async(item,accion)=>{
     const motivo=String(moraNote||'').trim();
     if(motivo.length<10){setMoraError('Escribí un motivo de al menos 10 caracteres antes de corregir.');return;}
-    const label=accion==='DELETE'?'eliminar la fila':accion==='SET_SI'?'establecer MORA SI':'establecer MORA NO';
+    if(accion==='DELETE'){setMoraError('La eliminación de períodos está bloqueada; requiere conciliación.');return;}
+    const label=accion==='SET_SI'?'establecer MORA SI':'establecer MORA NO';
     if(!window.confirm(`Se va a ${label} para ${item.nivel} · ${item.anio}/${item.periodo}.\n\nSolo se modificará esta llave de 7-morosidad. ¿Continuar?`))return;
     setMoraBusy(`${item.nivel}-${accion}`);setMoraError('');
     try{
@@ -135,6 +136,9 @@ function DiagnosticoInternoView(){
         cedula:moraAudit?.estudiante?.cedula,
         nivel:item.nivel,
         accion,
+        confirmar_conape:true,
+        anio:item.anio,
+        periodo:item.periodo,
         firma_actual:item.firma_actual||'',
         cantidad_actual:(item.filas_morosidad||[]).length,
         motivo,
