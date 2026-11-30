@@ -102,7 +102,7 @@ function MasterConapeAutorizacionesR3(){
     finally{locked.current=false;setBusy(false);}
   };
   const recoverExport=async(r)=>{if(locked.current||!window.confirm('¿Conciliar únicamente mediante lectura exacta de la exportación anterior? No se repetirá el pago ni se escribirá Drive.'))return;locked.current=true;setBusy(true);let failed=false;
-    try{await masterAction('recuperarConapeExportacionR3',{codigo:r.code,kind:r.origin==='PAGO'?'PAGO':'PENDIENTE',reference:r.id,confirmar_recuperacion:true});}catch(_){failed=true;}finally{await load();if(failed)setError('No se confirmó la evidencia de la exportación. Mantener bloqueada.');locked.current=false;setBusy(false);}};
+    try{await masterAction('recuperarConapeExportacionR3',{codigo:r.code,kind:['PAGO','MORA'].includes(r.origin)?r.origin:'PENDIENTE',reference:r.id,confirmar_recuperacion:true});}catch(_){failed=true;}finally{await load();if(failed)setError('No se confirmó la evidencia de la exportación. Mantener bloqueada.');locked.current=false;setBusy(false);}};
   const sign=async(r)=>{if(locked.current||!window.confirm('¿Firmar el evento autorizado si su huella todavía coincide exactamente?'))return;locked.current=true;setBusy(true);let failed=false;try{await masterAction('firmarConapeEventoR3',{event_id:r.id,confirmar_firma:true});}catch(_){failed=true;}finally{await load();if(failed)setError('Evento no firmado: revisar configuración o cambio de fuente.');locked.current=false;setBusy(false);}};
   React.useEffect(()=>{load(0);},[]);
   return <section className="master-card" style={{marginBottom:16}} aria-label="Autorizaciones y réplica CONAPE">
