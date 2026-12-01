@@ -46,18 +46,18 @@ function masterSafeUserError(raw,fallback,context=''){
 function masterWhatsAppPhone(v){const d=String(v||'').replace(/\D/g,'');if(!d)return'';return d.length===8?`506${d}`:d;}
 function masterConapeTypeLabel(v){return({PRIMER_DESEMBOLSO:'Primer desembolso',NUEVO_DESEMBOLSO:'Nuevo desembolso',DESEMBOLSO_MES_ACTUAL:'Desembolso del mes',DESEMBOLSO_REPORTADO:'Desembolso reportado',APROBADO_SIN_DESEMBOLSO:'Aprobado sin desembolso',DESEMBOLSO_REMOVIDO:'Desembolso retirado'}[String(v||'').toUpperCase()]||String(v||'').replaceAll('_',' '));}
 function MasterConapeMovementsTable({data,onRefresh}){
-  const m=data?.conape?.movements||{},rows=m.rows||[],summary=m.summary||{};
+  const m=data?.conape?.movements||{},rows=m.rows||[],summary=m.summary||{},cut=window.ANMasterConape96?.cap09ConfirmedCut(m.monitorEstado);
   const [busy,setBusy]=React.useState(false),[msg,setMsg]=React.useState('');
-  const refresh=async()=>{setBusy(true);setMsg('');try{const r=await masterAction('actualizarPanelConapeAhora');setMsg(r.mensaje||'CONAPE actualizado.');await onRefresh?.();}catch(e){setMsg(masterSafeUserError(e?.message||String(e),'No se pudo actualizar CONAPE. Intentá de nuevo.','actualizar_conape'));}finally{setBusy(false);}};
+  const manualRef=React.useRef(false);const refresh=async()=>{if(manualRef.current)return;manualRef.current=true;setBusy(true);setMsg('');try{const r=await masterAction('actualizarPanelConapeAhora'),confirmed=window.ANMasterConape96?.cap09ManualCutMessage(r);if(!confirmed){setMsg('No se confirmó el corte APEX. Revisá el último intento antes de reintentar.');return;}let refreshed=false;try{refreshed=(await onRefresh?.())===true;}catch(_){}setMsg(confirmed+(refreshed?'':' No se confirmó la recarga del panel.'));}catch(_){setMsg('No se confirmó el corte APEX. Revisá el último intento antes de reintentar.');}finally{manualRef.current=false;setBusy(false);}};
   const monthName=MASTER_MONTHS[Math.max(0,Number(m.month||1)-1)]||'Mes actual';
   return <section className="master-card master-conape-month-card"><header><div><span>Seguimiento inmediato</span><h3>Movimientos CONAPE · {monthName} {m.year||new Date().getFullYear()}</h3><p>Consulta en vivo y memoria mensual de desembolsos · última lectura {m.lastSync||'sin sincronizar'}</p></div><div className="master-conape-month-actions"><span className="master-live-chip">{masterConapeMonitorLabel(m.monitorEstado)}</span><button type="button" onClick={refresh} disabled={busy}>{busy?'Consultando…':'↻ Actualizar CONAPE ahora'}</button></div></header>
-    <div className="master-conape-month-kpis"><div><b>{summary.total||0}</b><span>movimientos del mes</span></div><div><b>{summary.linked||0}</b><span>vinculados al Campus</span></div><div><b>{summary.unlinked||0}</b><span>por vincular</span></div><div><b>{summary.newDisbursement||0}</b><span>desembolsos reportados</span></div></div>
+    <div className="master-conape-month-kpis"><div><b>{summary.total||0}</b><span>movimientos del mes</span></div><div><b>{summary.linked||0}</b><span>vinculados al Campus</span></div><div><b>{summary.unlinked||0}</b><span>por vincular</span></div><div><b>{cut?cut.events:'—'}</b><span>Novedades APEX · último corte</span><small>{cut?masterR3Date(cut.finished):'Sin corte verificable'} · alcance global</small></div></div>
     {msg&&<div className="master-conape-month-msg">{msg}</div>}
     <div className="master-conape-month-table-wrap"><table className="master-conape-month-table"><thead><tr><th>Estudiante</th><th>Movimiento</th><th>Desembolso</th><th>Periodo</th><th>Campus</th><th>Detectado</th><th>Contacto</th></tr></thead><tbody>{rows.map((r,i)=>{const phone=masterWhatsAppPhone(r.phone),text=`Hola ${String(r.name||'').split(' ')[0]}, CONAPE actualizó el desembolso ${r.disbursement||''} correspondiente a ${monthName} ${r.year||''}. Te recordamos mantener tu pago puntual con la Academia Norteamericana. Muchas gracias.`;return <tr key={r.id||`${r.cedula}-${i}`} className={!r.linked?'has-alert':''}><td><strong>{r.name||'Sin nombre'}</strong><small>{r.cedula}{r.code?` · ${r.code}`:''}</small></td><td><span className="master-conape-movement-badge">{masterConapeTypeLabel(r.type)}</span></td><td><b>#{r.disbursement||'—'}</b><small>{r.eventDate||'—'}</small></td><td>{String(r.month||'').padStart(2,'0')}/{r.year||'—'}</td><td>{r.linked?<span className="master-link-status linked">Vinculado</span>:<span className="master-link-status unlinked">Sin vínculo</span>}<small>{r.group||'Sin grupo'}</small></td><td>{r.detectedAt||'—'}</td><td>{phone?<a className="master-wa-action" href={`https://wa.me/${phone}?text=${encodeURIComponent(text)}`} target="_blank" rel="noreferrer">WA Recordar pago</a>:<span className="master-no-phone">Sin teléfono</span>}</td></tr>;})}</tbody></table>{!rows.length&&<MasterEmpty text="CONAPE todavía no reporta movimientos con fecha del mes actual. Use Actualizar CONAPE ahora para consultar en vivo."/>}</div>
   </section>;
 }
 const MASTER_R3_CONCEPTS={ACADEMICO:'Pago académico',ANTICIPO_ACADEMICO:'Anticipo académico',SOSTENIMIENTO:'Sostenimiento',EQUIPO_COMPUTO:'Equipo de cómputo',OTRO:'Otro concepto',SIN_DESEMBOLSO:'Aprobado sin desembolso',RETIRO_REPORTADO:'Retiro reportado',POSIBLE_ACADEMICO:'Posible pago académico',POSIBLE_ANTICIPO:'Posible anticipo',POR_CONFIRMAR:'Concepto por confirmar'};
-function masterR3Date(value){if(!value)return 'Sin lectura confirmada';const d=new Date(value);return Number.isNaN(d.getTime())?'Fecha no verificable':d.toLocaleString('es-CR',{timeZone:'America/Costa_Rica'});}
+function masterR3Date(value){if(!value)return 'Sin lectura confirmada';const d=window.ANMasterConape96?.parseDate(value);return !d?'Fecha no verificable':d.toLocaleString('es-CR',{timeZone:'America/Costa_Rica'});}
 function masterConapeMonitorLabel(m){
   const labels={DESHABILITADO:'Monitor programado deshabilitado',TRIGGERS_NO_VERIFICABLES:'Programación no verificable',TRIGGER_LEGACY_CONFLICTO:'Revisar trigger anterior',TRIGGERS_DUPLICADOS:'Revisar triggers duplicados',TRIGGER_NO_VISIBLE:'Trigger no visible para esta cuenta',CONCILIACION_REQUERIDA:'Conciliación requerida',SIN_EJECUCION_PROGRAMADA:'Programación sin ejecución comprobada',ULTIMO_CORTE_EXITOSO:'Último corte programado exitoso',ULTIMO_CORTE_NO_EXITOSO:'Último corte programado no exitoso'};
   return labels[m?.state]||'Estado del monitor no confirmado';
@@ -73,7 +73,7 @@ function MasterConapeNovedadesR3(){
     finally{if(gen===generation.current)setBusy(false);}
   },[filter,page]);
   React.useEffect(()=>{load();return()=>{generation.current++;}},[load]);
-  const consult=async()=>{if(inFlight.current)return;inFlight.current=true;setBusy(true);setError('');let failed=false;try{await masterAction('actualizarPanelConapeAhora');}catch(_){failed=true;}finally{await load();if(failed)setError('No se confirmó la consulta APEX. Revisá el estado del último intento.');inFlight.current=false;}};
+  const consult=async()=>{if(inFlight.current)return;inFlight.current=true;setBusy(true);setError('');let failed=false;try{const r=await masterAction('actualizarPanelConapeAhora');failed=!window.ANMasterConape96?.cap09ManualCutMessage(r);}catch(_){failed=true;}finally{await load();if(failed)setError('No se confirmó la consulta APEX. Revisá el estado del último intento.');inFlight.current=false;}};
   const save=async()=>{if(!editor||inFlight.current)return;inFlight.current=true;setBusy(true);setError('');
     try{const r=editor.row;await masterAction('revisarConapeNovedadR3',{movimiento_id:r.id,numero:r.number,mes:r.month,anio:r.year,concepto:editor.concept,nivel:editor.level,evidencia_ref:editor.evidence,confirmar_revision:true});setEditor(null);await load();}
     catch(_){setError('No se confirmó la revisión. Conservá la evidencia y verificá la novedad antes de reintentar.');}
@@ -149,11 +149,11 @@ function useMasterData() {
   const [state,setState]=React.useState({loading:true,error:'',data:null});
   const runningRef=React.useRef(false);
   const load=React.useCallback(async({refresh=false,silent=false}={})=>{
-    if(runningRef.current)return;runningRef.current=true;
+    if(runningRef.current)return false;runningRef.current=true;
     if(!silent)setState(x=>({...x,loading:true,error:''}));
     try{const dashboard=await masterPost({refresh});if(!dashboard?.ok)throw Error('No se pudo cargar el Panel Maestro.');
-      setState({loading:false,error:'',data:dashboard});
-    }catch(error){setState(x=>({...x,loading:false,error:masterSafeUserError(error?.message,'No se pudo recargar el Panel Maestro.','cargar_panel_maestro')}));}
+      setState({loading:false,error:'',data:dashboard});return true;
+    }catch(error){setState(x=>({...x,loading:false,error:masterSafeUserError(error?.message,'No se pudo recargar el Panel Maestro.','cargar_panel_maestro')}));return false;}
     finally{runningRef.current=false;}
   },[]);
   React.useEffect(()=>{load({refresh:true});const timer=window.setInterval(()=>{if(!document.hidden)load({refresh:true,silent:true});},30*60*1000);return()=>window.clearInterval(timer);},[load]);

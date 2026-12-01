@@ -1,0 +1,33 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+const read=p=>fs.readFileSync(new URL('../'+p,import.meta.url),'utf8');
+const core=read('src/admin_master_conape_review_core_cs21a96.jsx'),a=core.indexOf('function parseDate(v){'),b=core.indexOf('function cash(v){',a);
+const f=new Function('clean',core.slice(a,b)+'\nreturn {parseDate,fullDate,shortDate,cap09ConfirmedCut,cap09ManualCutMessage};')(v=>String(v??'').trim());
+const iso='2026-12-01T18:58:00.000Z';
+assert.equal(f.parseDate(iso).toISOString(),iso);
+assert.equal(f.parseDate('2026-12-01T12:58:00-06:00').toISOString(),iso);
+assert.equal(f.parseDate('01/12/2026 12:58').toISOString(),iso);
+assert.equal(f.parseDate('2026-12-01 12:58:00').toISOString(),iso);
+assert.equal(f.fullDate(iso),f.fullDate('01/12/2026 12:58'));
+assert.equal(f.shortDate('2026-12-02T01:00:00Z'),f.shortDate('01/12/2026'));
+assert.equal(f.parseDate('31/02/2026 12:00'),null);
+assert.equal(f.parseDate(''),null);
+const cut={finished:iso,events:0,scope:'APEX_GLOBAL_EVENTS'};
+assert.equal(f.cap09ConfirmedCut({cutBlocked:false,lastConfirmedCut:cut}).events,0);
+assert.equal(f.cap09ConfirmedCut({cutBlocked:false,lastConfirmedCut:{...cut,events:4}}).events,4);
+for(const m of [undefined,{}, {cutBlocked:true,lastConfirmedCut:cut},{cutBlocked:false,lastConfirmedCut:{...cut,events:null}},{cutBlocked:false,lastConfirmedCut:{...cut,events:-1}},{cutBlocked:false,lastConfirmedCut:{...cut,scope:'ACADEMIC_01'}}])assert.equal(f.cap09ConfirmedCut(m),null);
+const manual={ok:true,lectura_confirmada:true,run_id:'R3-QA',movimientos_registrados:0,correo_estado:'NO_NOVEDADES'};
+assert.match(f.cap09ManualCutMessage(manual),/0 novedades/);
+assert.match(f.cap09ManualCutMessage({...manual,movimientos_registrados:1,correo_estado:'ENVIO_INCIERTO'}),/1 novedad.*Estado del correo/);
+for(const r of [null,{ok:true},{...manual,lectura_confirmada:false},{...manual,movimientos_registrados:null},{...manual,run_id:''},{...manual,ok:false}])assert.equal(f.cap09ManualCutMessage(r),null);
+for(const p of ['src/admin_master_conape_view_cs21a96.jsx','src/admin_master_conape_multisort_cs21a109.jsx']){assert.match(read(p),/cut\?cut\.events:'—'/);assert.doesNotMatch(read(p),/conapeAutoSync\?\.movimientos_registrados/);}
+const h=read('campus.html');
+for(const p of ['review_core_cs21a96','view_cs21a96','multisort_cs21a109','data_cs21a96','panel_cs21a96'])assert.ok(h.includes('src/admin_master_conape_'+p+'.jsx?v=CAP09R21G'));
+assert.ok(read('src/app.jsx').includes('src/admin_master_dashboard.jsx?v=CAP09R21G'));
+assert.ok(h.includes('&cap09=R21G"'));
+assert.match(read('src/admin_master_conape_data_cs21a96.jsx'),/manualRef\.current/);
+assert.match(read('src/admin_master_conape_data_cs21a96.jsx'),/cap09ManualCutMessage\(result\)/);
+assert.match(read('src/admin_master_conape_data_cs21a96.jsx'),/refreshMora\(true\)/);
+assert.match(read('src/admin_master_conape_panel_cs21a96.jsx'),/return false/);
+
+console.log('CAP09_R21G_FE PASS');
