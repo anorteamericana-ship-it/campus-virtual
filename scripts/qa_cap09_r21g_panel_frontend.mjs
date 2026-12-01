@@ -30,4 +30,32 @@ assert.match(read('src/admin_master_conape_data_cs21a96.jsx'),/cap09ManualCutMes
 assert.match(read('src/admin_master_conape_data_cs21a96.jsx'),/refreshMora\(true\)/);
 assert.match(read('src/admin_master_conape_panel_cs21a96.jsx'),/return false/);
 
+const hook=read('src/admin_master_conape_data_cs21a96.jsx');
+const from=hook.indexOf(' async function refresh(){'),to=hook.indexOf('\n',hook.indexOf('finally{manualRef.current=false;setBusy(false)}}',from));
+const factory=new Function('manualRef','setBusy','setMsg','window','N','onRefresh','refreshMora',hook.slice(from,to<0?undefined:to)+'\nreturn refresh;');
+async function scenario(result,panel,mora,throws=false,locked=false){
+  const calls=[],messages=[],busy=[],ref={current:locked};
+  const refresh=factory(ref,v=>busy.push(v),v=>messages.push(v),{masterAction:async name=>{calls.push(name);if(throws)throw Error('simulated');return result;}},f,async()=>{calls.push('panel');return panel;},async()=>{calls.push('mora');return mora;});
+  await refresh();return {calls,messages,busy,ref};
+}
+let x=await scenario(manual,true,{ok:true});
+assert.deepEqual(x.calls,['actualizarPanelConapeAhora','panel','mora']);
+assert.match(x.messages.at(-1),/0 novedades.*Morosidad consultada/);
+assert.equal(x.ref.current,false);
+assert.deepEqual(x.busy,[true,false]);
+x=await scenario({ok:true},true,{ok:true});
+assert.deepEqual(x.calls,['actualizarPanelConapeAhora']);
+assert.match(x.messages.at(-1),/No se confirmó el corte/);
+x=await scenario(manual,false,{ok:true});
+assert.deepEqual(x.calls,['actualizarPanelConapeAhora','panel']);
+assert.match(x.messages.at(-1),/0 novedades.*No se confirmó la recarga/);
+x=await scenario(manual,true,{ok:false});
+assert.match(x.messages.at(-1),/0 novedades.*No se confirmó la lectura de morosidad/);
+x=await scenario(manual,true,{ok:true},true);
+assert.deepEqual(x.calls,['actualizarPanelConapeAhora']);
+assert.match(x.messages.at(-1),/No se confirmó el corte/);
+x=await scenario(manual,true,{ok:true},false,true);
+assert.deepEqual(x.calls,[]);
+assert.equal(x.ref.current,true);
+
 console.log('CAP09_R21G_FE PASS');
