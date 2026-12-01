@@ -7,10 +7,10 @@ const LOCAL_GUARD_MS=18000,FULL_RECONCILE_MS=20000;
 function eligible(row){return!!row&&row.followupEligible!==false&&isAcademicDisbursement01(row)}
 function serverStep(row){return row?.appliedInSystem?0:reviewStepValue(row?.reviewStep)}
 function shallowSame(a,b){const ak=Object.keys(a||{}),bk=Object.keys(b||{});return ak.length===bk.length&&ak.every(k=>Number(a[k]||0)===Number(b[k]||0))}
-function useConapeReview(all,setMsg){
+function useConapeReview(all,setMsg,onRefresh){
  const scoped=React.useMemo(()=>(Array.isArray(all)?all:[]).filter(eligible),[all]);
  const[reviewSteps,setReviewSteps]=React.useState({}),[reviewBusy,setReviewBusy]=React.useState('');
- const seqRef=React.useRef(0),allRef=React.useRef(scoped),localRef=React.useRef({}),pollRef=React.useRef(null);
+ const seqRef=React.useRef(0),allRef=React.useRef(scoped),localRef=React.useRef({}),pollRef=React.useRef(null),closeRef=React.useRef(false);
  allRef.current=scoped;
  const signature=React.useMemo(()=>scoped.map(row=>`${clean(row?.id)}:${row?.appliedInSystem?'C':'P'}:${serverStep(row)}`).join('|'),[scoped]);
  React.useEffect(()=>{
@@ -55,7 +55,7 @@ function useConapeReview(all,setMsg){
   return()=>{active=false;pollRef.current=null;clearInterval(deltaTimer);clearInterval(fullTimer);window.removeEventListener('focus',wake)};
  },[]);
  async function saveReview(row,step){
-  const id=clean(row?.id);if(!id||!eligible(row)||row?.appliedInSystem||reviewBusy){if(row&&!eligible(row))setMsg('Este movimiento es informativo y no requiere seguimiento de la Academia.');return}
+  const id=clean(row?.id);if(closeRef.current||!id||!eligible(row)||row?.appliedInSystem||reviewBusy){if(row&&!eligible(row))setMsg('Este movimiento es informativo y no requiere seguimiento de la Academia.');return}
   const next=reviewStepValue(step),previous=reviewStepValue(reviewSteps[id]??row?.reviewStep);
   setReviewBusy(id);setMsg('');localRef.current[id]={step:next,at:Date.now(),confirmed:false};
   setReviewSteps(current=>({...current,[id]:next}));
@@ -71,7 +71,20 @@ function useConapeReview(all,setMsg){
    setMsg(masterConapeSafeUserError(error?.message||String(error),'No se pudo guardar la revisión. Intentá de nuevo.','guardar_revision'));
   }finally{setReviewBusy('')}
  }
- return{reviewSteps,reviewBusy,saveReview};
+ async function confirmClosedReview(row){
+  const id=clean(row?.id);if(!id||!eligible(row)||!row.appliedInSystem||row.reviewClosePending!==true||reviewBusy||closeRef.current)return;
+  if(!window.confirm('¿Confirmar el reinicio del semáforo de este desembolso 01 cerrado? No se modifican pagos ni morosidad.'))return;
+  closeRef.current=true;setReviewBusy(id);setMsg('');
+  try{
+   const result=await post('setConapeRevisionSemaforo',{movimiento_id:id,paso:0,confirmar_cierre:true});
+   if(result?.ok!==true||result.reinicio_persistido!==true||result.cerrado!==true||result.movimiento_id!==id||result.paso!==0)throw Error('Cierre no confirmado.');
+   delete localRef.current[id];setReviewSteps(current=>({...current,[id]:0}));
+   let refreshed=false;try{refreshed=(await onRefresh?.())===true;}catch(_){}
+   setMsg(refreshed?'Reinicio del semáforo confirmado. Historial conservado.':'Reinicio del semáforo confirmado. Recargá el panel para verificarlo.');
+  }catch(_){setMsg('No se confirmó el reinicio. Revisá el estado oficial del desembolso antes de reintentar.');}
+  finally{closeRef.current=false;setReviewBusy('')}
+ }
+ return{reviewSteps,reviewBusy,saveReview,confirmClosedReview};
 }
 N.useConapeReview=useConapeReview;
 N.__REVIEW_STATE_BUILD__='F98.4-Z6-CS21A105';
