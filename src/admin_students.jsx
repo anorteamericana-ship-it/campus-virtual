@@ -2786,6 +2786,14 @@ function AdminEstudiantesView({ onNavigate, grupoInicial, modo }) {
           job_id: jobId,
           accion_grupo: jobId ? 'CONTINUAR' : 'INICIAR',
         }, 60000);
+        if (jobId && last?.ok === false && ['BF_TRABAJO_NO_REANUDABLE','BF_GRUPO_NO_COINCIDE'].includes(last.codigo_error)) {
+          // The server confirmed this exact job cannot be resumed. Never start
+          // another job in this loop; the next explicit click may initiate it.
+          try { sessionStorage.removeItem(storageKey); } catch (_) {}
+          setSyncConape(s => ({ ...s, loading: false, paused: false, jobId: '' }));
+          setToast({ tipo: 'err', msg: 'El trabajo anterior ya no es reanudable. No se inició otro. Revisá el último avance antes de pulsar Sync CONAPE nuevamente.' });
+          return;
+        }
         if (!last || last.ok === false) throw new Error(last?.error || 'CONAPE no pudo continuar el trabajo por grupo.');
         jobId = last.job_id || jobId;
         try { if (jobId) sessionStorage.setItem(storageKey, jobId); } catch (_) {}
