@@ -22,7 +22,7 @@ assert.match(f.cap09ManualCutMessage({...manual,movimientos_registrados:1,correo
 for(const r of [null,{ok:true},{...manual,lectura_confirmada:false},{...manual,movimientos_registrados:null},{...manual,run_id:''},{...manual,ok:false}])assert.equal(f.cap09ManualCutMessage(r),null);
 for(const p of ['src/admin_master_conape_view_cs21a96.jsx','src/admin_master_conape_multisort_cs21a109.jsx']){assert.match(read(p),/cut\?cut\.events:'—'/);assert.doesNotMatch(read(p),/conapeAutoSync\?\.movimientos_registrados/);}
 const h=read('campus.html');
-for(const p of ['view_cs21a96','multisort_cs21a109'])assert.ok(h.includes('src/admin_master_conape_'+p+'.jsx?v=CAP09R21G'));for(const p of ['review_core_cs21a96','review_state_cs21a96','table_cs21a96','data_cs21a96','panel_cs21a96'])assert.ok(h.includes('src/admin_master_conape_'+p+'.jsx?v=CAP09R21I'));
+for(const p of ['review_core_cs21a96','view_cs21a96','multisort_cs21a109'])assert.ok(h.includes('src/admin_master_conape_'+p+'.jsx?v=CAP09R21J'));for(const p of ['review_state_cs21a96','table_cs21a96','data_cs21a96','panel_cs21a96'])assert.ok(h.includes('src/admin_master_conape_'+p+'.jsx?v=CAP09R21I'));
 assert.ok(read('src/app.jsx').includes('src/admin_master_dashboard.jsx?v=CAP09R21G'));
 assert.ok(h.includes('&cap09=R21G"'));
 assert.match(read('src/admin_master_conape_data_cs21a96.jsx'),/manualRef\.current/);

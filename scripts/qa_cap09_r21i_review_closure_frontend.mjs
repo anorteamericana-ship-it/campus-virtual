@@ -17,7 +17,7 @@ x=await scenario({locked:true});assert.equal(x.calls.length,0);pass++;
 x=await scenario({result:{ok:true,paso:0}});assert.match(x.messages.at(-1),/No se confirmó/);assert.equal(x.steps.QA,undefined);pass++;
 x=await scenario({refresh:false});assert.match(x.messages.at(-1),/Recargá el panel/);pass++;
 const html=read('campus.html');
-for(const p of ['review_core_cs21a96','review_state_cs21a96','table_cs21a96','data_cs21a96','panel_cs21a96'])assert.ok(html.includes('src/admin_master_conape_'+p+'.jsx?v=CAP09R21I'));pass++;
+assert.ok(html.includes('src/admin_master_conape_review_core_cs21a96.jsx?v=CAP09R21J'));for(const p of ['review_state_cs21a96','table_cs21a96','data_cs21a96','panel_cs21a96'])assert.ok(html.includes('src/admin_master_conape_'+p+'.jsx?v=CAP09R21I'));pass++;
 assert.match(read('src/admin_master_conape_table_cs21a96.jsx'),/closures\.map.*Confirmar reinicio/);assert.match(read('src/admin_master_conape_panel_cs21a96.jsx'),/onConfirmClose:r\.confirmClosedReview/);pass++;
 assert.match(read('src/admin_master_conape_data_cs21a96.jsx'),/reviewClosePending:!!\(applied&&Number\(row\.reviewStoredStep/);pass++;
 console.log(JSON.stringify({pass,external_calls:0,production_writes:0}));

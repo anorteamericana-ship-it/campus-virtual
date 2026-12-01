@@ -1,0 +1,12 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+const read=p=>fs.readFileSync(new URL('../'+p,import.meta.url),'utf8'),s=read('src/admin_master_conape_review_core_cs21a96.jsx'),a=s.indexOf('function cap09ReviewQueueMessage('),b=s.indexOf('function ReviewClosureQueue(',a);
+const msg=new Function(s.slice(a,b)+'\nreturn cap09ReviewQueueMessage;')();
+let pass=0;const check=(name,fn)=>{fn();pass++;console.log('PASS '+name)};
+check('strict closure success',()=>assert.match(msg({ok:true,estado:'RESUELTO',registro_confirmado:true}),/confirmada/));
+check('no false success',()=>{for(const r of [null,{ok:true},{ok:true,estado:'PENDIENTE',registro_confirmado:true},{ok:true,estado:'RESUELTO',registro_confirmado:false}])assert.match(msg(r),/No se confirmó/)});
+check('queue action isolated',()=>{const p=s.slice(b,s.indexOf('Object.assign(N,{ReviewClosureQueue',b));assert.match(p,/post\('getConapeRevisionCierresR21J'/);assert.match(p,/post\('reintentarConapeRevisionCierreR21J'/);assert.match(p,/confirmar_revision_cierre:true/);assert.match(p,/window.confirm/);assert.doesNotMatch(p,/actualizarPanelConapeAhora|sincronizarConapePuestaAlDia|aplicarPago/);});
+check('queue not automatically loaded or retried',()=>{const p=s.slice(b,s.indexOf('Object.assign(N,{ReviewClosureQueue',b));assert.doesNotMatch(p,/useEffect|setInterval|setTimeout/);assert.match(p,/lock.current/);assert.match(p,/item\?\.estado!=='PENDIENTE'/);});
+check('both active views render queue',()=>{for(const p of ['view_cs21a96','multisort_cs21a109'])assert.match(read('src/admin_master_conape_'+p+'.jsx'),/N.ReviewClosureQueue&&<N.ReviewClosureQueue\/>/)});
+check('asset keys coordinated',()=>{for(const p of ['review_core_cs21a96','view_cs21a96','multisort_cs21a109'])assert.ok(read('campus.html').includes('src/admin_master_conape_'+p+'.jsx?v=CAP09R21J'));});
+console.log(JSON.stringify({pass,production_writes:0}));
