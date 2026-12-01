@@ -1,0 +1,16 @@
+import fs from 'node:fs';
+import assert from 'node:assert/strict';
+import {createRequire} from 'node:module';
+const require=createRequire(import.meta.url),read=p=>fs.readFileSync(new URL('../'+p,import.meta.url),'utf8');
+const files=['src/admin_master_dashboard.jsx','src/admin_master_conape_view_cs21a96.jsx','src/admin_master_conape_multisort_cs21a109.jsx','src/app.jsx'];
+const Babel=require('../vendor/babel.js');
+let pass=0;const check=(n,f)=>{f();pass++;console.log('PASS '+n)};
+for(const file of files)check('JSX '+file,()=>assert.ok(Babel.transform(read(file),{presets:['react'],plugins:['transform-block-scoping']}).code));
+const s=read(files[0]),a=s.indexOf('function masterConapeMonitorLabel('),b=s.indexOf('window.masterConapeMonitorLabel=',a),label=new Function(s.slice(a,b)+'\nreturn masterConapeMonitorLabel;')();
+check('unknown state is not active',()=>assert.equal(label(), 'Estado del monitor no confirmado'));
+check('configured but no execution',()=>assert.match(label({state:'SIN_EJECUCION_PROGRAMADA'}),/sin ejecución comprobada/));
+check('failed schedule visible',()=>assert.match(label({state:'ULTIMO_CORTE_NO_EXITOSO'}),/no exitoso/));
+check('legacy and override both truthful',()=>{for(const f of files.slice(1,3)){assert.doesNotMatch(read(f),/Actualización automática · 30 min/);assert.match(read(f),/masterConapeMonitorLabel.*movements.monitorEstado/)}});
+check('browser timer only reads dashboard',()=>{const start=s.indexOf('function useMasterData()'),end=s.indexOf('function MasterKpi',start),hook=s.slice(start,end);assert.doesNotMatch(hook,/actualizarPanelConapeAhora/);assert.match(hook,/setInterval/);assert.match(hook,/masterPost/);assert.match(hook,/clearInterval/);});
+check('asset versions match three changed components',()=>{for(const file of files.slice(0,3)){const loader=file===files[0]?read('src/app.jsx'):read('campus.html');assert.ok(loader.includes(file+'?v=CAP09R17'));}});
+console.log(JSON.stringify({pass,external_calls:0,production_writes:0}));
