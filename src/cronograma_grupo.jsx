@@ -3813,7 +3813,7 @@ function ModalEditarCerrada({ selLec, codGrupo, nivel, superadminNombre, onCerra
     const t = [{ id: 'retro', label: 'Retroalimentación' }];
     if (tienePC)    t.push({ id: 'pc',    label: 'Progress Check' });
     t.push({ id: 'asist', label: 'Asistencia' });
-    if (tieneNotas) t.push({ id: 'notas', label: 'Notas' });
+    if (tieneNotas) t.push({ id: 'notas', label: 'Notas (consulta)' });
     return t;
   }, [tienePC, tieneNotas]);
 
@@ -4434,18 +4434,13 @@ function FilaEditar({ est, idx, tab, valores, initial, onChange, disabled, color
       )}
 
       {tab === 'notas' && (
-        <input
-          type="text"
-          inputMode="decimal"
-          value={valores.nota || ''}
-          onChange={(e) => onChange('nota', e.target.value)}
-          disabled={disabled}
-          placeholder="Nota (ej. 85)"
-          style={{
-            ...textAreaStyle(cambiado('nota'), colorNivel),
-            fontFamily:'var(--f-mono)', fontSize:14, padding:'8px 12px',
-          }}
-        />
+        <div>
+          <div style={{fontSize:13,fontWeight:600}}>Valor registrado en el detalle: {valores.nota === '' || valores.nota == null ? '—' : String(valores.nota)}</div>
+          <div style={{fontSize:11,color:'var(--ink-3)',marginTop:5}}>
+            Solo consulta. No equivale necesariamente a la nota oficial en escala 0–100.
+            La rectificación exige identificar el componente, expediente y evidencia institucional.
+          </div>
+        </div>
       )}
     </li>
   );

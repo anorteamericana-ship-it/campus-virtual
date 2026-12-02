@@ -1185,15 +1185,7 @@ function AAEditarLeccion({ leccion, estudiantes, matriz, codGrupo, nivel, supera
     setForm(prev => ({ ...prev, [code]: { ...(prev[code] || {}), [campo]: valor } }));
   };
 
-  // Solo dígitos, 0–100, vacío permitido.
-  const onNotaChange = (code, raw) => {
-    const limpio = String(raw).replace(/[^\d]/g, '');
-    if (limpio === '') { setCampo(code, 'nota', ''); return; }
-    let n = parseInt(limpio, 10);
-    if (isNaN(n)) return;
-    if (n > 100) n = 100;
-    setCampo(code, 'nota', String(n));
-  };
+  // COORD33: numeric values are informational; the legacy writer remains blocked.
 
   // Construcción de listas de cambios reales.
   const cambios = React.useMemo(() => {
@@ -1363,13 +1355,12 @@ function AAEditarLeccion({ leccion, estudiantes, matriz, codGrupo, nivel, supera
                     {/* Nota (si la lección permite) */}
                     {permiteNota && (
                       <div style={{ marginBottom: 8 }}>
-                        <div style={aaEditLabel}>Nota (0–100)</div>
-                        <input
-                          type="text" inputMode="numeric" value={v.nota} disabled={guardando}
-                          onChange={ev => onNotaChange(e.code, ev.target.value)}
-                          placeholder="—"
-                          style={{ width: 120, padding: '7px 10px', border: '1.5px solid var(--line)', borderRadius: 'var(--r-sm, 6px)', fontFamily: 'var(--f-mono)', fontSize: 13, outline: 'none' }}
-                        />
+                        <div style={aaEditLabel}>Valor académico mostrado (solo consulta)</div>
+                        <div style={{fontFamily:'var(--f-mono)',fontSize:13}}>{v.nota === '' || v.nota == null ? '—' : String(v.nota)}</div>
+                        <div style={{fontSize:11,color:'var(--ink-3)',marginTop:5}}>
+                          Puede corresponder a un acumulado o una evaluación. No se interpreta como nota oficial de esta lección.
+                          La rectificación requiere el componente y expediente institucional verificables.
+                        </div>
                       </div>
                     )}
 
