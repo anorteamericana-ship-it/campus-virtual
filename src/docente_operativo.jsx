@@ -12,6 +12,11 @@ const DOCOP_COMPONENTES = [
   { id: 'SOCIAL_SKILL', label: 'Social Skill', max: 10 },
 ];
 
+function docOpAcademicTotalF111(res){
+  if(res?.ok!==true||res.tiene_notas===false||res.requiere_conciliacion===true)return null;
+  const v=Object.prototype.hasOwnProperty.call(res,'nota_academica')?res.nota_academica:res.nota_total;
+  return typeof v==='number'&&Number.isFinite(v)&&v>=0&&v<=100?v:null;
+}
 function docOpSesion() {
   try {
     const u = typeof window.getSesion === 'function' ? window.getSesion() : null;
@@ -252,7 +257,7 @@ function DocenteOperativoView({ onNavigate } = {}) {
       nivel,
     });
     if (r?.ok) setResumenes(prev => ({ ...prev, [est.code]: r }));
-    else setToast(r?.error || 'No se pudo leer resumen de notas.');
+    else { setResumenes(prev => ({ ...prev, [est.code]: null })); setToast(r?.error || 'No se pudo leer resumen de notas.'); }
     setBusyCode('');
   };
 
@@ -421,7 +426,7 @@ function DocenteOperativoView({ onNavigate } = {}) {
                       <td style={{ padding: 12, verticalAlign: 'top' }}>
                         {res ? (
                           <div>
-                            <div style={{ fontSize: 22, fontWeight: 900, color: Number(res.nota_total) >= 70 ? '#1B5E20' : '#8B1A10' }}>{Number(res.nota_total || 0).toFixed(1)}</div>
+                            <div style={{ fontSize: 22, fontWeight: 900, color: docOpAcademicTotalF111(res)==null?'#667085':docOpAcademicTotalF111(res)>=70?'#1B5E20':'#8B1A10' }}>{docOpAcademicTotalF111(res)==null?'—':docOpAcademicTotalF111(res).toFixed(1)}</div>
                             <div style={{ fontSize: 11, color: 'var(--ink-3)' }}>Faltan: {(res.faltantes || []).join(', ') || 'ninguno'}</div>
                           </div>
                         ) : <button type="button" onClick={() => cargarResumen(est)} disabled={busyCode === est.code} style={docOpBtnStyle(false)}>{busyCode === est.code ? 'Leyendo…' : 'Ver notas'}</button>}

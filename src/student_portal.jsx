@@ -50,10 +50,10 @@ function _spEstatusNivel(niveles, nivel) {
   const v = niveles?.[nivel];
   return String((v && typeof v === 'object' ? (v.estatus || v.ESTATUS) : v) || '').toUpperCase();
 }
-function _spNotaNivel(niveles, nivel) {
-  const v = niveles?.[nivel];
-  if (v && typeof v === 'object') return _spMaybeNum(v.nota ?? v.NOTA);
-  return null;
+function _spNotaAcademicaF111(res,nivel){
+  if(res?.ok!==true||String(res.nivel||'').toUpperCase()!==String(nivel||'').toUpperCase()||res.requiere_conciliacion===true||res.tiene_notas===false)return null;
+  const v=Object.prototype.hasOwnProperty.call(res,'nota_academica')?res.nota_academica:res.nota_total;
+  return typeof v==='number'&&Number.isFinite(v)&&v>=0&&v<=100?v:null;
 }
 function _spNivelActivo(niveles, fallback) {
   return ORDEN_NIVELES_SP.find(n => _spEstatusNivel(niveles, n) === 'CA')
@@ -186,7 +186,7 @@ function StudentPortalView({ toast, onNavigate }) {
   const nombre = _spNombre(est.NOMBRE || est.nombre || usr?.nombre);
   const cedula = est.CEDULA || est.NUM_CEDULA || usr?.cedula || '';
   const asistenciaPct = _spPctFromAsistencia(asistencia);
-  const notaFinal = _spMaybeNum(notasOficiales?.nota_total ?? notasOficiales?.calculada ?? _spNotaNivel(niveles, nivel));
+  const notaFinal = _spNotaAcademicaF111(notasOficiales,nivel);
   const promedioEval = _spPromEvaluaciones(evaluaciones);
   const saldoPendiente = _spNum(pendientes.matricula) + _spNum(pendientes.cuotas_pendiente ?? pendientes.cuotas_pendientes) + _spNum(pendientes.certificado);
   const certificadoDisponible = ORDEN_NIVELES_SP.filter(n => ['APR','CNV'].includes(_spEstatusNivel(niveles, n))).length;
@@ -232,14 +232,14 @@ function StudentPortalView({ toast, onNavigate }) {
 
       <div style={{ display:'grid', gridTemplateColumns:'repeat(4, minmax(150px, 1fr))', gap:12 }}>
         <PortalMetric label={studentPortalT("Asistencia")} value={asistenciaPct != null ? `${asistenciaPct}%` : '—'} tone={asistenciaPct == null ? 'neutral' : asistenciaPct >= 70 ? 'ok' : 'warn'} sub={asistenciaPct == null ? 'Sin registro completo' : asistenciaPct >= 70 ? 'En regla' : 'Revisar'} />
-        <PortalMetric label={studentPortalT("Nota oficial")} value={notaFinal != null ? `${notaFinal}` : '—'} tone={notaFinal == null ? 'neutral' : notaFinal >= 70 ? 'ok' : 'warn'} sub={notaFinal != null ? '/100' : (promedioEval != null ? `Prom. eval. ${promedioEval}` : 'Sin nota final')} />
+        <PortalMetric label={studentPortalT("Nota oficial")} value={notaFinal != null ? `${notaFinal}` : '—'} tone={notaFinal == null ? 'neutral' : notaFinal >= 70 ? 'ok' : 'warn'} sub={notaFinal != null ? (notasOficiales?.provisional===true?'Acumulado provisional /100':'/100') : (notasOficiales?.ok===false?'Nota no verificada':'Sin nota registrada')} />
         <PortalMetric label={studentPortalT("Estado de cuenta")} value={saldoPendiente > 0 ? _spMoney(saldoPendiente) : 'Al día'} tone={saldoPendiente > 0 ? 'warn' : 'ok'} sub={saldoPendiente > 0 ? 'Pendiente' : 'Sin saldo visible'} />
         <PortalMetric label={studentPortalT("Certificados")} value={String(certificadoDisponible)} tone={certificadoDisponible ? 'ok' : 'neutral'} sub={certificadoDisponible ? 'Disponible(s)' : 'Aún no disponible'} />
       </div>
 
       <div style={{ display:'grid', gridTemplateColumns:'1.35fr 0.85fr', gap:16, alignItems:'start' }}>
         <PortalPanel title={studentPortalT("Ruta académica")} subtitle={studentPortalT("Progreso por nivel y nota registrada")}>
-          <NivelesPortal niveles={niveles} nivelActivo={nivel} />
+          <NivelesPortal niveles={niveles} nivelActivo={nivel} notasOficiales={notasOficiales} />
         </PortalPanel>
 
         <PortalPanel title={studentPortalT("Acciones recomendadas")} subtitle={studentPortalT("Qué conviene revisar primero")}>
@@ -388,12 +388,12 @@ function PortalPanel({ title, subtitle, children }) {
     </section>
   );
 }
-function NivelesPortal({ niveles, nivelActivo }) {
+function NivelesPortal({ niveles, nivelActivo, notasOficiales }) {
   return (
     <div style={{ display:'grid', gridTemplateColumns:'repeat(4, 1fr)', gap:10 }}>
       {ORDEN_NIVELES_SP.map(n => {
         const est = _spEstatusNivel(niveles, n) || 'PE';
-        const nota = _spNotaNivel(niveles, n);
+        const nota = _spNotaAcademicaF111(notasOficiales,n);
         const active = n === nivelActivo;
         const color = NIVEL_COLOR_SP[n];
         const pct = est === 'APR' || est === 'CNV' ? 100 : est === 'CA' ? 55 : 8;
