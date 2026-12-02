@@ -1,0 +1,1246 @@
+{
+  "phase": "INS830-A",
+  "parent": "fe007f758f0655f7c023f8b5976f3f45883a4756",
+  "baseMain": "97ab90707b329ebb26d3f48429eccca3e7473875",
+  "findings": [
+    {
+      "id": "INS-01",
+      "description": "TOEIC sin monto inventado",
+      "status": "PASS_FRONTEND",
+      "checks": [
+        "TOEIC-1",
+        "TOEIC-2",
+        "ENV-4",
+        "S31"
+      ]
+    },
+    {
+      "id": "INS-02",
+      "description": "Barra compacta y detalle móvil",
+      "status": "PASS_FRONTEND",
+      "checks": [
+        "MOB-390-1",
+        "MOB-390-2",
+        "MOB-390-3",
+        "MOB-390-4",
+        "MOB-320-1",
+        "MOB-320-2",
+        "MOB-320-3",
+        "MOB-320-4",
+        "S28",
+        "S29",
+        "S30"
+      ]
+    },
+    {
+      "id": "INS-04",
+      "description": "Edad y encargado (frontend)",
+      "status": "PASS_FRONTEND",
+      "checks": [
+        "P3-1",
+        "S07",
+        "S08",
+        "S09",
+        "S10",
+        "S11",
+        "S12"
+      ]
+    },
+    {
+      "id": "INS-06",
+      "description": "Restricción INA por identificación (frontend)",
+      "status": "PASS_FRONTEND",
+      "checks": [
+        "S01",
+        "S02",
+        "ID-1"
+      ]
+    },
+    {
+      "id": "INS-08",
+      "description": "Confirmaciones ligadas a identificación verificada",
+      "status": "PASS_FRONTEND",
+      "checks": [
+        "P1-1",
+        "S14"
+      ]
+    },
+    {
+      "id": "INS-09",
+      "description": "Descartar respuesta atrasada y bloquear consulta simultánea",
+      "status": "PASS_FRONTEND",
+      "checks": [
+        "P1-2"
+      ]
+    },
+    {
+      "id": "INS-10",
+      "description": "Confirmación inline y nombre corregido",
+      "status": "PASS_FRONTEND",
+      "checks": [
+        "NAV-0",
+        "NAV-1",
+        "NAV-2",
+        "S13",
+        "S15",
+        "S16"
+      ]
+    },
+    {
+      "id": "INS-11",
+      "description": "AbortController y errores conocidos",
+      "status": "PASS_FRONTEND",
+      "checks": [
+        "ENV-1",
+        "ENV-2",
+        "T01",
+        "T02",
+        "S22",
+        "S23",
+        "S24",
+        "S25",
+        "S26",
+        "S27"
+      ]
+    },
+    {
+      "id": "INS-12",
+      "description": "Formato de identificación, correo, teléfono y tutor",
+      "status": "PASS_FRONTEND",
+      "checks": [
+        "P3-2",
+        "S03",
+        "S04",
+        "S05",
+        "S06",
+        "S10"
+      ]
+    },
+    {
+      "id": "INS-13",
+      "description": "Foco y anuncio accesible",
+      "status": "PASS_FRONTEND",
+      "checks": [
+        "A11Y-1",
+        "A11Y-2"
+      ]
+    },
+    {
+      "id": "INS-14",
+      "description": "Miniaturas WebP sin precio",
+      "status": "PASS_FRONTEND",
+      "checks": [
+        "R08",
+        "STATIC-WEBP"
+      ]
+    },
+    {
+      "id": "INS-15",
+      "description": "Caché CSS/JS versionada",
+      "status": "PASS_FRONTEND",
+      "checks": [
+        "STATIC-CACHE"
+      ]
+    },
+    {
+      "id": "INS-16",
+      "description": "Horarios reales sin inferencia del código",
+      "status": "PASS_FRONTEND",
+      "checks": [
+        "S17"
+      ]
+    },
+    {
+      "id": "INS-20",
+      "description": "Proforma preliminar",
+      "status": "PASS_FRONTEND",
+      "checks": [
+        "S28"
+      ]
+    },
+    {
+      "id": "INS-21",
+      "description": "Pulido, etiquetas, actualización, edición y documentos",
+      "status": "PASS_FRONTEND",
+      "checks": [
+        "S18",
+        "S19",
+        "S20",
+        "S21",
+        "R16",
+        "R17",
+        "DOC-1",
+        "DOC-2",
+        "STATIC-OBSERVER"
+      ]
+    }
+  ],
+  "scope": "frontend only; actual Chrome with simulated fetch and blocked external network; no backend, Drive, production, or real data; no merge",
+  "suites": {
+    "claude": {
+      "suite": "Claude annex port, Puppeteer real Chrome; fixed denominator, strict hit target, TOEIC-2 always exercised and mock payload checked",
+      "expected": 31,
+      "total": 31,
+      "pass": 30,
+      "fail": 1,
+      "results": [
+        {
+          "id": "OFF-1",
+          "status": "PASS",
+          "observed": ""
+        },
+        {
+          "id": "OFF-2",
+          "status": "PASS",
+          "observed": ""
+        },
+        {
+          "id": "OFF-3",
+          "status": "PASS",
+          "observed": ""
+        },
+        {
+          "id": "OFF-4",
+          "status": "PASS",
+          "observed": "PROPIO"
+        },
+        {
+          "id": "TOEIC-1",
+          "status": "PASS",
+          "observed": ""
+        },
+        {
+          "id": "TOEIC-2",
+          "status": "PASS",
+          "observed": 0
+        },
+        {
+          "id": "MOB-390-1",
+          "status": "PASS",
+          "observed": {
+            "w": 390,
+            "sw": 390,
+            "height": 56,
+            "vh": 844,
+            "position": "sticky"
+          }
+        },
+        {
+          "id": "MOB-390-2",
+          "status": "PASS",
+          "observed": {
+            "w": 390,
+            "sw": 390,
+            "height": 56,
+            "vh": 844,
+            "position": "sticky"
+          }
+        },
+        {
+          "id": "MOB-390-3",
+          "status": "PASS",
+          "observed": {
+            "inView": true,
+            "covered": false,
+            "hit": true
+          }
+        },
+        {
+          "id": "MOB-390-4",
+          "status": "PASS",
+          "observed": {
+            "inView": true,
+            "covered": false,
+            "hit": true
+          }
+        },
+        {
+          "id": "MOB-320-1",
+          "status": "PASS",
+          "observed": {
+            "w": 320,
+            "sw": 320,
+            "height": 56,
+            "vh": 640,
+            "position": "sticky"
+          }
+        },
+        {
+          "id": "MOB-320-2",
+          "status": "PASS",
+          "observed": {
+            "w": 320,
+            "sw": 320,
+            "height": 56,
+            "vh": 640,
+            "position": "sticky"
+          }
+        },
+        {
+          "id": "MOB-320-3",
+          "status": "PASS",
+          "observed": {
+            "inView": true,
+            "covered": false,
+            "hit": true
+          }
+        },
+        {
+          "id": "MOB-320-4",
+          "status": "PASS",
+          "observed": {
+            "inView": true,
+            "covered": false,
+            "hit": true
+          }
+        },
+        {
+          "id": "A11Y-1",
+          "status": "PASS",
+          "observed": {
+            "tag": "H4",
+            "q": "Pregunta 2 de 3",
+            "live": true
+          }
+        },
+        {
+          "id": "A11Y-2",
+          "status": "PASS",
+          "observed": {
+            "tag": "H4",
+            "q": "Pregunta 2 de 3",
+            "live": true
+          }
+        },
+        {
+          "id": "GRP-1",
+          "status": "PASS",
+          "observed": "LAPTOP_319"
+        },
+        {
+          "id": "ID-1",
+          "status": "PASS",
+          "observed": "PASAPORTE"
+        },
+        {
+          "id": "P1-1",
+          "status": "PASS",
+          "observed": ""
+        },
+        {
+          "id": "P1-2",
+          "status": "PASS",
+          "observed": {
+            "step": 0,
+            "cedula": "222222222",
+            "status": null
+          }
+        },
+        {
+          "id": "P3-1",
+          "status": "PASS",
+          "observed": true
+        },
+        {
+          "id": "P3-2",
+          "status": "PASS",
+          "observed": ""
+        },
+        {
+          "id": "ENV-1",
+          "status": "PASS",
+          "observed": ""
+        },
+        {
+          "id": "ENV-2",
+          "status": "PASS",
+          "observed": 1
+        },
+        {
+          "id": "ENV-3",
+          "status": "PASS",
+          "observed": 42
+        },
+        {
+          "id": "ENV-4",
+          "status": "PASS",
+          "observed": 136730
+        },
+        {
+          "id": "ENV-5",
+          "status": "FAIL",
+          "observed": "pendiente Bloque B, evidencia de consentimiento no viaja"
+        },
+        {
+          "id": "ENV-6",
+          "status": "PASS",
+          "observed": "PROPIO"
+        },
+        {
+          "id": "NAV-0",
+          "status": "PASS",
+          "observed": ""
+        },
+        {
+          "id": "NAV-1",
+          "status": "PASS",
+          "observed": ""
+        },
+        {
+          "id": "NAV-2",
+          "status": "PASS",
+          "observed": ""
+        }
+      ],
+      "errors": []
+    },
+    "regression": {
+      "suite": "regression of 33 distinct historical assertions; three screenshot duplicates not counted",
+      "total": 33,
+      "pass": 33,
+      "fail": 0,
+      "results": [
+        {
+          "id": "R01",
+          "status": "PASS",
+          "observed": "",
+          "description": "Tres requisitos"
+        },
+        {
+          "id": "R02",
+          "status": "PASS",
+          "observed": "",
+          "description": "Inicialmente sin marcar"
+        },
+        {
+          "id": "R03",
+          "status": "PASS",
+          "observed": "",
+          "description": "Tres confirmaciones verdes"
+        },
+        {
+          "id": "R04",
+          "status": "PASS",
+          "observed": "",
+          "description": "Desmarcar solo una"
+        },
+        {
+          "id": "R05",
+          "status": "PASS",
+          "observed": "",
+          "description": "Académico obligatorio"
+        },
+        {
+          "id": "R06",
+          "status": "PASS",
+          "observed": "",
+          "description": "Sin selección automática"
+        },
+        {
+          "id": "R07",
+          "status": "PASS",
+          "observed": "",
+          "description": "Faltantes bloquean continuar"
+        },
+        {
+          "id": "R08",
+          "status": "PASS",
+          "observed": "",
+          "description": "Dos WebP cargadas"
+        },
+        {
+          "id": "R09",
+          "status": "PASS",
+          "observed": "",
+          "description": "Total Premium"
+        },
+        {
+          "id": "R10",
+          "status": "PASS",
+          "observed": "",
+          "description": "Siete opciones sostenimiento"
+        },
+        {
+          "id": "R11",
+          "status": "PASS",
+          "observed": "",
+          "description": "Sostenimiento no sumado al total único"
+        },
+        {
+          "id": "R12",
+          "status": "PASS",
+          "observed": "",
+          "description": "Borrador parcial"
+        },
+        {
+          "id": "R13",
+          "status": "PASS",
+          "observed": "",
+          "description": "Atrás conserva opción"
+        },
+        {
+          "id": "R14",
+          "status": "PASS",
+          "observed": "",
+          "description": "TOEIC sin preselección"
+        },
+        {
+          "id": "R15",
+          "status": "PASS",
+          "observed": "",
+          "description": "Total real 496730"
+        },
+        {
+          "id": "R16",
+          "status": "PASS",
+          "observed": "",
+          "description": "Cambiar vuelve a resumen"
+        },
+        {
+          "id": "R17",
+          "status": "PASS",
+          "observed": "",
+          "description": "Tres respuestas No"
+        },
+        {
+          "id": "R18",
+          "status": "PASS",
+          "observed": "",
+          "description": "Cero extras permite avanzar"
+        },
+        {
+          "id": "R19",
+          "status": "PASS",
+          "observed": "",
+          "description": "Documentos y aviso CONAPE"
+        },
+        {
+          "id": "R20",
+          "status": "PASS",
+          "observed": "",
+          "description": "Pasaporte bloquea CONAPE"
+        },
+        {
+          "id": "R21",
+          "status": "PASS",
+          "observed": "",
+          "description": "Sin asistente pasaporte"
+        },
+        {
+          "id": "R22",
+          "status": "PASS",
+          "observed": "",
+          "description": "Motivo de restricción"
+        },
+        {
+          "id": "R23",
+          "status": "PASS",
+          "observed": "",
+          "description": "Flag false bloquea CONAPE"
+        },
+        {
+          "id": "R24",
+          "status": "PASS",
+          "observed": "",
+          "description": "Flag false sin asistente"
+        },
+        {
+          "id": "R25",
+          "status": "PASS",
+          "observed": "",
+          "description": "Texto no disponible"
+        },
+        {
+          "id": "R26",
+          "status": "PASS",
+          "observed": "",
+          "description": "Crédito bloquea avance"
+        },
+        {
+          "id": "R27",
+          "status": "PASS",
+          "observed": "",
+          "description": "Extras se conservan al regresar"
+        },
+        {
+          "id": "R28",
+          "status": "PASS",
+          "observed": "",
+          "description": "Resumen de extras"
+        },
+        {
+          "id": "R29",
+          "status": "PASS",
+          "observed": "",
+          "description": "Envío ficticio sin banderas"
+        },
+        {
+          "id": "R30",
+          "status": "PASS",
+          "observed": "",
+          "description": "Borrador restaurado"
+        },
+        {
+          "id": "R31",
+          "status": "PASS",
+          "observed": "",
+          "description": "Se retoma pregunta pendiente"
+        },
+        {
+          "id": "R32",
+          "status": "PASS",
+          "observed": "",
+          "description": "Pago propio limpia extras"
+        },
+        {
+          "id": "R33",
+          "status": "PASS",
+          "observed": "",
+          "description": "Borrador antiguo sin banderas no selecciona opciones"
+        }
+      ],
+      "errors": []
+    },
+    "supplement": {
+      "suite": "targeted supplemental validation beyond Claude annex and historical checks",
+      "total": 31,
+      "pass": 31,
+      "fail": 0,
+      "results": [
+        {
+          "id": "S01",
+          "status": "PASS",
+          "observed": "",
+          "description": "Pasaporte no puede seleccionar INA"
+        },
+        {
+          "id": "S02",
+          "status": "PASS",
+          "observed": "",
+          "description": "DIMEX no puede seleccionar INA"
+        },
+        {
+          "id": "S03",
+          "status": "PASS",
+          "observed": "",
+          "description": "Teclado texto pasaporte"
+        },
+        {
+          "id": "S04",
+          "status": "PASS",
+          "observed": "",
+          "description": "Pasaporte corto rechazado"
+        },
+        {
+          "id": "S05",
+          "status": "PASS",
+          "observed": "",
+          "description": "DIMEX corto rechazado"
+        },
+        {
+          "id": "S06",
+          "status": "PASS",
+          "observed": "",
+          "description": "Cédula corta rechazada"
+        },
+        {
+          "id": "S07",
+          "status": "PASS",
+          "observed": "",
+          "description": "Fecha futura rechazada"
+        },
+        {
+          "id": "S08",
+          "status": "PASS",
+          "observed": "",
+          "description": "Edad >100 rechazada"
+        },
+        {
+          "id": "S09",
+          "status": "PASS",
+          "observed": "",
+          "description": "Menor derivado y bloqueado"
+        },
+        {
+          "id": "S10",
+          "status": "PASS",
+          "observed": "",
+          "description": "Tutor inválido rechazado"
+        },
+        {
+          "id": "S11",
+          "status": "PASS",
+          "observed": "",
+          "description": "Encargado confirma y avanza"
+        },
+        {
+          "id": "S12",
+          "status": "PASS",
+          "observed": "",
+          "description": "Adulto derivado y bloqueado"
+        },
+        {
+          "id": "S13",
+          "status": "PASS",
+          "observed": "",
+          "description": "Nombre corregido no se pisa"
+        },
+        {
+          "id": "S14",
+          "status": "PASS",
+          "observed": "",
+          "description": "Cambio posterior de identificación borra confirmaciones y datos"
+        },
+        {
+          "id": "S15",
+          "status": "PASS",
+          "observed": "",
+          "description": "INA faltante permanece en paso 2"
+        },
+        {
+          "id": "S16",
+          "status": "PASS",
+          "observed": "",
+          "description": "INA inline permite continuar"
+        },
+        {
+          "id": "S17",
+          "status": "PASS",
+          "observed": "",
+          "description": "Días, horario e iCAN del grupo"
+        },
+        {
+          "id": "S18",
+          "status": "PASS",
+          "observed": "",
+          "description": "Actualizar horarios consulta mock"
+        },
+        {
+          "id": "S19",
+          "status": "PASS",
+          "observed": "",
+          "description": "Documento correcto sin aviso CONAPE en propio"
+        },
+        {
+          "id": "S20",
+          "status": "PASS",
+          "observed": "",
+          "description": "Etiquetas pasaporte"
+        },
+        {
+          "id": "S21",
+          "status": "PASS",
+          "observed": "",
+          "description": "Etiquetas DIMEX"
+        },
+        {
+          "id": "S22",
+          "status": "PASS",
+          "observed": "",
+          "description": "Duplicado datos"
+        },
+        {
+          "id": "S23",
+          "status": "PASS",
+          "observed": "",
+          "description": "Duplicado usuario"
+        },
+        {
+          "id": "S24",
+          "status": "PASS",
+          "observed": "",
+          "description": "Grupo cerrado"
+        },
+        {
+          "id": "S25",
+          "status": "PASS",
+          "observed": "",
+          "description": "Lista espera"
+        },
+        {
+          "id": "S26",
+          "status": "PASS",
+          "observed": "",
+          "description": "Beca sin cupo"
+        },
+        {
+          "id": "S27",
+          "status": "PASS",
+          "observed": "",
+          "description": "Documentos no guardados"
+        },
+        {
+          "id": "S28",
+          "status": "PASS",
+          "observed": "",
+          "description": "Aviso proforma preliminar móvil"
+        },
+        {
+          "id": "S29",
+          "status": "PASS",
+          "observed": "",
+          "description": "Detalle no sticky abierto"
+        },
+        {
+          "id": "S30",
+          "status": "PASS",
+          "observed": "",
+          "description": "Detalle cerrado"
+        },
+        {
+          "id": "S31",
+          "status": "PASS",
+          "observed": "",
+          "description": "TOEIC manipulado rechazado antes de envío"
+        }
+      ],
+      "errors": []
+    },
+    "timers": {
+      "suite": "real wall-time AbortController in Chrome, delayed mock 100 seconds, no external request",
+      "total": 2,
+      "pass": 2,
+      "fail": 0,
+      "results": [
+        {
+          "id": "T01",
+          "status": "PASS",
+          "observed": {
+            "ms": 45190
+          }
+        },
+        {
+          "id": "T02",
+          "status": "PASS",
+          "observed": {
+            "ms": 90048
+          }
+        }
+      ],
+      "errors": []
+    },
+    "documentCapture": {
+      "suite": "real three synthetic files through DocumentCapture and mock submit",
+      "total": 2,
+      "pass": 2,
+      "fail": 0,
+      "results": [
+        {
+          "id": "DOC-1",
+          "status": "PASS",
+          "observed": ""
+        },
+        {
+          "id": "DOC-2",
+          "status": "PASS",
+          "observed": ""
+        }
+      ],
+      "errors": []
+    },
+    "statics": [
+      {
+        "id": "STATIC-WEBP",
+        "status": "PASS",
+        "files": [
+          {
+            "file": "assets/inscripcion/financia_equipo_319_thumb.webp",
+            "sha256": "7969999ef90c262fc2cebd84f4b81b58c390969555a7fd3b70f1c1c42c5f2e24",
+            "bytes": 18242
+          },
+          {
+            "file": "assets/inscripcion/financia_equipo_360_thumb.webp",
+            "sha256": "79aa551952c9c97e84acb9af3115c069ed72e67667a0e9067d5033449399acac",
+            "bytes": 18810
+          }
+        ]
+      },
+      {
+        "id": "STATIC-CACHE",
+        "status": "PASS",
+        "version": "INS830A20261202"
+      },
+      {
+        "id": "STATIC-OBSERVER",
+        "status": "PASS",
+        "detail": "removed MutationObserver; no test hook in production; CONAPE=false"
+      }
+    ]
+  },
+  "payloadComparison": {
+    "base": "fe007f7",
+    "cases": [
+      {
+        "name": "CONAPE disponible",
+        "fields": 41,
+        "equal": true,
+        "differences": [],
+        "conape": {
+          "conape_equipo": "LAPTOP_360",
+          "conape_equipo_paquete": "Financia tu equipo 360 · ₡360 000",
+          "conape_sostenimiento": "40000",
+          "conape_sostenimiento_monto": 40000,
+          "conape_toeic": true,
+          "conape_toeic_monto": 136730,
+          "toeic_monto": 136730
+        }
+      },
+      {
+        "name": "PROPIO Impacta",
+        "fields": 41,
+        "equal": true,
+        "differences": [],
+        "conape": {
+          "conape_equipo": "NINGUNO",
+          "conape_equipo_paquete": "No solicitada",
+          "conape_sostenimiento": "NO",
+          "conape_sostenimiento_monto": 0,
+          "conape_toeic": false,
+          "conape_toeic_monto": 0,
+          "toeic_monto": 0
+        }
+      },
+      {
+        "name": "CONAPE no disponible / elección no",
+        "fields": 41,
+        "equal": true,
+        "differences": [],
+        "conape": {
+          "conape_equipo": "LAPTOP_360",
+          "conape_equipo_paquete": "Financia tu equipo 360 · ₡360 000",
+          "conape_sostenimiento": "40000",
+          "conape_sostenimiento_monto": 40000,
+          "conape_toeic": false,
+          "conape_toeic_monto": 0,
+          "toeic_monto": 0
+        }
+      }
+    ],
+    "invalidForcedState": {
+      "differences": [
+        "conape_toeic_monto",
+        "toeic_monto"
+      ],
+      "before": {
+        "conape_toeic_monto": 137000,
+        "toeic_monto": 137000
+      },
+      "after": {
+        "conape_toeic_monto": 0,
+        "toeic_monto": 0
+      },
+      "note": "forced state is rejected by validateBeforeSubmit; comparison only of construction"
+    },
+    "scope": "source payload extraction, simulated; no live calls"
+  },
+  "captures": {
+    "total": 16,
+    "expected": 16,
+    "captures": [
+      {
+        "file": "OFF_PASO1_320.png",
+        "width": 320,
+        "height": 640,
+        "scrollWidth": 320,
+        "step": "PASO 1",
+        "selection": null,
+        "bar": null,
+        "target": true,
+        "pngWidth": 320,
+        "pngHeight": 1754,
+        "bytes": 114319,
+        "sha256": "c82769fe8fbe3153753927cbae08aa0430f945cd3b18d309285ca30580c274ed"
+      },
+      {
+        "file": "OFF_PASO5_320.png",
+        "width": 320,
+        "height": 640,
+        "scrollWidth": 320,
+        "step": "PASO 5",
+        "selection": null,
+        "bar": null,
+        "target": true,
+        "pngWidth": 320,
+        "pngHeight": 1823,
+        "bytes": 110048,
+        "sha256": "c18a7c11179e1f61bb060dbff7b1bbae6f434861355379beadb2de5fe305b2cf"
+      },
+      {
+        "file": "ON_CONAPE_P1_320.png",
+        "width": 320,
+        "height": 640,
+        "scrollWidth": 320,
+        "step": "PASO 4",
+        "selection": "Pregunta 1 de 3",
+        "bar": 56,
+        "target": true,
+        "pngWidth": 320,
+        "pngHeight": 3067,
+        "bytes": 268320,
+        "sha256": "42074d79cb5663aa3e142956323fd1c59b1fb3f32b71456cc7c2e50bc9356ee6"
+      },
+      {
+        "file": "ON_CONAPE_RESUMEN_320.png",
+        "width": 320,
+        "height": 640,
+        "scrollWidth": 320,
+        "step": "PASO 4",
+        "selection": null,
+        "bar": 56,
+        "target": true,
+        "pngWidth": 320,
+        "pngHeight": 2568,
+        "bytes": 186750,
+        "sha256": "f7daea7dfc95a5a3e20157ab3934946623a7b7510d8b051978a5b11ce601fe8c"
+      },
+      {
+        "file": "OFF_PASO1_390.png",
+        "width": 390,
+        "height": 844,
+        "scrollWidth": 390,
+        "step": "PASO 1",
+        "selection": null,
+        "bar": null,
+        "target": true,
+        "pngWidth": 390,
+        "pngHeight": 1505,
+        "bytes": 112413,
+        "sha256": "01a54e039799c5aadae9edf7e790eeea04b127f6ff490bec6312ea2a78f78381"
+      },
+      {
+        "file": "OFF_PASO5_390.png",
+        "width": 390,
+        "height": 844,
+        "scrollWidth": 390,
+        "step": "PASO 5",
+        "selection": null,
+        "bar": null,
+        "target": true,
+        "pngWidth": 390,
+        "pngHeight": 1710,
+        "bytes": 114623,
+        "sha256": "c1272aadc7d9a73f4254aed5b21e2a1312a09edcc2544a7d94589207ffd398ba"
+      },
+      {
+        "file": "ON_CONAPE_P1_390.png",
+        "width": 390,
+        "height": 844,
+        "scrollWidth": 390,
+        "step": "PASO 4",
+        "selection": "Pregunta 1 de 3",
+        "bar": 56,
+        "target": true,
+        "pngWidth": 390,
+        "pngHeight": 2855,
+        "bytes": 285237,
+        "sha256": "a625c70d8a6dbe33c509428b9455dbbb823525b546cf84862a8271a0474c6fcb"
+      },
+      {
+        "file": "ON_CONAPE_RESUMEN_390.png",
+        "width": 390,
+        "height": 844,
+        "scrollWidth": 390,
+        "step": "PASO 4",
+        "selection": null,
+        "bar": 56,
+        "target": true,
+        "pngWidth": 390,
+        "pngHeight": 2380,
+        "bytes": 196754,
+        "sha256": "b118359d4b5fac675175260a60f6367c97efaa10cf1f7664bd9fbd1c0bdb7684"
+      },
+      {
+        "file": "OFF_PASO1_768.png",
+        "width": 768,
+        "height": 1024,
+        "scrollWidth": 768,
+        "step": "PASO 1",
+        "selection": null,
+        "bar": null,
+        "target": true,
+        "pngWidth": 768,
+        "pngHeight": 1302,
+        "bytes": 152310,
+        "sha256": "e04fa38e385bf66b2ed9f6a88a1694cda433d899c9629646686e60cf97392ea6"
+      },
+      {
+        "file": "OFF_PASO5_768.png",
+        "width": 768,
+        "height": 1024,
+        "scrollWidth": 768,
+        "step": "PASO 5",
+        "selection": null,
+        "bar": null,
+        "target": true,
+        "pngWidth": 768,
+        "pngHeight": 1387,
+        "bytes": 151564,
+        "sha256": "ac7b7ab8949f1d1af2f8fdaad26b233a03f6a35d8657e78b4c6b47ff1249c173"
+      },
+      {
+        "file": "ON_CONAPE_P1_768.png",
+        "width": 768,
+        "height": 1024,
+        "scrollWidth": 768,
+        "step": "PASO 4",
+        "selection": "Pregunta 1 de 3",
+        "bar": 190.78125,
+        "target": true,
+        "pngWidth": 768,
+        "pngHeight": 2291,
+        "bytes": 336262,
+        "sha256": "cd5ec74a835ef602589be902d3927c3caa97c3716c65a3335e959e54ed9ce044"
+      },
+      {
+        "file": "ON_CONAPE_RESUMEN_768.png",
+        "width": 768,
+        "height": 1024,
+        "scrollWidth": 768,
+        "step": "PASO 4",
+        "selection": null,
+        "bar": 190.78125,
+        "target": true,
+        "pngWidth": 768,
+        "pngHeight": 2002,
+        "bytes": 272546,
+        "sha256": "b786dddf0b7d4206d57779961747a90069ab5e451737806190f5cb189dc50cf3"
+      },
+      {
+        "file": "OFF_PASO1_1280.png",
+        "width": 1280,
+        "height": 1000,
+        "scrollWidth": 1280,
+        "step": "PASO 1",
+        "selection": null,
+        "bar": null,
+        "target": true,
+        "pngWidth": 1280,
+        "pngHeight": 1109,
+        "bytes": 168686,
+        "sha256": "87d4faa184786b12da71cf2333dee19716c3257685af0e42110b509fc60cf063"
+      },
+      {
+        "file": "OFF_PASO5_1280.png",
+        "width": 1280,
+        "height": 1000,
+        "scrollWidth": 1280,
+        "step": "PASO 5",
+        "selection": null,
+        "bar": null,
+        "target": true,
+        "pngWidth": 1280,
+        "pngHeight": 1259,
+        "bytes": 141171,
+        "sha256": "a6c7ffa3c6e4531074e9fb20f8c0c5710b4b051d5c77169241f4ea1ffb1e2f42"
+      },
+      {
+        "file": "ON_CONAPE_P1_1280.png",
+        "width": 1280,
+        "height": 1000,
+        "scrollWidth": 1280,
+        "step": "PASO 4",
+        "selection": "Pregunta 1 de 3",
+        "bar": 190.78125,
+        "target": true,
+        "pngWidth": 1280,
+        "pngHeight": 1952,
+        "bytes": 336815,
+        "sha256": "61d7bfa7b13e5d955846c800dad6bbf2464e9a7070209568a27b8fd11de4c334"
+      },
+      {
+        "file": "ON_CONAPE_RESUMEN_1280.png",
+        "width": 1280,
+        "height": 1000,
+        "scrollWidth": 1280,
+        "step": "PASO 4",
+        "selection": null,
+        "bar": 190.78125,
+        "target": true,
+        "pngWidth": 1280,
+        "pngHeight": 1663,
+        "bytes": 258123,
+        "sha256": "2ae15e08e135b734b68aafce675efd0107825db58f27c05cc9934bc9e48c827e"
+      }
+    ],
+    "scope": "actual Puppeteer viewport, full-page screenshots; OFF for steps 1/5, ON for wizard only; no real data"
+  },
+  "manifest": {
+    "parent": "fe007f758f0655f7c023f8b5976f3f45883a4756",
+    "sourceSHA256": "e76f01dd70c617606c3e7efba614cd10e08d7ed5a56ba0e0310ca84382badb87",
+    "cssSHA256": "f08d6bd1d48ead6f13d80d9403dbd201d413abff3bd9cdf42e0f4ba44cc04b75",
+    "demoSHA256": "ac64f9c94dbdb1d8b4bf2485213ca2b55450d72bb142990c57f603c6837f5c47",
+    "productionFlag": false,
+    "localFlag": true,
+    "scope": "Full app; simulated fetch; test hook only in INS830A_ON/OFF; independent demo"
+  },
+  "sourceFiles": [
+    {
+      "file": "src/inscripcion.jsx",
+      "sha256": "e76f01dd70c617606c3e7efba614cd10e08d7ed5a56ba0e0310ca84382badb87",
+      "bytes": 88151
+    },
+    {
+      "file": "styles/inscripcion.css",
+      "sha256": "f08d6bd1d48ead6f13d80d9403dbd201d413abff3bd9cdf42e0f4ba44cc04b75",
+      "bytes": 42848
+    },
+    {
+      "file": "inscripcion.html",
+      "sha256": "3adec9ce1f3f8e18ea301365f029b335e6e4e46e18aa83be74de7e3b63727690",
+      "bytes": 1124
+    },
+    {
+      "file": "assets/inscripcion/financia_equipo_319_thumb.webp",
+      "sha256": "7969999ef90c262fc2cebd84f4b81b58c390969555a7fd3b70f1c1c42c5f2e24",
+      "bytes": 18242
+    },
+    {
+      "file": "assets/inscripcion/financia_equipo_360_thumb.webp",
+      "sha256": "79aa551952c9c97e84acb9af3115c069ed72e67667a0e9067d5033449399acac",
+      "bytes": 18810
+    }
+  ],
+  "testScriptsLocal": [
+    {
+      "file": "build_ins830a.cjs",
+      "sha256": "618880337c03e5f51de7fd0ddad7c9ed19255e641911aee94cf833ac588ee95d"
+    },
+    {
+      "file": "qa_ins830a_claude.cjs",
+      "sha256": "d339f5afd3b379fb0ca683786f6536f883527cb2ce2f6f7476b68f382d228fd2"
+    },
+    {
+      "file": "qa_ins830a_regression.cjs",
+      "sha256": "a6b5971ac39e3587cf4e6d076790ec58264b0f54131002a50d56d3f7879157a1"
+    },
+    {
+      "file": "qa_ins830a_supplement.cjs",
+      "sha256": "8c93138cb6053e7bc2594c5e5ea15c733798323338e844b938a7a5262cac1f9d"
+    },
+    {
+      "file": "qa_ins830a_timer.cjs",
+      "sha256": "7c3a42b3828ca97998322fcb1f2c2ec584eab91137966f982910fd40014027e4"
+    },
+    {
+      "file": "qa_ins830a_capture.cjs",
+      "sha256": "85ddcf07da84a47c9e5f4dbd1e58d8c1d93d964f6173eeddc8b1f926a68deca7"
+    },
+    {
+      "file": "qa_ins830a_scan.cjs",
+      "sha256": "c6c4b7ce148c35a04a5699dc67097774f99f78ef3b63a0c1ea7fa80d05203c9a"
+    },
+    {
+      "file": "compare_ins830a.cjs",
+      "sha256": "285e615baf2544b9dd6a7be429f31b36aa4088b2263c81c2ee29cd736a91a807"
+    }
+  ],
+  "notes": [
+    "Claude Playwright annex ported to Puppeteer because Playwright not installed in G3; fixed denominator 31, TOEIC-2 always exercised, touch hit test requires actual element target.",
+    "ENV-5 is expected FAIL until Block B; not a frontend closure or consent persistence.",
+    "33 adapted historical checks, 3 duplicate screenshot controls not counted; overlapping suites not summed as unique.",
+    "Initial mobile harness failed to select visible button; explicit center scroll and actual hit check corrected harness. Final annex 30/31.",
+    "Capture setup uses test hook for Step 5 and desktop navigation followed by actual mobile viewport resize. Full-page captures may show sticky banner/bar displaced; measured real viewport and hit-test separately.",
+    "Guardian ID validation requires national nine-digit cedula in absence of separate tutor ID type; institutional review needed for foreign guardian and consent.",
+    "Physical iOS/Android and screen reader not certified. No audit of live backend. Timeout cancels browser request, not server execution. Block B/C and INS-17 remain pending."
+  ]
+}

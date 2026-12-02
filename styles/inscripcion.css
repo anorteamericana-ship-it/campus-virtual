@@ -303,7 +303,6 @@ input:disabled,select:disabled,textarea:disabled{background:#f4f0e8;color:#95877
   .ins-success{grid-template-columns:1fr}
 }
 
-
 /* F98.4-Z6-IP3C · Limpieza de entrada y Paso 2 móvil */
 .ins-hero-compact{
   border-bottom-left-radius:24px;
@@ -422,7 +421,6 @@ input:disabled,select:disabled,textarea:disabled{background:#f4f0e8;color:#95877
   }
 }
 
-
 /* F98.4-Z6-IP3D · CONAPE visual */
 .conape-panel{
   background:linear-gradient(180deg,#FBF8F1 0%, #FFFFFF 100%);
@@ -454,53 +452,12 @@ input:disabled,select:disabled,textarea:disabled{background:#f4f0e8;color:#95877
   border-radius:999px;
 }
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 @media (max-width:620px){
   .ins-conape-title{
     flex-direction:column;
   }
 
-
-
-
-
-
-
-
 }
-
-
-
-
-
-
-
-
-
 
 .ins-review-head{
   display:flex;
@@ -540,24 +497,6 @@ input:disabled,select:disabled,textarea:disabled{background:#f4f0e8;color:#95877
   }
 }
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 .ins-beca-card.mujer{
   border-color:#B77BE8;
   background:linear-gradient(180deg,#FFFFFF 0%, #F8EEFF 100%);
@@ -586,12 +525,6 @@ input:disabled,select:disabled,textarea:disabled{background:#f4f0e8;color:#95877
   color:#A81E15;
 }
 
-
-
-
-
-
-
 /* F98.4-Z6-IP3H · orden de pago, brillo elegante y limpieza visual */
 .ins-choice.finance.academy-pay{
   border-color:#D7B55B;
@@ -615,8 +548,6 @@ input:disabled,select:disabled,textarea:disabled{background:#f4f0e8;color:#95877
   background:var(--info-bg);
   box-shadow:0 18px 38px rgba(0,47,108,.16);
 }
-
-
 
 .ins-beca-card.selected{
   border-color:#C68D14;
@@ -646,8 +577,6 @@ input:disabled,select:disabled,textarea:disabled{background:#f4f0e8;color:#95877
   display:none;
 }
 
-
-
 /* F98.4-Z6-IP3J · evitar textos viejos de porcentaje en becas */
 .ins-beca-card:not(.mujer).selected{
   border-color:#C68D14;
@@ -659,7 +588,6 @@ input:disabled,select:disabled,textarea:disabled{background:#f4f0e8;color:#95877
 .ins-beca-card:not(.mujer).selected .ins-beca-top b{
   color:#C68D14;
 }
-
 
 /* CS21A144 · selector cámara/archivo + PDF identidad generado */
 .ins-doc-panel{margin:14px 0 18px;padding:18px;border:1px solid var(--line);border-radius:24px;background:var(--surface-2)}
@@ -679,7 +607,6 @@ input:disabled,select:disabled,textarea:disabled{background:#f4f0e8;color:#95877
 .ins-upload .ins-upload-remove{border:0;border-radius:12px;background:rgba(0,0,0,.06);padding:9px;font-weight:800;color:var(--ink-2)}
 .ins-file-hidden{display:none!important}
 @media (max-width:760px){.ins-id-sides{grid-template-columns:1fr}.ins-upload-choices{grid-template-columns:1fr}.ins-doc-panel{padding:14px}.ins-doc-panel-head{align-items:flex-start}}
-
 
 /* CS21A150 ? DocumentCapture integrado */
 .ins-capture{
@@ -906,7 +833,6 @@ input:disabled,select:disabled,textarea:disabled{background:#f4f0e8;color:#95877
   .ins-capture-actions{grid-template-columns:1fr}
 }
 
-
 /* CONAPE: asistente de extras, una pregunta a la vez. */
 .ins-conape-wizard,.ins-conape-summary{display:grid;gap:12px}
 .ins-conape-wizard h4,.ins-conape-summary h4{margin:0;color:var(--an-navy);font-size:clamp(19px,3vw,25px);line-height:1.25}
@@ -929,11 +855,8 @@ input:disabled,select:disabled,textarea:disabled{background:#f4f0e8;color:#95877
 .ins-conape-choice-status{flex-shrink:0;font-size:12px;font-weight:700;color:var(--an-navy)}
 .ins-conape-choice[aria-pressed=true] .ins-conape-choice-status{color:#245f28}
 .ins-conape-equipment-photo{position:relative;display:block;width:130px;flex:0 0 130px;overflow:hidden;background:#fff;border-radius:9px}
-.ins-conape-equipment-photo img{position:absolute;max-width:none;height:auto;display:block}
-.ins-conape-equipment-photo.basic{aspect-ratio:660/540}
-.ins-conape-equipment-photo.basic img{width:253.33%;left:-119.7%;top:-20.37%}
-.ins-conape-equipment-photo.premium{aspect-ratio:840/635}
-.ins-conape-equipment-photo.premium img{width:199.05%;left:-11.9%;top:-26.77%}
+.ins-conape-equipment-photo img{width:100%;height:auto;display:block}
+
 .ins-conape-nav{display:flex;justify-content:flex-end;gap:10px}
 .ins-conape-nav button,.ins-conape-summary button{min-height:44px}
 .ins-conape-nav .ins-btn.primary{background:var(--an-navy);color:#fff;box-shadow:none}
@@ -955,7 +878,7 @@ input:disabled,select:disabled,textarea:disabled{background:#f4f0e8;color:#95877
   .ins-conape-equipment-photo{flex:0 0 100%;width:100%;max-width:220px}
   .ins-conape-choice-copy{flex:1 1 125px}
   .ins-conape-choice-status{font-size:11px}
-  .ins-conape-proforma{position:sticky;bottom:12px;padding:12px}
+  .ins-conape-proforma{position:sticky;bottom:12px;padding:8px}
   .ins-conape-total b{font-size:18px}
 }
 
@@ -972,3 +895,20 @@ input:disabled,select:disabled,textarea:disabled{background:#f4f0e8;color:#95877
 .ins-requirement-state{flex-shrink:0;color:#4d565f;font-size:11px;font-weight:700}
 .ins-requirement.confirmed .ins-requirement-state{color:#245f28}
 @media(max-width:640px){.ins-requirement{flex-wrap:wrap}.ins-requirement-copy{flex:1 1 calc(100% - 36px)}.ins-requirement-state{margin-left:32px}}
+.ins-conape-desktop-detail{display:grid;gap:10px}
+.ins-conape-mobile-line,.ins-conape-mobile-detail{display:none}
+.ins-conape-equipment-photo{aspect-ratio:auto;overflow:visible}
+.ins-group-card:disabled{cursor:not-allowed;opacity:.7}
+@media(max-width:640px){
+  html:has(.conape-panel){scroll-behavior:auto;scroll-padding-bottom:76px}
+  .conape-panel{padding-bottom:76px}
+  .ins-conape-proforma{position:sticky;bottom:12px;padding:6px 8px;min-height:48px;max-height:64px;margin-bottom:12px;z-index:3}
+  .ins-conape-proforma-top,.ins-conape-desktop-detail{display:none}
+  .ins-conape-mobile-line{display:flex;align-items:center;gap:5px;justify-content:space-between}
+  .ins-conape-mobile-line strong{font-size:11px;line-height:1.25}
+  .ins-conape-mobile-line button{font:inherit;font-size:11px;font-weight:700;white-space:nowrap;border:0;border-radius:8px;background:white;color:#002f6c;min-height:44px;padding:5px 6px}
+  .ins-conape-mobile-detail:not([hidden]){display:grid;gap:10px;padding:12px;background:#002f6c;color:white;border-radius:12px}
+  .ins-conape-choice,.ins-conape-nav button{scroll-margin-bottom:76px}
+}
+.ins-conape-mobile-notice{display:none}
+@media(max-width:640px){.ins-conape-mobile-notice{display:block;margin:0 0 12px;font-size:12px;color:var(--ink-2);line-height:1.4}}
