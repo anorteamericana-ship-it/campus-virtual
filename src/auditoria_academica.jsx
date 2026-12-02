@@ -1226,13 +1226,13 @@ function AAEditarLeccion({ leccion, estudiantes, matriz, codGrupo, nivel, supera
     const calls = [];
     if (cambios.cambioRetro.length) {
       calls.push(window.fetchEditarRetroPCCerrada({
-        tipo: 'retro', cod_grupo: codGrupo, leccion_num: leccionNum,
+        tipo: 'retro', cod_grupo: codGrupo, nivel, riel: 'curso', leccion_num: leccionNum,
         lista: cambios.cambioRetro, editado_por: superadminNombre,
       }));
     }
     if (cambios.cambioPC.length) {
       calls.push(window.fetchEditarRetroPCCerrada({
-        tipo: 'pc', cod_grupo: codGrupo, leccion_num: leccionNum,
+        tipo: 'pc', cod_grupo: codGrupo, nivel, riel: 'curso', leccion_num: leccionNum,
         lista: cambios.cambioPC, editado_por: superadminNombre,
       }));
     }

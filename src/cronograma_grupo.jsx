@@ -3946,7 +3946,7 @@ function ModalEditarCerrada({ selLec, codGrupo, nivel, superadminNombre, onCerra
       calls.push(
         window.fetchEditarRetroPCCerrada({
           tipo: 'retro',
-          cod_grupo: codGrupo,
+          cod_grupo: codGrupo, nivel, riel: 'curso',
           leccion_num: leccionNum,
           lista: cambios.cambioRetro,
           editado_por: superadminNombre,
@@ -3960,7 +3960,7 @@ function ModalEditarCerrada({ selLec, codGrupo, nivel, superadminNombre, onCerra
       calls.push(
         window.fetchEditarRetroPCCerrada({
           tipo: 'pc',
-          cod_grupo: codGrupo,
+          cod_grupo: codGrupo, nivel, riel: 'curso',
           leccion_num: leccionNum,
           lista: cambios.cambioPC,
           editado_por: superadminNombre,
