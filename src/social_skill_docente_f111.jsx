@@ -174,4 +174,13 @@ function SocialSkillDocenteF111(props){
   if(props?.enabled!==true||typeof props.transport!=='function'||typeof props.rosterProvider!=='function')return null;
   return <SocialSkillDocenteV2F111 {...props}/>;
 }
-// Unmounted by design; no global registration or automatic requests.
+// COORD56 candidate transport. No automatic requests, no client-supplied token or route.
+async function postSocialSkillCandidateF111(fn,data){
+  if(window.F111_SOCIALSKILL_V2_CANDIDATE_ENABLED!==true||!['socialSkillConsultarF111','socialSkillGuardarBorradorF111','socialSkillPublicarF111'].includes(fn)||typeof postCampusData!=='function')return {ok:false,error:'socialskill_no_habilitado'};
+  const safe={};
+  for(const k of ['cod_grupo','nivel','cod_estudiante','modo','puntos','comentario','confirmar','request_id','borrador_event_id'])if(Object.prototype.hasOwnProperty.call(data||{},k))safe[k]=data[k];
+  try{return await postCampusData(fn,safe);}catch(_){return {ok:false,error:'red_o_tiempo_agotado'};}
+}
+function fetchSocialSkillRosterCandidateF111(grupo,nivel){
+  return postSocialSkillCandidateF111('socialSkillConsultarF111',{cod_grupo:grupo,nivel,modo:'padron'});
+}

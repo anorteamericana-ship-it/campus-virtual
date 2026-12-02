@@ -1971,6 +1971,11 @@ function VistaDocente({ cedulaOverride, nombreOverride } = {}) {
         onClickSinPC={abrirProgressCheckPendiente}
       />
 
+      {typeof SocialSkillDocenteF111==='function' && window.F111_SOCIALSKILL_V2_CANDIDATE_ENABLED===true && !cedulaOverride && !nombreOverride && (
+        <SocialSkillDocenteF111 enabled={true} calendario={calendario} pendientes={pendientes}
+          transport={postSocialSkillCandidateF111} rosterProvider={fetchSocialSkillRosterCandidateF111} />
+      )}
+
       <VDTabs value={tab} onChange={setTab} counts={counts} />
 
       {tab === 'proximas' && (
