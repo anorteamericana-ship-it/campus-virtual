@@ -1222,6 +1222,7 @@ function AAEditarLeccion({ leccion, estudiantes, matriz, codGrupo, nivel, supera
       setEstado('error'); setErrMsg('Acción restringida a superadmin.'); setConfirmar(false);
       return;
     }
+    if (cambios.cambioNota.length) { setEstado('error'); setErrMsg('Las notas requieren rectificación académica protegida. No se guardó ningún cambio; separá las correcciones de asistencia y comentarios.'); setConfirmar(false); return; }
     setEstado('guardando'); setErrMsg(''); setConfirmar(false);
     const calls = [];
     if (cambios.cambioRetro.length) {

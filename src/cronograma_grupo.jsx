@@ -3937,6 +3937,7 @@ function ModalEditarCerrada({ selLec, codGrupo, nivel, superadminNombre, onCerra
 
   const handleGuardar = async () => {
     if (enviando || !totalCambios) return;
+    if (cambios.cambioNota.length) { setErrEnvio('Las notas requieren rectificación académica protegida. No se guardó ningún cambio; separá las correcciones de asistencia y comentarios.'); return; }
     setEnviando(true); setErrEnvio('');
 
     const calls = [];
