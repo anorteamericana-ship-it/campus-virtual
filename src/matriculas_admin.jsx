@@ -629,6 +629,13 @@
               ]} />
             )}
 
+            <Section title="Perfil académico y laboral" val={val} editableOf={editableOf} onCh={onCh} fields={[
+              {k:'noveno_aprobado',label:'Noveno aprobado declarado',ro:true,al:['noveno_aprobado','NOVENO_APROBADO']},
+              {k:'nivel_academico',label:'Último nivel aprobado',ro:true,al:['nivel_academico','NIVEL_ACADEMICO']},
+              {k:'ocupacion_actual',label:'Ocupación actual',ro:true,al:['ocupacion_actual','OCUPACION_ACTUAL']},
+              {k:'estudio_actual',label:'Qué estudia',ro:true,al:['estudio_actual','ESTUDIO_ACTUAL']},
+              {k:'trabajo_actual',label:'En qué trabaja',ro:true,al:['trabajo_actual','TRABAJO_ACTUAL']},
+            ]}/>
             <Section title="Seguimiento" val={val} editableOf={editableOf} onCh={onCh} fields={[
               { k: 'como_entero', label: '¿Cómo se enteró?', al: ['como_entero', 'COMO_ENTERO'] },
               { k: 'asesor_ref', label: 'Asesor de referencia', al: ['asesor_ref', 'ASESOR_REF', 'asesor'] },

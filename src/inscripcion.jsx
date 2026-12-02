@@ -2,7 +2,17 @@
 // F98.4-Z6-IP3J · descripciones públicas de beca
 // Revisión orientada a experiencia comercial, guiado visual y mobile-first.
 
-const INS_VERSION = 'F98.4-Z6-IP5C-HOTFIX-SUPER94';
+const INS_VERSION = 'F111-INS2027-CONAPE-INS02';
+const INS_ACADEMIC_LEVELS = ["Noveno año aprobado", "Décimo año aprobado", "Educación diversificada completa sin bachillerato", "Bachillerato en educación media", "Técnico", "Universitario incompleto", "Diplomado universitario", "Bachillerato universitario", "Licenciatura", "Maestría o posgrado", "Doctorado"];
+const INS_OCCUPATIONS = ["Estudio", "Trabajo", "Estudio y trabajo", "Buscando empleo", "Actualmente no estudio ni trabajo"];
+function insProfileError(form){
+  if(form.noveno_aprobado!==true||!INS_ACADEMIC_LEVELS.includes(form.nivel_academico))return 'Debés tener noveno año aprobado o superior y seleccionar tu nivel académico.';
+  if(!INS_OCCUPATIONS.includes(form.ocupacion_actual))return 'Seleccioná tu ocupación actual.';
+  const valid=v=>typeof v==='string'&&v.trim().length>0&&v.trim().length<=200&&!/^[\s]*[=+@-]/.test(v)&&!/[\x00-\x1f]/.test(v);
+  if(['Estudio','Estudio y trabajo'].includes(form.ocupacion_actual)&&!valid(form.estudio_actual))return 'Indicá qué estás estudiando (máximo 200 caracteres).';
+  if(['Trabajo','Estudio y trabajo'].includes(form.ocupacion_actual)&&!valid(form.trabajo_actual))return 'Indicá en qué trabajás (máximo 200 caracteres).';
+  return '';
+}
 const INS_STORAGE_KEY = 'anorteam_inscripcion_ip5_draft';
 const INS_LEGACY_STORAGE_KEYS = Object.freeze(['anorteam_inscripcion_ip3_draft']);
 const INS_DRAFT_FIELDS = Object.freeze([
@@ -73,8 +83,8 @@ function fmtMoneyShort(v){
   return fmtMoney(n);
 }
 function conapeToeicAmount(group, form){
-  const n = Number(group?.toeic_monto || form?.toeic_monto || form?.conape_toeic_monto || 0);
-  return n > 0 ? n : 137000;
+  const n=Number(group?.toeic_monto||0);
+  return group?.toeic_disponible===true&&Number.isFinite(n)&&n>0?n:0;
 }
 const SOSTENIMIENTO_OPTIONS = [
   { value:'NO', label:'No solicito sostenimiento', amount:0 },
@@ -355,14 +365,13 @@ function useDraft(initial){
       });
       const saved=JSON.parse(localStorage.getItem(INS_STORAGE_KEY)||'{}');
       const draft=pickDraftFields(saved);
-      const pastBeca=clean(draft.beca || draft.beca_propio);
-      const keepImpacta=['IMPACTA','BECA_IMPACTA'].includes(becaKey(pastBeca));
+      // A new campaign never inherits previous payment or eligibility declarations.
       return {
         ...initial,
         ...draft,
-        financiamiento:'PROPIO',
-        beca:keepImpacta ? pastBeca : '',
-        beca_propio:keepImpacta ? pastBeca : '',
+        financiamiento:'CONAPE',
+        beca:'', beca_propio:'',
+        noveno_aprobado:false, nivel_academico:'', ocupacion_actual:'', estudio_actual:'', trabajo_actual:'',
         conape_toeic:false,
         conape_equipo:'NINGUNO',
         conape_sostenimiento:'NO',
@@ -398,7 +407,8 @@ const INITIAL_FORM = {
   tipo_id:'CEDULA_NACIONAL', cedula:'', nombre:'', clave:'', correo:'', whatsapp:'', telefono:'',
   sexo:'', provincia:'', canton:'', distrito:'', distrito_otro:'', direccion:'', fecha_nac:'', es_menor:false,
   tutor_nombre:'', tutor_cedula:'', tutor_correo:'', tutor_tel:'',
-  programa:'INA', modalidad:'', financiamiento:'PROPIO', beca:'', beca_propio:'',
+  programa:'INA', modalidad:'', financiamiento:'CONAPE', beca:'', beca_propio:'',
+  noveno_aprobado:false, nivel_academico:'', ocupacion_actual:'', estudio_actual:'', trabajo_actual:'',
   grupo_tentativo:'', conape_equipo:'NINGUNO', conape_toeic:false, conape_toeic_monto:0, toeic_monto:0,
   conape_sostenimiento:'NO', como_entero:'', asesor_ref:'', conocimientos_previos:'', aceptar_lista_espera:false,
   foto_ced_frente:'', foto_ced_dorso:'', foto_titulo:''
@@ -848,6 +858,7 @@ function CedulaStep({form,setForm,cedulaStatus,setCedulaStatus,setStep,setPadron
   const [err,setErr]=React.useState('');
   async function verify(){
     setBusy(true); setErr(''); setCedulaStatus(null);
+    if(form.noveno_aprobado!==true){setErr('Para esta apertura debés tener noveno año aprobado o superior.');setBusy(false);return;}
     const cedula = cedClean(form.cedula);
     if(!cedula){ setErr('Ingresá la cédula para continuar.'); setBusy(false); return; }
     setForm({cedula});
@@ -882,6 +893,8 @@ function CedulaStep({form,setForm,cedulaStatus,setCedulaStatus,setStep,setPadron
         <TextInput inputMode="numeric" autoComplete="off" value={form.cedula} onChange={v=>setForm({cedula:v})} onKeyDown={e=>{if(e.key==='Enter')verify();}} />
       </Field>
     </div>
+    <Alert>Requisito de ingreso: noveno año aprobado o superior. No se acepta sexto grado.</Alert>
+    <label className="ins-check"><input type="checkbox" checked={form.noveno_aprobado===true} onChange={e=>setForm({noveno_aprobado:e.target.checked})}/><span>Confirmo que tengo noveno año aprobado o superior y puedo presentar el documento correspondiente.</span></label>
     {err && <Alert type="error">{err}</Alert>}
     {cedulaStatus && !cedulaStatus.puedeContinuar && <Alert type="error">
       {motivo==='ESTUDIANTE_EXISTE' && 'Esta cédula ya aparece como estudiante activo. Iniciá sesión o contactá a la academia.'}
@@ -1023,6 +1036,7 @@ function DatosStep({form,setForm,setStep,padronName}){
     if(upper(form.distrito)==='OTRO' && !clean(form.distrito_otro)) missing.push('detalle del distrito');
     if(!clean(form.direccion)) missing.push('dirección exacta');
     if(form.es_menor && (!clean(form.tutor_nombre) || !clean(form.tutor_cedula) || !clean(form.tutor_tel))) missing.push('datos del encargado');
+    const profileError=insProfileError(form);if(profileError){setErr(profileError);return;}
     if(missing.length){ setErr('Falta completar: ' + missing.join(', ') + '.'); return; }
     setErr('');
     setStep(3);
@@ -1052,6 +1066,15 @@ function DatosStep({form,setForm,setStep,padronName}){
       <Field label="Teléfono del encargado" required><TextInput inputMode="tel" value={form.tutor_tel} onChange={v=>setForm({tutor_tel:onlyDigits(v)})} /></Field>
       <Field label="Correo del encargado"><TextInput type="email" value={form.tutor_correo} onChange={v=>setForm({tutor_correo:v})} /></Field>
     </div></div>}
+    <div className="ins-subcard">
+      <h3>Perfil académico y laboral</h3>
+      <div className="ins-grid two">
+        <Field label="¿Cuál es tu último nivel académico aprobado?" required><SelectInput value={form.nivel_academico} onChange={v=>setForm({nivel_academico:v})}><option value="">Seleccionar</option>{INS_ACADEMIC_LEVELS.map(v=><option key={v}>{v}</option>)}</SelectInput></Field>
+        <Field label="¿Cuál es tu ocupación actual?" required><SelectInput value={form.ocupacion_actual} onChange={v=>setForm({ocupacion_actual:v,estudio_actual:['Estudio','Estudio y trabajo'].includes(v)?form.estudio_actual:'',trabajo_actual:['Trabajo','Estudio y trabajo'].includes(v)?form.trabajo_actual:''})}><option value="">Seleccionar</option>{INS_OCCUPATIONS.map(v=><option key={v}>{v}</option>)}</SelectInput></Field>
+        {['Estudio','Estudio y trabajo'].includes(form.ocupacion_actual)&&<Field label="¿Qué estás estudiando?" required><TextInput maxLength={200} value={form.estudio_actual} onChange={v=>setForm({estudio_actual:v})}/></Field>}
+        {['Trabajo','Estudio y trabajo'].includes(form.ocupacion_actual)&&<Field label="¿En qué trabajás actualmente?" required><TextInput maxLength={200} value={form.trabajo_actual} onChange={v=>setForm({trabajo_actual:v})}/></Field>}
+      </div>
+    </div>
     {err && <Alert type="error">{err}</Alert>}
     <div className="ins-actions"><button type="button" className="ins-btn ghost" onClick={()=>setStep(1)}>Atrás</button><button type="button" className="ins-btn primary" onClick={next}>Continuar</button></div>
   </section>;
@@ -1111,14 +1134,13 @@ function FinanceStep({form,setForm,setStep,selectedGroup,becas,asesores}){
   const precioFinal = selectedImpacta && impactaPct > 0 && impactaPct < 100 && Number(selectedGroup?.precio_cuota) > 0
     ? Math.round(Number(selectedGroup.precio_cuota) * (1 - impactaPct / 100)) : null;
   const toeicAmount = conapeToeicAmount(selectedGroup, form);
-  const toeicAvailable = selectedGroup?.toeic_disponible || toeicAmount > 0;
+  const toeicAvailable = selectedGroup?.toeic_disponible===true && toeicAmount>0;
   const laptopSelected = isConapeEquipoSelected(form.conape_equipo);
   const sostenimientoSelected = isSostenimientoSelected(form.conape_sostenimiento);
 
   function next(){
     const missing=[];
-    if(!propio) missing.push('matrícula con la Academia');
-    if(!selectedImpacta) missing.push('Beca Impacta');
+    if(!conape) missing.push('financiamiento CONAPE');
     if(!clean(form.como_entero)) missing.push('cómo se enteró');
     if(!clean(form.conocimientos_previos)) missing.push('experiencia con el inglés');
     if(selectedGroup?.estado_cupo === 'LISTA_ESPERA' && !form.aceptar_lista_espera) missing.push('aceptación de lista de espera');
@@ -1127,13 +1149,12 @@ function FinanceStep({form,setForm,setStep,selectedGroup,becas,asesores}){
   }
 
   return <section className="ins-card ins-step-card">
-    <div className="ins-card-head"><span>Paso 4</span><h2>Opciones de pago</h2><p>Seleccioná Beca Impacta para aplicar al descuento en mensualidades.</p></div>
+    <div className="ins-card-head"><span>Paso 4</span><h2>Financiamiento CONAPE</h2><p>Inscripción abierta por tiempo limitado, sujeta a disponibilidad presupuestaria y aprobación.</p></div>
     <div className="ins-choice-grid finance-grid">
-      <button type="button" className={`ins-choice finance academy-pay ${propio?'selected':''}`} onClick={()=>setForm({financiamiento:'PROPIO'})}><i>🎓</i><strong>Matrícula con la Academia</strong><span>Solicitá Beca Impacta.</span></button>
-      <button type="button" className="ins-choice finance conape-pay is-disabled" disabled aria-disabled="true"><i>🏦</i><strong>Financiamiento CONAPE</strong><span>Temporalmente no disponible</span></button>
+      <button type="button" className="ins-choice finance conape-pay selected" onClick={()=>setForm({financiamiento:'CONAPE',beca:'',beca_propio:''})}><i>🏦</i><strong>Financiamiento CONAPE</strong><span>Única modalidad de pago de esta apertura.</span></button>
     </div>
 
-    {false && conape && <div className="ins-subcard conape-panel">
+    {conape && <div className="ins-subcard conape-panel">
       <div className="ins-conape-title">
         <div><h3>Opciones CONAPE</h3><p>Seleccioná lo que querés incluir en la propuesta. Admisiones valida condiciones, montos y disponibilidad antes de formalizar.</p></div>
         <span>{selectedGroup?.codigo || 'Grupo por confirmar'}</span>
@@ -1150,6 +1171,7 @@ function FinanceStep({form,setForm,setStep,selectedGroup,becas,asesores}){
                 <img src={opt.img} alt={opt.label} />
               </button>)}
             </div>
+            <button type="button" className="ins-btn ghost" onClick={()=>setForm({conape_equipo:'NINGUNO'})}>No solicito equipo</button>
             <small>El paquete elegido queda guardado en PROSPECTOS para distinguir la factura.</small>
           </div>
         </div>
@@ -1184,7 +1206,7 @@ function FinanceStep({form,setForm,setStep,selectedGroup,becas,asesores}){
             toeic_monto:!form.conape_toeic ? toeicAmount : 0
           })}
         >
-          Si el grupo trae un monto específico, se usa ese dato. Si no, se muestra el monto vigente de referencia.
+          Se utiliza el monto vigente configurado para el grupo seleccionado.
         </ConapeOptionCard>
       </div>
       <Alert>Estas opciones quedan como solicitud inicial. La propuesta final se confirma con admisiones antes de formalizar el proceso.</Alert>
@@ -1240,7 +1262,7 @@ function DocsStep({form,setForm,setStep}){
   return <section className="ins-card ins-step-card">
     <div className="ins-card-head">
       <span>Paso 5</span>
-      <h2>Documentaci?n importante</h2>
+      <h2>Documentación importante</h2>
       <p>Tomá las fotos ahora o elegí imágenes que ya tengas guardadas.</p>
     </div>
 
@@ -1272,15 +1294,15 @@ function DocsStep({form,setForm,setStep}){
 
     <div className="ins-doc-panel">
       <div className="ins-doc-panel-head">
-        <span>Título / último grado</span>
+        <span>Título o certificación de noveno año aprobado o superior</span>
         <strong>{form.foto_titulo ? '✓ Listo' : 'Obligatorio'}</strong>
       </div>
 
-      <p>Encuadrá el documento completo y confirmá la foto antes de continuar.</p>
+      <p>No se acepta sexto grado. Encuadrá el título o certificación que acredite noveno aprobado o superior y confirmá la foto.</p>
 
       <DocumentCapture
         kind="title"
-        label="Título / último grado"
+        label="Título o certificación de noveno o superior"
         value={form.foto_titulo}
         onChange={v=>setForm({foto_titulo:v})}
       />
@@ -1293,7 +1315,7 @@ function DocsStep({form,setForm,setStep}){
     {err && <Alert type="error">{err}</Alert>}
 
     <div className="ins-actions">
-      <button type="button" className="ins-btn ghost" onClick={()=>setStep(3)}>Atr?s</button>
+      <button type="button" className="ins-btn ghost" onClick={()=>setStep(3)}>Atrás</button>
       <button type="button" className="ins-btn primary" onClick={next}>Ver resumen</button>
     </div>
   </section>;
@@ -1324,6 +1346,9 @@ function ReviewStep({form,selectedGroup,setStep,onSubmit,submitting,error,becas}
         <SummaryRow label="Correo" value={form.correo}/>
         <SummaryRow label="WhatsApp" value={form.whatsapp}/>
         <SummaryRow label="Ubicación" value={[form.provincia, form.canton, upper(form.distrito)==='OTRO' ? form.distrito_otro : form.distrito].filter(Boolean).join(' · ')}/>
+        <SummaryRow label="Nivel académico" value={form.nivel_academico}/><SummaryRow label="Ocupación" value={form.ocupacion_actual}/>
+        {form.estudio_actual&&<SummaryRow label="Estudia" value={form.estudio_actual}/>}
+        {form.trabajo_actual&&<SummaryRow label="Trabaja" value={form.trabajo_actual}/>}
       </ReviewPanel>
       <ReviewPanel title="Curso" onEdit={()=>setStep(1)}>
         <SummaryRow label="Nivel" value={selectedGroup?.nivel}/>
@@ -1421,6 +1446,7 @@ function InscripcionApp(){
       if(groupCode){
         const found = list.find(g=>g.codigo === groupCode);
         if(found) setSelectedGroup(found);
+        else {setSelectedGroup(null);setForm({grupo_tentativo:'',conape_toeic:false,conape_toeic_monto:0,toeic_monto:0});}
       }
     }catch(e){ setGroupsError(inscripcionSafeUserError(e, 'No pudimos cargar los grupos disponibles. Intentá nuevamente.', 'getGruposInscripcion')); }
     finally{ setGroupsLoading(false); }
@@ -1461,9 +1487,9 @@ function InscripcionApp(){
     if(upper(form.distrito)==='OTRO' && !clean(form.distrito_otro)) return 'Escribí el distrito.';
     if(!clean(form.direccion) || !clean(form.fecha_nac) || !clean(form.sexo)) return 'Completá los datos personales obligatorios.';
     if(form.es_menor && (!clean(form.tutor_nombre) || !clean(form.tutor_cedula) || !clean(form.tutor_tel))) return 'Completá los datos del representante legal.';
-    if(upper(form.financiamiento) !== 'PROPIO') return 'El financiamiento CONAPE no está disponible en esta inscripción.';
-    const impactaElegible=(becas || []).find(b => b.key === 'BECA_IMPACTA' && b.disponible !== false && b.id === (form.beca || form.beca_propio));
-    if(!impactaElegible) return 'Seleccioná Beca Impacta en opciones de pago.';
+    if(upper(form.financiamiento) !== 'CONAPE') return 'Esta apertura admite únicamente CONAPE.';
+    if(form.conape_toeic&&!conapeToeicAmount(selectedGroup,form))return 'El TOEIC ya no está disponible para este horario.';
+    const profileError=insProfileError(form);if(profileError)return profileError;
     if(!clean(form.como_entero)) return 'Indicá cómo te enteraste.';
     if(!clean(form.conocimientos_previos)) return 'Seleccioná tu experiencia con el inglés.';
     if(!form.foto_ced_frente || !form.foto_ced_dorso || !form.foto_titulo) return 'Subí los tres documentos requeridos.';
@@ -1477,11 +1503,12 @@ function InscripcionApp(){
     setSubmitting(true); setSubmitError('');
     try{
       const finalDistrict = upper(form.distrito)==='OTRO' ? clean(form.distrito_otro) : form.distrito;
-      const selectedBecaId = clean(form.beca || form.beca_propio);
-      const selectedBeca = (becas || []).find(b => b.key === 'BECA_IMPACTA' && b.id === selectedBecaId && b.disponible !== false);
-      const becaVigente = upper(form.financiamiento)==='PROPIO' && selectedBeca ? selectedBeca.id : '';
+      const becaVigente = '';
       const payload = {
         ...form,
+        financiamiento:'CONAPE',
+        estudio_actual:['Estudio','Estudio y trabajo'].includes(form.ocupacion_actual)?clean(form.estudio_actual):'',
+        trabajo_actual:['Trabajo','Estudio y trabajo'].includes(form.ocupacion_actual)?clean(form.trabajo_actual):'',
         beca: becaVigente,
         beca_propio: becaVigente,
         distrito: finalDistrict,
@@ -1495,8 +1522,8 @@ function InscripcionApp(){
         modalidad: selectedGroup.modalidad || form.modalidad,
         grupo_tentativo: selectedGroup.codigo,
         conape_toeic: !!form.conape_toeic,
-        conape_toeic_monto: form.conape_toeic ? (selectedGroup.toeic_monto || form.conape_toeic_monto || conapeToeicAmount(selectedGroup, form)) : 0,
-        toeic_monto: form.conape_toeic ? (selectedGroup.toeic_monto || form.toeic_monto || conapeToeicAmount(selectedGroup, form)) : 0,
+        conape_toeic_monto: form.conape_toeic ? conapeToeicAmount(selectedGroup,form) : 0,
+        toeic_monto: form.conape_toeic ? conapeToeicAmount(selectedGroup,form) : 0,
         conape_equipo_paquete: conapeEquipoLabel(form.conape_equipo),
         conape_sostenimiento_monto: Number(form.conape_sostenimiento || 0) || 0,
         aceptar_lista_espera: !!form.aceptar_lista_espera,

@@ -450,6 +450,7 @@ function normalizarProspecto(P) {
     como_entero: g('COMO_ENTERO'),
     asesor_ref: g('ASESOR_REF'),
     conocimientos_previos: g('CONOCIMIENTOS_PREVIOS'),
+    noveno_aprobado:g('NOVENO_APROBADO'), nivel_academico:g('NIVEL_ACADEMICO'), ocupacion_actual:g('OCUPACION_ACTUAL'), estudio_actual:g('ESTUDIO_ACTUAL'), trabajo_actual:g('TRABAJO_ACTUAL'),
     estado_cuenta: g('ESTADO_CUENTA'),
     notas: Array.isArray(notasRaw) ? notasRaw : [],
     etapa: etapa,
