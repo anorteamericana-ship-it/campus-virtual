@@ -42,7 +42,7 @@ async function insPost(fn,payload={}){
  try{
   const res=await fetch(insUrl(),{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({fn,...payload}),signal:controller.signal});
   let json;try{json=JSON.parse(await res.text());}catch(e){if(controller.signal.aborted)throw e;throw new Error('Respuesta inválida del servidor.');}
-  if(!json||json.ok===false){const e=new Error('Solicitud rechazada');e.codes=[json?.error,json?.mensaje].map(v=>String(v||'').trim().toLowerCase());throw e;}return json;
+  if(!json||json.ok===false){const e=new Error('Solicitud rechazada');e.codes=[json?.error,json?.mensaje,json?.estado_cupo].map(v=>String(v||'').trim().toLowerCase());throw e;}return json;
  }catch(e){if(controller.signal.aborted){const error=new Error(INS_TIMEOUT_MSG);error.timeout=true;throw error;}throw e;}finally{clearTimeout(timer);}
 }
 function inscripcionSafeUserError(raw,fallback,context){
@@ -51,7 +51,7 @@ function inscripcionSafeUserError(raw,fallback,context){
   if(['cedula_duplicada_prospecto','cedula_duplicada_datos','cedula_duplicada_usuario'].includes(code))return INS_ERROR_MESSAGES.cedula_duplicada_prospecto;
   if(Object.prototype.hasOwnProperty.call(INS_ERROR_MESSAGES,code))return INS_ERROR_MESSAGES[code];
   if(/grupo.*(?:cerrad|no.disponible)|horario.*cerrad/.test(code))return INS_ERROR_MESSAGES.grupo_cerrado;
-  if(/lista.de.espera|lista_espera/.test(code))return INS_ERROR_MESSAGES.lista_espera;
+  if(/lista.de.espera|lista_espera|reservas/.test(code))return INS_ERROR_MESSAGES.lista_espera;
   if(/beca.*(?:sin.cupo|agotad)/.test(code))return INS_ERROR_MESSAGES.beca_sin_cupo;
  }
  console.warn('[inscripcion] '+context+' request failed');return fallback;
@@ -850,15 +850,21 @@ function insAge(value){
   const p=Object.fromEntries(new Intl.DateTimeFormat('en-CA',{timeZone:'America/Costa_Rica',year:'numeric',month:'numeric',day:'numeric'}).formatToParts(new Date()).map(x=>[x.type,x.value]));
   return +p.year-y-((+p.month<mo||(+p.month===mo&&+p.day<day))?1:0);
 }
+function insNormId(type,value){return type==='PASAPORTE'?upper(value).replace(/[\s-]/g,''):onlyDigits(value);}
+function insNormTutorId(value){return upper(value).replace(/[\s-]/g,'');}
+function insValidTutorId(value){const v=insNormTutorId(value);return ['CEDULA_NACIONAL','DIMEX','PASAPORTE'].some(type=>insValidId(type,v));}
 function insValidId(type,value){const v=clean(value);return type==='CEDULA_NACIONAL'?/^\d{9}$/.test(v):type==='DIMEX'?/^\d{11,12}$/.test(v):type==='PASAPORTE'?/^[A-Za-z0-9]{5,20}$/.test(v):false;}
 function insValidEmail(v){return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(clean(v));}
-function insValidPhone(v){return /^(?:\d{8}|\+\d{8,15})$/.test(clean(v));}
+function insNormPhone(v){return clean(v).replace(/[\s().-]/g,'');}
+function insValidPhone(v){return /^(?:\d{8}|\+\d{8,15})$/.test(insNormPhone(v));}
+function insPhonePayload(v){const n=insNormPhone(v);return /^\+506\d{8}$/.test(n)?n.slice(4):onlyDigits(n);}
 function insPersonalError(form){
   const age=insAge(form.fecha_nac);
   if(age===null||age<12||age>100)return 'Ingresá una fecha de nacimiento válida (edad de 12 a 100 años).';
   if(!insValidEmail(form.correo))return 'Ingresá un correo electrónico válido.';
   if(!insValidPhone(form.whatsapp))return 'Ingresá un WhatsApp válido: 8 dígitos o + seguido de 8 a 15 dígitos.';
-  if(age<18&&(!clean(form.tutor_nombre)||!insValidId('CEDULA_NACIONAL',form.tutor_cedula)||!insValidPhone(form.tutor_tel)||form.confirm_encargado!==true))return 'Completá los datos válidos del encargado legal y confirmá su autorización.';
+  if(clean(form.telefono)&&!insValidPhone(form.telefono))return 'Ingresá un teléfono adicional válido.';
+  if(age<18&&(!clean(form.tutor_nombre)||!insValidTutorId(form.tutor_cedula)||!insValidPhone(form.tutor_tel)||form.confirm_encargado!==true))return 'Completá los datos válidos del encargado legal y confirmá su autorización.';
   return '';
 }
 function insGroupEligible(g,form){return !!g&&(upper(g.programa)!=='INA'||form.tipo_id==='CEDULA_NACIONAL');}
@@ -873,25 +879,41 @@ function CedulaStep({form,setForm,cedulaStatus,setCedulaStatus,setStep,setPadron
   const busyRef=React.useRef(false),latest=React.useRef(form),mounted=React.useRef(true);
   React.useEffect(()=>{mounted.current=true;return()=>{mounted.current=false;};},[]);
   const [identityNotice,setIdentityNotice]=React.useState('');
+  const [pendingIdentity,setPendingIdentity]=React.useState(null);
+  const identityDataFields=['nombre','correo','whatsapp','telefono','sexo','provincia','canton','distrito','distrito_otro','direccion','fecha_nac','tutor_nombre','tutor_cedula','tutor_correo','tutor_tel','foto_ced_frente','foto_ced_dorso','foto_titulo'];
   latest.current=form;
   const identityKey=(type,id)=>type+':'+cedClean(id);
   function changeIdentity(patch){
     if(busyRef.current)return;
-    const next={...latest.current,...patch};
-    const changed=lastVerified.current&&lastVerified.current!==identityKey(next.tipo_id,next.cedula);
+    const type=patch.tipo_id||latest.current.tipo_id;
+    if(Object.prototype.hasOwnProperty.call(patch,'cedula')||Object.prototype.hasOwnProperty.call(patch,'tipo_id'))patch.cedula=insNormId(type,patch.cedula??latest.current.cedula);
+    const next={...latest.current,...patch},oldKey=identityKey(latest.current.tipo_id,latest.current.cedula),newKey=identityKey(next.tipo_id,next.cedula);
+    if(oldKey===newKey)return;
+    const changed=lastVerified.current&&lastVerified.current!==newKey;
     if(changed){
-      lastVerified.current=null;
-      const reset={};for(const k of ['nombre','correo','whatsapp','telefono','sexo','provincia','canton','distrito','distrito_otro','direccion','fecha_nac','tutor_nombre','tutor_cedula','tutor_correo','tutor_tel','foto_ced_frente','foto_ced_dorso','foto_titulo'])reset[k]='';
-      Object.assign(patch,reset,{confirm_academico:false,confirm_crediticio:false,confirm_ina:false,confirm_encargado:false});
-      setPadronName('');setIdentityNotice('Cambiaste la identificación: confirmá de nuevo');
-    }
+      Object.assign(patch,{confirm_academico:false,confirm_crediticio:false,confirm_ina:false,confirm_encargado:false});
+      setIdentityNotice('Cambiaste la identificación: confirmá de nuevo las declaraciones.');
+    }else setIdentityNotice('');
+    setPendingIdentity(null);
     latest.current={...latest.current,...patch};setForm(patch);setCedulaStatus(null);setErr('');
   }
-  async function verify(){
+  async function verify(confirmedKey=null){
     if(busyRef.current)return;
-    const cedula=clean(form.cedula),type=form.tipo_id,key=identityKey(type,cedula);
+    const cedula=insNormId(form.tipo_id,form.cedula),type=form.tipo_id,key=identityKey(type,cedula);
     if(!insValidId(type,cedula)){setErr('Ingresá una identificación válida para el tipo seleccionado.');return;}
     if(form.confirm_academico!==true){setErr('Confirmá el requisito académico para continuar.');return;}
+    const changedIdentity=lastVerified.current&&lastVerified.current!==key;
+    if(changedIdentity&&identityDataFields.some(k=>clean(latest.current[k]))&&confirmedKey!==key){
+      setPendingIdentity(key);setErr('');return;
+    }
+    if(confirmedKey&&confirmedKey!==key){setPendingIdentity(null);return;}
+    setPendingIdentity(null);
+    if(changedIdentity){
+      const reset=Object.fromEntries(identityDataFields.map(k=>[k,'']));
+      lastVerified.current=null;setPadronName('');
+      latest.current={...latest.current,...reset,confirm_encargado:false};
+      setForm({...reset,confirm_encargado:false});
+    }
     busyRef.current=true;setBusy(true);setErr('');setCedulaStatus(null);
     const current=()=>mounted.current&&identityKey(latest.current.tipo_id,latest.current.cedula)===key;
     try{
@@ -925,6 +947,7 @@ function CedulaStep({form,setForm,cedulaStatus,setCedulaStatus,setStep,setPadron
     </div>
     {err && <Alert type="error">{err}</Alert>}
     {identityNotice && <Alert>{identityNotice}</Alert>}
+    {pendingIdentity && <div className="ins-subcard" role="alert" aria-label="Confirmar cambio de identificación"><strong>Esta identificación es distinta a la que ya verificaste. Si continuás, se borrarán los datos y documentos cargados.</strong><div className="ins-actions"><button type="button" className="ins-btn ghost" onClick={()=>setPendingIdentity(null)}>Cancelar</button><button type="button" className="ins-btn primary" onClick={()=>verify(pendingIdentity)} disabled={busy}>Sí, borrar y continuar</button></div></div>}
     <fieldset className="ins-requirements"><legend>Confirmaciones de requisitos</legend><p>Marcá las declaraciones que correspondan a tu solicitud.</p>
       {INS_REQUIREMENTS.map(req=><RequirementCard key={req.key} req={req} form={form} setForm={setForm} onChange={()=>setErr('')}/>)}
     </fieldset>
@@ -934,7 +957,7 @@ function CedulaStep({form,setForm,cedulaStatus,setCedulaStatus,setStep,setPadron
       {!['ESTUDIANTE_EXISTE','PROSPECTO_ACTIVO'].includes(motivo) && (cedulaStatus.mensaje || cedulaStatus.error || 'No se puede continuar con esta cédula.')}
     </Alert>}
     {cedulaStatus && cedulaStatus.puedeContinuar && <Alert type="ok">Identificación validada. Ahora elegí tu curso y horario.</Alert>}
-    <div className="ins-actions right"><button type="button" className="ins-btn primary" onClick={verify} disabled={busy}>{busy?'Verificando…':'Verificar y continuar'}</button></div>
+    <div className="ins-actions right"><button type="button" className="ins-btn primary" onClick={()=>verify()} disabled={busy||!!pendingIdentity}>{busy?'Verificando…':'Verificar y continuar'}</button></div>
   </section>;
 }
 
@@ -1089,7 +1112,7 @@ function DatosStep({form,setForm,setStep,padronName}){
       <Field label="Nombre completo" required><TextInput value={form.nombre} onChange={v=>setForm({nombre:v})} autoComplete="name" /></Field>
       <Field label="Correo electrónico" required><TextInput type="email" value={form.correo} onChange={v=>setForm({correo:v})} autoComplete="email" /></Field>
       <Field label="WhatsApp principal" required><TextInput inputMode="tel" value={form.whatsapp} onChange={v=>setForm({whatsapp:v})} autoComplete="tel" /></Field>
-      <Field label="Teléfono adicional"><TextInput inputMode="tel" value={form.telefono} onChange={v=>setForm({telefono:onlyDigits(v)})} /></Field>
+      <Field label="Teléfono adicional"><TextInput inputMode="tel" value={form.telefono} onChange={v=>setForm({telefono:v})} /></Field>
       <Field label="Fecha de nacimiento" required><TextInput type="date" value={form.fecha_nac} onChange={v=>setForm({fecha_nac:v})} /></Field>
       <Field label="Sexo" required><SelectInput value={form.sexo} onChange={v=>setForm({sexo:v})}><option value="">Seleccionar</option><option value="F">Femenino</option><option value="M">Masculino</option><option value="NO_INDICA">Prefiero no indicar</option></SelectInput></Field>
       <Field label="Provincia" required><SelectInput value={form.provincia} onChange={updateProvince}><option value="">Seleccionar</option>{Object.keys(LOCATION_DATA).map(p=><option key={p} value={p}>{p}</option>)}</SelectInput></Field>
@@ -1102,7 +1125,7 @@ function DatosStep({form,setForm,setStep,padronName}){
     <label className="ins-check"><input type="checkbox" checked={!!form.es_menor} disabled aria-label="Menor de edad calculado por fecha de nacimiento" /><span>El estudiante es menor de edad</span></label>
     {form.es_menor && <div className="ins-subcard"><h3>Datos del encargado</h3><div className="ins-grid two">
       <Field label="Nombre del encargado" required><TextInput value={form.tutor_nombre} onChange={v=>setForm({tutor_nombre:v})} /></Field>
-      <Field label="Cédula del encargado" required><TextInput value={form.tutor_cedula} onChange={v=>setForm({tutor_cedula:v})} /></Field>
+      <Field label="Identificación del encargado (cédula, DIMEX o pasaporte)" required><TextInput value={form.tutor_cedula} onChange={v=>setForm({tutor_cedula:insNormTutorId(v)})} /></Field>
       <Field label="Teléfono del encargado" required><TextInput inputMode="tel" value={form.tutor_tel} onChange={v=>setForm({tutor_tel:v})} /></Field>
       <Field label="Correo del encargado"><TextInput type="email" value={form.tutor_correo} onChange={v=>setForm({tutor_correo:v})} /></Field>
     </div><RequirementCard req={INS_GUARDIAN_REQUIREMENT} form={form} setForm={setForm} onChange={()=>setErr('')}/></div>}
@@ -1584,8 +1607,10 @@ function InscripcionApp(){
         cedula: cedClean(form.cedula),
         nombre: upper(form.nombre),
         correo: clean(form.correo).toLowerCase(),
-        whatsapp: clean(form.whatsapp),
-        telefono: clean(form.telefono),
+        whatsapp: insPhonePayload(form.whatsapp),
+        telefono: insPhonePayload(form.telefono),
+        tutor_tel: insPhonePayload(form.tutor_tel),
+        tutor_cedula: insNormTutorId(form.tutor_cedula),
         tipo_id: form.tipo_id,
         programa: selectedGroup.programa || form.programa,
         modalidad: selectedGroup.modalidad || form.modalidad,
