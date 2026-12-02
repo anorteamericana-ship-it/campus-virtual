@@ -3978,6 +3978,7 @@ function TabNotasPanel({ niveles, nivelActivo, est, detalle }) {
   const programaTxt = String(hActivo.programa || hActivo.PROGRAMA || detalle?.grupo?.PROGRAMA || detalle?.grupo?.PLAN || est?.programa || est?.convenio || '').toUpperCase();
   const esINA = programaTxt.includes('INA') && !programaTxt.includes('SIN');
 
+  const socialV2 = window.F111_SOCIALSKILL_V2_CANDIDATE_ENABLED===true;
   const opciones = [
     ['ORAL_1', 'Oral 1', 15, 'L9'],
     ['ORAL_2', 'Oral 2', 15, 'L17'],
@@ -3986,7 +3987,7 @@ function TabNotasPanel({ niveles, nivelActivo, est, detalle }) {
     ['ESCRITO_1', 'Escrito 1', esINA ? 5 : 15, 'L18'],
     ['ESCRITO_2', 'Escrito 2', esINA ? 5 : 15, 'L32'],
     ['SOCIAL', 'Social Skill', 10, 'Conducta/asistencia'],
-  ];
+  ].filter(o=>!socialV2||o[0]!=='SOCIAL');
   const optActual = opciones.find(o => o[0] === tipoEval) || opciones[0];
   const maxActual = optActual[2];
   const notaNum = Number(nota100);
@@ -4020,6 +4021,7 @@ function TabNotasPanel({ niveles, nivelActivo, est, detalle }) {
   }, [codigoEst, grupoActual, nivelActivo]);
 
   const guardarNotaOficial = async () => {
+    if(window.F111_SOCIALSKILL_V2_CANDIDATE_ENABLED===true&&['SOCIAL','SOCIAL_SKILL','S1'].includes(tipoEval)){setResultado({ok:false,error:'Usá Social Skill V2 para esta matrícula.'});return;}
     if (!codigoEst || !nivelActivo || !grupoActual) {
       setResultado({ ok:false, error:'Faltan código, grupo o nivel para guardar.' });
       return;
@@ -4045,10 +4047,10 @@ function TabNotasPanel({ niveles, nivelActivo, est, detalle }) {
     };
     try {
       let r = await postAdminStudents('registrarNotaComponenteOficial', payload);
-      if (!r || (!r.ok && String(r.error || '').includes('no reconocida'))) {
+      if (tipoEval!=='SOCIAL'&&(!r || (!r.ok && String(r.error || '').includes('no reconocida')))) {
         r = await postAdminStudents('registrarNotaEstatus', { ...payload, nota: puntosCalc });
       }
-      setResultado(r);
+      setResultado(r?.error==='socialskill_usar_flujo_v2'?{ok:false,error:'Esta matrícula requiere Social Skill V2; no reenviés la nota por el formulario anterior.'}:r);
       if (r && r.ok) {
         setNota100('');
         setComentario('');
@@ -4074,7 +4076,7 @@ function TabNotasPanel({ niveles, nivelActivo, est, detalle }) {
             Notas por nivel
           </div>
           <div style={{ fontSize:11, color:'var(--ink-3,#777)', marginTop:3 }}>
-            F29: orales y Social Skill pueden guardarse como componente oficial. Escritos vienen de exámenes revisados, pero quedan visibles para control.
+            {socialV2?'Social Skill se registra en el formulario transaccional de esta matrícula. Los demás componentes conservan su flujo.':'F29: orales y Social Skill pueden guardarse como componente oficial. Escritos vienen de exámenes revisados, pero quedan visibles para control.'}
           </div>
         </div>
         <div style={{ textAlign:'right', minWidth:110 }}>
@@ -4143,6 +4145,7 @@ function TabNotasPanel({ niveles, nivelActivo, est, detalle }) {
         })}
       </div>
 
+      {socialV2 && (typeof SocialSkillScopedF111==='function' ? <SocialSkillScopedF111 grupo={grupoActual} nivel={nivelActivo} codigo={codigoEst}/> : <p role="status">Social Skill V2 no está disponible. No usés el formulario anterior para este componente.</p>)}
       <div style={{ border:'1px solid rgba(20,33,61,.14)', borderRadius:14, padding:14, background:'linear-gradient(135deg,rgba(20,33,61,.035),rgba(229,168,35,.06))' }}>
         <div style={{ display:'flex', justifyContent:'space-between', gap:12, flexWrap:'wrap', alignItems:'flex-start', marginBottom:12 }}>
           <div>
@@ -4179,7 +4182,7 @@ function TabNotasPanel({ niveles, nivelActivo, est, detalle }) {
           <div style={{ fontSize:10.5, color:'var(--ink-3,#777)' }}>
             Nivel: <strong>{nivelActivo}</strong> · Grupo: <strong>{grupoActual || '—'}</strong> · Código: <strong>{codigoEst || '—'}</strong>
           </div>
-          <button type="button" onClick={guardarNotaOficial} disabled={guardando || !codigoEst || !grupoActual || !nivelActivo} style={{ border:'none', background:'var(--an-navy,#14213D)', color:'white', borderRadius:9, padding:'9px 14px', fontSize:11, fontWeight:900, cursor: guardando ? 'wait' : 'pointer', opacity: guardando ? .7 : 1 }}>
+          <button type="button" onClick={guardarNotaOficial} disabled={guardando || !codigoEst || !grupoActual || !nivelActivo || (socialV2&&tipoEval==='SOCIAL')} style={{ border:'none', background:'var(--an-navy,#14213D)', color:'white', borderRadius:9, padding:'9px 14px', fontSize:11, fontWeight:900, cursor: guardando ? 'wait' : 'pointer', opacity: guardando ? .7 : 1 }}>
             {guardando ? 'Guardando…' : 'Guardar nota oficial'}
           </button>
         </div>

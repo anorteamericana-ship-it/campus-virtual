@@ -1,6 +1,8 @@
-// COORD54: inactive SocialSkill V2 view. No automatic mount, no implicit transport.
+// COORD58: common SocialSkill V2 form. No automatic requests or implicit activation.
 function socialSkillMensajeF111(code) {
   const map = {
+    socialskill_usar_flujo_v2:'Esta matrícula pertenece a Social Skill V2. No reenviés la nota por el formulario anterior.',
+    socialskill_no_habilitado:'Social Skill V2 todavía no está habilitado en este entorno.',
     social_esquema_no_preparado:'Administración debe habilitar primero el registro Social Skill.',
     nota_social_ya_oficial:'La calificación oficial ya existe. No se puede reemplazar desde este formulario.',
     social_ya_cerrada_o_pendiente:'Hay una publicación o conciliación pendiente. Consultá a Administración.',
@@ -24,10 +26,11 @@ function socialSkillCapabilitiesF111(r) {
   const eligible=r?.ok===true && r?.esquema_preparado===true && r?.requiere_conciliacion===false && ['PENDIENTE','BORRADOR'].includes(r?.estado);
   return {save:eligible&&r.puedeGuardar===true,publish:eligible&&r.estado==='BORRADOR'&&r.puedeGuardar===true&&r.puedePublicar===true};
 }
-function SocialSkillDocenteV2F111({calendario,pendientes,transport,rosterProvider}) {
+function SocialSkillDocenteV2F111({calendario,pendientes,transport,rosterProvider,fixedScope}) {
   const socialSkillPostF111=async(fn,data)=>{try {const r=await transport(fn,data);return r&&typeof r==='object'?r:{ok:false,error:'respuesta_invalida'};} catch(_){return {ok:false,error:'red_o_tiempo_agotado'};}};
   const [abierto,setAbierto] = React.useState(false);
   const grupos = React.useMemo(() => {
+    if(fixedScope)return [{grupo:fixedScope.grupo,nivel:fixedScope.nivel}];
     const map=new Map();
     const listas=[calendario?.programadas,calendario?.cerradas,calendario?.historico,pendientes?.sin_cerrar];
     listas.forEach(list => (list||[]).forEach(l => {
@@ -37,8 +40,8 @@ function SocialSkillDocenteV2F111({calendario,pendientes,transport,rosterProvide
         map.set(grupo+'|'+nivel,{grupo,nivel});
     }));
     return [...map.values()].sort((a,b)=>(a.grupo+a.nivel).localeCompare(b.grupo+b.nivel));
-  },[calendario,pendientes]);
-  const [grupoKey,setGrupoKey]=React.useState('');
+  },[calendario,pendientes,fixedScope]);
+  const [grupoKey,setGrupoKey]=React.useState(()=>fixedScope?fixedScope.grupo+'|'+fixedScope.nivel:'');
   const [roster,setRoster]=React.useState(null);
   const [codigo,setCodigo]=React.useState('');
   const [registro,setRegistro]=React.useState(null);
@@ -61,14 +64,14 @@ function SocialSkillDocenteV2F111({calendario,pendientes,transport,rosterProvide
     try {
       const data=await rosterProvider(selected.grupo,selected.nivel);
       if(!data?.ok)throw Error('roster_no_disponible');
-      const allowed=(data.estudiantes||[]).filter(e=>['CA','APR'].includes(String(e.estatus||'').toUpperCase()));
+      const allowed=(Array.isArray(data.estudiantes)?data.estudiantes:[]).filter(e=>['CA','APR'].includes(String(e.estatus||'').toUpperCase())&&(!fixedScope?.codigo||String(e.code||e.codigo)===fixedScope.codigo));
       setRoster(allowed);
-      if(!allowed.length)setMensaje('Este grupo no tiene matrículas CA/APR elegibles.');
+      if(!allowed.length)setMensaje(fixedScope?.codigo?'La matrícula seleccionada no figura en el padrón CA/APR autorizado.':'Este grupo no tiene matrículas CA/APR elegibles.');
     }catch(_){setMensaje('No se pudo cargar el padrón del grupo.');}
     finally{setBusy(false);}
   };
   const selectStudent=async(nextCode) => {
-    if(busy)return;
+    if(busy||nextCode&&!((roster||[]).some(e=>String(e.code||e.codigo)===nextCode)))return;
     if(dirty && !window.confirm('Tenés cambios sin guardar. ¿Descartarlos?'))return;
     setCodigo(nextCode);setRegistro(null);setPuntos('');setComentario('');setDirty(false);
     setMensaje('');requestRef.current='';
@@ -132,7 +135,7 @@ function SocialSkillDocenteV2F111({calendario,pendientes,transport,rosterProvide
     {abierto && <div style={{marginTop:14,borderTop:'1px solid var(--line)',paddingTop:14}}>
       <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(220px,1fr))',gap:10}}>
         <label style={{fontSize:12,fontWeight:600}}>Grupo y nivel
-          <select style={{...control,marginTop:5}} value={grupoKey} disabled={busy}
+          <select style={{...control,marginTop:5}} value={grupoKey} disabled={busy||!!fixedScope}
             onChange={e=>{setGrupoKey(e.target.value);setRoster(null);setCodigo('');setRegistro(null);setMensaje('');setDirty(false);requestRef.current='';}}>
             <option value="">Seleccioná grupo / nivel</option>
             {grupos.map(g=><option key={g.grupo+'|'+g.nivel} value={g.grupo+'|'+g.nivel}>{g.grupo} · {g.nivel}</option>)}
@@ -155,7 +158,7 @@ function SocialSkillDocenteV2F111({calendario,pendientes,transport,rosterProvide
         <label style={{fontSize:12,fontWeight:600}}>Puntaje /10
           <input style={{...control,marginTop:5,maxWidth:160}} inputMode="decimal" value={puntos} disabled={busy||readonly||!registro.esquema_preparado} onChange={e=>{setPuntos(e.target.value);setDirty(true);}} placeholder="0 a 10"/>
         </label>
-        <label style={{fontSize:12,fontWeight:600}}>Comentario docente
+        <label style={{fontSize:12,fontWeight:600}}>Comentario de evaluación
           <textarea style={{...control,marginTop:5}} rows={3} maxLength={1000} value={comentario} disabled={busy||readonly||!registro.esquema_preparado} onChange={e=>{setComentario(e.target.value);setDirty(true);}} placeholder="Observación individual (opcional)"/>
         </label>
         <div style={{display:'flex',gap:9,flexWrap:'wrap'}}>
@@ -170,9 +173,22 @@ function SocialSkillDocenteV2F111({calendario,pendientes,transport,rosterProvide
     </div>}
   </section>;
 }
+function socialSkillScopeF111(grupo,nivel,codigo){
+  if(typeof grupo!=='string'||!grupo.trim()||grupo.trim()!==grupo||!['B1','B2','I1','I2'].includes(nivel)||codigo!==undefined&&(typeof codigo!=='string'||!codigo.trim()||codigo.trim()!==codigo))return null;
+  return {grupo,nivel,...(codigo!==undefined?{codigo}:{})};
+}
 function SocialSkillDocenteF111(props){
   if(props?.enabled!==true||typeof props.transport!=='function'||typeof props.rosterProvider!=='function')return null;
-  return <SocialSkillDocenteV2F111 {...props}/>;
+  const fixed=props.fixedScope;
+  if(fixed&&!socialSkillScopeF111(fixed.grupo,fixed.nivel,fixed.codigo))return null;
+  return <SocialSkillDocenteV2F111 key={fixed?JSON.stringify([fixed.grupo,fixed.nivel,fixed.codigo]):'calendar'} {...props}/>;
+}
+// COORD58: scope-specific transition; no automatic writes or legacy fallback.
+function SocialSkillScopedF111({grupo,nivel,codigo}){
+  if(window.F111_SOCIALSKILL_V2_CANDIDATE_ENABLED!==true)return null;
+  const scope=socialSkillScopeF111(grupo,nivel,codigo);
+  if(!scope)return <p role="status">Social Skill V2: seleccioná una matrícula o un grupo con nivel confirmado.</p>;
+  return <SocialSkillDocenteF111 enabled={true} fixedScope={scope} transport={postSocialSkillCandidateF111} rosterProvider={fetchSocialSkillRosterCandidateF111}/>;
 }
 // COORD56 candidate transport. No automatic requests, no client-supplied token or route.
 async function postSocialSkillCandidateF111(fn,data){

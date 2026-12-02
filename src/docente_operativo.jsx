@@ -142,6 +142,7 @@ function DocOpLeccionCard({ lec, active, onSelect, onNavigate }) {
 
 function DocenteOperativoView({ onNavigate } = {}) {
   const ses = React.useMemo(() => docOpSesion(), []);
+  const socialV2=window.F111_SOCIALSKILL_V2_CANDIDATE_ENABLED===true;
   const idDocente = ses.cedula || ses.nombre || ses.usuario || '';
   const [loading, setLoading] = React.useState(true);
   const [error, setError] = React.useState('');
@@ -263,6 +264,7 @@ function DocenteOperativoView({ onNavigate } = {}) {
 
   const registrarNota = async (est) => {
     const d = drafts[est.code] || { tipo: 'ORAL_1', nota: '', comentario: '' };
+    if(window.F111_SOCIALSKILL_V2_CANDIDATE_ENABLED===true&&['SOCIAL','SOCIAL_SKILL','S1'].includes(d.tipo)){setToast('Usá Social Skill V2 en el grupo activo.');return;}
     const nota = Number(d.nota);
     if (Number.isNaN(nota) || nota < 0 || nota > 100) {
       setToast('La nota debe estar entre 0 y 100.');
@@ -288,7 +290,7 @@ function DocenteOperativoView({ onNavigate } = {}) {
       if (r.resumen?.ok) setResumenes(prev => ({ ...prev, [est.code]: r.resumen }));
       else await cargarResumen(est);
     } else {
-      setToast(r?.error || 'No se pudo registrar la nota.');
+      setToast(r?.error==='socialskill_usar_flujo_v2'?'Esta matrícula requiere Social Skill V2; no reenviés la nota.':r?.error || 'No se pudo registrar la nota.');
     }
     setBusyCode('');
   };
@@ -327,6 +329,7 @@ function DocenteOperativoView({ onNavigate } = {}) {
         </div>
       </div>
 
+      {socialV2 && (typeof SocialSkillScopedF111==='function' ? <SocialSkillScopedF111 grupo={grupo} nivel={nivel}/> : <p role="status">Social Skill V2 no está disponible. No usés el formulario anterior.</p>)}
       {toast && (
         <div style={{ marginBottom: 12, background: '#FFF8DC', border: '1px solid #E5A823', color: '#7A4C00', borderRadius: 12, padding: '10px 12px', display: 'flex', justifyContent: 'space-between', gap: 12 }}>
           <span>{toast}</span><button type="button" onClick={() => setToast('')} style={{ border: 0, background: 'transparent', cursor: 'pointer', fontWeight: 900 }}>×</button>
@@ -434,7 +437,7 @@ function DocenteOperativoView({ onNavigate } = {}) {
                       <td style={{ padding: 12, verticalAlign: 'top' }}>
                         <div style={{ display: 'grid', gridTemplateColumns: '150px 88px', gap: 7 }}>
                           <select value={d.tipo} onChange={e => setDraft(est.code, { tipo: e.target.value })} style={{ padding: '8px 9px', borderRadius: 10, border: '1px solid var(--line)', fontFamily: 'inherit' }}>
-                            {DOCOP_COMPONENTES.map(c => <option key={c.id} value={c.id}>{c.label} · {c.max}pts</option>)}
+                            {DOCOP_COMPONENTES.filter(c=>!socialV2||c.id!=='SOCIAL_SKILL').map(c => <option key={c.id} value={c.id}>{c.label} · {c.max}pts</option>)}
                           </select>
                           <input value={d.nota} onChange={e => setDraft(est.code, { nota: e.target.value })} placeholder="0-100" inputMode="decimal" style={{ padding: '8px 9px', borderRadius: 10, border: '1px solid var(--line)', fontFamily: 'var(--f-mono, monospace)' }} />
                         </div>
@@ -442,7 +445,7 @@ function DocenteOperativoView({ onNavigate } = {}) {
                       </td>
                       <td style={{ padding: 12, verticalAlign: 'top' }}>
                         <div style={{ display: 'flex', gap: 7, flexWrap: 'wrap' }}>
-                          <button type="button" onClick={() => registrarNota(est)} disabled={busyCode === est.code} style={docOpBtnStyle(true)}>{busyCode === est.code ? 'Guardando…' : 'Guardar nota'}</button>
+                          <button type="button" onClick={() => registrarNota(est)} disabled={busyCode === est.code||(socialV2&&d.tipo==='SOCIAL_SKILL')} style={docOpBtnStyle(true)}>{busyCode === est.code ? 'Guardando…' : 'Guardar nota'}</button>
                           <button type="button" onClick={() => cargarResumen(est)} disabled={busyCode === est.code} style={docOpBtnStyle(false)}>Actualizar</button>
                         </div>
                       </td>

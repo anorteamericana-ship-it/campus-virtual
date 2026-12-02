@@ -3283,6 +3283,8 @@ function ClubICANDocenteView(props) {
 // ─────────────────────────────────────────────────────────────────────────
 function CalificarView({ toast }) {
   const { codGrupo, programa, roster, grupoInfo, meta, loading, error } = useTeacherSession();
+  const socialV2=window.F111_SOCIALSKILL_V2_CANDIDATE_ENABLED===true;
+  const socialNivel=String(meta?.nivelId||meta?.nivel||'').trim().toUpperCase();
   const diasCode = (codGrupo || '').split('-')[1] || 'LM';
   const leccionSugerida = calcularLeccionSugerida(tvGroupStartDateF98(grupoInfo), diasCode);
   const [tipoEval, setTipoEval]   = React.useState('ORAL_2');
@@ -3318,6 +3320,7 @@ function CalificarView({ toast }) {
   };
 
   const guardar = async () => {
+    if(window.F111_SOCIALSKILL_V2_CANDIDATE_ENABLED===true&&['SOCIAL','SOCIAL_SKILL','S1'].includes(tipoEval)){setErrGlobal('Usá Social Skill V2 para el grupo activo.');return;}
     setCargando(true);
     setErrGlobal('');
     setResultado(null);
@@ -3361,6 +3364,7 @@ function CalificarView({ toast }) {
 
       const ok  = resultados.filter(r => r.status==='fulfilled' && r.value?.ok).length;
       const err = resultados.length - ok;
+      if(resultados.some(r=>r.status==='fulfilled'&&r.value?.error==='socialskill_usar_flujo_v2'))setErrGlobal('Hay matrículas que requieren Social Skill V2. No reenviés esas notas por el formulario anterior.');
       setResultado({ ok, errores: err, total: resultados.length });
       if (toast) toast(`${ok} calificación${ok!==1?'es':''} guardada${ok!==1?'s':''}`);
     } catch(e) {
@@ -3377,20 +3381,21 @@ function CalificarView({ toast }) {
         title={<>Calificar · <em>{evalDef.label}</em></>}
         sub={`${tvGrupoLabel(meta || { code:codGrupo }).full} · Programa ${programa} · ${evalDef.max} pts máximo`}
         right={
-          <button className="btn btn-primary" onClick={guardar} disabled={cargando}
+          <button className="btn btn-primary" onClick={guardar} disabled={cargando||(socialV2&&tipoEval==='SOCIAL')}
             style={{ opacity: cargando?0.6:1 }}>
             {cargando ? 'Guardando…' : 'Guardar calificaciones'}
           </button>
         }
       />
 
+      {socialV2 && (typeof SocialSkillScopedF111==='function' ? <SocialSkillScopedF111 grupo={codGrupo} nivel={socialNivel}/> : <p role="status">Social Skill V2 no está disponible. No usés el formulario anterior.</p>)}
       {/* Selector de tipo de evaluación y lección */}
       <div className="card" style={{ marginBottom:16, display:'flex', gap:16, flexWrap:'wrap', alignItems:'center' }}>
         <div style={{ display:'flex', flexDirection:'column', gap:4 }}>
           <label style={{ fontSize:11, fontWeight:700, color:'var(--ink-3)', letterSpacing:'0.1em', textTransform:'uppercase' }}>Tipo de evaluación</label>
           <select value={tipoEval} onChange={e => setTipoEval(e.target.value)}
             style={{ padding:'8px 12px', border:'1.5px solid var(--line)', borderRadius:'var(--r-md)', fontFamily:'inherit', fontSize:13, fontWeight:600, outline:'none', cursor:'pointer' }}>
-            {EVAL_TYPES_SIN_INA.map(ev => (
+            {EVAL_TYPES_SIN_INA.filter(ev=>!socialV2||ev.key!=='SOCIAL').map(ev => (
               <option key={ev.key} value={ev.key}>{ev.label} ({ev.max} pts)</option>
             ))}
           </select>
