@@ -43,7 +43,7 @@ async function postTeacher(fn, payload = {}, timeoutMs = 30000) {
     let data = null;
     try { data = text ? JSON.parse(text) : null; }
     catch (_) { throw new Error(`Respuesta inválida del backend en ${fn}.`); }
-    if (!res.ok) throw new Error((data && (data.error || data.mensaje)) || `HTTP ${res.status}`);
+    if (!res.ok) { const err=new Error((data && (data.error || data.mensaje)) || `HTTP ${res.status}`); if(data&&data.ok===false)err.f111NoFallback=true; throw err; }
     return data;
   } catch (e) {
     if (e && e.name === 'AbortError') throw new Error(`El backend tardó demasiado en responder (${fn}).`);
@@ -59,8 +59,11 @@ async function cargarPanelDocenteF80(codGrupo, nivel) {
   try {
     const r = await postTeacher('getDocenteGrupoPanelF80', { cod_grupo:codGrupo, nivel }, 45000);
     if (r && r.ok) return r;
-    throw new Error((r && (r.error || r.mensaje)) || 'Panel consolidado no disponible.');
+    const err=new Error((r && (r.error || r.mensaje)) || 'Panel consolidado no disponible.');
+    if(r&&r.ok===false)err.f111NoFallback=true;
+    throw err;
   } catch (primaryError) {
+    if(primaryError?.f111NoFallback)throw primaryError;
     const calls = await Promise.allSettled([
       postTeacher('getEstudiantesParaCierre', { cod_grupo:codGrupo, nivel }, 30000),
       postTeacher('getAsistenciaGrupoCompleta', { cod_grupo:codGrupo, nivel }, 30000),
@@ -402,9 +405,9 @@ function useTeacherSession(activeSessionGroup='') {
             name:e.name || e.nombre || e.NOMBRE || '',
             cedula:String(e.cedula || e.CEDULA || e.NUM_CEDULA || e.identificacion || '').trim(),
             estatus:String(e.estatus||'').trim().toUpperCase(),
-            examen_habilitado:e.examen_habilitado!==false,
+            examen_habilitado:r.parcial!==true&&e.examen_habilitado===true,
             matricula_duplicada:e.matricula_duplicada===true,
-            avg:note?.tiene_notas ? note.nota_total : null,
+            avg:note?.tiene_notas===true&&note?.requiere_conciliacion!==true&&typeof note.nota_total==='number'&&Number.isFinite(note.nota_total) ? note.nota_total : null,
             note,
             lastSeen:null,
           };
@@ -428,7 +431,9 @@ function useTeacherSession(activeSessionGroup='') {
           estudiantesConNotas:r.estudiantes_con_notas || 0,
         });
       })
-      .catch(e => { if (!cancel) setErrorPanel(teacherSessionSafeUserError(e?.message || String(e), 'No pudimos cargar la información del grupo. Intentá de nuevo.', 'cargar_panel')); })
+      .catch(e => { if (!cancel) {
+        setRoster([]);setLecciones([]);setAsistenciaGrupo({});setAsistenciaDetalle({});setComentariosDetalle({});setNotasGrupo({});setLeccionHoy(null);setSesionClase(null);setIcanResumen({});setPanelPrograma('');setResumenGrupo(null);
+        setErrorPanel(teacherSessionSafeUserError(e?.message || String(e), 'No pudimos cargar la información del grupo. Intentá de nuevo.', 'cargar_panel')); } })
       .finally(() => { if (!cancel) setLoadingPanel(false); });
     return () => { cancel = true; };
   }, [codGrupo, nivel, reloadTick]);

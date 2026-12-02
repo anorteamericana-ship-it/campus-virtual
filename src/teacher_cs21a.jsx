@@ -33,7 +33,7 @@
       let data = null;
       try { data = txt ? JSON.parse(txt) : null; }
       catch(_) { throw new Error('Respuesta inválida del servidor en ' + fn); }
-      if (!res.ok) throw new Error((data && (data.error || data.mensaje)) || `HTTP ${res.status}`);
+      if (!res.ok) { const err=new Error((data && (data.error || data.mensaje)) || `HTTP ${res.status}`); if(data&&data.ok===false)err.f111NoFallback=true; throw err; }
       return data || {};
     } catch(e) {
       if (e && e.name === 'AbortError') throw new Error('El servidor tardó demasiado en responder.');
@@ -64,6 +64,13 @@
     if(!g) return '';
     if(typeof g === 'string') return g.trim();
     return String(g.code || g.cod_grupo || g.codigo_grupo || g.grupo || g.codigo || g.id || '').trim();
+  }
+  function f111Cs21aExactLevel(groups,chosen){
+    const levels=(groups||[]).filter(g=>groupCode(g)===chosen).map(g=>{
+      const raw=String(g.nivelId||g.levelId||g.nivel||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim().toUpperCase();
+      return ({B1:'B1',B2:'B2',I1:'I1',I2:'I2','BASICO I':'B1','BASICO II':'B2','INTERMEDIO I':'I1','INTERMEDIO II':'I2'})[raw]||'';
+    });
+    return levels.length&&levels.every(x=>x&&x===levels[0])?levels[0]:'';
   }
   function levelIdFromCode(code){
     const s=String(code||'').toUpperCase();
@@ -141,11 +148,13 @@
         const chosen = groups.some(x=>groupCode(x)===selected) ? selected : groupCode(groups[0]);
         let panel = null;
         if(chosen) {
-          const nivel = (groupCode(chosen).split('-')[0] || 'B1').toUpperCase();
+          const nivel = f111Cs21aExactLevel(groups,chosen);
+          if(!nivel)throw new Error('No se pudo verificar el nivel actual del grupo.');
           try {
             const r = await postCS21A('getDocenteGrupoPanelF80', { cod_grupo:chosen, nivel }, 45000);
             if(r?.ok) panel = r;
-          } catch(_) {}
+            else if(r?.ok===false){const err=new Error(r.error||r.mensaje||'Panel no verificado');err.f111NoFallback=true;throw err;}
+          } catch(e) {if(e?.f111NoFallback)throw e;}
           if(!panel) {
             const calls = await Promise.allSettled([
               postCS21A('getEstudiantesParaCierre', { cod_grupo:chosen, nivel }, 30000),
@@ -159,7 +168,7 @@
           }
         }
         setState({ loading:false, error:'', groups, selected:chosen, panel });
-      } catch(e) { setState(s=>({ ...s, loading:false, error:teacherMaterialSafeUserError(e?.message || String(e), 'No se pudo cargar el resumen docente. Intentá de nuevo.', 'resumen_asistencia') })); }
+      } catch(e) { setState(s=>({ ...s, loading:false, panel:null, error:teacherMaterialSafeUserError(e?.message || String(e), 'No se pudo cargar el resumen docente. Intentá de nuevo.', 'resumen_asistencia') })); }
     }, [nombre]);
     React.useEffect(()=>{ load(); }, [load]);
     const select = code => { const c=groupCode(code); if(typeof window.setGrupoActivoDocente==='function') window.setGrupoActivoDocente(c); load(c); };

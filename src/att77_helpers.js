@@ -17,7 +17,12 @@ function bucket(src,l,c){if(!src)return null;const n=String(Number(l&&l.leccion|
 function present(v){if(v==null)return null;if(typeof v==='boolean')return v;if(typeof v==='number')return v>0;if(typeof v==='object')return present(v.presente??v.PRESENTE??v.estado??v.ESTADO??v.asistencia);const s=up(v);if(['P','PRESENTE','SI','SÍ','TRUE','1'].includes(s))return true;if(['A','AUSENTE','NO','FALSE','0'].includes(s))return false;return null;}
 function comment(src,l,c){const v=bucket(src,l,c);return typeof v==='string'?txt(v):txt(v&&(v.comentario||v.COMENTARIO||v.detalle||v.texto));}
 const pct=a=>Number.isFinite(Number(a&&(a.pct??a.porcentaje)))?Math.round(Number(a.pct??a.porcentaje)):null;
-const grade=n=>Number.isFinite(Number(n&&(n.nota_total??n.total??n.nota)))?Number(n.nota_total??n.total??n.nota):null;
+const grade=n=>{
+ if(!n||typeof n!=='object'||n.tiene_notas===false||n.requiere_conciliacion===true)return null;
+ const v=Object.prototype.hasOwnProperty.call(n,'nota_total')?n.nota_total:(n.total??n.nota);
+ if(v==null||v===''||(typeof v!=='number'&&(typeof v!=='string'||!/^\d+(?:\.\d+)?$/.test(v.trim()))))return null;
+ const x=Number(v);return Number.isFinite(x)&&x>=0&&x<=100?x:null;
+};
 const tone=v=>v==null?'#98A2B3':v<70?C.red:v<80?C.amber:C.green;
 function signal(p,g){if((p!=null&&p<70)||(g!=null&&g<70))return{label:'Seguimiento prioritario',c:C.red,b:'#FDECEA'};if((p!=null&&p<80)||(g!=null&&g<80))return{label:'Revisar evolución',c:C.amber,b:'#FFF4D6'};return{label:'Evolución estable',c:C.green,b:'#EAF8EF'};}
 Object.assign(A,{C,txt,up,norm,code,level,rail,key,label,date,rows,bucket,present,comment,pct,grade,tone,signal});
