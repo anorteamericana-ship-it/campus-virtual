@@ -8,7 +8,7 @@ const source=script[1];
 const start=source.indexOf('function oralSavedGradeR48(ev)');
 const end=source.indexOf('function stateTag(',start);
 assert.ok(start>=0&&end>start,'cálculo de nota persistida');
-const ctx={state:{panel:{historico:true,modo_sin_ina:true},reviewConflicts:{}},oralNeedsReviewF111:ev=>String(ev?.NOTA_OFICIAL_ESTADO||'').toUpperCase()==='CONCILIACION_REQUERIDA'};
+const ctx={state:{panel:{historico:true,modo_sin_ina:true},reviewConflicts:{}},oralHistoryLockedF111:()=>false,oralNeedsReviewF111:ev=>String(ev?.NOTA_OFICIAL_ESTADO||'').toUpperCase()==='CONCILIACION_REQUERIDA'};
 vm.runInNewContext(source.slice(start,end)+'this.grade=oralSavedGradeR48;this.edit=oralEditableHistoricalR48;',ctx);
 const base={ORAL_ID:'ORAL-QA',COD_ESTUDIANTE:'QA01',ESTADO:'BORRADOR',COMPREHENSION:4,FLUENCY:4,GRAMMAR:5,VOCABULARY:4,PRONUNCIATION:4};
 const grade=ctx.grade(base);
@@ -34,7 +34,7 @@ assert.ok(source.includes('state.reviewConflicts[String(student.codigo)]=true'),
 assert.ok(source.includes("if(state.dirty)return toast('Guardá primero"),'confirmar solo después de guardar');
 assert.ok(source.includes("const individualDownload=document.getElementById('f111-pdf-download')"),'PDF individual');
 assert.ok(source.includes('individualDownload.click()'),'descarga tras PDF oficial');
-assert.ok(source.includes("cierreDocenteOriginal?'r50CerrarOralConciliado':'oralFinalizarBorradorHistoricoR47'")&&source.includes('cierre_docente_original:true'),'R47 normal o R52 docente original validado por CORE');
+assert.ok(source.includes("const closed=await api('r50CerrarOralConciliado'")&&source.includes('cierre_docente_original:true'),'R52 docente original validado por CORE; R47 retenido');
 assert.ok(source.includes("const check=await api('oralGetPanelHistorico'"),'readback ante error, no doble cierre');
 assert.ok(source.includes("if(state.panel?.historico&&!oralEditableHistoricalR48("),'solo guardar borrador elegible');
 const teacher=fs.readFileSync('src/teacher_quiz_review_f111.js','utf8');

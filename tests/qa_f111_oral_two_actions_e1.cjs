@@ -7,7 +7,7 @@ const includes=(s,msg)=>assert.ok(script.includes(s),msg);
 includes("draftBtn.textContent='GUARDAR BORRADOR'",'un botón para guardar digital');
 includes("finalizeSaved.textContent=status==='PDF_GENERADO'||status==='CERRADO'?'DESCARGAR PDF':'GUARDAR NOTA OFICIAL'",'cambio automático de botón oficial a descarga');
 includes("const j=await api('oralSaveDraft',payload)",'persistencia individual');
-includes("cierreDocenteOriginal?'r50CerrarOralConciliado':'oralFinalizarBorradorHistoricoR47'",'confirmación servidor: ruta ordinaria o R52 guardada');
+includes("const closed=await api('r50CerrarOralConciliado'",'confirmación servidor R52 protegida; R47 retenido');
 includes("const res=await api('oralGeneratePdf',ident)",'PDF institucional existente');
 includes('if(individualDownload)individualDownload.click()', 'descarga solamente tras PDF principal y respaldo');
 includes("if(state.dirty)return toast('Guardá primero", 'obliga guardar cambios antes de cierre');
