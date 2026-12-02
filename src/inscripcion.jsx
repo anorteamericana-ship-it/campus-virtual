@@ -2,6 +2,7 @@
 // F98.4-Z6-IP3J · descripciones públicas de beca
 // Revisión orientada a experiencia comercial, guiado visual y mobile-first.
 
+const CONAPE_INSCRIPCION_ACTIVA = false;
 const INS_VERSION = 'F98.4-Z6-IP5C-HOTFIX-SUPER94';
 const INS_STORAGE_KEY = 'anorteam_inscripcion_ip5_draft';
 const INS_LEGACY_STORAGE_KEYS = Object.freeze(['anorteam_inscripcion_ip3_draft']);
@@ -9,7 +10,7 @@ const INS_DRAFT_FIELDS = Object.freeze([
   'programa','modalidad','financiamiento','beca','beca_propio',
   'grupo_tentativo','conape_equipo','conape_toeic','conape_toeic_monto',
   'toeic_monto','conape_sostenimiento','como_entero','asesor_ref',
-  'conocimientos_previos','aceptar_lista_espera'
+  'conocimientos_previos','aceptar_lista_espera','conape_resp_equipo','conape_resp_sost','conape_resp_toeic'
 ]);
 
 function pickDraftFields(value){
@@ -86,8 +87,8 @@ const SOSTENIMIENTO_OPTIONS = [
   { value:'60000', label:'Sí solicito ₡60.000 mensuales', amount:60000 }
 ];
 const CONAPE_EQUIPO_OPTIONS = [
-  { value:'LAPTOP_319', label:'Financia tu equipo 319', amount:319000, img:'assets/inscripcion/financia_equipo_319.png' },
-  { value:'LAPTOP_360', label:'Financia tu equipo 360', amount:360000, img:'assets/inscripcion/financia_equipo_360.png' }
+  { value:'LAPTOP_319', label:'Financia tu equipo 319', amount:319000, plan:'Plan Básico', detalle:'Laptop HP 15 pulgadas · Core i3 N305 · 8 GB RAM · 256 GB SSD · Este plan incluye únicamente la laptop.', img:'assets/inscripcion/financia_equipo_319.png' },
+  { value:'LAPTOP_360', label:'Financia tu equipo 360', amount:360000, plan:'Plan Premium', detalle:'Laptop HP 15 pulgadas · Core i3 N305 · 8 GB RAM · 256 GB SSD · Headset · Mouse · Licencias · Programas básicos', img:'assets/inscripcion/financia_equipo_360.png' }
 ];
 function conapeEquipoLabel(v){
   const found = CONAPE_EQUIPO_OPTIONS.find(o => o.value === upper(v));
@@ -357,15 +358,23 @@ function useDraft(initial){
       const draft=pickDraftFields(saved);
       const pastBeca=clean(draft.beca || draft.beca_propio);
       const keepImpacta=['IMPACTA','BECA_IMPACTA'].includes(becaKey(pastBeca));
+      const keepConape=CONAPE_INSCRIPCION_ACTIVA && draft.financiamiento==='CONAPE';
+      const equipoRespondido=keepConape && draft.conape_resp_equipo===true && ['NINGUNO',...CONAPE_EQUIPO_OPTIONS.map(o=>o.value)].includes(draft.conape_equipo);
+      const sostRespondido=keepConape && draft.conape_resp_sost===true && SOSTENIMIENTO_OPTIONS.some(o=>o.value===draft.conape_sostenimiento);
+      const toeicRespondido=keepConape && draft.conape_resp_toeic===true && typeof draft.conape_toeic==='boolean';
       return {
         ...initial,
         ...draft,
-        financiamiento:'PROPIO',
+        financiamiento:keepConape?'CONAPE':'PROPIO',
         beca:keepImpacta ? pastBeca : '',
         beca_propio:keepImpacta ? pastBeca : '',
-        conape_toeic:false,
-        conape_equipo:'NINGUNO',
-        conape_sostenimiento:'NO',
+        conape_toeic:toeicRespondido && draft.conape_toeic,
+        conape_equipo:equipoRespondido ? draft.conape_equipo : 'NINGUNO',
+        conape_sostenimiento:sostRespondido ? draft.conape_sostenimiento : 'NO',
+        conape_resp_equipo:equipoRespondido,
+        conape_resp_sost:sostRespondido,
+        conape_resp_toeic:toeicRespondido,
+        ...(keepConape&&!toeicRespondido ? {conape_toeic_monto:0,toeic_monto:0} : {}),
         clave:'',
         foto_ced_frente:'',
         foto_ced_dorso:'',
@@ -379,6 +388,10 @@ function useDraft(initial){
   const setForm=React.useCallback((patch)=>{
     setFormRaw(prev=>{
       const next=typeof patch==='function' ? patch(prev) : {...prev,...patch};
+      if(next.financiamiento==='CONAPE' && (!CONAPE_INSCRIPCION_ACTIVA || next.tipo_id!=='CEDULA_NACIONAL')) next.financiamiento='PROPIO';
+      if(prev.financiamiento==='CONAPE' && next.financiamiento!=='CONAPE'){
+        Object.assign(next,{conape_equipo:'NINGUNO',conape_sostenimiento:'NO',conape_toeic:false,conape_toeic_monto:0,toeic_monto:0,conape_resp_equipo:false,conape_resp_sost:false,conape_resp_toeic:false});
+      }
       try{
         localStorage.setItem(
           INS_STORAGE_KEY,
@@ -400,7 +413,8 @@ const INITIAL_FORM = {
   tutor_nombre:'', tutor_cedula:'', tutor_correo:'', tutor_tel:'',
   programa:'INA', modalidad:'', financiamiento:'PROPIO', beca:'', beca_propio:'',
   grupo_tentativo:'', conape_equipo:'NINGUNO', conape_toeic:false, conape_toeic_monto:0, toeic_monto:0,
-  conape_sostenimiento:'NO', como_entero:'', asesor_ref:'', conocimientos_previos:'', aceptar_lista_espera:false,
+  conape_sostenimiento:'NO', conape_resp_equipo:false, conape_resp_sost:false, conape_resp_toeic:false, como_entero:'', asesor_ref:'', conocimientos_previos:'', aceptar_lista_espera:false,
+  confirm_academico:false, confirm_crediticio:false, confirm_ina:false,
   foto_ced_frente:'', foto_ced_dorso:'', foto_titulo:''
 };
 
@@ -843,6 +857,11 @@ function DocumentCapture({label,value,onChange,kind='identity'}){
 
 
 
+const INS_REQUIREMENTS = [
+  {key:'confirm_academico',title:'Requisito académico',text:'Confirmo que cuento con noveno año aprobado o un grado académico superior.',hint:'Obligatorio para continuar.'},
+  {key:'confirm_crediticio',title:'Requisito de financiamiento',text:'Confirmo que no cuento con manchas crediticias (aplica para quienes soliciten financiamiento).',hint:'Se requiere si solicitás financiamiento CONAPE.'},
+  {key:'confirm_ina',title:'Requisito acreditación INA',text:'Autorizo que mis datos personales y resultados del curso sean compartidos con el INA para fines de acreditación, conforme a la Ley N.º 8968.',hint:'Se requiere para un curso acreditado por el INA.'}
+];
 function CedulaStep({form,setForm,cedulaStatus,setCedulaStatus,setStep,setPadronName}){
   const [busy,setBusy]=React.useState(false);
   const [err,setErr]=React.useState('');
@@ -850,6 +869,7 @@ function CedulaStep({form,setForm,cedulaStatus,setCedulaStatus,setStep,setPadron
     setBusy(true); setErr(''); setCedulaStatus(null);
     const cedula = cedClean(form.cedula);
     if(!cedula){ setErr('Ingresá la cédula para continuar.'); setBusy(false); return; }
+    if(form.confirm_academico!==true){setErr('Confirmá el requisito académico para continuar.');setBusy(false);return;}
     setForm({cedula});
     try{
       const r = await insPost('verificarCedulaInscripcion', {cedula});
@@ -872,17 +892,24 @@ function CedulaStep({form,setForm,cedulaStatus,setCedulaStatus,setStep,setPadron
     <div className="ins-card-head"><span>Paso 1</span><h2>Verificá tu identificación</h2><p>Antes de seguir comprobamos que no exista una matrícula o una solicitud activa con la misma cédula.</p></div>
     <div className="ins-grid two">
       <Field label="Tipo de identificación" required>
-        <SelectInput value={form.tipo_id} onChange={v=>setForm({tipo_id:v})}>
+        <SelectInput value={form.tipo_id} onChange={v=>{setForm({tipo_id:v,confirm_academico:false,confirm_crediticio:false,confirm_ina:false});setCedulaStatus(null);}}>
           <option value="CEDULA_NACIONAL">Cédula nacional</option>
           <option value="DIMEX">DIMEX</option>
           <option value="PASAPORTE">Pasaporte</option>
         </SelectInput>
       </Field>
       <Field label="Número de identificación" required hint="Sin guiones. Ejemplo: 102340567">
-        <TextInput inputMode="numeric" autoComplete="off" value={form.cedula} onChange={v=>setForm({cedula:v})} onKeyDown={e=>{if(e.key==='Enter')verify();}} />
+        <TextInput inputMode="numeric" autoComplete="off" value={form.cedula} onChange={v=>{setForm({cedula:v,confirm_academico:false,confirm_crediticio:false,confirm_ina:false});setCedulaStatus(null);}} onKeyDown={e=>{if(e.key==='Enter')verify();}} />
       </Field>
     </div>
     {err && <Alert type="error">{err}</Alert>}
+    <fieldset className="ins-requirements"><legend>Confirmaciones de requisitos</legend><p>Marcá las declaraciones que correspondan a tu solicitud.</p>
+      {INS_REQUIREMENTS.map(req=><label key={req.key} className={'ins-requirement '+(form[req.key]===true?'confirmed':'')}>
+        <input type="checkbox" checked={form[req.key]===true} onChange={e=>{setForm({[req.key]:e.target.checked});setErr('');}}/>
+        <span className="ins-requirement-copy"><strong>{req.title}</strong><span>{req.text}</span><small>{req.hint}</small></span>
+        <span className="ins-requirement-state" aria-hidden="true">{form[req.key]===true?'✓ Confirmado':'Pendiente'}</span>
+      </label>)}
+    </fieldset>
     {cedulaStatus && !cedulaStatus.puedeContinuar && <Alert type="error">
       {motivo==='ESTUDIANTE_EXISTE' && 'Esta cédula ya aparece como estudiante activo. Iniciá sesión o contactá a la academia.'}
       {motivo==='PROSPECTO_ACTIVO' && <>Esta cédula ya tiene una inscripción en proceso. {cedulaStatus.asesorNombre ? <>Asesor asignado: <strong>{cedulaStatus.asesorNombre}</strong>.</> : 'Contactá a admisiones para continuar.'}</>}
@@ -922,6 +949,7 @@ function GroupCard({group,selected,onSelect}){
 }
 
 function GroupStep({groups,loading,error,form,setForm,selectedGroup,setSelectedGroup,setStep,reloadGroups}){
+  const [requirementError,setRequirementError]=React.useState('');
   const [courseType,setCourseType]=React.useState(form.modalidad ? modalityKey({modalidad:form.modalidad}) : '');
   const onlyINA = groups.length > 0 && groups.every(g => upper(g.programa) === 'INA');
   const counts = React.useMemo(()=>{
@@ -961,7 +989,8 @@ function GroupStep({groups,loading,error,form,setForm,selectedGroup,setSelectedG
       grupo_tentativo:g.codigo,
       programa:g.programa || form.programa,
       modalidad:g.modalidad || courseType,
-      conape_toeic:false,
+      conape_toeic:form.grupo_tentativo===g.codigo && form.conape_resp_toeic===true ? !!form.conape_toeic : false,
+      conape_resp_toeic:form.grupo_tentativo===g.codigo && form.conape_resp_toeic===true,
       conape_toeic_monto:g.toeic_monto || 0,
       toeic_monto:g.toeic_monto || 0,
       aceptar_lista_espera: g.estado_cupo === 'DISPONIBLE' ? false : form.aceptar_lista_espera
@@ -989,9 +1018,10 @@ function GroupStep({groups,loading,error,form,setForm,selectedGroup,setSelectedG
       <div className="ins-level-title"><span className={`ins-level-dot ${levelClass(grouped[level][0])}`}></span><strong>{level}</strong></div>
       <div className="ins-groups-grid">{grouped[level].map(g=><GroupCard key={g.codigo} group={g} selected={selectedGroup?.codigo===g.codigo} onSelect={chooseGroup} />)}</div>
     </div>)}
+    {requirementError && <div><Alert type="error">{requirementError}</Alert><button type="button" className="ins-btn ghost" onClick={()=>setStep(0)}>Volver a las confirmaciones</button></div>}
     {selectedGroup && <div className="ins-selected-box">
       <div><span>Horario seleccionado</span><strong>{selectedGroup.nivel} · {selectedGroup.schedule_short}</strong><small>Inicio {selectedGroup.fecha_inicio_label} · {groupStatusLabel(selectedGroup)}</small></div>
-      <button type="button" className="ins-btn primary" onClick={()=>setStep(2)}>Continuar</button>
+      <button type="button" className="ins-btn primary" onClick={()=>{if(upper(selectedGroup?.programa)==='INA' && form.confirm_ina!==true){setRequirementError('Para este programa acreditado por el INA, confirmá la autorización en el Paso 1.');return;}setRequirementError('');setStep(2);}}>Continuar</button>
     </div>}
   </section>;
 }
@@ -1057,27 +1087,83 @@ function DatosStep({form,setForm,setStep,padronName}){
   </section>;
 }
 
-function ConapeOptionCard({kind,title,subtitle,price,selected,onClick,disabled,children}){
-  function handleKey(e){
-    if(disabled) return;
-    if(e.key === 'Enter' || e.key === ' '){
-      e.preventDefault();
-      if(onClick) onClick(e);
+
+const CONAPE_QUESTIONS = [
+  {flag:'conape_resp_equipo',label:'Laptop',title:'¿Querés financiar una laptop?',help:'Elegí el paquete de equipo que querés incluir.'},
+  {flag:'conape_resp_sost',label:'Sostenimiento',title:'¿Querés solicitar sostenimiento mensual?',help:'Elegí el monto mensual que necesitás.'},
+  {flag:'conape_resp_toeic',label:'TOEIC',title:'¿Querés incluir la certificación TOEIC?',help:'Elegí si querés agregar la certificación a tu propuesta.'}
+];
+function conapeMissing(form){
+  return CONAPE_QUESTIONS.filter(q=>form[q.flag]!==true);
+}
+function conapeExtrasTotal(form,group){
+  const equipo=CONAPE_EQUIPO_OPTIONS.find(o=>o.value===upper(form.conape_equipo));
+  return (form.conape_resp_equipo===true ? (equipo?.amount || 0) : 0) +
+    (form.conape_resp_toeic===true && form.conape_toeic ? conapeToeicAmount(group,form) : 0);
+}
+function conapeExtrasMoney(n){ return n ? fmtMoney(n) : '₡0'; }
+
+function ConapeWizard({form,setForm,group,question,setQuestion,lastChange,setLastChange,toeicAvailable,toeicAmount}){
+  const equipo=CONAPE_EQUIPO_OPTIONS.find(o=>o.value===upper(form.conape_equipo));
+  const sost=SOSTENIMIENTO_OPTIONS.find(o=>o.value===String(form.conape_sostenimiento));
+  const summaries=[
+    {label:'Laptop',answer:equipo ? equipo.plan+' · '+fmtMoney(equipo.amount) : 'No solicitada',chip:equipo ? 'Laptop '+equipo.plan.replace('Plan ','')+' '+fmtMoney(equipo.amount) : '',flag:'conape_resp_equipo'},
+    {label:'Sostenimiento',answer:sost?.amount ? fmtMoney(sost.amount)+' por mes' : 'No solicitado',chip:sost?.amount ? 'Sostenimiento '+fmtMoney(sost.amount)+'/mes' : '',flag:'conape_resp_sost'},
+    {label:'TOEIC',answer:form.conape_toeic ? fmtMoney(toeicAmount) : 'No solicitado',chip:form.conape_toeic ? 'TOEIC '+fmtMoney(toeicAmount) : '',flag:'conape_resp_toeic'}
+  ];
+  const active=question===null ? null : CONAPE_QUESTIONS[question];
+  const options=question===0 ? [
+    {value:'NINGUNO',title:'No, gracias',amount:0},
+    ...CONAPE_EQUIPO_OPTIONS.map(o=>({...o,title:o.plan}))
+  ] : question===1 ? SOSTENIMIENTO_OPTIONS.map(o=>({...o,title:o.amount ? fmtMoney(o.amount)+' por mes' : 'No, gracias'})) :
+    [{value:false,title:'No, gracias',amount:0},{value:true,title:'Sí, incluir TOEIC',amount:toeicAmount,disabled:!toeicAvailable}];
+  function selected(o){
+    if(!active || form[active.flag]!==true) return false;
+    return question===0 ? upper(form.conape_equipo)===o.value : question===1 ? String(form.conape_sostenimiento)===o.value : !!form.conape_toeic===o.value;
+  }
+  function choose(o){
+    if(o.disabled) return;
+    if(question===0) setForm({conape_equipo:o.value,conape_resp_equipo:true});
+    if(question===1) setForm({conape_sostenimiento:o.value,conape_resp_sost:true});
+    if(question===2) setForm({conape_toeic:o.value,conape_toeic_monto:o.value?toeicAmount:0,toeic_monto:o.value?toeicAmount:0,conape_resp_toeic:true});
+    setLastChange(o.amount ? '+ '+fmtMoney(o.amount)+(question===1?'/mes':'')+' · '+active.label+(question===0?' agregada':' agregado') : active.label+': no solicitado');
+  }
+  function forward(){
+    if(!active || form[active.flag]!==true) return;
+    if(question<2) setQuestion(question+1);
+    else {
+      const missing=CONAPE_QUESTIONS.findIndex(q=>form[q.flag]!==true);
+      setQuestion(missing<0 ? null : missing);
     }
   }
-  return <div role="button" tabIndex={disabled ? -1 : 0} aria-pressed={!!selected} aria-disabled={!!disabled} className={`ins-conape-card ${kind || ''} ${selected?'selected':''} ${disabled?'disabled':''}`} onClick={disabled ? undefined : onClick} onKeyDown={handleKey}>
-    <div className="ins-conape-visual">
-      <span className="ins-conape-img"></span>
-      <b>{selected ? 'Seleccionado' : (disabled ? 'No disponible' : 'Opcional')}</b>
+  return <div className="ins-subcard conape-panel">
+    <div className="ins-conape-title">
+      <div><h3>Opciones CONAPE</h3><p>Armá tu propuesta. Admisiones confirma condiciones, montos y disponibilidad antes de formalizar.</p></div>
+      <span>{group?.codigo || 'Grupo por confirmar'}</span>
     </div>
-    <div className="ins-conape-body">
-      <h4>{title}</h4>
-      <p>{subtitle}</p>
-      {price && <strong>{price}</strong>}
-      {children && <small onClick={e=>e.stopPropagation()}>{children}</small>}
+    {active ? <div className="ins-conape-wizard">
+      <div className="ins-conape-progress"><strong>Pregunta {question+1} de 3</strong><div className="ins-conape-segments" aria-hidden="true">{CONAPE_QUESTIONS.map((q,i)=><span key={q.flag} className={i===question?'current':form[q.flag]===true?'done':''}/>)}</div></div>
+      <h4>{active.title}</h4><p>{active.help}</p><div className="ins-conape-option-label">ELEGÍ TU OPCIÓN</div>
+      <div className="ins-conape-options">
+        {options.map(o=><button key={String(o.value)} type="button" aria-pressed={selected(o)} disabled={!!o.disabled} className="ins-conape-choice" onClick={()=>choose(o)}>
+          {o.img && <span className={'ins-conape-equipment-photo '+(o.value==='LAPTOP_319'?'basic':'premium')}><img src={o.img} alt={o.plan+' · equipo y accesorios'}/></span>}
+          <span className="ins-conape-choice-copy"><strong>{o.title}</strong>{question!==1&&o.amount>0&&<span className="ins-conape-price">{fmtMoney(o.amount)}</span>}{o.detalle&&<span className="ins-conape-detail">{o.detalle}</span>}{o.disabled&&<span>No disponible para este grupo</span>}</span>
+          <span className="ins-conape-choice-status">{o.disabled?'No disponible':selected(o)?(o.amount?'En tu proforma ✓':'Elegido'):'Elegir'}</span>
+        </button>)}
+      </div>
+      {question===1&&<p className="ins-conape-note">Sujeto a requisitos y aprobación de CONAPE. No se aprueba desde este formulario.</p>}
+      <div className="ins-conape-nav">{question>0&&<button type="button" className="ins-btn ghost" onClick={()=>setQuestion(question-1)}>Atrás</button>}<button type="button" className="ins-btn primary" disabled={form[active.flag]!==true} onClick={forward}>{question===2?'Listo':'Siguiente'}</button></div>
+    </div> : <div className="ins-conape-summary"><h4>Extras elegidos</h4>{summaries.map((s,i)=><div key={s.flag}><span><b>{s.label}</b> · {s.answer}</span><button type="button" className="ins-btn ghost" onClick={()=>setQuestion(i)} aria-label={'Cambiar '+s.label}>Cambiar</button></div>)}</div>}
+    <div className="ins-conape-proforma">
+      <div className="ins-conape-proforma-top"><strong>Tu proforma</strong><div className="ins-conape-total"><span>Extras pago único</span><b>{conapeExtrasMoney(conapeExtrasTotal(form,group))}</b></div></div>
+      <div className="ins-conape-chips">{summaries.map(s=><span key={s.flag} className={'ins-conape-chip '+(form[s.flag]!==true?'pending':s.chip?'added':'none')}>{form[s.flag]!==true?s.label+' · pendiente':s.chip?'✓ '+s.chip:s.label+' · no'}</span>)}</div>
+      <div className="ins-conape-course">Curso: matrícula {fmtMoney(group?.precio_matricula)} · mensualidad {fmtMoney(group?.precio_cuota)}</div>
+      <div className="ins-conape-change" aria-live="polite">{lastChange || 'Elegí las opciones para actualizar tu propuesta.'}</div>
     </div>
+    <Alert>Estas opciones quedan como solicitud inicial. La propuesta final se confirma con admisiones antes de formalizar el proceso.</Alert>
   </div>;
 }
+
 
 function BecaCard({beca,selected,onSelect,onUnavailable}){
   const disabled = beca && beca.disponible===false;
@@ -1112,13 +1198,21 @@ function FinanceStep({form,setForm,setStep,selectedGroup,becas,asesores}){
     ? Math.round(Number(selectedGroup.precio_cuota) * (1 - impactaPct / 100)) : null;
   const toeicAmount = conapeToeicAmount(selectedGroup, form);
   const toeicAvailable = selectedGroup?.toeic_disponible || toeicAmount > 0;
-  const laptopSelected = isConapeEquipoSelected(form.conape_equipo);
-  const sostenimientoSelected = isSostenimientoSelected(form.conape_sostenimiento);
+  const canConape=CONAPE_INSCRIPCION_ACTIVA && form.tipo_id==='CEDULA_NACIONAL';
+  const [question,setQuestion]=React.useState(()=>{const i=CONAPE_QUESTIONS.findIndex(q=>form[q.flag]!==true);return i<0?null:i;});
+  const [lastChange,setLastChange]=React.useState('');
+  React.useEffect(()=>{if(conape&&!canConape)setForm({financiamiento:'PROPIO'});},[conape,canConape,setForm]);
 
   function next(){
     const missing=[];
-    if(!propio) missing.push('matrícula con la Academia');
-    if(!selectedImpacta) missing.push('Beca Impacta');
+    if(conape && canConape){
+      const unanswered=conapeMissing(form);
+      if(unanswered.length){setErr('Falta responder: '+unanswered.map(q=>q.label).join(', ')+'.');setQuestion(CONAPE_QUESTIONS.indexOf(unanswered[0]));return;}
+      if(form.confirm_crediticio!==true){setErr('Confirmá el requisito de financiamiento en el Paso 1.');return;}
+    }else{
+      if(!propio) missing.push('matrícula con la Academia');
+      if(!selectedImpacta) missing.push('Beca Impacta');
+    }
     if(!clean(form.como_entero)) missing.push('cómo se enteró');
     if(!clean(form.conocimientos_previos)) missing.push('experiencia con el inglés');
     if(selectedGroup?.estado_cupo === 'LISTA_ESPERA' && !form.aceptar_lista_espera) missing.push('aceptación de lista de espera');
@@ -1127,68 +1221,14 @@ function FinanceStep({form,setForm,setStep,selectedGroup,becas,asesores}){
   }
 
   return <section className="ins-card ins-step-card">
-    <div className="ins-card-head"><span>Paso 4</span><h2>Opciones de pago</h2><p>Seleccioná Beca Impacta para aplicar al descuento en mensualidades.</p></div>
+    <div className="ins-card-head"><span>Paso 4</span><h2>Opciones de pago</h2><p>{canConape && conape ? 'Armá tu propuesta de financiamiento CONAPE.' : 'Seleccioná Beca Impacta para aplicar al descuento en mensualidades.'}</p></div>
     <div className="ins-choice-grid finance-grid">
       <button type="button" className={`ins-choice finance academy-pay ${propio?'selected':''}`} onClick={()=>setForm({financiamiento:'PROPIO'})}><i>🎓</i><strong>Matrícula con la Academia</strong><span>Solicitá Beca Impacta.</span></button>
-      <button type="button" className="ins-choice finance conape-pay is-disabled" disabled aria-disabled="true"><i>🏦</i><strong>Financiamiento CONAPE</strong><span>Temporalmente no disponible</span></button>
+      <button type="button" className={'ins-choice finance conape-pay '+(!canConape?'is-disabled':conape?'selected':'')} disabled={!canConape} aria-disabled={!canConape} onClick={()=>{if(!conape){const i=CONAPE_QUESTIONS.findIndex(q=>form[q.flag]!==true);setQuestion(i<0?null:i);setLastChange('');}setForm({financiamiento:'CONAPE'});}}><i>🏦</i><strong>Financiamiento CONAPE</strong><span>{form.tipo_id!=='CEDULA_NACIONAL'?'CONAPE requiere cédula costarricense':!CONAPE_INSCRIPCION_ACTIVA?'Temporalmente no disponible':'Armá tu propuesta de financiamiento.'}</span></button>
     </div>
 
-    {false && conape && <div className="ins-subcard conape-panel">
-      <div className="ins-conape-title">
-        <div><h3>Opciones CONAPE</h3><p>Seleccioná lo que querés incluir en la propuesta. Admisiones valida condiciones, montos y disponibilidad antes de formalizar.</p></div>
-        <span>{selectedGroup?.codigo || 'Grupo por confirmar'}</span>
-      </div>
-      <div className="ins-conape-grid">
-        <div className={`ins-conape-card laptop ${laptopSelected?'selected':''}`}>
-          <div className="ins-conape-visual"><b>{laptopSelected ? 'Seleccionado' : 'Elegí paquete'}</b></div>
-          <div className="ins-conape-body">
-            <h4>Laptop</h4>
-            <p>Seleccioná en grande el paquete de equipo que querés incluir en la propuesta.</p>
-            <div className="ins-laptop-pick-grid">
-              {CONAPE_EQUIPO_OPTIONS.map(opt=><button type="button" key={opt.value} className={`ins-laptop-pick ${upper(form.conape_equipo)===opt.value?'selected':''}`} onClick={()=>setForm({conape_equipo:opt.value})}>
-                <span className="ins-green-check">✓</span>
-                <img src={opt.img} alt={opt.label} />
-              </button>)}
-            </div>
-            <small>El paquete elegido queda guardado en PROSPECTOS para distinguir la factura.</small>
-          </div>
-        </div>
-
-        <ConapeOptionCard
-          kind="sostenimiento"
-          title="Sostenimiento"
-          subtitle={sostenimientoSelected ? conapeSostenimientoLabel(form.conape_sostenimiento) : 'Apoyo adicional sujeto a requisitos y aprobación.'}
-          price="De ₡10.000 a ₡60.000 mensuales"
-          selected={sostenimientoSelected}
-          onClick={()=>setForm({conape_sostenimiento:sostenimientoSelected?'NO':'10000'})}
-        >
-          <label className="ins-inline-select" onClick={e=>e.stopPropagation()}>
-            <span>Elegí una opción</span>
-            <select value={form.conape_sostenimiento || 'NO'} onChange={e=>setForm({conape_sostenimiento:e.target.value})}>
-              {SOSTENIMIENTO_OPTIONS.map(o=><option key={o.value} value={o.value}>{o.label}</option>)}
-            </select>
-          </label>
-          No se aprueba automáticamente desde este formulario.
-        </ConapeOptionCard>
-
-        <ConapeOptionCard
-          kind="toeic"
-          title="Certificación TOEIC"
-          subtitle={toeicAvailable ? 'Monto tomado del grupo seleccionado.' : 'Este grupo no tiene TOEIC marcado como disponible.'}
-          price={toeicAvailable ? fmtMoney(toeicAmount) : 'No disponible'}
-          selected={!!form.conape_toeic}
-          disabled={!toeicAvailable}
-          onClick={()=> toeicAvailable && setForm({
-            conape_toeic:!form.conape_toeic,
-            conape_toeic_monto:!form.conape_toeic ? toeicAmount : 0,
-            toeic_monto:!form.conape_toeic ? toeicAmount : 0
-          })}
-        >
-          Si el grupo trae un monto específico, se usa ese dato. Si no, se muestra el monto vigente de referencia.
-        </ConapeOptionCard>
-      </div>
-      <Alert>Estas opciones quedan como solicitud inicial. La propuesta final se confirma con admisiones antes de formalizar el proceso.</Alert>
-    </div>}
+    {canConape && conape && form.confirm_crediticio!==true && <div><Alert>Para solicitar CONAPE, confirmá el requisito de financiamiento.</Alert><button type="button" className="ins-btn ghost" onClick={()=>setStep(0)}>Volver a las confirmaciones</button></div>}
+    {canConape && conape && <ConapeWizard form={form} setForm={setForm} group={selectedGroup} question={question} setQuestion={setQuestion} lastChange={lastChange} setLastChange={setLastChange} toeicAvailable={toeicAvailable} toeicAmount={toeicAmount}/>}
 
     {propio && <div className="ins-subcard">
       <h3>Beca Impacta</h3>
@@ -1336,6 +1376,7 @@ function ReviewStep({form,selectedGroup,setStep,onSubmit,submitting,error,becas}
         {conape && <SummaryRow label="Laptop" value={conapeEquipoLabel(form.conape_equipo)}/>}
         {conape && <SummaryRow label="Sostenimiento" value={conapeSostenimientoLabel(form.conape_sostenimiento)}/>}
         {conape && <SummaryRow label="TOEIC" value={form.conape_toeic ? `Solicitado · ${fmtMoney(conapeToeicAmount(selectedGroup, form))}` : 'No solicitado'}/>}
+        {conape && <SummaryRow label="Extras pago único" value={conapeExtrasMoney(conapeExtrasTotal(form,selectedGroup))}/>}
         {!conape && <SummaryRow label="Beca" value={becaSel ? `${becaSel.nombre}${becaSel.porcentaje ? ` · ${becaSel.porcentaje}` : ''}` : 'No solicitada · matrícula regular'}/>}
         <SummaryRow label="Experiencia" value={form.conocimientos_previos}/>
       </ReviewPanel>
@@ -1455,15 +1496,24 @@ function InscripcionApp(){
   function validateBeforeSubmit(){
     if(!cedulaStatus?.puedeContinuar) return 'Primero verificá la cédula.';
     if(!selectedGroup?.codigo) return 'Seleccioná un horario.';
+    if(form.confirm_academico!==true) return 'Confirmá el requisito académico en el Paso 1.';
+    if(upper(selectedGroup.programa)==='INA' && form.confirm_ina!==true) return 'Confirmá la autorización INA en el Paso 1.';
     if(!clean(form.nombre) || !clean(form.cedula)) return 'Faltan nombre o cédula.';
     if(!clean(form.correo) || !clean(form.whatsapp)) return 'Faltan correo o WhatsApp.';
     if(!clean(form.provincia) || !clean(form.canton) || !clean(form.distrito)) return 'Completá provincia, cantón y distrito.';
     if(upper(form.distrito)==='OTRO' && !clean(form.distrito_otro)) return 'Escribí el distrito.';
     if(!clean(form.direccion) || !clean(form.fecha_nac) || !clean(form.sexo)) return 'Completá los datos personales obligatorios.';
     if(form.es_menor && (!clean(form.tutor_nombre) || !clean(form.tutor_cedula) || !clean(form.tutor_tel))) return 'Completá los datos del representante legal.';
-    if(upper(form.financiamiento) !== 'PROPIO') return 'El financiamiento CONAPE no está disponible en esta inscripción.';
-    const impactaElegible=(becas || []).find(b => b.key === 'BECA_IMPACTA' && b.disponible !== false && b.id === (form.beca || form.beca_propio));
-    if(!impactaElegible) return 'Seleccioná Beca Impacta en opciones de pago.';
+    if(upper(form.financiamiento)==='CONAPE'){
+      if(!CONAPE_INSCRIPCION_ACTIVA || form.tipo_id!=='CEDULA_NACIONAL') return 'El financiamiento CONAPE no está disponible en esta inscripción.';
+      if(form.confirm_crediticio!==true) return 'Confirmá el requisito de financiamiento en el Paso 1.';
+      const unanswered=conapeMissing(form);
+      if(unanswered.length) return 'Falta responder: '+unanswered.map(q=>q.label).join(', ')+'.';
+    }else{
+      if(upper(form.financiamiento)!=='PROPIO') return 'El financiamiento CONAPE no está disponible en esta inscripción.';
+      const impactaElegible=(becas || []).find(b => b.key === 'BECA_IMPACTA' && b.disponible !== false && b.id === (form.beca || form.beca_propio));
+      if(!impactaElegible) return 'Seleccioná Beca Impacta en opciones de pago.';
+    }
     if(!clean(form.como_entero)) return 'Indicá cómo te enteraste.';
     if(!clean(form.conocimientos_previos)) return 'Seleccioná tu experiencia con el inglés.';
     if(!form.foto_ced_frente || !form.foto_ced_dorso || !form.foto_titulo) return 'Subí los tres documentos requeridos.';
@@ -1507,6 +1557,13 @@ function InscripcionApp(){
       // Evitar que una clave de versiones anteriores viaje en la solicitud.
       delete payload.clave;
       delete payload.claveConf;
+      delete payload.conape_resp_equipo;
+      delete payload.conape_resp_sost;
+      delete payload.conape_resp_toeic;
+      // Confirmaciones locales: el contrato del backend no cambia.
+      delete payload.confirm_academico;
+      delete payload.confirm_crediticio;
+      delete payload.confirm_ina;
       const r = await insPost('crearInscripcionPublica', payload);
       setSuccess(r);
       try{ localStorage.removeItem(INS_STORAGE_KEY); }catch(_){ }

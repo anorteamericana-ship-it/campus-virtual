@@ -1,0 +1,146 @@
+[
+  {
+    "mode": "identity",
+    "total": 4,
+    "pass": 4,
+    "fail": 0,
+    "checks": [
+      {
+        "name": "three requirement cards",
+        "status": "PASS"
+      },
+      {
+        "name": "all pending",
+        "status": "PASS"
+      },
+      {
+        "name": "all green with explicit text",
+        "status": "PASS"
+      },
+      {
+        "name": "unchecking resets only one state",
+        "status": "PASS"
+      }
+    ]
+  },
+  {
+    "mode": "wizard",
+    "total": 13,
+    "pass": 13,
+    "fail": 0,
+    "checks": [
+      {
+        "name": "question one with no default selection",
+        "status": "PASS"
+      },
+      {
+        "name": "zero answers blocked",
+        "status": "PASS"
+      },
+      {
+        "name": "both original laptop pictures load",
+        "status": "PASS"
+      },
+      {
+        "name": "premium selected",
+        "status": "PASS"
+      },
+      {
+        "name": "7 sustain options",
+        "status": "PASS"
+      },
+      {
+        "name": "monthly not multiplied",
+        "status": "PASS"
+      },
+      {
+        "name": "draft saved flags and values",
+        "status": "PASS"
+      },
+      {
+        "name": "back restores premium",
+        "status": "PASS"
+      },
+      {
+        "name": "TOEIC unanswered",
+        "status": "PASS"
+      },
+      {
+        "name": "total excludes support, summary 3 lines",
+        "status": "PASS"
+      },
+      {
+        "name": "change recalculates",
+        "status": "PASS"
+      },
+      {
+        "name": "three no thanks => zero",
+        "status": "PASS"
+      },
+      {
+        "name": "zero extras pass finance",
+        "status": "PASS"
+      }
+    ]
+  },
+  {
+    "mode": "passport",
+    "total": 3,
+    "pass": 3,
+    "fail": 0,
+    "checks": [
+      {
+        "name": "CONAPE disabled",
+        "status": "PASS"
+      },
+      {
+        "name": "no wizard",
+        "status": "PASS"
+      },
+      {
+        "name": "correct reason",
+        "status": "PASS"
+      }
+    ]
+  },
+  {
+    "mode": "public",
+    "total": 3,
+    "pass": 3,
+    "fail": 0,
+    "checks": [
+      {
+        "name": "CONAPE disabled",
+        "status": "PASS"
+      },
+      {
+        "name": "no wizard",
+        "status": "PASS"
+      },
+      {
+        "name": "correct reason",
+        "status": "PASS"
+      }
+    ]
+  },
+  {
+    "mode": "screenshot",
+    "total": 3,
+    "pass": 3,
+    "fail": 0,
+    "checks": [
+      {
+        "name": "question one with no default selection",
+        "status": "PASS"
+      },
+      {
+        "name": "zero answers blocked",
+        "status": "PASS"
+      },
+      {
+        "name": "both original laptop pictures load",
+        "status": "PASS"
+      }
+    ]
+  }
+]

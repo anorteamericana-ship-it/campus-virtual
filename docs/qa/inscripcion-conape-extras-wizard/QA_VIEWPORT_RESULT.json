@@ -1,0 +1,38 @@
+[
+  {
+    "width": 1280,
+    "scrollWidth": 1280,
+    "question": "Pregunta 1 de 3",
+    "selected": "Plan Premium\n₡360 000\nLaptop HP 15 pulgadas · Core i3 N305 · 8 GB RAM · 256 GB SSD · Headset · Mouse · Licencias · Programas básicos\nEn tu proforma ✓",
+    "position": "static",
+    "visibleBar": true,
+    "loadedPhotos": true
+  },
+  {
+    "width": 390,
+    "scrollWidth": 390,
+    "question": "Pregunta 1 de 3",
+    "selected": "Plan Premium\n₡360 000\nLaptop HP 15 pulgadas · Core i3 N305 · 8 GB RAM · 256 GB SSD · Headset · Mouse · Licencias · Programas básicos\nEn tu proforma ✓",
+    "position": "sticky",
+    "visibleBar": true,
+    "loadedPhotos": true
+  },
+  {
+    "step1": true,
+    "confirmed": 3,
+    "colors": [
+      [
+        "rgb(234, 246, 236)",
+        "rgb(46, 125, 50)"
+      ],
+      [
+        "rgb(234, 246, 236)",
+        "rgb(46, 125, 50)"
+      ],
+      [
+        "rgb(234, 246, 236)",
+        "rgb(46, 125, 50)"
+      ]
+    ]
+  }
+]

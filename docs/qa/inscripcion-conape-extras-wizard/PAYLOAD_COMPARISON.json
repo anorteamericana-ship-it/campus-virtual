@@ -1,0 +1,16 @@
+{
+  "base": "97ab907",
+  "equal": true,
+  "fields": 41,
+  "differences": [],
+  "conape": {
+    "conape_equipo": "LAPTOP_360",
+    "conape_equipo_paquete": "Financia tu equipo 360 · ₡360 000",
+    "conape_sostenimiento": "40000",
+    "conape_sostenimiento_monto": 40000,
+    "conape_toeic": true,
+    "conape_toeic_monto": 137000,
+    "toeic_monto": 137000
+  },
+  "scope": "exact payload construction from both source files, identical synthetic input, old frontend disabled gate bypassed only for comparison; no live call"
+}
