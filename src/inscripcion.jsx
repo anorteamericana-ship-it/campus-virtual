@@ -3,6 +3,7 @@
 // Revisión orientada a experiencia comercial, guiado visual y mobile-first.
 
 const CONAPE_INSCRIPCION_ACTIVA = false;
+const INS_DECLARACIONES_VERSION = 'INS830-B1-20261202-v1';
 const INS_VERSION = 'F98.4-Z6-IP5C-HOTFIX-SUPER94';
 const INS_STORAGE_KEY = 'anorteam_inscripcion_ip5_draft';
 const INS_LEGACY_STORAGE_KEYS = Object.freeze(['anorteam_inscripcion_ip3_draft']);
@@ -35,7 +36,16 @@ const INS_ERROR_MESSAGES={
  grupo_no_disponible:'El horario ya no está disponible. Volvé a elegir un grupo.',
  lista_espera:'Este horario está en lista de espera. Confirmá la aceptación o elegí otro horario.',
  beca_sin_cupo:'La beca ya no tiene cupos disponibles. Consultá con admisiones.',
- documentos_no_guardados:'No pudimos guardar los documentos. Revisá las fotos e intentá nuevamente.'
+ documentos_no_guardados:'No pudimos guardar los documentos. Revisá las fotos e intentá nuevamente.',
+ edad_minima:'La edad mínima para inscribirte es de 15 años cumplidos.',
+ fecha_nacimiento_invalida:'Ingresá una fecha de nacimiento válida.',
+ consentimiento_version_invalida:'La versión de las declaraciones cambió. Recargá y confirmalas nuevamente.',
+ requisito_academico:'Confirmá el requisito académico.',
+ consentimiento_ina_requerido:'Confirmá la autorización INA.',
+ encargado_requerido:'Completá los datos del encargado legal y confirmá su autorización.',
+ consentimiento_almacenamiento_no_disponible:'No pudimos registrar las autorizaciones. Contactá a admisiones.',
+ programa_grupo_no_coincide:'El programa del horario cambió. Volvé a elegirlo.',
+ grupo_no_resuelto:'El horario ya no está disponible. Volvé a elegir un grupo.'
 };
 async function insPost(fn,payload={}){
  const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),fn==='crearInscripcionPublica'?90000:45000);
@@ -367,8 +377,8 @@ function useDraft(initial){
   const setForm=React.useCallback((patch)=>{
     setFormRaw(prev=>{
       const next=typeof patch==='function' ? patch(prev) : {...prev,...patch};
-      const age=insAge(next.fecha_nac);next.es_menor=age!==null&&age>=12&&age<18;
-      if(!next.es_menor||['fecha_nac','tutor_nombre','tutor_cedula','tutor_tel'].some(k=>next[k]!==prev[k]))next.confirm_encargado=false;
+      const age=insAge(next.fecha_nac);next.es_menor=age!==null&&age>=15&&age<18;
+      if(!next.es_menor||['fecha_nac','nombre','tutor_nombre','tutor_cedula','tutor_tel','tutor_correo','confirm_academico','confirm_crediticio','confirm_ina'].some(k=>next[k]!==prev[k]))next.confirm_encargado=false;
       if(next.financiamiento==='CONAPE' && (!CONAPE_INSCRIPCION_ACTIVA || next.tipo_id!=='CEDULA_NACIONAL')) next.financiamiento='PROPIO';
       if(prev.financiamiento==='CONAPE' && next.financiamiento!=='CONAPE'){
         Object.assign(next,{conape_equipo:'NINGUNO',conape_sostenimiento:'NO',conape_toeic:false,conape_toeic_monto:0,toeic_monto:0,conape_resp_equipo:false,conape_resp_sost:false,conape_resp_toeic:false});
@@ -860,18 +870,19 @@ function insValidPhone(v){return /^(?:\d{8}|\+\d{8,15})$/.test(insNormPhone(v));
 function insPhonePayload(v){const n=insNormPhone(v);return /^\+506\d{8}$/.test(n)?n.slice(4):onlyDigits(n);}
 function insPersonalError(form){
   const age=insAge(form.fecha_nac);
-  if(age===null||age<12||age>100)return 'Ingresá una fecha de nacimiento válida (edad de 12 a 100 años).';
+  if(age===null||age<0||age>100)return 'Ingresá una fecha de nacimiento válida.';
+  if(age<15)return 'La edad mínima para inscribirte es de 15 años cumplidos.';
   if(!insValidEmail(form.correo))return 'Ingresá un correo electrónico válido.';
   if(!insValidPhone(form.whatsapp))return 'Ingresá un WhatsApp válido: 8 dígitos o + seguido de 8 a 15 dígitos.';
   if(clean(form.telefono)&&!insValidPhone(form.telefono))return 'Ingresá un teléfono adicional válido.';
-  if(age<18&&(!clean(form.tutor_nombre)||!insValidTutorId(form.tutor_cedula)||!insValidPhone(form.tutor_tel)||form.confirm_encargado!==true))return 'Completá los datos válidos del encargado legal y confirmá su autorización.';
+  if(age<18&&(!clean(form.tutor_nombre)||!insValidTutorId(form.tutor_cedula)||insNormTutorId(form.tutor_cedula)===cedClean(form.cedula)||!insValidPhone(form.tutor_tel)||form.confirm_encargado!==true))return 'Completá los datos válidos del encargado legal y confirmá su autorización.';
   return '';
 }
 function insGroupEligible(g,form){return !!g&&(upper(g.programa)!=='INA'||form.tipo_id==='CEDULA_NACIONAL');}
 function RequirementCard({req,form,setForm,onChange}){
  return <label className={'ins-requirement '+(form[req.key]===true?'confirmed':'')}><input type="checkbox" checked={form[req.key]===true} onChange={e=>{setForm({[req.key]:e.target.checked});onChange?.();}}/><span className="ins-requirement-copy"><strong>{req.title}</strong><span>{req.text}</span>{req.hint&&<small>{req.hint}</small>}</span><span className="ins-requirement-state" aria-hidden="true">{form[req.key]===true?'✓ Confirmado':'Pendiente'}</span></label>;
 }
-const INS_GUARDIAN_REQUIREMENT={key:'confirm_encargado',title:'Confirmación del encargado legal',text:'Como encargado legal, confirmo las declaraciones y autorizaciones del Paso 1'};
+const INS_GUARDIAN_REQUIREMENT={key:'confirm_encargado',title:'Confirmación del encargado legal',text:'Como encargado legal, declaro que estoy autorizado para representar al estudiante y confirmo las declaraciones y autorizaciones del Paso 1.'};
 
 function CedulaStep({form,setForm,cedulaStatus,setCedulaStatus,setStep,setPadronName,lastVerified}){
   const [busy,setBusy]=React.useState(false);
@@ -1413,7 +1424,7 @@ function ReviewPanel({title,editLabel,onEdit,children}){
   </div>;
 }
 
-function ReviewStep({form,selectedGroup,setStep,onSubmit,submitting,error,becas}){
+function ReviewStep({form,selectedGroup,setStep,onSubmit,submitting,error,becas,receiptUncertain=false}){
   const conape = upper(form.financiamiento)==='CONAPE';
   const wait = selectedGroup?.estado_cupo === 'LISTA_ESPERA';
   const canSubmit = !wait || form.aceptar_lista_espera;
@@ -1447,7 +1458,7 @@ function ReviewStep({form,selectedGroup,setStep,onSubmit,submitting,error,becas}
     <div className="ins-legal"><strong>Importante:</strong> tu solicitud queda sujeta a revisión de admisiones. La matrícula se confirma cuando el proceso quede validado.</div>
     {!canSubmit && <Alert type="error">Este horario está en lista de espera. Marcá la aceptación en el paso anterior o elegí otra opción.</Alert>}
     {error && <Alert type="error">{error}</Alert>}
-    <div className="ins-actions"><button type="button" className="ins-btn ghost" onClick={()=>setStep(4)}>Atrás</button><button type="button" className="ins-btn primary" onClick={onSubmit} disabled={submitting || !canSubmit}>{submitting?'Enviando…':'Enviar solicitud'}</button></div>
+    <div className="ins-actions"><button type="button" className="ins-btn ghost" onClick={()=>setStep(4)}>Atrás</button><button type="button" className="ins-btn primary" onClick={onSubmit} disabled={submitting || receiptUncertain || !canSubmit}>{receiptUncertain?'Revision pendiente':submitting?'Enviando…':'Enviar solicitud'}</button></div>
   </section>;
 }
 
@@ -1514,6 +1525,7 @@ function InscripcionApp(){
   const [submitting,setSubmitting]=React.useState(false);
   const [submitError,setSubmitError]=React.useState('');
   const [success,setSuccess]=React.useState(null);
+  const [consentReceiptUncertain,setConsentReceiptUncertain]=React.useState(false);
   const lastVerified=React.useRef(null);
   const submittingRef=React.useRef(false);
 
@@ -1559,6 +1571,7 @@ function InscripcionApp(){
   function scrollToForm(){ document.getElementById('inscripcion-form')?.scrollIntoView({behavior:'smooth', block:'start'}); }
 
   function validateBeforeSubmit(){
+    if(config?.ins830_b1_version!==INS_DECLARACIONES_VERSION||config?.ins830_b1_ready!==true) return 'El registro seguro de autorizaciones no está disponible. Recargá o contactá a admisiones.';
     if(!cedulaStatus?.puedeContinuar || cedulaStatus.verifiedKey!==form.tipo_id+':'+cedClean(form.cedula) || !insValidId(form.tipo_id,form.cedula)) return 'Primero verificá la identificación.';
     if(!selectedGroup?.codigo || selectedGroup.codigo!==form.grupo_tentativo) return 'Seleccioná un horario.';
     if(!insGroupEligible(selectedGroup,form))return 'Los cursos con INA requieren cédula costarricense.';
@@ -1590,7 +1603,7 @@ function InscripcionApp(){
   }
 
   async function submit(){
-    if(submittingRef.current)return;
+    if(submittingRef.current||consentReceiptUncertain)return;
     const msg = validateBeforeSubmit();
     if(msg){ setSubmitError(msg); return; }
     submittingRef.current=true;setSubmitting(true); setSubmitError('');
@@ -1631,12 +1644,18 @@ function InscripcionApp(){
       delete payload.conape_resp_equipo;
       delete payload.conape_resp_sost;
       delete payload.conape_resp_toeic;
-      // Confirmaciones locales: el contrato del backend no cambia.
+      // Nuevo contrato B1: solo afirmaciones explícitas y versión; identidad y fecha se resuelven en servidor.
+      payload.confirmaciones_inscripcion={version:INS_DECLARACIONES_VERSION,academico:form.confirm_academico===true,credito:form.confirm_crediticio===true,ina:form.confirm_ina===true,encargado:form.es_menor===true&&form.confirm_encargado===true};
       delete payload.confirm_academico;
       delete payload.confirm_crediticio;
       delete payload.confirm_ina;
       delete payload.confirm_encargado;
       const r = await insPost('crearInscripcionPublica', payload);
+      if(r.consentimiento_registrado!==true||r.consentimiento_version!==INS_DECLARACIONES_VERSION||!/^[0-9a-f-]{36}$/i.test(clean(r.consentimiento_recibo))){
+        setConsentReceiptUncertain(true);
+        setSubmitError('La solicitud pudo haberse registrado, pero no pudimos confirmar las autorizaciones. No la enviés otra vez; contactá a admisiones.');
+        return;
+      }
       setSuccess(r);
       try{ localStorage.removeItem(INS_STORAGE_KEY); }catch(_){ }
       window.scrollTo({top:0, behavior:'smooth'});
@@ -1656,7 +1675,7 @@ function InscripcionApp(){
       {step===2 && <DatosStep form={form} setForm={setForm} setStep={setStep} padronName={padronName}/>}
       {step===3 && <FinanceStep form={form} setForm={setForm} setStep={setStep} selectedGroup={selectedGroup} becas={becas} asesores={asesores}/>}
       {step===4 && <DocsStep form={form} setForm={setForm} setStep={setStep}/>}
-      {step===5 && <ReviewStep form={form} selectedGroup={selectedGroup} setStep={setStep} onSubmit={submit} submitting={submitting} error={submitError} becas={becas}/>}
+      {step===5 && <ReviewStep form={form} selectedGroup={selectedGroup} setStep={setStep} onSubmit={submit} submitting={submitting} receiptUncertain={consentReceiptUncertain} error={submitError} becas={becas}/>}
     </div>}
     {success && <div className="ins-main"><SuccessTicket result={success} form={form} selectedGroup={selectedGroup}/></div>}
     <footer className="ins-footer">
