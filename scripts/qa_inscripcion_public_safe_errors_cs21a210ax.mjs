@@ -36,7 +36,18 @@ const replacements=[
   ["}catch(e){ setSubmitError(e.message); }","}catch(e){ setSubmitError(inscripcionSafeUserError(e, 'No pudimos enviar la inscripción. Revisá los datos e intentá nuevamente.', 'crearInscripcionPublica')); }"],
 ];
 for(const [oldSink] of replacements) absent(src,oldSink);
-for(const [,safeSink] of replacements.slice(1)) exactly(src,safeSink);
+// Preserve historical reconstruction; recognize the exact P0 startup-failure handler only for the new entry.
+const noCtaEntry='src="src/inscripcion.jsx?v=INS830-EMERGENCY-NOCTA-20261203"';
+const historicalStartup=replacements[3][1];
+const emergencyStartup="}catch(e){ if(mounted){setStartupFailed(true);setGlobalError(inscripcionSafeUserError(e, 'No pudimos cargar la información de inscripción. Intentá nuevamente.', 'cargaInicial'));} }";
+for(const [,safeSink] of replacements.slice(1)){
+  if(safeSink===historicalStartup && entryRefs[0]===noCtaEntry){
+    exactly(src,emergencyStartup);
+    absent(src,historicalStartup);
+    exactly(src,"setGlobalError(inscripcionSafeUserError(e, 'No pudimos cargar la información de inscripción. Intentá nuevamente.', 'cargaInicial'));");
+    absent(src,'Contactar a Admisiones');
+  }else exactly(src,safeSink);
+}
 exactly(src,'setErr(captureErrorMessage(e&&e.message));',3);
 
 for(const contract of [
