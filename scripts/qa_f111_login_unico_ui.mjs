@@ -45,6 +45,12 @@ assert(!enrollment.includes("La que acabás de elegir"),
   'El comprobante no debe afirmar que el estudiante ya tiene una clave');
 assert(enrollment.includes('delete payload.clave'),
   'El request de inscripción debe eliminar cualquier contraseña arrastrada por datos previos');
-assert(enrollmentHtml.includes('src/inscripcion.jsx?v=F111LOGINUNICO20261015'),
+const legacyEnrollmentEntry='src/inscripcion.jsx?v=F111LOGINUNICO20261015"';
+const noCtaEnrollmentEntry='src/inscripcion.jsx?v=INS830-EMERGENCY-NOCTA-20261203"';
+assert(enrollmentHtml.includes(legacyEnrollmentEntry)||enrollmentHtml.includes(noCtaEnrollmentEntry),
   'Invalidar cache del formulario sin contraseña');
+if(enrollmentHtml.includes(noCtaEnrollmentEntry)){
+  assert(!enrollment.includes('Contactar a Admisiones'),'No volver a introducir CTA de Admisiones');
+  assert(enrollment.includes('Reintentar'),'Conservar recuperación de carga');
+}
 console.log('F111_LOGIN_UNICO_UI_E1_PASS: cédula + contraseña, activación PWREC2, privacidad, prefill, cache');
