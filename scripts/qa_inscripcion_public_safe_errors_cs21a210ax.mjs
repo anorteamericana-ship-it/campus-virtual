@@ -84,9 +84,9 @@ if(compat){
   exactly(src,"setSubmitError(inscripcionSafeUserError(e, 'No pudimos enviar la inscripción. Revisá los datos e intentá nuevamente.', 'crearInscripcionPublica'));");
   assert(!/\b(?:setErr|setGroupsError|setGlobalError|setSubmitError)\s*\(\s*(?:e|err|error|raw)(?:\s*[,)]|\.)/.test(src),'No direct raw error sink');
   assert(src.includes('delete payload.clave'),'Credential removal preserved');
-  exactly(src,"if(!retries)return insPostOnce(fn,payload,fn==='crearInscripcionPublica'?90000:45000);");
-  const hedged=(src.match(/INS_HEDGED_FNS=new Set\(\[([^\]]*)\]\)/)||[])[1]||'',retried=(src.match(/INS_RETRY_FNS=\{([^}]*)\}/)||[])[1]||'';
-  assert(hedged&&!hedged.includes('crearInscripcionPublica')&&!retried.includes('crearInscripcionPublica'),'Writer never duplicated nor retried');
+  exactly(src,"if(!attempts)return insPostOnce(fn,payload,fn==='crearInscripcionPublica'?90000:45000);");
+  const readSet=(src.match(/const INS_READ_ATTEMPTS=\{([\s\S]*?)\n\};/)||[])[1]||'';
+  assert(readSet&&!readSet.includes('crearInscripcionPublica'),'Writer never retried');
 }
 
 const preimage=execFileSync('git',['show',`${frozenBase}:${sourcePath}`],{encoding:'utf8',maxBuffer:20*1024*1024});
