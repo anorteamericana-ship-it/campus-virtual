@@ -28,12 +28,20 @@ function insUrl(){
 }
 
 async function insPost(fn, payload={}){
-  const res = await fetch(insUrl(), {
-    method: 'POST',
-    headers: {'Content-Type': 'text/plain;charset=utf-8'},
-    body: JSON.stringify({ fn, ...payload })
-  });
-  const text = await res.text();
+  // Only public catalog reads are bounded. Never abort/retry the registration writer here.
+  const catalog=['getInscripcionPublicConfig','getAsesoresActivos','getBecas','getBecasDisponibles','getGruposDisponibles'].includes(fn);
+  const controller=catalog?new AbortController():null;
+  const timer=controller?setTimeout(()=>controller.abort(),12000):null;
+  let text;
+  try{
+    const res=await fetch(insUrl(),{
+      method:'POST',
+      headers:{'Content-Type':'text/plain;charset=utf-8'},
+      body:JSON.stringify({fn,...payload}),
+      ...(controller?{signal:controller.signal}:{})
+    });
+    text=await res.text();
+  }finally{if(timer!==null)clearTimeout(timer);}
   let json;
   try { json = JSON.parse(text); }
   catch(_){
@@ -1388,6 +1396,7 @@ function LoadingPage(){
     <div className="ins-loader-mark"><span></span><span></span><span></span></div>
     <h1>Preparando tu inscripción</h1>
     <p>{messages[index]}</p>
+    <a className="ins-btn primary" href="https://wa.me/50686860097">Contactar a Admisiones</a>
     <div className="ins-loader-rail"><i></i></div>
     <div className="ins-loader-cards"><em></em><em></em><em></em></div>
   </div></main>;
@@ -1402,6 +1411,7 @@ function InscripcionApp(){
   const [groupsLoading,setGroupsLoading]=React.useState(true);
   const [groupsError,setGroupsError]=React.useState('');
   const [globalError,setGlobalError]=React.useState('');
+  const [startupFailed,setStartupFailed]=React.useState(false);
   const [step,setStep]=React.useState(0);
   const [form,setForm]=useDraft(INITIAL_FORM);
   const [cedulaStatus,setCedulaStatus]=React.useState(null);
@@ -1429,21 +1439,22 @@ function InscripcionApp(){
   React.useEffect(()=>{
     let mounted=true;
     async function load(){
-      setLoading(true); setGlobalError('');
+      setLoading(true); setGlobalError(''); setStartupFailed(false);
       try{
         const [cfg,ases,bec1,bec2] = await Promise.allSettled([
           insPost('getInscripcionPublicConfig', {}),
           insPost('getAsesoresActivos', {}),
           insPost('getBecas', { solo_visibles:true }),
-          insPost('getBecasDisponibles', {})
+          insPost('getBecasDisponibles', {}),
+          reloadGroups()
         ]);
         if(!mounted) return;
         if(cfg.status==='fulfilled') setConfig(cfg.value.config || {});
         if(ases.status==='fulfilled') setAsesores(Array.isArray(ases.value.asesores)?ases.value.asesores:[]);
         const becasSource = bec1.status==='fulfilled' && Array.isArray(bec1.value.becas) && bec1.value.becas.length ? bec1.value.becas : (bec2.status==='fulfilled' ? bec2.value.becas || [] : []);
         setBecas(becasSource.map(normalizeBeca).filter(Boolean));
-        await reloadGroups();
-      }catch(e){ if(mounted) setGlobalError(inscripcionSafeUserError(e, 'No pudimos cargar la información de inscripción. Intentá nuevamente.', 'cargaInicial')); }
+        if(cfg.status!=='fulfilled'||(bec1.status!=='fulfilled'&&bec2.status!=='fulfilled')) setStartupFailed(true);
+      }catch(e){ if(mounted){setStartupFailed(true);setGlobalError(inscripcionSafeUserError(e, 'No pudimos cargar la información de inscripción. Intentá nuevamente.', 'cargaInicial'));} }
       finally{ if(mounted) setLoading(false); }
     }
     load();
@@ -1515,7 +1526,8 @@ function InscripcionApp(){
     finally{ setSubmitting(false); }
   }
 
-  if(loading && !config && groups.length===0) return <LoadingPage/>;
+  if(loading) return <LoadingPage/>;
+  if(startupFailed||groupsError||groups.length===0) return <main className="ins-page"><div className="ins-main"><section className="ins-card"><h1>No pudimos cargar la inscripción</h1><p>Podés volver a intentar o contactar a Admisiones para consultar los horarios y continuar el proceso. No se ha enviado ninguna solicitud.</p><div className="ins-actions"><button type="button" className="ins-btn ghost" onClick={()=>window.location.reload()}>Reintentar</button><a className="ins-btn primary" href="https://wa.me/50686860097">Contactar a Admisiones</a></div></section></div></main>;
 
   return <main className="ins-page">
     <Header config={config} scrollToForm={scrollToForm}/>
