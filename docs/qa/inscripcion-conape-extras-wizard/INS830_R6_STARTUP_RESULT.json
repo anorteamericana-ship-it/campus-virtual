@@ -1,0 +1,17 @@
+{
+  "checks": {
+    "valid": true,
+    "only_canonical": true,
+    "reject_old_backend": true,
+    "finance_failure": true,
+    "groups_failure": true,
+    "flag_closed": true,
+    "jsx": true
+  },
+  "scope": "candidate-only startup focused local tests; no live publish",
+  "live": {
+    "getBecasTimeoutMs": 25012,
+    "groups": 2,
+    "legacyConfig": true
+  }
+}

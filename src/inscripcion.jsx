@@ -1595,6 +1595,13 @@ function LoadingPage(){
   </div></main>;
 }
 
+async function insLoadStartup(post,loadGroups){
+  const [cfg,becas,groups]=await Promise.allSettled([post('getInscripcionPublicConfig',{}),post('getBecasInscripcion',{solo_visibles:true}),loadGroups()]);
+  const c=cfg.status==='fulfilled'?cfg.value.config:null;
+  const compatible=c?.ins830_b1_version===INS_DECLARACIONES_VERSION&&c?.ins830_b1_ready===true&&c?.ins830_b2_version===INS_TARIFA_VERSION&&c?.ins830_b3_version===INS_TX_VERSION&&c?.ins830_b3_ready===true&&c?.ins830_c_version===INS_SECURITY_VERSION&&c?.ins830_c_ready===true&&!!c?.ins830_c_sitekey;
+  return {config:c,becas:becas.status==='fulfilled'&&Array.isArray(becas.value.becas)?becas.value.becas:null,groupsOk:groups.status==='fulfilled'&&groups.value===true,compatible:!!compatible};
+}
+
 function InscripcionApp(){
   const [config,setConfig]=React.useState(null);
   const [groups,setGroups]=React.useState([]);
@@ -1604,6 +1611,8 @@ function InscripcionApp(){
   const [groupsLoading,setGroupsLoading]=React.useState(true);
   const [groupsError,setGroupsError]=React.useState('');
   const [globalError,setGlobalError]=React.useState('');
+  const [startupReady,setStartupReady]=React.useState(false);
+  const [startupEpoch,setStartupEpoch]=React.useState(0);
   const [step,setStep]=React.useState(0);
   const [form,setForm]=useDraft(INITIAL_FORM);
   const [cedulaStatus,setCedulaStatus]=React.useState(null);
@@ -1631,7 +1640,9 @@ function InscripcionApp(){
         const found = list.find(g=>g.codigo === groupCode);
         setSelectedGroup(found||null);
       }
-    }catch(e){ setGroupsError(inscripcionSafeUserError(e, 'No pudimos cargar los grupos disponibles. Intentá nuevamente.', 'getGruposInscripcion')); }
+      if(!Array.isArray(r.grupos))throw new Error('Catálogo inválido');
+      return true;
+    }catch(e){ setGroupsError(inscripcionSafeUserError(e, 'No pudimos cargar los grupos disponibles. Intentá nuevamente.', 'getGruposInscripcion')); return false; }
     finally{ setGroupsLoading(false); }
   },[form.grupo_tentativo]);
 
@@ -1643,26 +1654,21 @@ function InscripcionApp(){
   React.useEffect(()=>{
     let mounted=true;
     async function load(){
-      setLoading(true); setGlobalError('');
+      setLoading(true); setGlobalError(''); setStartupReady(false);
+      // Advisor attribution is optional; it must not delay enrollment.
+      insPost('getAsesoresActivos',{}).then(r=>{if(mounted)setAsesores(Array.isArray(r.asesores)?r.asesores:[]);}).catch(()=>{});
       try{
-        const [cfg,ases,bec1,bec2] = await Promise.allSettled([
-          insPost('getInscripcionPublicConfig', {}),
-          insPost('getAsesoresActivos', {}),
-          insPost('getBecasInscripcion', { solo_visibles:true }),
-          insPost('getBecasDisponibles', {})
-        ]);
-        if(!mounted) return;
-        if(cfg.status==='fulfilled') setConfig(cfg.value.config || {});
-        if(ases.status==='fulfilled') setAsesores(Array.isArray(ases.value.asesores)?ases.value.asesores:[]);
-        const becasSource = bec1.status==='fulfilled' && Array.isArray(bec1.value.becas) && bec1.value.becas.length ? bec1.value.becas : (bec2.status==='fulfilled' ? bec2.value.becas || [] : []);
-        setBecas(becasSource.map(normalizeBeca).filter(Boolean));
-        await reloadGroups();
-      }catch(e){ if(mounted) setGlobalError(inscripcionSafeUserError(e, 'No pudimos cargar la información de inscripción. Intentá nuevamente.', 'cargaInicial')); }
-      finally{ if(mounted) setLoading(false); }
+        const r=await insLoadStartup(insPost,reloadGroups);
+        if(!mounted)return;
+        setConfig(r.config);setBecas((r.becas||[]).map(normalizeBeca).filter(Boolean));
+        if(!r.compatible||!r.groupsOk||r.becas===null){setGlobalError('No pudimos confirmar los horarios, las opciones de pago o el servicio de inscripción. Intentá nuevamente.');return;}
+        setStartupReady(true);
+      }catch(_){if(mounted)setGlobalError('No pudimos cargar la inscripción. Intentá nuevamente.');}
+      finally{if(mounted)setLoading(false);}
     }
     load();
-    return ()=>{ mounted=false; };
-  },[]);
+    return ()=>{mounted=false;};
+  },[startupEpoch]);
 
   function scrollToForm(){ document.getElementById('inscripcion-form')?.scrollIntoView({behavior:'smooth', block:'start'}); }
 
@@ -1781,7 +1787,8 @@ function InscripcionApp(){
     finally{ submittingRef.current=false;setSubmitting(false);setSecurityEpoch(v=>v+1); }
   }
 
-  if(loading && !config && groups.length===0) return <LoadingPage/>;
+  if(loading) return <LoadingPage/>;
+  if(!startupReady) return <main className="ins-page"><div className="ins-main"><Alert type="error">{globalError||"La inscripción no está disponible en este momento."}</Alert><button type="button" className="ins-btn primary" onClick={()=>setStartupEpoch(v=>v+1)}>Reintentar carga</button></div></main>;
 
   return <main className="ins-page">
     <Header config={config} scrollToForm={scrollToForm}/>
