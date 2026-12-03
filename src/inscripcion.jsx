@@ -42,12 +42,11 @@ const INS_ERROR_MESSAGES={
 // catálogo van en fila, una a la vez. El envío de la inscripción es siempre un único intento.
 const INS_READ_ATTEMPTS={
  getGruposDisponibles:[12000,12000,12000,12000,15000,15000],
- getBecasDisponibles:[12000,12000,12000,15000],
  getAsesoresActivos:[12000,12000],
  buscarEnPadron:[15000,15000],
  verificarCedulaInscripcion:[20000,20000]
 };
-const INS_SERIAL_FNS=new Set(['getGruposDisponibles','getBecasDisponibles','getAsesoresActivos']);
+const INS_SERIAL_FNS=new Set(['getGruposDisponibles','getAsesoresActivos']);
 let insSerialTail=Promise.resolve();
 function insSerial(task){const run=insSerialTail.then(task,task);insSerialTail=run.catch(()=>{});return run;}
 async function insPostOnce(fn,payload,ms){
@@ -361,8 +360,7 @@ function useDraft(initial){
       });
       const saved=JSON.parse(localStorage.getItem(INS_STORAGE_KEY)||'{}');
       const draft=pickDraftFields(saved);
-      const pastBeca=clean(draft.beca || draft.beca_propio);
-      const keepImpacta=['IMPACTA','BECA_IMPACTA'].includes(becaKey(pastBeca));
+      // Las becas no forman parte de esta inscripción pública.
       const keepConape=CONAPE_INSCRIPCION_ACTIVA && draft.financiamiento==='CONAPE';
       const equipoRespondido=keepConape && draft.conape_resp_equipo===true && ['NINGUNO',...CONAPE_EQUIPO_OPTIONS.map(o=>o.value)].includes(draft.conape_equipo);
       const sostRespondido=keepConape && draft.conape_resp_sost===true && SOSTENIMIENTO_OPTIONS.some(o=>o.value===draft.conape_sostenimiento);
@@ -371,8 +369,8 @@ function useDraft(initial){
         ...initial,
         ...draft,
         financiamiento:keepConape?'CONAPE':'PROPIO',
-        beca:keepImpacta ? pastBeca : '',
-        beca_propio:keepImpacta ? pastBeca : '',
+        beca:'',
+        beca_propio:'',
         conape_toeic:toeicRespondido && draft.conape_toeic,
         conape_equipo:equipoRespondido ? draft.conape_equipo : 'NINGUNO',
         conape_sostenimiento:sostRespondido ? draft.conape_sostenimiento : 'NO',
@@ -1272,18 +1270,8 @@ function BecaCard({beca,selected,onSelect,onUnavailable}){
 
 function FinanceStep({form,setForm,setStep,selectedGroup,becas,asesores}){
   const [err,setErr]=React.useState('');
-  const [becaNotice,setBecaNotice]=React.useState('');
   const propio = upper(form.financiamiento) === 'PROPIO';
   const conape = upper(form.financiamiento) === 'CONAPE';
-  const becasActivas = (becas || []).filter(Boolean);
-  const becasMap = {};
-  becasActivas.forEach(b => { becasMap[b.key] = b; });
-  const impacta = becasMap.BECA_IMPACTA || null;
-  const selectedImpacta = !!impacta && impacta.disponible !== false &&
-    (form.beca === impacta.id || form.beca_propio === impacta.id);
-  const impactaPct = Number(clean(impacta?.porcentaje).replace('%',''));
-  const precioFinal = selectedImpacta && impactaPct > 0 && impactaPct < 100 && Number(selectedGroup?.precio_cuota) > 0
-    ? Math.round(Number(selectedGroup.precio_cuota) * (1 - impactaPct / 100)) : null;
   const toeicAmount = conapeToeicAmount(selectedGroup);
   const toeicAvailable = conapeToeicAvailable(selectedGroup);
   const canConape=CONAPE_INSCRIPCION_ACTIVA && form.tipo_id==='CEDULA_NACIONAL';
@@ -1300,7 +1288,6 @@ function FinanceStep({form,setForm,setStep,selectedGroup,becas,asesores}){
       if(form.confirm_crediticio!==true){setErr('Confirmá el requisito de financiamiento.');return;}
     }else{
       if(!propio) missing.push('matrícula con la Academia');
-      if(!selectedImpacta) missing.push('Beca Impacta');
     }
     if(!clean(form.como_entero)) missing.push('cómo se enteró');
     if(!clean(form.conocimientos_previos)) missing.push('experiencia con el inglés');
@@ -1310,9 +1297,9 @@ function FinanceStep({form,setForm,setStep,selectedGroup,becas,asesores}){
   }
 
   return <section className="ins-card ins-step-card">
-    <div className="ins-card-head"><span>Paso 4</span><h2>Opciones de pago</h2><p>{canConape && conape ? 'Armá tu propuesta de financiamiento CONAPE.' : 'Seleccioná Beca Impacta para aplicar al descuento en mensualidades.'}</p></div>
+    <div className="ins-card-head"><span>Paso 4</span><h2>Opciones de pago</h2><p>{canConape && conape ? 'Armá tu propuesta de financiamiento CONAPE.' : 'Revisá el costo de matrícula y mensualidad del horario seleccionado.'}</p></div>
     <div className="ins-choice-grid finance-grid">
-      <button type="button" className={`ins-choice finance academy-pay ${propio?'selected':''}`} onClick={()=>setForm({financiamiento:'PROPIO'})}><i>🎓</i><strong>Matrícula con la Academia</strong><span>Solicitá Beca Impacta.</span></button>
+      <button type="button" className={`ins-choice finance academy-pay ${propio?'selected':''}`} onClick={()=>setForm({financiamiento:'PROPIO',beca:'',beca_propio:''})}><i>🎓</i><strong>Matrícula con la Academia</strong><span>Pago directo.</span></button>
       <button type="button" className={'ins-choice finance conape-pay '+(!canConape?'is-disabled':conape?'selected':'')} disabled={!canConape} aria-disabled={!canConape} onClick={()=>{if(!conape){const i=CONAPE_QUESTIONS.findIndex(q=>form[q.flag]!==true);setQuestion(i<0?null:i);setLastChange('');}setForm({financiamiento:'CONAPE'});}}><i>🏦</i><strong>Financiamiento CONAPE</strong><span>{form.tipo_id!=='CEDULA_NACIONAL'?'CONAPE requiere cédula costarricense':!CONAPE_INSCRIPCION_ACTIVA?'Temporalmente no disponible':'Armá tu propuesta de financiamiento.'}</span></button>
     </div>
 
@@ -1320,16 +1307,12 @@ function FinanceStep({form,setForm,setStep,selectedGroup,becas,asesores}){
     {canConape && conape && <ConapeWizard form={form} setForm={setForm} group={selectedGroup} question={question} setQuestion={setQuestion} lastChange={lastChange} setLastChange={setLastChange} toeicAvailable={toeicAvailable} toeicAmount={toeicAmount}/>}
 
     {propio && <div className="ins-subcard">
-      <h3>Beca Impacta</h3>
-      {impacta && impacta.disponible !== false
-        ? <BecaCard beca={impacta} selected={selectedImpacta} onSelect={id=>{setBecaNotice('');setForm({beca:id,beca_propio:id});}}/>
-        : <Alert type="error">Beca Impacta sin cupos disponibles por el momento.</Alert>}
-      {precioFinal !== null && <div className="ins-beca-precio">
-        <span>Mensualidad con Beca Impacta ({impactaPct}% de descuento)</span>
-        <strong>{fmtMoney(precioFinal)}</strong>
-        <small>Matrícula: {fmtMoney(selectedGroup?.precio_matricula)}.</small>
-      </div>}
-      {becaNotice && <Alert type="error">{becaNotice}</Alert>}
+      <h3>Pago directo</h3>
+      <div className="ins-beca-precio">
+        <span>Mensualidad</span>
+        <strong>{Number(selectedGroup?.precio_cuota)>0 ? fmtMoney(selectedGroup.precio_cuota) : 'Por confirmar con Admisiones'}</strong>
+        <small>Matrícula: {Number(selectedGroup?.precio_matricula)>0 ? fmtMoney(selectedGroup.precio_matricula) : 'Por confirmar con Admisiones'}.</small>
+      </div>
     </div>}
 
     <div className="ins-grid two">
@@ -1444,7 +1427,6 @@ function ReviewStep({form,selectedGroup,setStep,onSubmit,submitting,error,becas}
   const conape = upper(form.financiamiento)==='CONAPE';
   const wait = selectedGroup?.estado_cupo === 'LISTA_ESPERA';
   const canSubmit = !wait || form.aceptar_lista_espera;
-  const becaSel = (becas || []).find(b => b.id === (form.beca || form.beca_propio) && b.disponible !== false);
   return <section className="ins-card ins-step-card">
     <div className="ins-card-head"><span>Paso 6</span><h2>Revisá antes de enviar</h2><p>Confirmá tus datos antes de registrar la solicitud. Aún no es matrícula activa.</p></div>
     <div className="ins-review-grid">
@@ -1467,7 +1449,8 @@ function ReviewStep({form,selectedGroup,setStep,onSubmit,submitting,error,becas}
         {conape && <SummaryRow label="Sostenimiento" value={conapeSostenimientoLabel(form.conape_sostenimiento)}/>}
         {conape && <SummaryRow label="TOEIC" value={form.conape_toeic ? `Solicitado · ${fmtMoney(conapeToeicAmount(selectedGroup))}` : 'No solicitado'}/>}
         {conape && <SummaryRow label="Extras pago único" value={conapeExtrasMoney(conapeExtrasTotal(form,selectedGroup))}/>}
-        {!conape && <SummaryRow label="Beca" value={becaSel ? `${becaSel.nombre}${becaSel.porcentaje ? ` · ${becaSel.porcentaje}` : ''}` : 'No solicitada · matrícula regular'}/>}
+        {!conape && <SummaryRow label="Mensualidad" value={Number(selectedGroup?.precio_cuota)>0 ? fmtMoney(selectedGroup.precio_cuota) : "Por confirmar con Admisiones"}/>}
+        {!conape && <SummaryRow label="Matrícula" value={Number(selectedGroup?.precio_matricula)>0 ? fmtMoney(selectedGroup.precio_matricula) : "Por confirmar con Admisiones"}/>}
         <SummaryRow label="Experiencia" value={form.conocimientos_previos}/>
       </ReviewPanel>
     </div>
@@ -1509,7 +1492,7 @@ function Timeline({active=0}){
 }
 
 function LoadingPage(){
-  const messages = ['Cargando configuración de la academia…','Consultando horarios disponibles…','Revisando becas activas y opciones de ingreso…'];
+  const messages = ['Cargando configuración de la academia…','Consultando horarios disponibles…','Revisando opciones de ingreso…'];
   const [index,setIndex]=React.useState(0);
   React.useEffect(()=>{
     const timer = setInterval(()=>setIndex(prev=>(prev+1)%messages.length), 1400);
@@ -1527,7 +1510,7 @@ function LoadingPage(){
 function InscripcionApp(){
   const [config,setConfig]=React.useState(null);
   const [groups,setGroups]=React.useState([]);
-  const [becas,setBecas]=React.useState([]);
+  const becas=[];
   const [asesores,setAsesores]=React.useState([]);
   const [loading,setLoading]=React.useState(true);
   const [groupsLoading,setGroupsLoading]=React.useState(true);
@@ -1559,31 +1542,16 @@ function InscripcionApp(){
     finally{ setGroupsLoading(false); }
   },[form.grupo_tentativo]);
 
-  const [becasStatus,setBecasStatus]=React.useState('loading');
-  const loadBecas=React.useCallback(async()=>{
-    setBecasStatus('loading');
-    try{
-      const r=await insPost('getBecasDisponibles', {});
-      setBecas((Array.isArray(r.becas)?r.becas:[]).map(normalizeBeca).filter(Boolean));
-      setBecasStatus('ok');
-    }catch(_){ setBecasStatus('error'); }
-  },[]);
-
   React.useEffect(()=>{
     let mounted=true;
     // Paso 1 (identificación) no necesita catálogos: se muestra de inmediato.
-    // Grupos, becas y asesores cargan en segundo plano, con reintentos acotados.
+    // Grupos y asesores cargan en segundo plano, con reintentos acotados.
     setConfig({});
     reloadGroups();
-    loadBecas();
     insPost('getAsesoresActivos', {}).then(r=>{if(mounted)setAsesores(Array.isArray(r.asesores)?r.asesores:[]);}).catch(()=>{});
     setLoading(false);
     return ()=>{ mounted=false; };
   },[]);
-  // Si las becas no cargaron, se reintenta al llegar a opciones de pago.
-  const becasRetried=React.useRef(false);
-  React.useEffect(()=>{ if(step===3 && becasStatus==='error' && !becasRetried.current){ becasRetried.current=true; loadBecas(); } },[step,becasStatus,loadBecas]);
-
   function scrollToForm(){ document.getElementById('inscripcion-form')?.scrollIntoView({behavior:'smooth', block:'start'}); }
 
   function validateBeforeSubmit(){
@@ -1607,8 +1575,6 @@ function InscripcionApp(){
       if(unanswered.length) return 'Falta responder: '+unanswered.map(q=>q.label).join(', ')+'.';
     }else{
       if(upper(form.financiamiento)!=='PROPIO') return 'El financiamiento CONAPE no está disponible en esta inscripción.';
-      const impactaElegible=(becas || []).find(b => b.key === 'BECA_IMPACTA' && b.disponible !== false && b.id === (form.beca || form.beca_propio));
-      if(!impactaElegible) return 'Seleccioná Beca Impacta en opciones de pago.';
     }
     if(!clean(form.como_entero)) return 'Indicá cómo te enteraste.';
     if(!clean(form.conocimientos_previos)) return 'Seleccioná tu experiencia con el inglés.';
@@ -1624,13 +1590,10 @@ function InscripcionApp(){
     submittingRef.current=true;setSubmitting(true); setSubmitError('');
     try{
       const finalDistrict = upper(form.distrito)==='OTRO' ? clean(form.distrito_otro) : form.distrito;
-      const selectedBecaId = clean(form.beca || form.beca_propio);
-      const selectedBeca = (becas || []).find(b => b.key === 'BECA_IMPACTA' && b.id === selectedBecaId && b.disponible !== false);
-      const becaVigente = upper(form.financiamiento)==='PROPIO' && selectedBeca ? selectedBeca.id : '';
       const payload = {
         ...form,
-        beca: becaVigente,
-        beca_propio: becaVigente,
+        beca: '',
+        beca_propio: '',
         distrito: finalDistrict,
         cedula: cedClean(form.cedula),
         nombre: upper(form.nombre),
