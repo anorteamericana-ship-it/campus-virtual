@@ -43,8 +43,10 @@ assert(!enrollment.includes("missing.push('clave mínima de 6 caracteres')"),
   'El avance de matrícula no debe exigir contraseña');
 assert(!enrollment.includes("La que acabás de elegir"),
   'El comprobante no debe afirmar que el estudiante ya tiene una clave');
-assert(enrollment.includes('delete payload.clave'),
+assert(enrollment.includes('delete payload.clave;') && enrollment.includes('delete payload.claveConf;'),
   'El request de inscripción debe eliminar cualquier contraseña arrastrada por datos previos');
-assert(enrollmentHtml.includes('src/inscripcion.jsx?v=F111LOGINUNICO20261015'),
+const refs=enrollmentHtml.match(/src="src\/inscripcion\.jsx\?v=[^"]+"/g)||[];
+assert(refs.length===1 && (refs[0]==='src="src/inscripcion.jsx?v=F111LOGINUNICO20261015"'||refs[0]==='src="src/inscripcion.jsx?v=INS830R6STARTUP-20261203"'),'Un único entrypoint de inscripción con caché aprobado');
+assert(enrollmentHtml.includes('src/inscripcion.jsx?v=F111LOGINUNICO20261015')||enrollmentHtml.includes('src/inscripcion.jsx?v=INS830R6STARTUP-20261203'),
   'Invalidar cache del formulario sin contraseña');
 console.log('F111_LOGIN_UNICO_UI_E1_PASS: cédula + contraseña, activación PWREC2, privacidad, prefill, cache');
