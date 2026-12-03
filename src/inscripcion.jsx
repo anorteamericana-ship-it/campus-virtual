@@ -41,7 +41,7 @@ const INS_ERROR_MESSAGES={
 // (más con varias consultas simultáneas). Las lecturas se reintentan con tiempos cortos y las de
 // catálogo van en fila, una a la vez. El envío de la inscripción es siempre un único intento.
 const INS_READ_ATTEMPTS={
- getGruposDisponibles:[12000,12000,12000,15000],
+ getGruposDisponibles:[12000,12000,12000,12000,15000,15000],
  getBecasDisponibles:[12000,12000,12000,15000],
  getAsesoresActivos:[12000,12000],
  buscarEnPadron:[15000,15000],
