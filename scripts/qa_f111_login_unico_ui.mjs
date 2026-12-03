@@ -46,7 +46,11 @@ assert(!enrollment.includes("La que acabás de elegir"),
 assert(enrollment.includes('delete payload.clave;') && enrollment.includes('delete payload.claveConf;'),
   'El request de inscripción debe eliminar cualquier contraseña arrastrada por datos previos');
 const refs=enrollmentHtml.match(/src="src\/inscripcion\.jsx\?v=[^"]+"/g)||[];
-assert(refs.length===1 && (refs[0]==='src="src/inscripcion.jsx?v=F111LOGINUNICO20261015"'||refs[0]==='src="src/inscripcion.jsx?v=INS830R6STARTUP-20261203"'),'Un único entrypoint de inscripción con caché aprobado');
-assert(enrollmentHtml.includes('src/inscripcion.jsx?v=F111LOGINUNICO20261015')||enrollmentHtml.includes('src/inscripcion.jsx?v=INS830R6STARTUP-20261203'),
-  'Invalidar cache del formulario sin contraseña');
+const approvedEntries=['src="src/inscripcion.jsx?v=F111LOGINUNICO20261015"','src="src/inscripcion.jsx?v=INS830R6STARTUP-20261203"','src="src/inscripcion.jsx?v=INS830-EMERGENCY-NOCTA-20261203"'];
+assert(refs.length===1 && approvedEntries.includes(refs[0]),'Un único entrypoint de inscripción con caché aprobado');
+assert(approvedEntries.some(entry=>enrollmentHtml.includes(entry)), 'Invalidar cache del formulario sin contraseña');
+if(refs[0]===approvedEntries[1]||refs[0]===approvedEntries[2]){
+  assert(!enrollment.includes('Contactar a Admisiones'),'No volver a introducir CTA de Admisiones');
+  assert(enrollment.includes('Reintentar'),'Conservar recuperación de carga');
+}
 console.log('F111_LOGIN_UNICO_UI_E1_PASS: cédula + contraseña, activación PWREC2, privacidad, prefill, cache');
