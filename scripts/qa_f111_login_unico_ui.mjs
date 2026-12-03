@@ -47,7 +47,7 @@ assert(enrollment.includes('delete payload.clave'),
   'El request de inscripción debe eliminar cualquier contraseña arrastrada por datos previos');
 const legacyEnrollmentEntry='src/inscripcion.jsx?v=F111LOGINUNICO20261015"';
 const noCtaEnrollmentEntry='src/inscripcion.jsx?v=INS830-EMERGENCY-NOCTA-20261203"';
-const compatEnrollmentEntry='src/inscripcion.jsx?v=INS830-COMPAT-20261203"';
+const compatEnrollmentEntry='src/inscripcion.jsx?v=INS830-COMPAT-PROPIO-20261203"';
 if(enrollmentHtml.includes(compatEnrollmentEntry)){
   assert(!enrollment.includes('Contactar a Admisiones'),'No volver a introducir CTA de Admisiones');
   assert(enrollment.includes('Actualizar horarios')&&enrollment.includes('reloadGroups'),'Conservar recuperación de carga de horarios');
