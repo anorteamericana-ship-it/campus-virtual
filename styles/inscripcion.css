@@ -912,3 +912,6 @@ input:disabled,select:disabled,textarea:disabled{background:#f4f0e8;color:#95877
 }
 .ins-conape-mobile-notice{display:none}
 @media(max-width:640px){.ins-conape-mobile-notice{display:block;margin:0 0 12px;font-size:12px;color:var(--ink-2);line-height:1.4}}
+
+/* INS830-C */
+.ins-security-challenge{display:grid;gap:8px;margin:16px 0;min-width:0;overflow-wrap:anywhere}.ins-security-challenge .ins-security-slot{max-width:100%;min-height:70px}.ins-security-challenge .ins-btn{justify-self:start}

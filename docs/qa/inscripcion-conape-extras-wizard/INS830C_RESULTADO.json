@@ -1,0 +1,1422 @@
+{
+  "block": "INS830-C",
+  "finding": "INS-07",
+  "parents": {
+    "BE": "c1886ce4106f87e513a202ea0a93ef93f73a1c35",
+    "FE": "3e6c80c3056724e863696dda7b87044533588a78"
+  },
+  "status": "CANDIDATO_QA_AISLADA_NO_GO",
+  "suites": [
+    {
+      "name": "INS830C_BE_RESULT",
+      "suite": "C real public router, core writer and mocked services, synthetic identities only",
+      "total": 51,
+      "pass": 51,
+      "fail": 0,
+      "checks": [
+        {
+          "id": "C01 canonical public route writes once",
+          "status": "PASS",
+          "detail": {
+            "ok": true,
+            "seguridad_version": "INS830-C-20261202-v1",
+            "solicitud_id": "11111111-1111-4111-8111-111111111111",
+            "recepcion": "RECIBIDA_PARA_REVISION"
+          }
+        },
+        {
+          "id": "C02 internal evidence preserved, no public receipt or token in journal",
+          "status": "PASS",
+          "detail": ""
+        },
+        {
+          "id": "C03 valid retry same ack/no new writes",
+          "status": "PASS",
+          "detail": ""
+        },
+        {
+          "id": "C04 challenge reuse denied",
+          "status": "PASS",
+          "detail": ""
+        },
+        {
+          "id": "C05 existing identity DTO same as fresh",
+          "status": "PASS",
+          "detail": ""
+        },
+        {
+          "id": "C06 existing identity DTO same as fresh",
+          "status": "PASS",
+          "detail": ""
+        },
+        {
+          "id": "C07 duplicate prospect neutral acknowledgement",
+          "status": "PASS",
+          "detail": ""
+        },
+        {
+          "id": "C08 conflicting key generic error",
+          "status": "PASS",
+          "detail": ""
+        },
+        {
+          "id": "C09 alias requires challenge",
+          "status": "PASS",
+          "detail": ""
+        },
+        {
+          "id": "C10 alias requires challenge",
+          "status": "PASS",
+          "detail": ""
+        },
+        {
+          "id": "C11 alias requires challenge",
+          "status": "PASS",
+          "detail": ""
+        },
+        {
+          "id": "C12 alias requires challenge",
+          "status": "PASS",
+          "detail": ""
+        },
+        {
+          "id": "C13 legacy dispatcher guarded",
+          "status": "PASS",
+          "detail": ""
+        },
+        {
+          "id": "C14 legacy dispatcher guarded",
+          "status": "PASS",
+          "detail": ""
+        },
+        {
+          "id": "C15 legacy dispatcher guarded",
+          "status": "PASS",
+          "detail": ""
+        },
+        {
+          "id": "C16 direct RPC requires challenge",
+          "status": "PASS",
+          "detail": ""
+        },
+        {
+          "id": "C17 GET identity routes denied",
+          "status": "PASS",
+          "detail": ""
+        },
+        {
+          "id": "C18 format-only response independent of identity",
+          "status": "PASS",
+          "detail": ""
+        },
+        {
+          "id": "C19 format-only existing identity never reads DB",
+          "status": "PASS",
+          "detail": ""
+        },
+        {
+          "id": "C20 invalid format rejected",
+          "status": "PASS",
+          "detail": ""
+        },
+        {
+          "id": "C21 POST and direct lookup denied",
+          "status": "PASS",
+          "detail": ""
+        },
+        {
+          "id": "C22 GET write denied",
+          "status": "PASS",
+          "detail": ""
+        },
+        {
+          "id": "C23 conflicting route denied",
+          "status": "PASS",
+          "detail": ""
+        },
+        {
+          "id": "C24 extra query fields denied",
+          "status": "PASS",
+          "detail": ""
+        },
+        {
+          "id": "C25 duplicate query fn denied",
+          "status": "PASS",
+          "detail": ""
+        },
+        {
+          "id": "C26 non-JSON public input denied",
+          "status": "PASS",
+          "detail": ""
+        },
+        {
+          "id": "C27 unexpected session field",
+          "status": "PASS",
+          "detail": {
+            "error": "solicitud_invalida",
+            "opens": 0,
+            "writes": 0,
+            "fetches": 0
+          }
+        },
+        {
+          "id": "C28 unknown role field",
+          "status": "PASS",
+          "detail": {
+            "error": "solicitud_invalida",
+            "opens": 0,
+            "writes": 0,
+            "fetches": 0
+          }
+        },
+        {
+          "id": "C29 unexpected state field",
+          "status": "PASS",
+          "detail": {
+            "error": "solicitud_invalida",
+            "opens": 0,
+            "writes": 0,
+            "fetches": 0
+          }
+        },
+        {
+          "id": "C30 leading formula character",
+          "status": "PASS",
+          "detail": {
+            "error": "solicitud_invalida",
+            "opens": 0,
+            "writes": 0,
+            "fetches": 0
+          }
+        },
+        {
+          "id": "C31 nested unexpected field",
+          "status": "PASS",
+          "detail": {
+            "error": "solicitud_invalida",
+            "opens": 0,
+            "writes": 0,
+            "fetches": 0
+          }
+        },
+        {
+          "id": "C32 object instead of string",
+          "status": "PASS",
+          "detail": {
+            "error": "solicitud_invalida",
+            "opens": 0,
+            "writes": 0,
+            "fetches": 0
+          }
+        },
+        {
+          "id": "C33 oversize text",
+          "status": "PASS",
+          "detail": {
+            "error": "solicitud_invalida",
+            "opens": 0,
+            "writes": 0,
+            "fetches": 0
+          }
+        },
+        {
+          "id": "C34 invalid token type",
+          "status": "PASS",
+          "detail": {
+            "error": "solicitud_invalida",
+            "opens": 0,
+            "writes": 0,
+            "fetches": 0
+          }
+        },
+        {
+          "id": "C35 unsupported MIME",
+          "status": "PASS",
+          "detail": {
+            "error": "documento_invalido",
+            "opens": 0,
+            "writes": 0,
+            "fetches": 0
+          }
+        },
+        {
+          "id": "C36 invalid file magic",
+          "status": "PASS",
+          "detail": {
+            "error": "documento_invalido",
+            "opens": 0,
+            "writes": 0,
+            "fetches": 0
+          }
+        },
+        {
+          "id": "C37 malformed base64",
+          "status": "PASS",
+          "detail": {
+            "error": "documento_invalido",
+            "opens": 0,
+            "writes": 0,
+            "fetches": 0
+          }
+        },
+        {
+          "id": "C38 doc beyond 3 MiB",
+          "status": "PASS",
+          "detail": {
+            "error": "documento_invalido",
+            "opens": 0,
+            "writes": 0,
+            "fetches": 0
+          }
+        },
+        {
+          "id": "C39 source photo not accepted",
+          "status": "PASS",
+          "detail": {
+            "error": "solicitud_invalida",
+            "opens": 0,
+            "writes": 0,
+            "fetches": 0
+          }
+        },
+        {
+          "id": "C40 body cap before writer",
+          "status": "PASS",
+          "detail": ""
+        },
+        {
+          "id": "C41 read payload cap",
+          "status": "PASS",
+          "detail": ""
+        },
+        {
+          "id": "C42 unconfigured service fails closed",
+          "status": "PASS",
+          "detail": {
+            "error": "seguridad_no_disponible",
+            "opens": 0,
+            "writes": 0,
+            "fetches": 0
+          }
+        },
+        {
+          "id": "C43 missing token",
+          "status": "PASS",
+          "detail": {
+            "error": "verificacion_seguridad_requerida",
+            "opens": 0,
+            "writes": 0,
+            "fetches": 0
+          }
+        },
+        {
+          "id": "C44 provider false fail closed",
+          "status": "PASS",
+          "detail": ""
+        },
+        {
+          "id": "C45 provider host fail closed",
+          "status": "PASS",
+          "detail": ""
+        },
+        {
+          "id": "C46 provider action fail closed",
+          "status": "PASS",
+          "detail": ""
+        },
+        {
+          "id": "C47 provider throw fail closed",
+          "status": "PASS",
+          "detail": ""
+        },
+        {
+          "id": "C48 provider http fail closed",
+          "status": "PASS",
+          "detail": ""
+        },
+        {
+          "id": "C49 provider malformed fail closed",
+          "status": "PASS",
+          "detail": ""
+        },
+        {
+          "id": "C50 rate storage error fails closed",
+          "status": "PASS",
+          "detail": ""
+        },
+        {
+          "id": "C51 lock contention fails closed",
+          "status": "PASS",
+          "detail": ""
+        }
+      ]
+    },
+    {
+      "name": "INS830C_BOUNDARY_RESULT",
+      "total": 7,
+      "pass": 7,
+      "results": [
+        {
+          "id": "C-L01",
+          "status": "PASS"
+        },
+        {
+          "id": "C-L02",
+          "status": "PASS"
+        },
+        {
+          "id": "C-L03",
+          "status": "PASS"
+        },
+        {
+          "id": "C-L04",
+          "status": "PASS"
+        },
+        {
+          "id": "C-L05",
+          "status": "PASS"
+        },
+        {
+          "id": "C-L06",
+          "status": "PASS"
+        },
+        {
+          "id": "C-L07",
+          "status": "PASS"
+        }
+      ],
+      "scope": "Single-call isolated boundary fixtures; no load testing or real requests"
+    },
+    {
+      "name": "INS830C_FE_RESULT",
+      "total": 12,
+      "pass": 12,
+      "results": [
+        {
+          "id": "C-F01",
+          "status": "PASS",
+          "observed": ""
+        },
+        {
+          "id": "C-F02",
+          "status": "PASS",
+          "observed": ""
+        },
+        {
+          "id": "C-F03",
+          "status": "PASS",
+          "observed": ""
+        },
+        {
+          "id": "C-F04",
+          "status": "PASS",
+          "observed": ""
+        },
+        {
+          "id": "C-F05",
+          "status": "PASS",
+          "observed": ""
+        },
+        {
+          "id": "C-F06",
+          "status": "PASS",
+          "observed": ""
+        },
+        {
+          "id": "C-F07",
+          "status": "PASS",
+          "observed": ""
+        },
+        {
+          "id": "C-F08",
+          "status": "PASS",
+          "observed": ""
+        },
+        {
+          "id": "C-F09",
+          "status": "PASS",
+          "observed": ""
+        },
+        {
+          "id": "C-F10",
+          "status": "PASS",
+          "observed": ""
+        },
+        {
+          "id": "C-F11",
+          "status": "PASS",
+          "observed": ""
+        },
+        {
+          "id": "C-F12",
+          "status": "PASS",
+          "observed": ""
+        }
+      ],
+      "errors": [],
+      "scope": "Offline Chrome, simulated widget and provider; real isolated C router for success; no external connection"
+    },
+    {
+      "name": "INS830C_PAYLOAD_RESULT",
+      "base": "3e6c80c3056724e863696dda7b87044533588a78",
+      "cases": [
+        {
+          "name": "PROPIO",
+          "before": 43,
+          "after": 44,
+          "diffs": [],
+          "added": [
+            "seguridad_token"
+          ],
+          "removed": [],
+          "pass": true
+        },
+        {
+          "name": "CONAPE disponible (solo QA)",
+          "before": 43,
+          "after": 44,
+          "diffs": [],
+          "added": [
+            "seguridad_token"
+          ],
+          "removed": [],
+          "pass": true
+        },
+        {
+          "name": "CONAPE sin TOEIC (solo QA)",
+          "before": 43,
+          "after": 44,
+          "diffs": [],
+          "added": [
+            "seguridad_token"
+          ],
+          "removed": [],
+          "pass": true
+        },
+        {
+          "name": "PROPIO menor",
+          "before": 43,
+          "after": 44,
+          "diffs": [],
+          "added": [
+            "seguridad_token"
+          ],
+          "removed": [],
+          "pass": true
+        },
+        {
+          "name": "PROPIO sin beca",
+          "before": 44,
+          "after": 45,
+          "diffs": [],
+          "added": [
+            "seguridad_token"
+          ],
+          "removed": [],
+          "pass": true
+        }
+      ],
+      "total": 5,
+      "pass": 5,
+      "scope": "actual payload construction; one additional transient seguridad_token; preserves B1/B2 consent and tariff; CONAPE only QA"
+    },
+    {
+      "name": "INS830C_B1_CORE_REGRESSION",
+      "suite": "actual canonical writer and config extracted from backend candidate; mocked Sheet/Drive/Utilities and fixed CR date; no real writes",
+      "total": 32,
+      "pass": 32,
+      "fail": 0,
+      "checks": [
+        {
+          "id": "BE01 adult INA persisted same row",
+          "status": "PASS",
+          "detail": {
+            "writes": [
+              "cell:INS830_TX",
+              "cell:INS830_TX",
+              "cell:CONFIG_BECAS",
+              "cell:INS830_TX",
+              "document",
+              "cell:INS830_TX",
+              "cell:INS830_TX",
+              "document",
+              "cell:INS830_TX",
+              "cell:INS830_TX",
+              "document",
+              "cell:INS830_TX",
+              "cell:INS830_TX",
+              "document",
+              "cell:INS830_TX",
+              "trash",
+              "cell:INS830_TX",
+              "document",
+              "cell:INS830_TX",
+              "cell:INS830_TX",
+              "append:PROSPECTOS",
+              "cell:INS830_TX"
+            ]
+          }
+        },
+        {
+          "id": "BE02 server receipt and hash",
+          "status": "PASS"
+        },
+        {
+          "id": "BE03 no raw evidence in public response",
+          "status": "PASS"
+        },
+        {
+          "id": "BE04 age 14y364d",
+          "status": "PASS",
+          "detail": {
+            "error": "edad_minima",
+            "writes": 0
+          }
+        },
+        {
+          "id": "BE05 invalid calendar date",
+          "status": "PASS",
+          "detail": {
+            "error": "fecha_nacimiento_invalida",
+            "writes": 0
+          }
+        },
+        {
+          "id": "BE06 future date",
+          "status": "PASS",
+          "detail": {
+            "error": "fecha_nacimiento_invalida",
+            "writes": 0
+          }
+        },
+        {
+          "id": "BE07 missing declaration",
+          "status": "PASS",
+          "detail": {
+            "error": "consentimiento_version_invalida",
+            "writes": 0
+          }
+        },
+        {
+          "id": "BE08 stale version",
+          "status": "PASS",
+          "detail": {
+            "error": "consentimiento_version_invalida",
+            "writes": 0
+          }
+        },
+        {
+          "id": "BE09 string booleans",
+          "status": "PASS",
+          "detail": {
+            "error": "consentimiento_version_invalida",
+            "writes": 0
+          }
+        },
+        {
+          "id": "BE10 academic denied",
+          "status": "PASS",
+          "detail": {
+            "error": "requisito_academico",
+            "writes": 0
+          }
+        },
+        {
+          "id": "BE11 INA denied",
+          "status": "PASS",
+          "detail": {
+            "error": "consentimiento_ina_requerido",
+            "writes": 0
+          }
+        },
+        {
+          "id": "BE12 spoof program",
+          "status": "PASS",
+          "detail": {
+            "error": "programa_grupo_no_coincide",
+            "writes": 0
+          }
+        },
+        {
+          "id": "BE13 missing group",
+          "status": "PASS",
+          "detail": {
+            "error": "grupo_no_resuelto",
+            "writes": 0
+          }
+        },
+        {
+          "id": "BE14 conflicting group rows",
+          "status": "PASS",
+          "detail": {
+            "error": "grupo_no_resuelto",
+            "writes": 0
+          }
+        },
+        {
+          "id": "BE15 schema missing",
+          "status": "PASS",
+          "detail": {
+            "error": "consentimiento_almacenamiento_no_disponible",
+            "writes": 0
+          }
+        },
+        {
+          "id": "BE16 schema duplicate",
+          "status": "PASS",
+          "detail": {
+            "error": "consentimiento_almacenamiento_no_disponible",
+            "writes": 0
+          }
+        },
+        {
+          "id": "BE17 sheet missing",
+          "status": "PASS",
+          "detail": {
+            "error": "consentimiento_almacenamiento_no_disponible",
+            "writes": 0
+          }
+        },
+        {
+          "id": "BE18 exactly 15 guardian DIMEX",
+          "status": "PASS"
+        },
+        {
+          "id": "BE19 17 guardian passport",
+          "status": "PASS"
+        },
+        {
+          "id": "BE20 exactly 18 adult",
+          "status": "PASS"
+        },
+        {
+          "id": "BE21 missing guardian assertion",
+          "status": "PASS",
+          "detail": {
+            "error": "encargado_requerido",
+            "writes": 0
+          }
+        },
+        {
+          "id": "BE22 guardian self",
+          "status": "PASS",
+          "detail": {
+            "error": "encargado_requerido",
+            "writes": 0
+          }
+        },
+        {
+          "id": "BE23 guardian invalid ID",
+          "status": "PASS",
+          "detail": {
+            "error": "encargado_requerido",
+            "writes": 0
+          }
+        },
+        {
+          "id": "BE24 guardian missing phone",
+          "status": "PASS",
+          "detail": {
+            "error": "encargado_requerido",
+            "writes": 0
+          }
+        },
+        {
+          "id": "BE25 Libre no INA consent required",
+          "status": "PASS"
+        },
+        {
+          "id": "BE26 direct writer cannot bypass",
+          "status": "PASS",
+          "detail": {
+            "error": "consentimiento_version_invalida",
+            "writes": 0
+          }
+        },
+        {
+          "id": "BE27 CONAPE credit declaration missing",
+          "status": "PASS",
+          "detail": {
+            "error": "requisito_crediticio",
+            "writes": 0
+          }
+        },
+        {
+          "id": "BE28 append fail never successful",
+          "status": "PASS",
+          "detail": {
+            "error": "transaccion_revision"
+          }
+        },
+        {
+          "id": "BE29 legacy group reject no evidence row",
+          "status": "PASS",
+          "detail": {
+            "note": "documents before capacity are B3 pending",
+            "writes": []
+          }
+        },
+        {
+          "id": "BE30 config capability exact",
+          "status": "PASS"
+        },
+        {
+          "id": "BE31 canonical aliases and REBECA contract static (C private writer / guarded aliases)",
+          "status": "PASS"
+        },
+        {
+          "id": "BE32 evidence omitted common list/detail static",
+          "status": "PASS"
+        }
+      ]
+    },
+    {
+      "name": "INS830C_B2_CORE_REGRESSION",
+      "suite": "actual writer and official proforma logic extracted; fake spreadsheets, PDF export stub, no live services",
+      "total": 46,
+      "pass": 46,
+      "fail": 0,
+      "results": [
+        {
+          "id": "B2-01 valid own scholarship",
+          "status": "PASS"
+        },
+        {
+          "id": "B2-02 unknown finance",
+          "status": "PASS",
+          "detail": {
+            "error": "financiamiento_invalido",
+            "writes": 0
+          }
+        },
+        {
+          "id": "B2-03 CONAPE off even direct",
+          "status": "PASS",
+          "detail": {
+            "error": "conape_no_disponible",
+            "writes": 0
+          }
+        },
+        {
+          "id": "B2-04 forged flag cannot enable",
+          "status": "PASS",
+          "detail": {
+            "error": "conape_no_disponible",
+            "writes": 0
+          }
+        },
+        {
+          "id": "B2-05 INA DIMEX",
+          "status": "PASS",
+          "detail": {
+            "error": "ina_identificacion_no_elegible",
+            "writes": 0
+          }
+        },
+        {
+          "id": "B2-06 INA passport",
+          "status": "PASS",
+          "detail": {
+            "error": "ina_identificacion_no_elegible",
+            "writes": 0
+          }
+        },
+        {
+          "id": "B2-07 Libre passport",
+          "status": "PASS"
+        },
+        {
+          "id": "B2-08 hidden group",
+          "status": "PASS",
+          "detail": {
+            "error": "grupo_no_resuelto",
+            "writes": 0
+          }
+        },
+        {
+          "id": "B2-09 invalid price",
+          "status": "PASS",
+          "detail": {
+            "error": "grupo_no_resuelto",
+            "writes": 0
+          }
+        },
+        {
+          "id": "B2-10 false modality",
+          "status": "PASS",
+          "detail": {
+            "error": "programa_grupo_no_coincide",
+            "writes": 0
+          }
+        },
+        {
+          "id": "B2-11 closed before documents",
+          "status": "PASS",
+          "detail": {
+            "error": "grupo_cerrado",
+            "writes": 0
+          }
+        },
+        {
+          "id": "B2-12 unknown equipment",
+          "status": "PASS",
+          "detail": {
+            "error": "extras_invalidos",
+            "writes": 0
+          }
+        },
+        {
+          "id": "B2-13 invalid support",
+          "status": "PASS",
+          "detail": {
+            "error": "extras_invalidos",
+            "writes": 0
+          }
+        },
+        {
+          "id": "B2-14 wrong TOEIC amount",
+          "status": "PASS",
+          "detail": {
+            "error": "montos_financiamiento_no_coinciden",
+            "writes": 0
+          }
+        },
+        {
+          "id": "B2-15 TOEIC off even if amount set",
+          "status": "PASS",
+          "detail": {
+            "error": "toeic_no_disponible",
+            "writes": 0
+          }
+        },
+        {
+          "id": "B2-16 own extra",
+          "status": "PASS",
+          "detail": {
+            "error": "extras_incompatibles",
+            "writes": 0
+          }
+        },
+        {
+          "id": "B2-17 own forged TOEIC zero",
+          "status": "PASS",
+          "detail": {
+            "error": "montos_financiamiento_no_coinciden",
+            "writes": 0
+          }
+        },
+        {
+          "id": "B2-18 own invalid scholarship",
+          "status": "PASS",
+          "detail": {
+            "error": "beca_invalida",
+            "writes": 0
+          }
+        },
+        {
+          "id": "B2-19 inconsistent scholarship alias",
+          "status": "PASS",
+          "detail": {
+            "error": "beca_invalida",
+            "writes": 0
+          }
+        },
+        {
+          "id": "B2-20 exhausted selected",
+          "status": "PASS",
+          "detail": {
+            "error": "beca_sin_cupo",
+            "writes": 0
+          }
+        },
+        {
+          "id": "B2-21 exhausted no acceptance",
+          "status": "PASS",
+          "detail": {
+            "error": "tarifa_ordinaria_no_confirmada",
+            "writes": 0
+          }
+        },
+        {
+          "id": "B2-22 available scholarship cannot bypass",
+          "status": "PASS",
+          "detail": {
+            "error": "beca_requerida",
+            "writes": 0
+          }
+        },
+        {
+          "id": "B2-23 ordinary stale amount",
+          "status": "PASS",
+          "detail": {
+            "error": "tarifa_ordinaria_no_confirmada",
+            "writes": 0
+          }
+        },
+        {
+          "id": "B2-24 ordinary stale group",
+          "status": "PASS",
+          "detail": {
+            "error": "tarifa_ordinaria_no_confirmada",
+            "writes": 0
+          }
+        },
+        {
+          "id": "B2-25 ordinary string bool",
+          "status": "PASS",
+          "detail": {
+            "error": "tarifa_ordinaria_no_confirmada",
+            "writes": 0
+          }
+        },
+        {
+          "id": "B2-26 exhausted ordinary persisted",
+          "status": "PASS"
+        },
+        {
+          "id": "B2-27 missing config no fallback",
+          "status": "PASS",
+          "detail": {
+            "error": "beca_config_no_disponible",
+            "writes": 0
+          }
+        },
+        {
+          "id": "B2-28 ambiguous Impacta",
+          "status": "PASS",
+          "detail": {
+            "error": "beca_config_no_disponible",
+            "writes": 0
+          }
+        },
+        {
+          "id": "B2-29 expired scholarship no fake exhaustion",
+          "status": "PASS",
+          "detail": {
+            "error": "beca_config_no_disponible",
+            "writes": 0
+          }
+        },
+        {
+          "id": "B2-30 incompatible INA scholarship",
+          "status": "PASS",
+          "detail": {
+            "error": "beca_config_no_disponible",
+            "writes": 0
+          }
+        },
+        {
+          "id": "B2-31 unlimited quota consistent",
+          "status": "PASS"
+        },
+        {
+          "id": "B2-32 last slot serialized",
+          "status": "PASS"
+        },
+        {
+          "id": "B2-33 lock contention no reservation",
+          "status": "PASS"
+        },
+        {
+          "id": "B2-34 unknown capacity closed",
+          "status": "PASS"
+        },
+        {
+          "id": "B2-35 TOEIC fallback 136730",
+          "status": "PASS"
+        },
+        {
+          "id": "B2-36 explicit TOEIC",
+          "status": "PASS"
+        },
+        {
+          "id": "B2-37 disabled TOEIC zero",
+          "status": "PASS"
+        },
+        {
+          "id": "B2-38 invalid TOEIC raw no guess",
+          "status": "PASS"
+        },
+        {
+          "id": "B2-39 dormant extras exact",
+          "status": "PASS"
+        },
+        {
+          "id": "B2-40 conflicting TOEIC aliases",
+          "status": "PASS"
+        },
+        {
+          "id": "B2-41 conflicting support amount",
+          "status": "PASS"
+        },
+        {
+          "id": "B2-42 version announced",
+          "status": "PASS"
+        },
+        {
+          "id": "B2-43 real official proforma fallback",
+          "status": "PASS",
+          "detail": {
+            "total": 1735730,
+            "net": 121000.00000000001
+          }
+        },
+        {
+          "id": "B2-44 disabled TOEIC no issuance",
+          "status": "PASS",
+          "detail": {
+            "error": "toeic_no_disponible"
+          }
+        },
+        {
+          "id": "B2-45 changed quote blocked before consecutive",
+          "status": "PASS",
+          "detail": {
+            "error": "toeic_monto_requiere_conciliacion"
+          }
+        },
+        {
+          "id": "B2-46 reconciled amount official",
+          "status": "PASS",
+          "detail": {
+            "total": 1749000
+          }
+        }
+      ]
+    },
+    {
+      "name": "INS830C_B3_CORE_REGRESSION",
+      "suite": "B3 actual canonical writer, journal, compensation and staff transitions in Node VM; in-memory Sheet/Drive/Document and deterministic contested ScriptLock; no actual Apps Script",
+      "total": 63,
+      "pass": 63,
+      "fail": 0,
+      "results": [
+        {
+          "id": "TX01 committed row, one quota, four files",
+          "status": "PASS",
+          "detail": {
+            "rows": 1,
+            "quota": 1,
+            "live": 4
+          }
+        },
+        {
+          "id": "TX02 evidence binds request and attempt",
+          "status": "PASS"
+        },
+        {
+          "id": "TX03 lost response replay exactly same receipt even exhausted",
+          "status": "PASS"
+        },
+        {
+          "id": "TX04 same key changed payload denied",
+          "status": "PASS"
+        },
+        {
+          "id": "TX05 key cannot be used to read another identity",
+          "status": "PASS"
+        },
+        {
+          "id": "TX06 new key same identity not duplicate",
+          "status": "PASS"
+        },
+        {
+          "id": "TX07 passport duplicate case normalized",
+          "status": "PASS"
+        },
+        {
+          "id": "TX08 invalid key",
+          "status": "PASS",
+          "detail": {
+            "error": "solicitud_id_invalida",
+            "writes": 0
+          }
+        },
+        {
+          "id": "TX09 journal absent fail closed",
+          "status": "PASS",
+          "detail": {
+            "error": "transaccion_almacenamiento_no_disponible",
+            "writes": 0
+          }
+        },
+        {
+          "id": "TX10 journal malformed fail closed",
+          "status": "PASS",
+          "detail": {
+            "error": "transaccion_revision",
+            "writes": 0
+          }
+        },
+        {
+          "id": "TX11 identity data schema missing",
+          "status": "PASS",
+          "detail": {
+            "error": "grupo_cerrado",
+            "writes": 0
+          }
+        },
+        {
+          "id": "TX12 users schema missing",
+          "status": "PASS",
+          "detail": {
+            "error": "transaccion_revision",
+            "writes": 0
+          }
+        },
+        {
+          "id": "TX13 active in users",
+          "status": "PASS",
+          "detail": {
+            "error": "cedula_duplicada_usuario",
+            "writes": 0
+          }
+        },
+        {
+          "id": "TX14 active in datos",
+          "status": "PASS",
+          "detail": {
+            "error": "cedula_duplicada_datos",
+            "writes": 0
+          }
+        },
+        {
+          "id": "TX15 lock busy no side effects",
+          "status": "PASS",
+          "detail": {
+            "error": "inscripcion_ocupada",
+            "writes": 0
+          }
+        },
+        {
+          "id": "TX16 actual competing writer under held mock lock",
+          "status": "PASS"
+        },
+        {
+          "id": "TX17 last slot not double allocated",
+          "status": "PASS"
+        },
+        {
+          "id": "TX18 journal failure before effects",
+          "status": "PASS"
+        },
+        {
+          "id": "TX19 quota write fault rollback",
+          "status": "PASS",
+          "detail": {
+            "error": "transaccion_revertida",
+            "used": 0,
+            "status": "ROLLED_BACK"
+          }
+        },
+        {
+          "id": "TX20 quota write fault rollback",
+          "status": "PASS",
+          "detail": {
+            "error": "transaccion_revertida",
+            "used": 0,
+            "status": "ROLLED_BACK"
+          }
+        },
+        {
+          "id": "TX21 invalid second image compensates prior file",
+          "status": "PASS"
+        },
+        {
+          "id": "TX22 file created before response fault recovered by exact name",
+          "status": "PASS"
+        },
+        {
+          "id": "TX23 temp document created before response fault recovered",
+          "status": "PASS"
+        },
+        {
+          "id": "TX24 public file fails closed and owned artifacts cleaned",
+          "status": "PASS"
+        },
+        {
+          "id": "TX25 public parent no document write",
+          "status": "PASS"
+        },
+        {
+          "id": "TX26 ambiguous create absence remains OPEN",
+          "status": "PASS"
+        },
+        {
+          "id": "TX27 pending barrier prevents new writer",
+          "status": "PASS"
+        },
+        {
+          "id": "TX28 explicit absence resolution",
+          "status": "PASS"
+        },
+        {
+          "id": "TX29 retry same key after confirmed rollback",
+          "status": "PASS"
+        },
+        {
+          "id": "TX30 cleanup failure stays OPEN and no success",
+          "status": "PASS"
+        },
+        {
+          "id": "TX31 later cleanup recovers, no orphan",
+          "status": "PASS"
+        },
+        {
+          "id": "TX32 ambiguous append absent not destructively rolled back",
+          "status": "PASS"
+        },
+        {
+          "id": "TX33 confirmed append absence compensates",
+          "status": "PASS"
+        },
+        {
+          "id": "TX34 append committed then error returns success",
+          "status": "PASS"
+        },
+        {
+          "id": "TX35 replay after ambiguous append no side effects",
+          "status": "PASS"
+        },
+        {
+          "id": "TX36 partial row requires reconciliation, files preserved",
+          "status": "PASS"
+        },
+        {
+          "id": "TX37 journal final write fault reconciles committed row",
+          "status": "PASS"
+        },
+        {
+          "id": "TX38 capacity changes before append rollback",
+          "status": "PASS"
+        },
+        {
+          "id": "TX39 price changes before append rollback",
+          "status": "PASS"
+        },
+        {
+          "id": "TX40 ordinary no quota mutation",
+          "status": "PASS"
+        },
+        {
+          "id": "TX41 ordinary rollback preserves scholarship counter",
+          "status": "PASS"
+        },
+        {
+          "id": "TX42 approval retains reservation",
+          "status": "PASS"
+        },
+        {
+          "id": "TX43 reject once releases quota",
+          "status": "PASS"
+        },
+        {
+          "id": "TX44 repeat rejection no double release",
+          "status": "PASS"
+        },
+        {
+          "id": "TX45 rejected cannot reopen without new reservation",
+          "status": "PASS"
+        },
+        {
+          "id": "TX46 cancel after rejected no double release",
+          "status": "PASS"
+        },
+        {
+          "id": "TX47 cancellation releases once and keeps documents",
+          "status": "PASS"
+        },
+        {
+          "id": "TX48 release after-write error remains journaled",
+          "status": "PASS"
+        },
+        {
+          "id": "TX49 release recovery never decrements again",
+          "status": "PASS"
+        },
+        {
+          "id": "TX50 partial cancellation metadata recorded as OPEN",
+          "status": "PASS"
+        },
+        {
+          "id": "TX51 recovery completes cancellation and single note",
+          "status": "PASS"
+        },
+        {
+          "id": "TX52 stale reference denied",
+          "status": "PASS"
+        },
+        {
+          "id": "TX53 activated identity blocks cancellation and quota release",
+          "status": "PASS"
+        },
+        {
+          "id": "TX54 re-enrollment preserves historical files",
+          "status": "PASS"
+        },
+        {
+          "id": "TX55 stale cancellation replay never touches new row",
+          "status": "PASS"
+        },
+        {
+          "id": "TX56 cedula-only ambiguous mutation denied",
+          "status": "PASS"
+        },
+        {
+          "id": "TX57 admin detail returns exact new ref and no consent JSON",
+          "status": "PASS"
+        },
+        {
+          "id": "TX58 ambiguous seller detail fails closed",
+          "status": "PASS"
+        },
+        {
+          "id": "TX59 admin exact new ref release",
+          "status": "PASS"
+        },
+        {
+          "id": "TX60 protocol readiness announced",
+          "status": "PASS"
+        },
+        {
+          "id": "TX61 full row proof detects partial row even with intact evidence and IDs",
+          "status": "PASS"
+        },
+        {
+          "id": "TX62 free-text reason cannot bypass duplicate guard",
+          "status": "PASS"
+        },
+        {
+          "id": "TX63 corrupted journal file path never deleted",
+          "status": "PASS"
+        }
+      ]
+    }
+  ],
+  "sourceSHA256": {
+    "BE": {
+      "prod/01_Router.js": "eead43a723bb4de4cacd4a918c161c5535b915119871981d6e9f3d23316a22e3",
+      "prod/02_Auth_Sesiones_Usuarios.js": "2de1e27324a92c2117132890f47f5803db1a8eba6e7e7742c7a8eeba0d4c299e",
+      "prod/10_Estudiantes.js": "364bc600579b28ce3f8df910c424703be3a798f68d21c3213bd9aa5c0d1b6097",
+      "prod/14_Notas_Cierre_Certificados.js": "5e80ecae455492de55e67cab5e49a3365ad40dba36802aeae00136f7b12dac31",
+      "prod/20_Inscripcion_Ventas_Matricula.js": "09dd5c8714a54f4e627cdd4a5fa7375332d47f910a7bb2c7ed77e932c4530139",
+      "prod/47_REBECA_Core_CS21A81_A93.js": "131c4391577d96e2f7cbfccf2756d31ffbcf1cc23c5cb7154e432eb8d58371d2"
+    },
+    "FE": {
+      "inscripcion.html": "327d1dc95d72b42f18962f30b21a1ab4999ffff54b39224b99c22d4ab7005e15",
+      "src/inscripcion.jsx": "6803cd9a1c050d6e6bfd684b160693044ad2543c4b3aa392f295072a67ce398f",
+      "styles/inscripcion.css": "e492f8ffae7e9a5f929346fe970afaa1d1b0b0293ef41d4b514c6a4a8cda28dc"
+    }
+  },
+  "manifest": {
+    "parent": "3e6c80c3056724e863696dda7b87044533588a78",
+    "sourceSHA256": "6803cd9a1c050d6e6bfd684b160693044ad2543c4b3aa392f295072a67ce398f",
+    "cssSHA256": "e492f8ffae7e9a5f929346fe970afaa1d1b0b0293ef41d4b514c6a4a8cda28dc",
+    "demoSHA256": "d5b8ecccdc3943549b8244a1ac86e8f1a1a8fdf751318bbc23f6cc697d3f68f5",
+    "productionFlag": false,
+    "localFlag": true,
+    "scope": "Full app; simulated fetch; test hook only in INS830C_ON/OFF; independent demo"
+  },
+  "limits": "No provider real, load testing, comprehensive staff authorization, distributed locking or effective ACL verification; previous A/A2 browser suites not rerun. Additional extended QA tool call blocked; no execution. No production, merge, ACL, CONAPE activation, INS05.",
+  "next": "D: acceptance checklist in README_C.md; independent Claude review required"
+}
