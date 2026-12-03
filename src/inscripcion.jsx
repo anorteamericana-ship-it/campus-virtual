@@ -2,7 +2,8 @@
 // F98.4-Z6-IP3J · descripciones públicas de beca
 // Revisión orientada a experiencia comercial, guiado visual y mobile-first.
 
-const CONAPE_INSCRIPCION_ACTIVA = false;
+const CONAPE_INSCRIPCION_ACTIVA = true;
+const INS_PAYMENT_POLICY = 'DIRECT_CONAPE_NO_SCHOLARSHIPS_V1';
 const INS_DECLARACIONES_VERSION = 'INS830-B1-20261202-v1';
 const INS_TARIFA_VERSION = 'INS830-B2-20261202-v1';
 const INS_TX_VERSION='INS830-B3-20261202-v1';
@@ -437,9 +438,7 @@ function useDraft(initial){
       });
       const saved=JSON.parse(localStorage.getItem(INS_STORAGE_KEY)||'{}');
       const draft=pickDraftFields(saved);
-      const pastBeca=clean(draft.beca || draft.beca_propio);
-      const keepImpacta=['IMPACTA','BECA_IMPACTA'].includes(becaKey(pastBeca));
-      const keepConape=CONAPE_INSCRIPCION_ACTIVA && draft.financiamiento==='CONAPE';
+      const keepConape=CONAPE_INSCRIPCION_ACTIVA && draft.financiamiento==='CONAPE' && draft.tipo_id==='CEDULA_NACIONAL' && insAge(draft.fecha_nac)>=18;
       const equipoRespondido=keepConape && draft.conape_resp_equipo===true && ['NINGUNO',...CONAPE_EQUIPO_OPTIONS.map(o=>o.value)].includes(draft.conape_equipo);
       const sostRespondido=keepConape && draft.conape_resp_sost===true && SOSTENIMIENTO_OPTIONS.some(o=>o.value===draft.conape_sostenimiento);
       const toeicRespondido=keepConape && draft.conape_resp_toeic===true && typeof draft.conape_toeic==='boolean';
@@ -447,8 +446,9 @@ function useDraft(initial){
         ...initial,
         ...draft,
         financiamiento:keepConape?'CONAPE':'PROPIO',
-        beca:keepImpacta ? pastBeca : '',
-        beca_propio:keepImpacta ? pastBeca : '',
+        beca:'',
+        beca_propio:'',
+        tarifa_ordinaria_aceptada:null,
         conape_toeic:toeicRespondido && draft.conape_toeic,
         conape_equipo:equipoRespondido ? draft.conape_equipo : 'NINGUNO',
         conape_sostenimiento:sostRespondido ? draft.conape_sostenimiento : 'NO',
@@ -472,7 +472,7 @@ function useDraft(initial){
       const age=insAge(next.fecha_nac);next.es_menor=age!==null&&age>=15&&age<18;
       if(['tipo_id','cedula','grupo_tentativo','financiamiento','beca','beca_propio'].some(k=>next[k]!==prev[k])&&next.tarifa_ordinaria_aceptada===prev.tarifa_ordinaria_aceptada)next.tarifa_ordinaria_aceptada=null;
       if(!next.es_menor||['fecha_nac','nombre','tutor_nombre','tutor_cedula','tutor_tel','tutor_correo','confirm_academico','confirm_crediticio','confirm_ina'].some(k=>next[k]!==prev[k]))next.confirm_encargado=false;
-      if(next.financiamiento==='CONAPE' && (!CONAPE_INSCRIPCION_ACTIVA || next.tipo_id!=='CEDULA_NACIONAL')) next.financiamiento='PROPIO';
+      if(next.financiamiento==='CONAPE' && (!CONAPE_INSCRIPCION_ACTIVA || next.tipo_id!=='CEDULA_NACIONAL' || age===null || age<18)) next.financiamiento='PROPIO';
       if(prev.financiamiento==='CONAPE' && next.financiamiento!=='CONAPE'){
         Object.assign(next,{conape_equipo:'NINGUNO',conape_sostenimiento:'NO',conape_toeic:false,conape_toeic_monto:0,toeic_monto:0,conape_resp_equipo:false,conape_resp_sost:false,conape_resp_toeic:false});
       }
@@ -1340,20 +1340,10 @@ function BecaCard({beca,selected,onSelect,onUnavailable}){
 
 function FinanceStep({form,setForm,setStep,selectedGroup,becas,asesores,financialNotice='',reloadFinancial}){
   const [err,setErr]=React.useState('');
-  const [becaNotice,setBecaNotice]=React.useState('');
   const propio = upper(form.financiamiento) === 'PROPIO';
   const conape = upper(form.financiamiento) === 'CONAPE';
-  const becasActivas = (becas || []).filter(Boolean);
-  const becasMap = {};
-  becasActivas.forEach(b => { becasMap[b.key] = b; });
-  const impacta = insImpactaForGroup(becas,selectedGroup);
   const ordinary=insOrdinaryQuote(selectedGroup);
-  const ordinaryAccepted=impacta?.agotada===true&&insOrdinaryAccepted(form,selectedGroup);
-  const selectedImpacta = !!impacta && impacta.disponible !== false &&
-    (form.beca === impacta.id || form.beca_propio === impacta.id);
-  const impactaPct = Number(impacta?.pct_cuota);
-  const precioFinal = selectedImpacta && impactaPct > 0 && impactaPct < 100 && Number(selectedGroup?.precio_cuota) > 0
-    ? Math.round(Number(selectedGroup.precio_cuota) * (1 - impactaPct / 100)) : null;
+  const ordinaryAccepted=insOrdinaryAccepted(form,selectedGroup);
   const toeicAmount = conapeToeicAmount(selectedGroup);
   const toeicAvailable = conapeToeicAvailable(selectedGroup);
   const canConape=CONAPE_INSCRIPCION_ACTIVA && form.tipo_id==='CEDULA_NACIONAL' && !form.es_menor;
@@ -1370,7 +1360,7 @@ function FinanceStep({form,setForm,setStep,selectedGroup,becas,asesores,financia
       if(form.confirm_crediticio!==true){setErr('Confirmá el requisito de financiamiento.');return;}
     }else{
       if(!propio) missing.push('matrícula con la Academia');
-      if(!selectedImpacta&&!ordinaryAccepted) missing.push(impacta?.agotada?'aceptación de la tarifa ordinaria':'Beca Impacta');
+      if(!ordinaryAccepted) missing.push('aceptación de la tarifa ordinaria');
     }
     if(!clean(form.como_entero)) missing.push('cómo se enteró');
     if(!clean(form.conocimientos_previos)) missing.push('experiencia con el inglés');
@@ -1382,7 +1372,7 @@ function FinanceStep({form,setForm,setStep,selectedGroup,becas,asesores,financia
   return <section className="ins-card ins-step-card">
     <div className="ins-card-head"><span>Paso 4</span><h2>Opciones de pago</h2><p>{canConape && conape ? 'Armá tu propuesta de financiamiento CONAPE.' : 'Revisá las opciones de pago y sus tarifas vigentes.'}</p></div>
     <div className="ins-choice-grid finance-grid">
-      <button type="button" className={`ins-choice finance academy-pay ${propio?'selected':''}`} onClick={()=>setForm({financiamiento:'PROPIO'})}><i>🎓</i><strong>Matrícula con la Academia</strong><span>Beca Impacta o tarifa ordinaria si se agota.</span></button>
+      <button type="button" className={`ins-choice finance academy-pay ${propio?'selected':''}`} onClick={()=>setForm({financiamiento:'PROPIO'})}><i>🎓</i><strong>Matrícula con la Academia</strong><span>Pago directo.</span></button>
       <button type="button" className={'ins-choice finance conape-pay '+(!canConape?'is-disabled':conape?'selected':'')} disabled={!canConape} aria-disabled={!canConape} onClick={()=>{if(!conape){const i=CONAPE_QUESTIONS.findIndex(q=>form[q.flag]!==true);setQuestion(i<0?null:i);setLastChange('');}setForm({financiamiento:'CONAPE'});}}><i>🏦</i><strong>Financiamiento CONAPE</strong><span>{form.tipo_id!=='CEDULA_NACIONAL'?'CONAPE requiere cédula costarricense':!CONAPE_INSCRIPCION_ACTIVA?'Temporalmente no disponible':form.es_menor?'CONAPE requiere mayoría de edad':'Armá tu propuesta de financiamiento.'}</span></button>
     </div>
 
@@ -1390,20 +1380,12 @@ function FinanceStep({form,setForm,setStep,selectedGroup,becas,asesores,financia
     {canConape && conape && <ConapeWizard form={form} setForm={setForm} group={selectedGroup} question={question} setQuestion={setQuestion} lastChange={lastChange} setLastChange={setLastChange} toeicAvailable={toeicAvailable} toeicAmount={toeicAmount}/>}
 
     {propio && <div className="ins-subcard">
-      <h3>Beca Impacta</h3>
-      {impacta && impacta.disponible !== false
-        ? <BecaCard beca={impacta} selected={selectedImpacta} onSelect={id=>{setBecaNotice('');setForm({beca:id,beca_propio:id,tarifa_ordinaria_aceptada:null});}}/>
-        : impacta?.agotada===true&&ordinary
-          ? <div className="ins-beca-precio"><strong>Beca Impacta sin cupos disponibles.</strong><span>Matrícula ordinaria: {ordinary.matricula===0?'₡0':fmtMoney(ordinary.matricula)}</span><span>Mensualidad ordinaria: {fmtMoney(ordinary.cuota)}</span><label className="ins-check"><input type="checkbox" checked={ordinaryAccepted} onChange={e=>setForm({beca:'',beca_propio:'',tarifa_ordinaria_aceptada:e.target.checked?ordinary:null})}/><span>Acepto continuar sin beca, con la matrícula y mensualidad ordinarias indicadas.</span></label></div>
-          : <Alert type="error">No pudimos confirmar disponibilidad de Beca Impacta para este grupo. Consultá con admisiones.</Alert>}
+      <h3>Pago directo</h3>
+      {ordinary
+        ? <div className="ins-beca-precio"><span>Matrícula ordinaria: {ordinary.matricula===0?'₡0':fmtMoney(ordinary.matricula)}</span><span>Mensualidad ordinaria: {fmtMoney(ordinary.cuota)}</span><label className="ins-check"><input type="checkbox" checked={ordinaryAccepted} onChange={e=>setForm({beca:'',beca_propio:'',tarifa_ordinaria_aceptada:e.target.checked?ordinary:null})}/><span>Acepto la matrícula y mensualidad ordinarias indicadas.</span></label></div>
+        : <Alert type="error">No pudimos confirmar los precios del horario. Actualizá las opciones de pago.</Alert>}
       {financialNotice && <Alert type="error">{financialNotice}</Alert>}
       {reloadFinancial&&<button type="button" className="ins-btn ghost" onClick={reloadFinancial}>Actualizar opciones de pago</button>}
-      {precioFinal !== null && <div className="ins-beca-precio">
-        <span>Mensualidad con Beca Impacta ({impactaPct}% de descuento)</span>
-        <strong>{fmtMoney(precioFinal)}</strong>
-        <small>Matrícula: {fmtMoney(Math.round(Number(selectedGroup?.precio_matricula||0)*(1-Number(impacta?.pct_matricula||0)/100)))}.</small>
-      </div>}
-      {becaNotice && <Alert type="error">{becaNotice}</Alert>}
     </div>}
 
     <div className="ins-grid two">
@@ -1518,8 +1500,6 @@ function ReviewStep({form,selectedGroup,setStep,onSubmit,submitting,error,becas,
   const conape = upper(form.financiamiento)==='CONAPE';
   const wait = selectedGroup?.estado_cupo === 'LISTA_ESPERA';
   const canSubmit = !wait || form.aceptar_lista_espera;
-  const impacta=insImpactaForGroup(becas,selectedGroup);
-  const becaSel=impacta?.disponible===true&&impacta.id===(form.beca||form.beca_propio)?impacta:null;
   return <section className="ins-card ins-step-card">
     <div className="ins-card-head"><span>Paso 6</span><h2>Revisá antes de enviar</h2><p>Confirmá tus datos antes de registrar la solicitud. Aún no es matrícula activa.</p></div>
     <div className="ins-review-grid">
@@ -1542,8 +1522,7 @@ function ReviewStep({form,selectedGroup,setStep,onSubmit,submitting,error,becas,
         {conape && <SummaryRow label="Sostenimiento" value={conapeSostenimientoLabel(form.conape_sostenimiento)}/>}
         {conape && <SummaryRow label="TOEIC" value={form.conape_toeic ? `Solicitado · ${fmtMoney(conapeToeicAmount(selectedGroup))}` : 'No solicitado'}/>}
         {conape && <SummaryRow label="Extras pago único" value={conapeExtrasMoney(conapeExtrasTotal(form,selectedGroup))}/>}
-        {!conape && <SummaryRow label="Beca" value={becaSel ? `${becaSel.nombre}${becaSel.porcentaje ? ` · ${becaSel.porcentaje}` : ''}` : 'No solicitada · matrícula regular'}/>}
-        {!conape&&!becaSel&&insOrdinaryAccepted(form,selectedGroup)&&<><SummaryRow label="Matrícula ordinaria" value={selectedGroup.precio_matricula===0?'₡0':fmtMoney(selectedGroup.precio_matricula)}/><SummaryRow label="Mensualidad ordinaria" value={fmtMoney(selectedGroup.precio_cuota)}/><SummaryRow label="Tarifa ordinaria" value="Aceptada expresamente"/></>}
+        {!conape&&insOrdinaryAccepted(form,selectedGroup)&&<><SummaryRow label="Matrícula ordinaria" value={selectedGroup.precio_matricula===0?'₡0':fmtMoney(selectedGroup.precio_matricula)}/><SummaryRow label="Mensualidad ordinaria" value={fmtMoney(selectedGroup.precio_cuota)}/><SummaryRow label="Tarifa ordinaria" value="Aceptada expresamente"/></>}
         <SummaryRow label="Experiencia" value={form.conocimientos_previos}/>
       </ReviewPanel>
     </div>
@@ -1596,16 +1575,16 @@ function LoadingPage(){
 }
 
 async function insLoadStartup(post,loadGroups){
-  const [cfg,becas,groups]=await Promise.allSettled([post('getInscripcionPublicConfig',{}),post('getBecasInscripcion',{solo_visibles:true}),loadGroups()]);
+  const [cfg,groups]=await Promise.allSettled([post('getInscripcionPublicConfig',{}),loadGroups()]);
   const c=cfg.status==='fulfilled'?cfg.value.config:null;
-  const compatible=c?.ins830_b1_version===INS_DECLARACIONES_VERSION&&c?.ins830_b1_ready===true&&c?.ins830_b2_version===INS_TARIFA_VERSION&&c?.ins830_b3_version===INS_TX_VERSION&&c?.ins830_b3_ready===true&&c?.ins830_c_version===INS_SECURITY_VERSION&&c?.ins830_c_ready===true&&!!c?.ins830_c_sitekey;
-  return {config:c,becas:becas.status==='fulfilled'&&Array.isArray(becas.value.becas)?becas.value.becas:null,groupsOk:groups.status==='fulfilled'&&groups.value===true,compatible:!!compatible};
+  const compatible=c?.ins830_b1_version===INS_DECLARACIONES_VERSION&&c?.ins830_b1_ready===true&&c?.ins830_b2_version===INS_TARIFA_VERSION&&c?.ins830_payment_policy===INS_PAYMENT_POLICY&&c?.ins830_b3_version===INS_TX_VERSION&&c?.ins830_b3_ready===true&&c?.ins830_c_version===INS_SECURITY_VERSION&&c?.ins830_c_ready===true&&!!c?.ins830_c_sitekey;
+  return {config:c,becas:[],groupsOk:groups.status==='fulfilled'&&groups.value===true,compatible:!!compatible};
 }
 
 function InscripcionApp(){
   const [config,setConfig]=React.useState(null);
   const [groups,setGroups]=React.useState([]);
-  const [becas,setBecas]=React.useState([]);
+  const becas=[];
   const [asesores,setAsesores]=React.useState([]);
   const [loading,setLoading]=React.useState(true);
   const [groupsLoading,setGroupsLoading]=React.useState(true);
@@ -1648,8 +1627,8 @@ function InscripcionApp(){
 
   const reloadFinancial=React.useCallback(async()=>{
     setForm({tarifa_ordinaria_aceptada:null});
-    try{const r=await insPost('getBecasInscripcion',{solo_visibles:true});setBecas((Array.isArray(r.becas)?r.becas:[]).map(normalizeBeca).filter(Boolean));await reloadGroups();}
-    catch(_){setBecas([]);setFinancialNotice('No pudimos actualizar las opciones de pago. Intentá nuevamente.');}
+    try{if(!await reloadGroups())setFinancialNotice('No pudimos actualizar las opciones de pago. Intentá nuevamente.');}
+    catch(_){setFinancialNotice('No pudimos actualizar las opciones de pago. Intentá nuevamente.');}
   },[reloadGroups,setForm]);
   React.useEffect(()=>{
     let mounted=true;
@@ -1660,8 +1639,8 @@ function InscripcionApp(){
       try{
         const r=await insLoadStartup(insPost,reloadGroups);
         if(!mounted)return;
-        setConfig(r.config);setBecas((r.becas||[]).map(normalizeBeca).filter(Boolean));
-        if(!r.compatible||!r.groupsOk||r.becas===null){setGlobalError('No pudimos confirmar los horarios, las opciones de pago o el servicio de inscripción. Intentá nuevamente.');return;}
+        setConfig(r.config);
+        if(!r.compatible||!r.groupsOk){setGlobalError('No pudimos confirmar los horarios, las opciones de pago o el servicio de inscripción. Intentá nuevamente.');return;}
         setStartupReady(true);
       }catch(_){if(mounted)setGlobalError('No pudimos cargar la inscripción. Intentá nuevamente.');}
       finally{if(mounted)setLoading(false);}
@@ -1698,9 +1677,7 @@ function InscripcionApp(){
       if(unanswered.length) return 'Falta responder: '+unanswered.map(q=>q.label).join(', ')+'.';
     }else{
       if(upper(form.financiamiento)!=='PROPIO') return 'El financiamiento CONAPE no está disponible en esta inscripción.';
-      const impacta=insImpactaForGroup(becas,selectedGroup);
-      const impactaElegible=impacta?.disponible===true&&impacta.id===(form.beca||form.beca_propio);
-      if(!impactaElegible&&!(impacta?.agotada===true&&insOrdinaryAccepted(form,selectedGroup))) return 'Revisá las opciones de pago: seleccioná Beca Impacta o confirmá la tarifa ordinaria si se agotó.';
+      if(!insOrdinaryAccepted(form,selectedGroup))return 'Confirmá la matrícula y mensualidad ordinarias vigentes.';
     }
     if(!clean(form.como_entero)) return 'Indicá cómo te enteraste.';
     if(!clean(form.conocimientos_previos)) return 'Seleccioná tu experiencia con el inglés.';
@@ -1716,14 +1693,10 @@ function InscripcionApp(){
     submittingRef.current=true;setSubmitting(true); setSubmitError('');
     try{
       const finalDistrict = upper(form.distrito)==='OTRO' ? clean(form.distrito_otro) : form.distrito;
-      const selectedBecaId = clean(form.beca || form.beca_propio);
-      const impacta=insImpactaForGroup(becas,selectedGroup);
-      const selectedBeca=impacta?.disponible===true&&impacta.id===selectedBecaId?impacta:null;
-      const becaVigente = upper(form.financiamiento)==='PROPIO' && selectedBeca ? selectedBeca.id : '';
       const payload = {
         ...form,
-        beca: becaVigente,
-        beca_propio: becaVigente,
+        beca: '',
+        beca_propio: '',
         distrito: finalDistrict,
         cedula: cedClean(form.cedula),
         nombre: upper(form.nombre),
@@ -1758,7 +1731,7 @@ function InscripcionApp(){
       delete payload.confirm_crediticio;
       delete payload.confirm_ina;
       delete payload.confirm_encargado;
-      if(upper(form.financiamiento)!=='PROPIO'||becaVigente)delete payload.tarifa_ordinaria_aceptada;
+      if(upper(form.financiamiento)!=='PROPIO')delete payload.tarifa_ordinaria_aceptada;
       const signature=JSON.stringify(payload);
       if(requestRef.current&&requestRef.current.signature!==signature){setSubmitError('Hay una solicitud anterior sin confirmar. Restaurá los datos originales o contactá a admisiones.');return;}
       if(!requestRef.current)requestRef.current={id:insRequestId(),signature};
