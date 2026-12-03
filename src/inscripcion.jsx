@@ -1590,6 +1590,7 @@ function LoadingPage(){
     <div className="ins-loader-mark"><span></span><span></span><span></span></div>
     <h1>Preparando tu inscripción</h1>
     <p>{messages[index]}</p>
+    <a className="ins-btn primary" href="https://wa.me/50686860097">Contactar a Admisiones</a>
     <div className="ins-loader-rail"><i></i></div>
     <div className="ins-loader-cards"><em></em><em></em><em></em></div>
   </div></main>;
@@ -1788,7 +1789,7 @@ function InscripcionApp(){
   }
 
   if(loading) return <LoadingPage/>;
-  if(!startupReady) return <main className="ins-page"><div className="ins-main"><Alert type="error">{globalError||"La inscripción no está disponible en este momento."}</Alert><button type="button" className="ins-btn primary" onClick={()=>setStartupEpoch(v=>v+1)}>Reintentar carga</button></div></main>;
+  if(!startupReady) return <main className="ins-page"><div className="ins-main"><Alert type="error">{globalError||"La inscripción no está disponible en este momento."}</Alert><button type="button" className="ins-btn primary" onClick={()=>setStartupEpoch(v=>v+1)}>Reintentar carga</button><a className="ins-btn ghost" href="https://wa.me/50686860097">Contactar a Admisiones</a></div></main>;
 
   return <main className="ins-page">
     <Header config={config} scrollToForm={scrollToForm}/>
