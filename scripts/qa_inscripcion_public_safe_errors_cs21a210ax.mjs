@@ -28,7 +28,7 @@ const entryRefs=html.match(/src="src\/inscripcion\.jsx\?v=[^"]+"/g) || [];
 if(entryRefs.length!==1) throw new Error(`expected exactly one effective inscripcion.jsx entry, got ${entryRefs.length}`);
 
 const helper=`\nfunction inscripcionSafeUserError(raw, fallback, context){\n  const detail=String(raw&&raw.message||raw||'').trim();\n  if(detail) console.warn('[inscripcion] '+context, detail);\n  return fallback;\n}\n`;
-const compat=entryRefs[0]==='src="src/inscripcion.jsx?v=INS830-COMPAT-20261203"';
+const compat=entryRefs[0]==='src="src/inscripcion.jsx?v=INS830-COMPAT-PROPIO-20261203"';
 if(!compat) exactly(src,helper);
 
 const replacements=[
@@ -87,6 +87,13 @@ if(compat){
   exactly(src,"if(!attempts)return insPostOnce(fn,payload,fn==='crearInscripcionPublica'?90000:45000);");
   const readSet=(src.match(/const INS_READ_ATTEMPTS=\{([\s\S]*?)\n\};/)||[])[1]||'';
   assert(readSet&&!readSet.includes('crearInscripcionPublica'),'Writer never retried');
+  assert(!readSet.includes('getBecasDisponibles'),'No inactive scholarship catalog');
+  for(const name of ['selectedImpacta','impactaElegible','becaVigente','loadBecas','keepImpacta']) absent(src,name);
+  const finance=src.slice(src.indexOf('function FinanceStep('),src.indexOf('function DocsStep('));
+  assert(finance.includes('Pago directo')&&finance.includes('selectedGroup.precio_cuota'),'Direct payment uses group price');
+  absent(finance,'Beca Impacta');
+  const submit=src.slice(src.indexOf('async function submit(){'),src.indexOf('if(loading) return <LoadingPage/>;'));
+  assert(submit.includes("beca: '',")&&submit.includes("beca_propio: '',"),'Writer always sends empty scholarship fields');
 }
 
 const preimage=execFileSync('git',['show',`${frozenBase}:${sourcePath}`],{encoding:'utf8',maxBuffer:20*1024*1024});
