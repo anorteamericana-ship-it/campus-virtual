@@ -157,10 +157,10 @@ function WizardMatricula({ onClose, onCrear, grupoPresel = null }) {
     // (SCRIPT_URL_MAT se hereda del scope del módulo — fuente única window.APPS_SCRIPT_URL)
     // FIX-ROUTING-POST-APPS-SCRIPT-001: POST text/plain conservando ?fn= en la URL
     // (enrutado por e.parameter.fn); antes era un GET viejo. token va en el body.
-    fetch(`${SCRIPT_URL_MAT}?fn=getGruposDisponibles`, {
+    fetch(`${SCRIPT_URL_MAT}?fn=getGruposInscripcionStaff`, {
       method: 'POST',
       headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-      body: JSON.stringify({ fn: 'getGruposDisponibles', token: window.getSessionToken ? window.getSessionToken() : '' }),
+      body: JSON.stringify({ fn: 'getGruposInscripcionStaff', token: window.getSessionToken ? window.getSessionToken() : '' }),
     })
       .then(r => r.json())
       .then(d => {

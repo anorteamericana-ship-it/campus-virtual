@@ -726,8 +726,7 @@ async function getResumenVentas(asesor) {
   return await postVentasData('getResumenVentas', { asesor: asesor || '' });
 }
 async function getGruposVentas(programa) {
-  const res = await fetch(`${SCRIPT_URL_V}?fn=getGruposDisponibles&programa=${encodeURIComponent(programa)}`);
-  return await res.json();
+  return await postVentasData('getGruposInscripcionStaff', { programa: programa || '' });
 }
 
 // ── ENDPOINTS POST (text/plain para esquivar el preflight CORS) ────────────
