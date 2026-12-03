@@ -37,21 +37,47 @@ const INS_ERROR_MESSAGES={
  beca_sin_cupo:'La beca ya no tiene cupos disponibles. Consultá con admisiones.',
  documentos_no_guardados:'No pudimos guardar los documentos. Revisá las fotos e intentá nuevamente.'
 };
-const INS_CATALOG_FNS=new Set(['getInscripcionPublicConfig','getAsesoresActivos','getBecas','getBecasDisponibles','getGruposDisponibles']);
-async function insPostOnce(fn,payload,ms){
+// Apps Script a veces termina la ejecución (3-7 s) pero la respuesta no llega al navegador.
+// Lecturas públicas sin efectos: se lanza un intento adicional cada 8 s (máx. 4, tope 45 s)
+// y se usa la primera respuesta válida. El envío de la inscripción nunca se duplica ni se reintenta.
+const INS_HEDGED_FNS=new Set(['getGruposDisponibles','getBecasDisponibles','getAsesoresActivos','buscarEnPadron']);
+const INS_RETRY_FNS={verificarCedulaInscripcion:[20000,20000]};
+const INS_HEDGE_STEP_MS=8000,INS_HEDGE_DEADLINE_MS=45000,INS_HEDGE_MAX=4;
+async function insPostOnce(fn,payload,ms,ext){
  const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),ms);
+ if(ext)ext.signal.addEventListener('abort',()=>controller.abort());
  try{
   const res=await fetch(insUrl(),{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({fn,...payload}),signal:controller.signal});
   let json;try{json=JSON.parse(await res.text());}catch(e){if(controller.signal.aborted)throw e;throw new Error('Respuesta inválida del servidor.');}
   if(!json||json.ok===false){const e=new Error('Solicitud rechazada');e.codes=[json?.error,json?.mensaje,json?.estado_cupo].map(v=>String(v||'').trim().toLowerCase());throw e;}return json;
  }catch(e){if(controller.signal.aborted){const error=new Error(INS_TIMEOUT_MSG);error.timeout=true;throw error;}throw e;}finally{clearTimeout(timer);}
 }
-// Public catalog reads only: up to 3 bounded attempts. The registration writer is never retried here.
-const INS_CATALOG_TIMEOUTS=[15000,20000,25000];
+function insPostHedged(fn,payload){
+ return new Promise((resolve,reject)=>{
+  const ctrls=[];let done=false,started=0,failed=0,lastErr=null,stepTimer=null,deadline=null;
+  const finish=(settle,value)=>{if(done)return;done=true;clearTimeout(stepTimer);clearTimeout(deadline);ctrls.forEach(c=>{try{c.abort();}catch(_){}});settle(value);};
+  const launch=()=>{
+   if(done||started>=INS_HEDGE_MAX)return;
+   started++;const c=new AbortController();ctrls.push(c);
+   insPostOnce(fn,payload,INS_HEDGE_DEADLINE_MS,c).then(v=>finish(resolve,v),e=>{
+    if(done)return;
+    if(e&&e.codes)return finish(reject,e);
+    lastErr=e;failed++;
+    if(failed>=started){if(started<INS_HEDGE_MAX)launch();else finish(reject,lastErr);}
+   });
+   clearTimeout(stepTimer);
+   if(started<INS_HEDGE_MAX)stepTimer=setTimeout(launch,INS_HEDGE_STEP_MS);
+  };
+  deadline=setTimeout(()=>{const e=new Error(INS_TIMEOUT_MSG);e.timeout=true;finish(reject,e);},INS_HEDGE_DEADLINE_MS);
+  launch();
+ });
+}
 async function insPost(fn,payload={}){
- if(!INS_CATALOG_FNS.has(fn))return insPostOnce(fn,payload,fn==='crearInscripcionPublica'?90000:45000);
+ if(INS_HEDGED_FNS.has(fn))return insPostHedged(fn,payload);
+ const retries=INS_RETRY_FNS[fn];
+ if(!retries)return insPostOnce(fn,payload,fn==='crearInscripcionPublica'?90000:45000);
  let last;
- for(const ms of INS_CATALOG_TIMEOUTS){
+ for(const ms of retries){
   try{return await insPostOnce(fn,payload,ms);}
   catch(e){if(e&&e.codes)throw e;last=e;}
  }

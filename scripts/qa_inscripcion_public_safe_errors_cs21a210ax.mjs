@@ -70,7 +70,7 @@ if(compat){
   const start=src.indexOf('const INS_TIMEOUT_MSG='),end=src.indexOf('\nfunction clean(v)',start);
   assert(start>=0&&end>start,'INS830-COMPAT error boundary slice');
   const warnings=[],ctx=vm.createContext({console:{warn:(...args)=>warnings.push(args.join(' '))}});
-  vm.runInContext(src.slice(start,end).replace(/async function insPostOnce[\s\S]*?\n}\n/,'').replace(/const INS_CATALOG_TIMEOUTS[\s\S]*?\n}\n/,'')+'\nthis.safe=inscripcionSafeUserError;this.messages=INS_ERROR_MESSAGES;this.timeout=INS_TIMEOUT_MSG;',ctx);
+  vm.runInContext(src.slice(start,end)+'\nthis.safe=inscripcionSafeUserError;this.messages=INS_ERROR_MESSAGES;this.timeout=INS_TIMEOUT_MSG;',ctx);
   const sentinel='PRIVATE_RAW_SENTINEL_731',fallback='Mensaje seguro de prueba';
   for(const raw of [new Error(sentinel),{message:sentinel},{codes:[sentinel]},{codes:['__proto__','constructor']},{codes:['grupo_cerrado '+sentinel]},{codes:['beca_sin_cupo '+sentinel]}]){
     const out=ctx.safe(raw,fallback,'QA');
@@ -84,8 +84,9 @@ if(compat){
   exactly(src,"setSubmitError(inscripcionSafeUserError(e, 'No pudimos enviar la inscripción. Revisá los datos e intentá nuevamente.', 'crearInscripcionPublica'));");
   assert(!/\b(?:setErr|setGroupsError|setGlobalError|setSubmitError)\s*\(\s*(?:e|err|error|raw)(?:\s*[,)]|\.)/.test(src),'No direct raw error sink');
   assert(src.includes('delete payload.clave'),'Credential removal preserved');
-  assert(src.includes("if(!INS_CATALOG_FNS.has(fn))return insPostOnce(fn,payload,fn==='crearInscripcionPublica'?90000:45000);"),'Writer never retried');
-  assert(!src.includes("'crearInscripcionPublica','") && ![...src.matchAll(/INS_CATALOG_FNS=new Set\(\[([^\]]*)\]/g)].some(m=>m[1].includes('crearInscripcionPublica')),'Writer not in catalog retry set');
+  exactly(src,"if(!retries)return insPostOnce(fn,payload,fn==='crearInscripcionPublica'?90000:45000);");
+  const hedged=(src.match(/INS_HEDGED_FNS=new Set\(\[([^\]]*)\]\)/)||[])[1]||'',retried=(src.match(/INS_RETRY_FNS=\{([^}]*)\}/)||[])[1]||'';
+  assert(hedged&&!hedged.includes('crearInscripcionPublica')&&!retried.includes('crearInscripcionPublica'),'Writer never duplicated nor retried');
 }
 
 const preimage=execFileSync('git',['show',`${frozenBase}:${sourcePath}`],{encoding:'utf8',maxBuffer:20*1024*1024});
