@@ -1,5 +1,7 @@
 import fs from 'node:fs';
 import crypto from 'node:crypto';
+import vm from 'node:vm';
+import assert from 'node:assert/strict';
 import {execFileSync} from 'node:child_process';
 
 const sourcePath='src/inscripcion.jsx';
@@ -26,7 +28,8 @@ const entryRefs=html.match(/src="src\/inscripcion\.jsx\?v=[^"]+"/g) || [];
 if(entryRefs.length!==1) throw new Error(`expected exactly one effective inscripcion.jsx entry, got ${entryRefs.length}`);
 
 const helper=`\nfunction inscripcionSafeUserError(raw, fallback, context){\n  const detail=String(raw&&raw.message||raw||'').trim();\n  if(detail) console.warn('[inscripcion] '+context, detail);\n  return fallback;\n}\n`;
-exactly(src,helper);
+const compat=entryRefs[0]==='src="src/inscripcion.jsx?v=INS830-COMPAT-PROPIO-20261203"';
+if(!compat) exactly(src,helper);
 
 const replacements=[
   ["setErr(String(e&&e.message||'No se pudo abrir la foto.'));","setErr(captureErrorMessage(e&&e.message));"],
@@ -40,7 +43,7 @@ for(const [oldSink] of replacements) absent(src,oldSink);
 const noCtaEntry='src="src/inscripcion.jsx?v=INS830-EMERGENCY-NOCTA-20261203"';
 const historicalStartup=replacements[3][1];
 const emergencyStartup="}catch(e){ if(mounted){setStartupFailed(true);setGlobalError(inscripcionSafeUserError(e, 'No pudimos cargar la información de inscripción. Intentá nuevamente.', 'cargaInicial'));} }";
-for(const [,safeSink] of replacements.slice(1)){
+if(!compat) for(const [,safeSink] of replacements.slice(1)){
   if(safeSink===historicalStartup && entryRefs[0]===noCtaEntry){
     exactly(src,emergencyStartup);
     absent(src,historicalStartup);
@@ -49,10 +52,10 @@ for(const [,safeSink] of replacements.slice(1)){
   }else exactly(src,safeSink);
 }
 exactly(src,'setErr(captureErrorMessage(e&&e.message));',3);
+if(compat) absent(src,'Contactar a Admisiones');
 
 for(const contract of [
-  "insPost('verificarCedulaInscripcion', {cedula})",
-  "insPost('buscarEnPadron', {cedula})",
+  ...(compat?["insPost('verificarCedulaInscripcion',{cedula:cedClean(cedula)})","insPost('buscarEnPadron',{cedula:cedClean(cedula)})"]:["insPost('verificarCedulaInscripcion', {cedula})","insPost('buscarEnPadron', {cedula})"]),
   "insPost('getGruposDisponibles', {})",
   "insPost('crearInscripcionPublica', payload)",
   "origen_web: 'INSCRIPCION_PUBLICA_IP5A'",
@@ -60,6 +63,37 @@ for(const contract of [
   'version_frontend: INS_VERSION'
 ]){
   if(!src.includes(contract)) throw new Error(`contract missing: ${contract}`);
+}
+
+if(compat){
+  // INS830-COMPAT: nuevo formulario compatible con el Apps Script vigente; mismas fronteras de error seguro.
+  const start=src.indexOf('const INS_TIMEOUT_MSG='),end=src.indexOf('\nfunction clean(v)',start);
+  assert(start>=0&&end>start,'INS830-COMPAT error boundary slice');
+  const warnings=[],ctx=vm.createContext({console:{warn:(...args)=>warnings.push(args.join(' '))}});
+  vm.runInContext(src.slice(start,end)+'\nthis.safe=inscripcionSafeUserError;this.messages=INS_ERROR_MESSAGES;this.timeout=INS_TIMEOUT_MSG;',ctx);
+  const sentinel='PRIVATE_RAW_SENTINEL_731',fallback='Mensaje seguro de prueba';
+  for(const raw of [new Error(sentinel),{message:sentinel},{codes:[sentinel]},{codes:['__proto__','constructor']},{codes:['grupo_cerrado '+sentinel]},{codes:['beca_sin_cupo '+sentinel]}]){
+    const out=ctx.safe(raw,fallback,'QA');
+    assert(typeof out==='string'&&!out.includes(sentinel),'No raw internal detail in user message');
+  }
+  assert.equal(ctx.safe({codes:[sentinel]},fallback,'QA'),fallback);
+  assert.equal(ctx.safe({timeout:true},fallback,'QA'),ctx.timeout);
+  for(const code of ['grupo_cerrado','lista_espera','beca_sin_cupo']) assert.equal(ctx.safe({codes:[code]},fallback,'QA'),ctx.messages[code]);
+  assert(!warnings.some(x=>x.includes(sentinel)),'No raw technical data in console');
+  exactly(src,"setGroupsError(inscripcionSafeUserError(e, 'No pudimos cargar los grupos disponibles. Intentá nuevamente.', 'getGruposInscripcion'));");
+  exactly(src,"setSubmitError(inscripcionSafeUserError(e, 'No pudimos enviar la inscripción. Revisá los datos e intentá nuevamente.', 'crearInscripcionPublica'));");
+  assert(!/\b(?:setErr|setGroupsError|setGlobalError|setSubmitError)\s*\(\s*(?:e|err|error|raw)(?:\s*[,)]|\.)/.test(src),'No direct raw error sink');
+  assert(src.includes('delete payload.clave'),'Credential removal preserved');
+  exactly(src,"if(!attempts)return insPostOnce(fn,payload,fn==='crearInscripcionPublica'?90000:45000);");
+  const readSet=(src.match(/const INS_READ_ATTEMPTS=\{([\s\S]*?)\n\};/)||[])[1]||'';
+  assert(readSet&&!readSet.includes('crearInscripcionPublica'),'Writer never retried');
+  assert(!readSet.includes('getBecasDisponibles'),'No inactive scholarship catalog');
+  for(const name of ['selectedImpacta','impactaElegible','becaVigente','loadBecas','keepImpacta']) absent(src,name);
+  const finance=src.slice(src.indexOf('function FinanceStep('),src.indexOf('function DocsStep('));
+  assert(finance.includes('Pago directo')&&finance.includes('selectedGroup.precio_cuota'),'Direct payment uses group price');
+  absent(finance,'Beca Impacta');
+  const submit=src.slice(src.indexOf('async function submit(){'),src.indexOf('if(loading) return <LoadingPage/>;'));
+  assert(submit.includes("beca: '',")&&submit.includes("beca_propio: '',"),'Writer always sends empty scholarship fields');
 }
 
 const preimage=execFileSync('git',['show',`${frozenBase}:${sourcePath}`],{encoding:'utf8',maxBuffer:20*1024*1024});
