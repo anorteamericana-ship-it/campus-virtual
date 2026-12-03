@@ -5,6 +5,22 @@
 const CONAPE_INSCRIPCION_ACTIVA = false;
 const INS_DECLARACIONES_VERSION = 'INS830-B1-20261202-v1';
 const INS_TARIFA_VERSION = 'INS830-B2-20261202-v1';
+const INS_TX_VERSION='INS830-B3-20261202-v1';
+const INS_TX_SESSION_KEY='anorteam_ins830_solicitud';
+function insNewRequestId(){
+  if(typeof crypto?.randomUUID==='function')return crypto.randomUUID();
+  const bytes=crypto.getRandomValues(new Uint8Array(16));bytes[6]=(bytes[6]&15)|64;bytes[8]=(bytes[8]&63)|128;
+  const h=Array.from(bytes,b=>b.toString(16).padStart(2,'0')).join('');
+  return [h.slice(0,8),h.slice(8,12),h.slice(12,16),h.slice(16,20),h.slice(20)].join('-');
+}
+function insRequestId(){
+  try{const old=sessionStorage.getItem(INS_TX_SESSION_KEY);if(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(old||''))return old;}catch(_){}
+  const id=insNewRequestId();
+  try{sessionStorage.setItem(INS_TX_SESSION_KEY,id);}catch(_){}
+  return id;
+}
+function insClearRequestId(){try{sessionStorage.removeItem(INS_TX_SESSION_KEY);}catch(_){}}
+const INS_TX_FINAL_REJECTIONS=new Set(['cedula_duplicada_prospecto','cedula_duplicada_datos','cedula_duplicada_usuario','grupo_cerrado','grupo_no_disponible','grupo_no_resuelto','lista_espera','beca_sin_cupo','beca_requerida','beca_config_no_disponible','beca_invalida','tarifa_ordinaria_no_confirmada','montos_financiamiento_no_coinciden','programa_grupo_no_coincide','ina_identificacion_no_elegible','conape_no_disponible','financiamiento_invalido','documentos_no_guardados','documento_identidad_requerido','titulo_requerido','documento_identidad_modo_ambiguo','titulo_modo_ambiguo','documentos_fuente_no_admitidos','transaccion_revertida','edad_minima','fecha_nacimiento_invalida','consentimiento_version_invalida','requisito_academico','consentimiento_ina_requerido','encargado_requerido','identificacion_invalida']);
 const INS_VERSION = 'F98.4-Z6-IP5C-HOTFIX-SUPER94';
 const INS_STORAGE_KEY = 'anorteam_inscripcion_ip5_draft';
 const INS_LEGACY_STORAGE_KEYS = Object.freeze(['anorteam_inscripcion_ip3_draft']);
@@ -54,7 +70,12 @@ const INS_ERROR_MESSAGES={
  beca_requerida:'Beca Impacta vuelve a estar disponible. Revisá las opciones de pago.',
  tarifa_ordinaria_no_confirmada:'Los montos cambiaron. Confirmá nuevamente la tarifa ordinaria.',
  beca_invalida:'Revisá la selección de beca.',
- montos_financiamiento_no_coinciden:'Los montos cambiaron. Revisá las opciones de pago.'
+ montos_financiamiento_no_coinciden:'Los montos cambiaron. Revisá las opciones de pago.',
+ inscripcion_ocupada:'Hay una inscripción en proceso. Reintentá la misma solicitud sin modificar sus datos.',
+ transaccion_revertida:'La solicitud no se guardó. Los efectos del intento fueron revertidos. Podés intentar nuevamente.',
+ transaccion_revision:'No pudimos confirmar el resultado. No cambiés los datos ni creés otra solicitud; contactá a admisiones si persiste.',
+ transaccion_almacenamiento_no_disponible:'El registro seguro no está disponible. Contactá a admisiones.',
+ solicitud_id_conflicto:'La solicitud anterior contiene otros datos. Contactá a admisiones antes de enviar otra.'
 };
 async function insPost(fn,payload={}){
  const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),fn==='crearInscripcionPublica'?90000:45000);
@@ -1567,6 +1588,7 @@ function InscripcionApp(){
   const [consentReceiptUncertain,setConsentReceiptUncertain]=React.useState(false);
   const lastVerified=React.useRef(null);
   const submittingRef=React.useRef(false);
+  const requestRef=React.useRef(null);
 
   const reloadGroups = React.useCallback(async()=>{
     setGroupsLoading(true); setGroupsError('');
@@ -1617,6 +1639,7 @@ function InscripcionApp(){
   function validateBeforeSubmit(){
     if(config?.ins830_b1_version!==INS_DECLARACIONES_VERSION||config?.ins830_b1_ready!==true) return 'El registro seguro de autorizaciones no está disponible. Recargá o contactá a admisiones.';
     if(config?.ins830_b2_version!==INS_TARIFA_VERSION)return 'El motor financiero no está disponible. Recargá o contactá a admisiones.';
+    if(config?.ins830_b3_version!==INS_TX_VERSION||config?.ins830_b3_ready!==true)return 'El registro transaccional no está disponible. Recargá o contactá a admisiones.';
     if(!cedulaStatus?.puedeContinuar || cedulaStatus.verifiedKey!==form.tipo_id+':'+cedClean(form.cedula) || !insValidId(form.tipo_id,form.cedula)) return 'Primero verificá la identificación.';
     if(!selectedGroup?.codigo || selectedGroup.codigo!==form.grupo_tentativo) return 'Seleccioná un horario.';
     if(!insGroupEligible(selectedGroup,form))return 'Los cursos con INA requieren cédula costarricense.';
@@ -1698,17 +1721,25 @@ function InscripcionApp(){
       delete payload.confirm_ina;
       delete payload.confirm_encargado;
       if(upper(form.financiamiento)!=='PROPIO'||becaVigente)delete payload.tarifa_ordinaria_aceptada;
+      const signature=JSON.stringify(payload);
+      if(requestRef.current&&requestRef.current.signature!==signature){setSubmitError('Hay una solicitud anterior sin confirmar. Restaurá los datos originales o contactá a admisiones.');return;}
+      if(!requestRef.current)requestRef.current={id:insRequestId(),signature};
+      payload.solicitud_id=requestRef.current.id;
       const r = await insPost('crearInscripcionPublica', payload);
-      if(r.finanzas_registradas!==true||r.finanzas_version!==INS_TARIFA_VERSION||r.consentimiento_registrado!==true||r.consentimiento_version!==INS_DECLARACIONES_VERSION||!/^[0-9a-f-]{36}$/i.test(clean(r.consentimiento_recibo))){
+      if(r.transaccion_version!==INS_TX_VERSION||r.solicitud_id!==requestRef.current.id||r.finanzas_registradas!==true||r.finanzas_version!==INS_TARIFA_VERSION||r.consentimiento_registrado!==true||r.consentimiento_version!==INS_DECLARACIONES_VERSION||!/^[0-9a-f-]{36}$/i.test(clean(r.consentimiento_recibo))){
         setConsentReceiptUncertain(true);
         setSubmitError('La solicitud pudo haberse registrado, pero no pudimos confirmar las autorizaciones. No la enviés otra vez; contactá a admisiones.');
         return;
       }
-      setSuccess(r);
+      setSuccess(r);requestRef.current=null;insClearRequestId();
       try{ localStorage.removeItem(INS_STORAGE_KEY); }catch(_){ }
       window.scrollTo({top:0, behavior:'smooth'});
     }catch(e){
-      const message=inscripcionSafeUserError(e, 'No pudimos enviar la inscripción. Revisá los datos e intentá nuevamente.', 'crearInscripcionPublica');
+      const codes=e?.codes||[];
+      const definitive=codes.some(c=>INS_TX_FINAL_REJECTIONS.has(c))||codes.some(c=>/beca.*(?:sin.cupo|agotad)/.test(c));
+      if(definitive){requestRef.current=null;insClearRequestId();}
+      const message=inscripcionSafeUserError(e, 'No pudimos confirmar el envío. Reintentá la misma solicitud sin cambiar los datos o contactá a admisiones.', 'crearInscripcionPublica');
+      if(codes.includes('solicitud_id_conflicto'))setConsentReceiptUncertain(true);
       if((e?.codes||[]).some(c=>['beca_sin_cupo','beca_requerida','tarifa_ordinaria_no_confirmada','montos_financiamiento_no_coinciden'].includes(c)||/beca.*(?:sin.cupo|agotad)/.test(c))){
         setForm({beca:'',beca_propio:'',tarifa_ordinaria_aceptada:null});setFinancialNotice(message);setStep(3);await reloadFinancial();
       }else setSubmitError(message);
