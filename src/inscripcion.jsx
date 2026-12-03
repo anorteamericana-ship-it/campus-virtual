@@ -4,6 +4,7 @@
 
 const CONAPE_INSCRIPCION_ACTIVA = false;
 const INS_DECLARACIONES_VERSION = 'INS830-B1-20261202-v1';
+const INS_TARIFA_VERSION = 'INS830-B2-20261202-v1';
 const INS_VERSION = 'F98.4-Z6-IP5C-HOTFIX-SUPER94';
 const INS_STORAGE_KEY = 'anorteam_inscripcion_ip5_draft';
 const INS_LEGACY_STORAGE_KEYS = Object.freeze(['anorteam_inscripcion_ip3_draft']);
@@ -45,7 +46,15 @@ const INS_ERROR_MESSAGES={
  encargado_requerido:'Completá los datos del encargado legal y confirmá su autorización.',
  consentimiento_almacenamiento_no_disponible:'No pudimos registrar las autorizaciones. Contactá a admisiones.',
  programa_grupo_no_coincide:'El programa del horario cambió. Volvé a elegirlo.',
- grupo_no_resuelto:'El horario ya no está disponible. Volvé a elegir un grupo.'
+ grupo_no_resuelto:'El horario ya no está disponible. Volvé a elegir un grupo.',
+ financiamiento_invalido:'Seleccioná una opción de pago válida.',
+ conape_no_disponible:'El financiamiento CONAPE no está disponible en esta inscripción.',
+ ina_identificacion_no_elegible:'Los cursos con INA requieren cédula costarricense.',
+ beca_config_no_disponible:'No pudimos verificar Beca Impacta. Contactá a admisiones.',
+ beca_requerida:'Beca Impacta vuelve a estar disponible. Revisá las opciones de pago.',
+ tarifa_ordinaria_no_confirmada:'Los montos cambiaron. Confirmá nuevamente la tarifa ordinaria.',
+ beca_invalida:'Revisá la selección de beca.',
+ montos_financiamiento_no_coinciden:'Los montos cambiaron. Revisá las opciones de pago.'
 };
 async function insPost(fn,payload={}){
  const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),fn==='crearInscripcionPublica'?90000:45000);
@@ -295,11 +304,31 @@ function normalizeBeca(raw){
     nombre: key === 'BECA_IMPACTA' ? 'BECA IMPACTA' : (key === 'BECA_MUJER' ? 'BECA MUJER' : name),
     porcentaje: pct,
     cupo_disponible: cupo,
+    cupo_total:cupoTotal,
+    compatible_ina:raw.compatible_ina!==false,
+    compatible_sin_ina:raw.compatible_sin_ina!==false,
+    agotada:activa&&visible&&raw.vigente!==false&&cupoTotal>0&&cupo===0&&disponible===false,
+    pct_cuota:raw.pct_cuota===undefined?Number(clean(pct).replace('%','')):Number(raw.pct_cuota),
+    pct_matricula:raw.pct_matricula===undefined?0:Number(raw.pct_matricula),
     disponible,
     descripcion: publicBecaDescription(key, pct, raw.descripcion || raw.DESCRIPCION || '')
   };
 }
 
+function insImpactaForGroup(becas,group){
+  const all=(becas||[]).filter(b=>b?.key==='BECA_IMPACTA');
+  if(all.length!==1||!group)return null;
+  const b=all[0];
+  return (upper(group.programa)==='INA'?b.compatible_ina:b.compatible_sin_ina)!==false?b:null;
+}
+function insOrdinaryQuote(group){
+  const matricula=Number(group?.precio_matricula),cuota=Number(group?.precio_cuota);
+  return group?.codigo&&Number.isFinite(matricula)&&matricula>=0&&Number.isFinite(cuota)&&cuota>0?{version:INS_TARIFA_VERSION,aceptada:true,grupo:group.codigo,matricula,cuota}:null;
+}
+function insOrdinaryAccepted(form,group){
+  const q=insOrdinaryQuote(group),a=form.tarifa_ordinaria_aceptada;
+  return !form.beca&&!form.beca_propio&&!!q&&!!a&&Object.keys(q).every(k=>a[k]===q[k]);
+}
 function normalizeGroup(g){
   const code = clean(g.code || g.codigo || g.cod || g.CODIGO_GRUPO);
   const nivelId = clean(g.nivelId || g.nivel_id || g.NIVEL_ID || '');
@@ -378,6 +407,7 @@ function useDraft(initial){
     setFormRaw(prev=>{
       const next=typeof patch==='function' ? patch(prev) : {...prev,...patch};
       const age=insAge(next.fecha_nac);next.es_menor=age!==null&&age>=15&&age<18;
+      if(['tipo_id','cedula','grupo_tentativo','financiamiento','beca','beca_propio'].some(k=>next[k]!==prev[k])&&next.tarifa_ordinaria_aceptada===prev.tarifa_ordinaria_aceptada)next.tarifa_ordinaria_aceptada=null;
       if(!next.es_menor||['fecha_nac','nombre','tutor_nombre','tutor_cedula','tutor_tel','tutor_correo','confirm_academico','confirm_crediticio','confirm_ina'].some(k=>next[k]!==prev[k]))next.confirm_encargado=false;
       if(next.financiamiento==='CONAPE' && (!CONAPE_INSCRIPCION_ACTIVA || next.tipo_id!=='CEDULA_NACIONAL')) next.financiamiento='PROPIO';
       if(prev.financiamiento==='CONAPE' && next.financiamiento!=='CONAPE'){
@@ -405,7 +435,7 @@ const INITIAL_FORM = {
   programa:'INA', modalidad:'', financiamiento:'PROPIO', beca:'', beca_propio:'',
   grupo_tentativo:'', conape_equipo:'NINGUNO', conape_toeic:false, conape_toeic_monto:0, toeic_monto:0,
   conape_sostenimiento:'NO', conape_resp_equipo:false, conape_resp_sost:false, conape_resp_toeic:false, como_entero:'', asesor_ref:'', conocimientos_previos:'', aceptar_lista_espera:false,
-  confirm_academico:false, confirm_crediticio:false, confirm_ina:false, confirm_encargado:false,
+  confirm_academico:false, confirm_crediticio:false, confirm_ina:false, confirm_encargado:false, tarifa_ordinaria_aceptada:null,
   foto_ced_frente:'', foto_ced_dorso:'', foto_titulo:''
 };
 
@@ -1254,7 +1284,7 @@ function BecaCard({beca,selected,onSelect,onUnavailable}){
   </button>;
 }
 
-function FinanceStep({form,setForm,setStep,selectedGroup,becas,asesores}){
+function FinanceStep({form,setForm,setStep,selectedGroup,becas,asesores,financialNotice='',reloadFinancial}){
   const [err,setErr]=React.useState('');
   const [becaNotice,setBecaNotice]=React.useState('');
   const propio = upper(form.financiamiento) === 'PROPIO';
@@ -1262,15 +1292,17 @@ function FinanceStep({form,setForm,setStep,selectedGroup,becas,asesores}){
   const becasActivas = (becas || []).filter(Boolean);
   const becasMap = {};
   becasActivas.forEach(b => { becasMap[b.key] = b; });
-  const impacta = becasMap.BECA_IMPACTA || null;
+  const impacta = insImpactaForGroup(becas,selectedGroup);
+  const ordinary=insOrdinaryQuote(selectedGroup);
+  const ordinaryAccepted=impacta?.agotada===true&&insOrdinaryAccepted(form,selectedGroup);
   const selectedImpacta = !!impacta && impacta.disponible !== false &&
     (form.beca === impacta.id || form.beca_propio === impacta.id);
-  const impactaPct = Number(clean(impacta?.porcentaje).replace('%',''));
+  const impactaPct = Number(impacta?.pct_cuota);
   const precioFinal = selectedImpacta && impactaPct > 0 && impactaPct < 100 && Number(selectedGroup?.precio_cuota) > 0
     ? Math.round(Number(selectedGroup.precio_cuota) * (1 - impactaPct / 100)) : null;
   const toeicAmount = conapeToeicAmount(selectedGroup);
   const toeicAvailable = conapeToeicAvailable(selectedGroup);
-  const canConape=CONAPE_INSCRIPCION_ACTIVA && form.tipo_id==='CEDULA_NACIONAL';
+  const canConape=CONAPE_INSCRIPCION_ACTIVA && form.tipo_id==='CEDULA_NACIONAL' && !form.es_menor;
   const [question,setQuestion]=React.useState(()=>{const i=CONAPE_QUESTIONS.findIndex(q=>form[q.flag]!==true);return i<0?null:i;});
   const [lastChange,setLastChange]=React.useState('');
   React.useEffect(()=>{if(form.conape_toeic&&!toeicAvailable){setForm({conape_toeic:false,conape_resp_toeic:false,conape_toeic_monto:0,toeic_monto:0});setQuestion(2);}},[form.conape_toeic,toeicAvailable,setForm]);
@@ -1284,7 +1316,7 @@ function FinanceStep({form,setForm,setStep,selectedGroup,becas,asesores}){
       if(form.confirm_crediticio!==true){setErr('Confirmá el requisito de financiamiento.');return;}
     }else{
       if(!propio) missing.push('matrícula con la Academia');
-      if(!selectedImpacta) missing.push('Beca Impacta');
+      if(!selectedImpacta&&!ordinaryAccepted) missing.push(impacta?.agotada?'aceptación de la tarifa ordinaria':'Beca Impacta');
     }
     if(!clean(form.como_entero)) missing.push('cómo se enteró');
     if(!clean(form.conocimientos_previos)) missing.push('experiencia con el inglés');
@@ -1294,10 +1326,10 @@ function FinanceStep({form,setForm,setStep,selectedGroup,becas,asesores}){
   }
 
   return <section className="ins-card ins-step-card">
-    <div className="ins-card-head"><span>Paso 4</span><h2>Opciones de pago</h2><p>{canConape && conape ? 'Armá tu propuesta de financiamiento CONAPE.' : 'Seleccioná Beca Impacta para aplicar al descuento en mensualidades.'}</p></div>
+    <div className="ins-card-head"><span>Paso 4</span><h2>Opciones de pago</h2><p>{canConape && conape ? 'Armá tu propuesta de financiamiento CONAPE.' : 'Revisá las opciones de pago y sus tarifas vigentes.'}</p></div>
     <div className="ins-choice-grid finance-grid">
-      <button type="button" className={`ins-choice finance academy-pay ${propio?'selected':''}`} onClick={()=>setForm({financiamiento:'PROPIO'})}><i>🎓</i><strong>Matrícula con la Academia</strong><span>Solicitá Beca Impacta.</span></button>
-      <button type="button" className={'ins-choice finance conape-pay '+(!canConape?'is-disabled':conape?'selected':'')} disabled={!canConape} aria-disabled={!canConape} onClick={()=>{if(!conape){const i=CONAPE_QUESTIONS.findIndex(q=>form[q.flag]!==true);setQuestion(i<0?null:i);setLastChange('');}setForm({financiamiento:'CONAPE'});}}><i>🏦</i><strong>Financiamiento CONAPE</strong><span>{form.tipo_id!=='CEDULA_NACIONAL'?'CONAPE requiere cédula costarricense':!CONAPE_INSCRIPCION_ACTIVA?'Temporalmente no disponible':'Armá tu propuesta de financiamiento.'}</span></button>
+      <button type="button" className={`ins-choice finance academy-pay ${propio?'selected':''}`} onClick={()=>setForm({financiamiento:'PROPIO'})}><i>🎓</i><strong>Matrícula con la Academia</strong><span>Beca Impacta o tarifa ordinaria si se agota.</span></button>
+      <button type="button" className={'ins-choice finance conape-pay '+(!canConape?'is-disabled':conape?'selected':'')} disabled={!canConape} aria-disabled={!canConape} onClick={()=>{if(!conape){const i=CONAPE_QUESTIONS.findIndex(q=>form[q.flag]!==true);setQuestion(i<0?null:i);setLastChange('');}setForm({financiamiento:'CONAPE'});}}><i>🏦</i><strong>Financiamiento CONAPE</strong><span>{form.tipo_id!=='CEDULA_NACIONAL'?'CONAPE requiere cédula costarricense':!CONAPE_INSCRIPCION_ACTIVA?'Temporalmente no disponible':form.es_menor?'CONAPE requiere mayoría de edad':'Armá tu propuesta de financiamiento.'}</span></button>
     </div>
 
     {canConape && conape && <RequirementCard req={INS_REQUIREMENTS[1]} form={form} setForm={setForm} onChange={()=>setErr('')}/>}
@@ -1306,12 +1338,16 @@ function FinanceStep({form,setForm,setStep,selectedGroup,becas,asesores}){
     {propio && <div className="ins-subcard">
       <h3>Beca Impacta</h3>
       {impacta && impacta.disponible !== false
-        ? <BecaCard beca={impacta} selected={selectedImpacta} onSelect={id=>{setBecaNotice('');setForm({beca:id,beca_propio:id});}}/>
-        : <Alert type="error">Beca Impacta sin cupos disponibles por el momento.</Alert>}
+        ? <BecaCard beca={impacta} selected={selectedImpacta} onSelect={id=>{setBecaNotice('');setForm({beca:id,beca_propio:id,tarifa_ordinaria_aceptada:null});}}/>
+        : impacta?.agotada===true&&ordinary
+          ? <div className="ins-beca-precio"><strong>Beca Impacta sin cupos disponibles.</strong><span>Matrícula ordinaria: {ordinary.matricula===0?'₡0':fmtMoney(ordinary.matricula)}</span><span>Mensualidad ordinaria: {fmtMoney(ordinary.cuota)}</span><label className="ins-check"><input type="checkbox" checked={ordinaryAccepted} onChange={e=>setForm({beca:'',beca_propio:'',tarifa_ordinaria_aceptada:e.target.checked?ordinary:null})}/><span>Acepto continuar sin beca, con la matrícula y mensualidad ordinarias indicadas.</span></label></div>
+          : <Alert type="error">No pudimos confirmar disponibilidad de Beca Impacta para este grupo. Consultá con admisiones.</Alert>}
+      {financialNotice && <Alert type="error">{financialNotice}</Alert>}
+      {reloadFinancial&&<button type="button" className="ins-btn ghost" onClick={reloadFinancial}>Actualizar opciones de pago</button>}
       {precioFinal !== null && <div className="ins-beca-precio">
         <span>Mensualidad con Beca Impacta ({impactaPct}% de descuento)</span>
         <strong>{fmtMoney(precioFinal)}</strong>
-        <small>Matrícula: {fmtMoney(selectedGroup?.precio_matricula)}.</small>
+        <small>Matrícula: {fmtMoney(Math.round(Number(selectedGroup?.precio_matricula||0)*(1-Number(impacta?.pct_matricula||0)/100)))}.</small>
       </div>}
       {becaNotice && <Alert type="error">{becaNotice}</Alert>}
     </div>}
@@ -1428,7 +1464,8 @@ function ReviewStep({form,selectedGroup,setStep,onSubmit,submitting,error,becas,
   const conape = upper(form.financiamiento)==='CONAPE';
   const wait = selectedGroup?.estado_cupo === 'LISTA_ESPERA';
   const canSubmit = !wait || form.aceptar_lista_espera;
-  const becaSel = (becas || []).find(b => b.id === (form.beca || form.beca_propio) && b.disponible !== false);
+  const impacta=insImpactaForGroup(becas,selectedGroup);
+  const becaSel=impacta?.disponible===true&&impacta.id===(form.beca||form.beca_propio)?impacta:null;
   return <section className="ins-card ins-step-card">
     <div className="ins-card-head"><span>Paso 6</span><h2>Revisá antes de enviar</h2><p>Confirmá tus datos antes de registrar la solicitud. Aún no es matrícula activa.</p></div>
     <div className="ins-review-grid">
@@ -1452,6 +1489,7 @@ function ReviewStep({form,selectedGroup,setStep,onSubmit,submitting,error,becas,
         {conape && <SummaryRow label="TOEIC" value={form.conape_toeic ? `Solicitado · ${fmtMoney(conapeToeicAmount(selectedGroup))}` : 'No solicitado'}/>}
         {conape && <SummaryRow label="Extras pago único" value={conapeExtrasMoney(conapeExtrasTotal(form,selectedGroup))}/>}
         {!conape && <SummaryRow label="Beca" value={becaSel ? `${becaSel.nombre}${becaSel.porcentaje ? ` · ${becaSel.porcentaje}` : ''}` : 'No solicitada · matrícula regular'}/>}
+        {!conape&&!becaSel&&insOrdinaryAccepted(form,selectedGroup)&&<><SummaryRow label="Matrícula ordinaria" value={selectedGroup.precio_matricula===0?'₡0':fmtMoney(selectedGroup.precio_matricula)}/><SummaryRow label="Mensualidad ordinaria" value={fmtMoney(selectedGroup.precio_cuota)}/><SummaryRow label="Tarifa ordinaria" value="Aceptada expresamente"/></>}
         <SummaryRow label="Experiencia" value={form.conocimientos_previos}/>
       </ReviewPanel>
     </div>
@@ -1524,6 +1562,7 @@ function InscripcionApp(){
   const [padronName,setPadronName]=React.useState('');
   const [submitting,setSubmitting]=React.useState(false);
   const [submitError,setSubmitError]=React.useState('');
+  const [financialNotice,setFinancialNotice]=React.useState('');
   const [success,setSuccess]=React.useState(null);
   const [consentReceiptUncertain,setConsentReceiptUncertain]=React.useState(false);
   const lastVerified=React.useRef(null);
@@ -1544,6 +1583,11 @@ function InscripcionApp(){
     finally{ setGroupsLoading(false); }
   },[form.grupo_tentativo]);
 
+  const reloadFinancial=React.useCallback(async()=>{
+    setForm({tarifa_ordinaria_aceptada:null});
+    try{const r=await insPost('getBecas',{solo_visibles:true});setBecas((Array.isArray(r.becas)?r.becas:[]).map(normalizeBeca).filter(Boolean));await reloadGroups();}
+    catch(_){setBecas([]);setFinancialNotice('No pudimos actualizar las opciones de pago. Intentá nuevamente.');}
+  },[reloadGroups,setForm]);
   React.useEffect(()=>{
     let mounted=true;
     async function load(){
@@ -1572,6 +1616,7 @@ function InscripcionApp(){
 
   function validateBeforeSubmit(){
     if(config?.ins830_b1_version!==INS_DECLARACIONES_VERSION||config?.ins830_b1_ready!==true) return 'El registro seguro de autorizaciones no está disponible. Recargá o contactá a admisiones.';
+    if(config?.ins830_b2_version!==INS_TARIFA_VERSION)return 'El motor financiero no está disponible. Recargá o contactá a admisiones.';
     if(!cedulaStatus?.puedeContinuar || cedulaStatus.verifiedKey!==form.tipo_id+':'+cedClean(form.cedula) || !insValidId(form.tipo_id,form.cedula)) return 'Primero verificá la identificación.';
     if(!selectedGroup?.codigo || selectedGroup.codigo!==form.grupo_tentativo) return 'Seleccioná un horario.';
     if(!insGroupEligible(selectedGroup,form))return 'Los cursos con INA requieren cédula costarricense.';
@@ -1586,14 +1631,15 @@ function InscripcionApp(){
     if(form.es_menor && (!clean(form.tutor_nombre) || !clean(form.tutor_cedula) || !clean(form.tutor_tel))) return 'Completá los datos del representante legal.';
     if(upper(form.financiamiento)==='CONAPE'){
       if(form.conape_toeic&&!conapeToeicAvailable(selectedGroup))return 'TOEIC no disponible para este grupo.';
-      if(!CONAPE_INSCRIPCION_ACTIVA || form.tipo_id!=='CEDULA_NACIONAL') return 'El financiamiento CONAPE no está disponible en esta inscripción.';
+      if(!CONAPE_INSCRIPCION_ACTIVA || form.tipo_id!=='CEDULA_NACIONAL' || form.es_menor) return 'El financiamiento CONAPE no está disponible en esta inscripción.';
       if(form.confirm_crediticio!==true) return 'Confirmá el requisito de financiamiento.';
       const unanswered=conapeMissing(form);
       if(unanswered.length) return 'Falta responder: '+unanswered.map(q=>q.label).join(', ')+'.';
     }else{
       if(upper(form.financiamiento)!=='PROPIO') return 'El financiamiento CONAPE no está disponible en esta inscripción.';
-      const impactaElegible=(becas || []).find(b => b.key === 'BECA_IMPACTA' && b.disponible !== false && b.id === (form.beca || form.beca_propio));
-      if(!impactaElegible) return 'Seleccioná Beca Impacta en opciones de pago.';
+      const impacta=insImpactaForGroup(becas,selectedGroup);
+      const impactaElegible=impacta?.disponible===true&&impacta.id===(form.beca||form.beca_propio);
+      if(!impactaElegible&&!(impacta?.agotada===true&&insOrdinaryAccepted(form,selectedGroup))) return 'Revisá las opciones de pago: seleccioná Beca Impacta o confirmá la tarifa ordinaria si se agotó.';
     }
     if(!clean(form.como_entero)) return 'Indicá cómo te enteraste.';
     if(!clean(form.conocimientos_previos)) return 'Seleccioná tu experiencia con el inglés.';
@@ -1610,7 +1656,8 @@ function InscripcionApp(){
     try{
       const finalDistrict = upper(form.distrito)==='OTRO' ? clean(form.distrito_otro) : form.distrito;
       const selectedBecaId = clean(form.beca || form.beca_propio);
-      const selectedBeca = (becas || []).find(b => b.key === 'BECA_IMPACTA' && b.id === selectedBecaId && b.disponible !== false);
+      const impacta=insImpactaForGroup(becas,selectedGroup);
+      const selectedBeca=impacta?.disponible===true&&impacta.id===selectedBecaId?impacta:null;
       const becaVigente = upper(form.financiamiento)==='PROPIO' && selectedBeca ? selectedBeca.id : '';
       const payload = {
         ...form,
@@ -1650,8 +1697,9 @@ function InscripcionApp(){
       delete payload.confirm_crediticio;
       delete payload.confirm_ina;
       delete payload.confirm_encargado;
+      if(upper(form.financiamiento)!=='PROPIO'||becaVigente)delete payload.tarifa_ordinaria_aceptada;
       const r = await insPost('crearInscripcionPublica', payload);
-      if(r.consentimiento_registrado!==true||r.consentimiento_version!==INS_DECLARACIONES_VERSION||!/^[0-9a-f-]{36}$/i.test(clean(r.consentimiento_recibo))){
+      if(r.finanzas_registradas!==true||r.finanzas_version!==INS_TARIFA_VERSION||r.consentimiento_registrado!==true||r.consentimiento_version!==INS_DECLARACIONES_VERSION||!/^[0-9a-f-]{36}$/i.test(clean(r.consentimiento_recibo))){
         setConsentReceiptUncertain(true);
         setSubmitError('La solicitud pudo haberse registrado, pero no pudimos confirmar las autorizaciones. No la enviés otra vez; contactá a admisiones.');
         return;
@@ -1659,7 +1707,12 @@ function InscripcionApp(){
       setSuccess(r);
       try{ localStorage.removeItem(INS_STORAGE_KEY); }catch(_){ }
       window.scrollTo({top:0, behavior:'smooth'});
-    }catch(e){ setSubmitError(inscripcionSafeUserError(e, 'No pudimos enviar la inscripción. Revisá los datos e intentá nuevamente.', 'crearInscripcionPublica')); }
+    }catch(e){
+      const message=inscripcionSafeUserError(e, 'No pudimos enviar la inscripción. Revisá los datos e intentá nuevamente.', 'crearInscripcionPublica');
+      if((e?.codes||[]).some(c=>['beca_sin_cupo','beca_requerida','tarifa_ordinaria_no_confirmada','montos_financiamiento_no_coinciden'].includes(c)||/beca.*(?:sin.cupo|agotad)/.test(c))){
+        setForm({beca:'',beca_propio:'',tarifa_ordinaria_aceptada:null});setFinancialNotice(message);setStep(3);await reloadFinancial();
+      }else setSubmitError(message);
+    }
     finally{ submittingRef.current=false;setSubmitting(false); }
   }
 
@@ -1673,7 +1726,7 @@ function InscripcionApp(){
       {step===0 && <CedulaStep form={form} setForm={setForm} cedulaStatus={cedulaStatus} setCedulaStatus={setCedulaStatus} setStep={setStep} setPadronName={setPadronName} lastVerified={lastVerified}/>}
       {step===1 && <GroupStep groups={groups} loading={groupsLoading} error={groupsError} form={form} setForm={setForm} selectedGroup={selectedGroup} setSelectedGroup={setSelectedGroup} setStep={setStep} reloadGroups={reloadGroups}/>}
       {step===2 && <DatosStep form={form} setForm={setForm} setStep={setStep} padronName={padronName}/>}
-      {step===3 && <FinanceStep form={form} setForm={setForm} setStep={setStep} selectedGroup={selectedGroup} becas={becas} asesores={asesores}/>}
+      {step===3 && <FinanceStep form={form} setForm={setForm} setStep={setStep} selectedGroup={selectedGroup} becas={becas} asesores={asesores} financialNotice={financialNotice} reloadFinancial={reloadFinancial}/>}
       {step===4 && <DocsStep form={form} setForm={setForm} setStep={setStep}/>}
       {step===5 && <ReviewStep form={form} selectedGroup={selectedGroup} setStep={setStep} onSubmit={submit} submitting={submitting} receiptUncertain={consentReceiptUncertain} error={submitError} becas={becas}/>}
     </div>}
