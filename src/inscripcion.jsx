@@ -1396,7 +1396,6 @@ function LoadingPage(){
     <div className="ins-loader-mark"><span></span><span></span><span></span></div>
     <h1>Preparando tu inscripción</h1>
     <p>{messages[index]}</p>
-    <a className="ins-btn primary" href="https://wa.me/50686860097">Contactar a Admisiones</a>
     <div className="ins-loader-rail"><i></i></div>
     <div className="ins-loader-cards"><em></em><em></em><em></em></div>
   </div></main>;
@@ -1527,7 +1526,7 @@ function InscripcionApp(){
   }
 
   if(loading) return <LoadingPage/>;
-  if(startupFailed||groupsError||groups.length===0) return <main className="ins-page"><div className="ins-main"><section className="ins-card"><h1>No pudimos cargar la inscripción</h1><p>Podés volver a intentar o contactar a Admisiones para consultar los horarios y continuar el proceso. No se ha enviado ninguna solicitud.</p><div className="ins-actions"><button type="button" className="ins-btn ghost" onClick={()=>window.location.reload()}>Reintentar</button><a className="ins-btn primary" href="https://wa.me/50686860097">Contactar a Admisiones</a></div></section></div></main>;
+  if(startupFailed||groupsError||groups.length===0) return <main className="ins-page"><div className="ins-main"><section className="ins-card"><h1>No pudimos cargar la inscripción</h1><p>Podés volver a intentar para cargar los horarios y continuar el proceso. No se ha enviado ninguna solicitud.</p><div className="ins-actions"><button type="button" className="ins-btn ghost" onClick={()=>window.location.reload()}>Reintentar</button></div></section></div></main>;
 
   return <main className="ins-page">
     <Header config={config} scrollToForm={scrollToForm}/>
