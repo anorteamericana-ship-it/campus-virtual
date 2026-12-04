@@ -53,7 +53,7 @@ if(level==='B1'&&[8,13,16,21,24,28,30].includes(lesson)){
  const digital=new URL([8,13].includes(lesson)?'qz_b1_pc02_pc03_digital.html':
    'qz_b1_pc04_pc08_digital.html',location.href);
  digital.searchParams.set('grupo',group);digital.searchParams.set('leccion',String(lesson));
- digital.searchParams.set('v','F111P0RECOVERY20261203');
+ digital.searchParams.set('v','F111QZBOOT20261203');
  if(teacherPreview)digital.searchParams.set('teacher_preview','1');
  else if(preview)digital.searchParams.set('preview','1');
  else if(qs.get('review')==='1')digital.searchParams.set('review','1');

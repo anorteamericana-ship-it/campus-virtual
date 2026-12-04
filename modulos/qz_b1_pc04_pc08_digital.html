@@ -293,11 +293,11 @@ async function initialize(){
  retryBtn.hidden=true;show();setMessage('Cargando cuestionario...');
  try{
   if(!token||!group)throw Error('Entrá al Campus desde tu cuenta de estudiante.');
-  const meta=await api('qzProgressGet');
+  const meta=await api('qzProgressGet',{include_attempt:true});
   if(meta.quiz_id!==expected||meta.nivel!=='B1'||Number(meta.leccion)!==lesson||
     meta.peso_oficial!==0||meta.disponible_hoy!==true)throw Error('La prueba no está habilitada para tu matrícula.');
-  const own=await api('qzProgressMyAttempt');
-  if(own.quiz_id!==expected||!['SIN_INICIAR','BORRADOR','ENTREGADO','REVISADO'].includes(own.estado))throw Error('Expediente individual no verificado.');
+  const own=meta.intento===undefined?await api('qzProgressMyAttempt'):meta.intento;
+  if(!own||own.ok!==true||own.quiz_id!==expected||!['SIN_INICIAR','BORRADOR','ENTREGADO','REVISADO'].includes(own.estado))throw Error('Expediente individual no verificado.');
   for(const s of sections)for(const q of s.items)
    if(typeof own.respuestas?.[q[0]]==='string')answers[q[0]]=own.respuestas[q[0]];
   ready=true;retryBtn.hidden=true;quizState=own.estado;finished=['ENTREGADO','REVISADO'].includes(own.estado);
