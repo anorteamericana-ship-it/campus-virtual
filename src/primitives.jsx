@@ -151,12 +151,17 @@ if (!window.APPS_SCRIPT_URL) window.APPS_SCRIPT_URL = __ESTUDIANTE_SCRIPT_URL;
 // FIX-ADMIN-CORE-POST-001: lectura sensible vía POST text/plain (token en body).
 async function postPrimitives(fn, payload = {}) {
   const token = window.getSessionToken ? window.getSessionToken() : '';
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 60000);
+  try {
   const res = await fetch(`${__ESTUDIANTE_SCRIPT_URL}?fn=${encodeURIComponent(fn)}`, {
-    method: 'POST',
+    method: 'POST', signal:controller.signal,
     headers: { 'Content-Type': 'text/plain;charset=utf-8' },
     body: JSON.stringify({ fn, token, ...payload }),
   });
+  if(!res.ok) throw Error('profile_http');
   return await res.json();
+  } finally { clearTimeout(timeout); }
 }
 
 function studentSharedProfileSafeUserError(raw, fallback, context = '') {
@@ -238,7 +243,7 @@ function useEstudiante(codigo) {
         studentProfileCachePut(codigo, d);
         setData(d);
       })
-      .catch(() => { if (!cancelled) setError('Error de conexión'); })
+      .catch(e => { if (!cancelled) setError(e?.name === 'AbortError' ? 'El servidor está tardando más de lo normal. Intentá nuevamente.' : 'No pudimos cargar tu información. Intentá de nuevo.'); })
       .finally(() => {
         if (!cancelled) {
           pendingRef.current = false;
