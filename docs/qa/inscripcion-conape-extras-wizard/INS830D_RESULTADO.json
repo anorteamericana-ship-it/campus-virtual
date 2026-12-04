@@ -1,0 +1,1107 @@
+{
+  "phase": "INS830-D1",
+  "parents": {
+    "BE": "0078e045867099d51ae52343708e67b2623bd9b6",
+    "FE": "c996c79c33beb2611c8171139f6c1fd00907454d"
+  },
+  "status": "D_QA_AISLADA_CONSOLIDADA_NO_GO_PRODUCCION",
+  "suites": [
+    {
+      "file": "INS830D_BE_RESULT.json",
+      "suite": "D focused real central role authorization and core writer with simulated sessions/services, DTO and deterministic limiter sequences; no load or distributed service tests",
+      "total": 158,
+      "pass": 158,
+      "fail": 0,
+      "results": [
+        {
+          "id": "AUTH-getBecas-ANON",
+          "status": "PASS",
+          "detail": "sesion_requerida"
+        },
+        {
+          "id": "AUTH-getBecas-INVALID",
+          "status": "PASS",
+          "detail": "sesion_invalida"
+        },
+        {
+          "id": "AUTH-getBecas-STUDENT",
+          "status": "PASS",
+          "detail": "no_autorizado"
+        },
+        {
+          "id": "AUTH-getBecas-TEACHER",
+          "status": "PASS",
+          "detail": "no_autorizado"
+        },
+        {
+          "id": "AUTH-getBecas-SELLER",
+          "status": "PASS",
+          "detail": "no_autorizado"
+        },
+        {
+          "id": "AUTH-getBecas-MANAGER",
+          "status": "PASS",
+          "detail": "allowed"
+        },
+        {
+          "id": "AUTH-getBecas-ADMIN",
+          "status": "PASS",
+          "detail": "allowed"
+        },
+        {
+          "id": "AUTH-crearBeca-ANON",
+          "status": "PASS",
+          "detail": "sesion_requerida"
+        },
+        {
+          "id": "AUTH-crearBeca-INVALID",
+          "status": "PASS",
+          "detail": "sesion_invalida"
+        },
+        {
+          "id": "AUTH-crearBeca-STUDENT",
+          "status": "PASS",
+          "detail": "no_autorizado"
+        },
+        {
+          "id": "AUTH-crearBeca-TEACHER",
+          "status": "PASS",
+          "detail": "no_autorizado"
+        },
+        {
+          "id": "AUTH-crearBeca-SELLER",
+          "status": "PASS",
+          "detail": "no_autorizado"
+        },
+        {
+          "id": "AUTH-crearBeca-MANAGER",
+          "status": "PASS",
+          "detail": "allowed"
+        },
+        {
+          "id": "AUTH-crearBeca-ADMIN",
+          "status": "PASS",
+          "detail": "allowed"
+        },
+        {
+          "id": "AUTH-editarBeca-ANON",
+          "status": "PASS",
+          "detail": "sesion_requerida"
+        },
+        {
+          "id": "AUTH-editarBeca-INVALID",
+          "status": "PASS",
+          "detail": "sesion_invalida"
+        },
+        {
+          "id": "AUTH-editarBeca-STUDENT",
+          "status": "PASS",
+          "detail": "no_autorizado"
+        },
+        {
+          "id": "AUTH-editarBeca-TEACHER",
+          "status": "PASS",
+          "detail": "no_autorizado"
+        },
+        {
+          "id": "AUTH-editarBeca-SELLER",
+          "status": "PASS",
+          "detail": "no_autorizado"
+        },
+        {
+          "id": "AUTH-editarBeca-MANAGER",
+          "status": "PASS",
+          "detail": "allowed"
+        },
+        {
+          "id": "AUTH-editarBeca-ADMIN",
+          "status": "PASS",
+          "detail": "allowed"
+        },
+        {
+          "id": "AUTH-cambiarBecaActivo-ANON",
+          "status": "PASS",
+          "detail": "sesion_requerida"
+        },
+        {
+          "id": "AUTH-cambiarBecaActivo-INVALID",
+          "status": "PASS",
+          "detail": "sesion_invalida"
+        },
+        {
+          "id": "AUTH-cambiarBecaActivo-STUDENT",
+          "status": "PASS",
+          "detail": "no_autorizado"
+        },
+        {
+          "id": "AUTH-cambiarBecaActivo-TEACHER",
+          "status": "PASS",
+          "detail": "no_autorizado"
+        },
+        {
+          "id": "AUTH-cambiarBecaActivo-SELLER",
+          "status": "PASS",
+          "detail": "no_autorizado"
+        },
+        {
+          "id": "AUTH-cambiarBecaActivo-MANAGER",
+          "status": "PASS",
+          "detail": "allowed"
+        },
+        {
+          "id": "AUTH-cambiarBecaActivo-ADMIN",
+          "status": "PASS",
+          "detail": "allowed"
+        },
+        {
+          "id": "AUTH-cambiarBecaVisibilidad-ANON",
+          "status": "PASS",
+          "detail": "sesion_requerida"
+        },
+        {
+          "id": "AUTH-cambiarBecaVisibilidad-INVALID",
+          "status": "PASS",
+          "detail": "sesion_invalida"
+        },
+        {
+          "id": "AUTH-cambiarBecaVisibilidad-STUDENT",
+          "status": "PASS",
+          "detail": "no_autorizado"
+        },
+        {
+          "id": "AUTH-cambiarBecaVisibilidad-TEACHER",
+          "status": "PASS",
+          "detail": "no_autorizado"
+        },
+        {
+          "id": "AUTH-cambiarBecaVisibilidad-SELLER",
+          "status": "PASS",
+          "detail": "no_autorizado"
+        },
+        {
+          "id": "AUTH-cambiarBecaVisibilidad-MANAGER",
+          "status": "PASS",
+          "detail": "allowed"
+        },
+        {
+          "id": "AUTH-cambiarBecaVisibilidad-ADMIN",
+          "status": "PASS",
+          "detail": "allowed"
+        },
+        {
+          "id": "AUTH-aprobarBecaProspecto-ANON",
+          "status": "PASS",
+          "detail": "sesion_requerida"
+        },
+        {
+          "id": "AUTH-aprobarBecaProspecto-INVALID",
+          "status": "PASS",
+          "detail": "sesion_invalida"
+        },
+        {
+          "id": "AUTH-aprobarBecaProspecto-STUDENT",
+          "status": "PASS",
+          "detail": "no_autorizado"
+        },
+        {
+          "id": "AUTH-aprobarBecaProspecto-TEACHER",
+          "status": "PASS",
+          "detail": "no_autorizado"
+        },
+        {
+          "id": "AUTH-aprobarBecaProspecto-SELLER",
+          "status": "PASS",
+          "detail": "no_autorizado"
+        },
+        {
+          "id": "AUTH-aprobarBecaProspecto-MANAGER",
+          "status": "PASS",
+          "detail": "allowed"
+        },
+        {
+          "id": "AUTH-aprobarBecaProspecto-ADMIN",
+          "status": "PASS",
+          "detail": "allowed"
+        },
+        {
+          "id": "AUTH-activarEstudiante-ANON",
+          "status": "PASS",
+          "detail": "sesion_requerida"
+        },
+        {
+          "id": "AUTH-activarEstudiante-INVALID",
+          "status": "PASS",
+          "detail": "sesion_invalida"
+        },
+        {
+          "id": "AUTH-activarEstudiante-STUDENT",
+          "status": "PASS",
+          "detail": "no_autorizado"
+        },
+        {
+          "id": "AUTH-activarEstudiante-TEACHER",
+          "status": "PASS",
+          "detail": "no_autorizado"
+        },
+        {
+          "id": "AUTH-activarEstudiante-SELLER",
+          "status": "PASS",
+          "detail": "no_autorizado"
+        },
+        {
+          "id": "AUTH-activarEstudiante-MANAGER",
+          "status": "PASS",
+          "detail": "allowed"
+        },
+        {
+          "id": "AUTH-activarEstudiante-ADMIN",
+          "status": "PASS",
+          "detail": "allowed"
+        },
+        {
+          "id": "AUTH-getProspectos-ANON",
+          "status": "PASS",
+          "detail": "sesion_requerida"
+        },
+        {
+          "id": "AUTH-getProspectos-INVALID",
+          "status": "PASS",
+          "detail": "sesion_invalida"
+        },
+        {
+          "id": "AUTH-getProspectos-STUDENT",
+          "status": "PASS",
+          "detail": "no_autorizado"
+        },
+        {
+          "id": "AUTH-getProspectos-TEACHER",
+          "status": "PASS",
+          "detail": "no_autorizado"
+        },
+        {
+          "id": "AUTH-getProspectos-SELLER",
+          "status": "PASS",
+          "detail": "no_autorizado"
+        },
+        {
+          "id": "AUTH-getProspectos-MANAGER",
+          "status": "PASS",
+          "detail": "allowed"
+        },
+        {
+          "id": "AUTH-getProspectos-ADMIN",
+          "status": "PASS",
+          "detail": "allowed"
+        },
+        {
+          "id": "AUTH-getGruposInscripcionStaff-ANON",
+          "status": "PASS",
+          "detail": "sesion_requerida"
+        },
+        {
+          "id": "AUTH-getGruposInscripcionStaff-INVALID",
+          "status": "PASS",
+          "detail": "sesion_invalida"
+        },
+        {
+          "id": "AUTH-getGruposInscripcionStaff-STUDENT",
+          "status": "PASS",
+          "detail": "no_autorizado"
+        },
+        {
+          "id": "AUTH-getGruposInscripcionStaff-TEACHER",
+          "status": "PASS",
+          "detail": "no_autorizado"
+        },
+        {
+          "id": "AUTH-getGruposInscripcionStaff-SELLER",
+          "status": "PASS",
+          "detail": "allowed"
+        },
+        {
+          "id": "AUTH-getGruposInscripcionStaff-MANAGER",
+          "status": "PASS",
+          "detail": "allowed"
+        },
+        {
+          "id": "AUTH-getGruposInscripcionStaff-ADMIN",
+          "status": "PASS",
+          "detail": "allowed"
+        },
+        {
+          "id": "AUTH-getProspectosAsesor-ANON",
+          "status": "PASS",
+          "detail": "sesion_requerida"
+        },
+        {
+          "id": "AUTH-getProspectosAsesor-INVALID",
+          "status": "PASS",
+          "detail": "sesion_invalida"
+        },
+        {
+          "id": "AUTH-getProspectosAsesor-STUDENT",
+          "status": "PASS",
+          "detail": "no_autorizado"
+        },
+        {
+          "id": "AUTH-getProspectosAsesor-TEACHER",
+          "status": "PASS",
+          "detail": "no_autorizado"
+        },
+        {
+          "id": "AUTH-getProspectosAsesor-SELLER",
+          "status": "PASS",
+          "detail": "allowed"
+        },
+        {
+          "id": "AUTH-getProspectosAsesor-MANAGER",
+          "status": "PASS",
+          "detail": "allowed"
+        },
+        {
+          "id": "AUTH-getProspectosAsesor-ADMIN",
+          "status": "PASS",
+          "detail": "allowed"
+        },
+        {
+          "id": "AUTH-getProspectoDetalle-ANON",
+          "status": "PASS",
+          "detail": "sesion_requerida"
+        },
+        {
+          "id": "AUTH-getProspectoDetalle-INVALID",
+          "status": "PASS",
+          "detail": "sesion_invalida"
+        },
+        {
+          "id": "AUTH-getProspectoDetalle-STUDENT",
+          "status": "PASS",
+          "detail": "no_autorizado"
+        },
+        {
+          "id": "AUTH-getProspectoDetalle-TEACHER",
+          "status": "PASS",
+          "detail": "no_autorizado"
+        },
+        {
+          "id": "AUTH-getProspectoDetalle-SELLER",
+          "status": "PASS",
+          "detail": "allowed"
+        },
+        {
+          "id": "AUTH-getProspectoDetalle-MANAGER",
+          "status": "PASS",
+          "detail": "allowed"
+        },
+        {
+          "id": "AUTH-getProspectoDetalle-ADMIN",
+          "status": "PASS",
+          "detail": "allowed"
+        },
+        {
+          "id": "AUTH-cancelarProspecto-ANON",
+          "status": "PASS",
+          "detail": "sesion_requerida"
+        },
+        {
+          "id": "AUTH-cancelarProspecto-INVALID",
+          "status": "PASS",
+          "detail": "sesion_invalida"
+        },
+        {
+          "id": "AUTH-cancelarProspecto-STUDENT",
+          "status": "PASS",
+          "detail": "no_autorizado"
+        },
+        {
+          "id": "AUTH-cancelarProspecto-TEACHER",
+          "status": "PASS",
+          "detail": "no_autorizado"
+        },
+        {
+          "id": "AUTH-cancelarProspecto-SELLER",
+          "status": "PASS",
+          "detail": "allowed"
+        },
+        {
+          "id": "AUTH-cancelarProspecto-MANAGER",
+          "status": "PASS",
+          "detail": "allowed"
+        },
+        {
+          "id": "AUTH-cancelarProspecto-ADMIN",
+          "status": "PASS",
+          "detail": "allowed"
+        },
+        {
+          "id": "AUTH-cobrarMatriculaProspecto-ANON",
+          "status": "PASS",
+          "detail": "sesion_requerida"
+        },
+        {
+          "id": "AUTH-cobrarMatriculaProspecto-INVALID",
+          "status": "PASS",
+          "detail": "sesion_invalida"
+        },
+        {
+          "id": "AUTH-cobrarMatriculaProspecto-STUDENT",
+          "status": "PASS",
+          "detail": "no_autorizado"
+        },
+        {
+          "id": "AUTH-cobrarMatriculaProspecto-TEACHER",
+          "status": "PASS",
+          "detail": "no_autorizado"
+        },
+        {
+          "id": "AUTH-cobrarMatriculaProspecto-SELLER",
+          "status": "PASS",
+          "detail": "allowed"
+        },
+        {
+          "id": "AUTH-cobrarMatriculaProspecto-MANAGER",
+          "status": "PASS",
+          "detail": "allowed"
+        },
+        {
+          "id": "AUTH-cobrarMatriculaProspecto-ADMIN",
+          "status": "PASS",
+          "detail": "allowed"
+        },
+        {
+          "id": "AUTH-marcarEtapaProspecto-ANON",
+          "status": "PASS",
+          "detail": "sesion_requerida"
+        },
+        {
+          "id": "AUTH-marcarEtapaProspecto-INVALID",
+          "status": "PASS",
+          "detail": "sesion_invalida"
+        },
+        {
+          "id": "AUTH-marcarEtapaProspecto-STUDENT",
+          "status": "PASS",
+          "detail": "no_autorizado"
+        },
+        {
+          "id": "AUTH-marcarEtapaProspecto-TEACHER",
+          "status": "PASS",
+          "detail": "no_autorizado"
+        },
+        {
+          "id": "AUTH-marcarEtapaProspecto-SELLER",
+          "status": "PASS",
+          "detail": "allowed"
+        },
+        {
+          "id": "AUTH-marcarEtapaProspecto-MANAGER",
+          "status": "PASS",
+          "detail": "allowed"
+        },
+        {
+          "id": "AUTH-marcarEtapaProspecto-ADMIN",
+          "status": "PASS",
+          "detail": "allowed"
+        },
+        {
+          "id": "AUTH-agregarNotaProspecto-ANON",
+          "status": "PASS",
+          "detail": "sesion_requerida"
+        },
+        {
+          "id": "AUTH-agregarNotaProspecto-INVALID",
+          "status": "PASS",
+          "detail": "sesion_invalida"
+        },
+        {
+          "id": "AUTH-agregarNotaProspecto-STUDENT",
+          "status": "PASS",
+          "detail": "no_autorizado"
+        },
+        {
+          "id": "AUTH-agregarNotaProspecto-TEACHER",
+          "status": "PASS",
+          "detail": "no_autorizado"
+        },
+        {
+          "id": "AUTH-agregarNotaProspecto-SELLER",
+          "status": "PASS",
+          "detail": "allowed"
+        },
+        {
+          "id": "AUTH-agregarNotaProspecto-MANAGER",
+          "status": "PASS",
+          "detail": "allowed"
+        },
+        {
+          "id": "AUTH-agregarNotaProspecto-ADMIN",
+          "status": "PASS",
+          "detail": "allowed"
+        },
+        {
+          "id": "AUTH-subirDocumentoExtra-ANON",
+          "status": "PASS",
+          "detail": "sesion_requerida"
+        },
+        {
+          "id": "AUTH-subirDocumentoExtra-INVALID",
+          "status": "PASS",
+          "detail": "sesion_invalida"
+        },
+        {
+          "id": "AUTH-subirDocumentoExtra-STUDENT",
+          "status": "PASS",
+          "detail": "no_autorizado"
+        },
+        {
+          "id": "AUTH-subirDocumentoExtra-TEACHER",
+          "status": "PASS",
+          "detail": "no_autorizado"
+        },
+        {
+          "id": "AUTH-subirDocumentoExtra-SELLER",
+          "status": "PASS",
+          "detail": "allowed"
+        },
+        {
+          "id": "AUTH-subirDocumentoExtra-MANAGER",
+          "status": "PASS",
+          "detail": "allowed"
+        },
+        {
+          "id": "AUTH-subirDocumentoExtra-ADMIN",
+          "status": "PASS",
+          "detail": "allowed"
+        },
+        {
+          "id": "AUTH-descargarDocumentoExtraPrivado-ANON",
+          "status": "PASS",
+          "detail": "sesion_requerida"
+        },
+        {
+          "id": "AUTH-descargarDocumentoExtraPrivado-INVALID",
+          "status": "PASS",
+          "detail": "sesion_invalida"
+        },
+        {
+          "id": "AUTH-descargarDocumentoExtraPrivado-STUDENT",
+          "status": "PASS",
+          "detail": "no_autorizado"
+        },
+        {
+          "id": "AUTH-descargarDocumentoExtraPrivado-TEACHER",
+          "status": "PASS",
+          "detail": "no_autorizado"
+        },
+        {
+          "id": "AUTH-descargarDocumentoExtraPrivado-SELLER",
+          "status": "PASS",
+          "detail": "allowed"
+        },
+        {
+          "id": "AUTH-descargarDocumentoExtraPrivado-MANAGER",
+          "status": "PASS",
+          "detail": "allowed"
+        },
+        {
+          "id": "AUTH-descargarDocumentoExtraPrivado-ADMIN",
+          "status": "PASS",
+          "detail": "allowed"
+        },
+        {
+          "id": "AUTH-descargarDocumentoProspectoPrivado-ANON",
+          "status": "PASS",
+          "detail": "sesion_requerida"
+        },
+        {
+          "id": "AUTH-descargarDocumentoProspectoPrivado-INVALID",
+          "status": "PASS",
+          "detail": "sesion_invalida"
+        },
+        {
+          "id": "AUTH-descargarDocumentoProspectoPrivado-STUDENT",
+          "status": "PASS",
+          "detail": "no_autorizado"
+        },
+        {
+          "id": "AUTH-descargarDocumentoProspectoPrivado-TEACHER",
+          "status": "PASS",
+          "detail": "no_autorizado"
+        },
+        {
+          "id": "AUTH-descargarDocumentoProspectoPrivado-SELLER",
+          "status": "PASS",
+          "detail": "allowed"
+        },
+        {
+          "id": "AUTH-descargarDocumentoProspectoPrivado-MANAGER",
+          "status": "PASS",
+          "detail": "allowed"
+        },
+        {
+          "id": "AUTH-descargarDocumentoProspectoPrivado-ADMIN",
+          "status": "PASS",
+          "detail": "allowed"
+        },
+        {
+          "id": "CAT-01",
+          "status": "PASS"
+        },
+        {
+          "id": "CAT-02",
+          "status": "PASS"
+        },
+        {
+          "id": "CAT-03",
+          "status": "PASS"
+        },
+        {
+          "id": "CAT-04",
+          "status": "PASS"
+        },
+        {
+          "id": "CAT-05",
+          "status": "PASS"
+        },
+        {
+          "id": "CAT-06",
+          "status": "PASS"
+        },
+        {
+          "id": "OWNER-getProspectoDetalle",
+          "status": "PASS"
+        },
+        {
+          "id": "OWNER-cancelarProspecto",
+          "status": "PASS"
+        },
+        {
+          "id": "OWNER-cobrarMatriculaProspecto",
+          "status": "PASS"
+        },
+        {
+          "id": "OWNER-marcarEtapaProspecto",
+          "status": "PASS"
+        },
+        {
+          "id": "OWNER-agregarNotaProspecto",
+          "status": "PASS"
+        },
+        {
+          "id": "OWNER-subirDocumentoExtra",
+          "status": "PASS"
+        },
+        {
+          "id": "OWNER-descargarDocumentoExtraPrivado",
+          "status": "PASS"
+        },
+        {
+          "id": "OWNER-descargarDocumentoProspectoPrivado",
+          "status": "PASS"
+        },
+        {
+          "id": "DTO-01",
+          "status": "PASS",
+          "detail": 1
+        },
+        {
+          "id": "DTO-02",
+          "status": "PASS"
+        },
+        {
+          "id": "AMB-subirDocumentoExtra",
+          "status": "PASS"
+        },
+        {
+          "id": "AMB-descargarDocumentoExtraPrivado",
+          "status": "PASS"
+        },
+        {
+          "id": "AMB-descargarDocumentoProspectoPrivado",
+          "status": "PASS"
+        },
+        {
+          "id": "AMB-agregarNotaProspecto",
+          "status": "PASS"
+        },
+        {
+          "id": "J-01",
+          "status": "PASS"
+        },
+        {
+          "id": "J-02",
+          "status": "PASS"
+        },
+        {
+          "id": "J-03",
+          "status": "PASS"
+        },
+        {
+          "id": "INT-01",
+          "status": "PASS"
+        },
+        {
+          "id": "INT-02",
+          "status": "PASS"
+        },
+        {
+          "id": "RATE-01",
+          "status": "PASS",
+          "detail": {
+            "accepted": 120,
+            "blocked": 10,
+            "bytes": 7226
+          }
+        },
+        {
+          "id": "RATE-02",
+          "status": "PASS"
+        },
+        {
+          "id": "RATE-03",
+          "status": "PASS"
+        },
+        {
+          "id": "RATE-04",
+          "status": "PASS"
+        },
+        {
+          "id": "RATE-05",
+          "status": "PASS"
+        },
+        {
+          "id": "RATE-06",
+          "status": "PASS"
+        },
+        {
+          "id": "RATE-07",
+          "status": "PASS"
+        }
+      ]
+    },
+    {
+      "file": "INS830D_FE_RESULT.json",
+      "suite": "D isolated mobile Chrome with actual scanner three synthetic PNGs, real C route + B3 VM, induced append after-write and transport loss; no live services",
+      "total": 9,
+      "pass": 9,
+      "fail": 0,
+      "results": [
+        {
+          "id": "D-F01",
+          "status": "PASS",
+          "observed": ""
+        },
+        {
+          "id": "D-F02",
+          "status": "PASS",
+          "observed": [
+            43454,
+            43834,
+            51324
+          ]
+        },
+        {
+          "id": "D-F03",
+          "status": "PASS",
+          "observed": ""
+        },
+        {
+          "id": "D-F04",
+          "status": "PASS",
+          "observed": ""
+        },
+        {
+          "id": "D-F05",
+          "status": "PASS",
+          "observed": ""
+        },
+        {
+          "id": "D-F06",
+          "status": "PASS",
+          "observed": ""
+        },
+        {
+          "id": "D-F07",
+          "status": "PASS",
+          "observed": ""
+        },
+        {
+          "id": "D-F08",
+          "status": "PASS",
+          "observed": ""
+        },
+        {
+          "id": "D-F09",
+          "status": "PASS",
+          "observed": ""
+        }
+      ],
+      "errors": []
+    },
+    {
+      "file": "INS830D_PREFLIGHT_RESULT.json",
+      "suite": "read-only operator preflight in VM; no institutional provisioning or permissions",
+      "total": 13,
+      "pass": 13,
+      "fail": 0,
+      "results": [
+        {
+          "id": "P01 valid fixture",
+          "status": "PASS",
+          "observed": {
+            "prospectos_diario_esquema": true,
+            "diario_capacidad_y_texto": true,
+            "diario_conciliado": true,
+            "fuentes_identidad": true,
+            "fuentes_financieras": true,
+            "raiz_privacidad_directa": true,
+            "proveedor_configurado": true
+          }
+        },
+        {
+          "id": "P02",
+          "status": "PASS",
+          "observed": {
+            "prospectos_diario_esquema": false,
+            "diario_capacidad_y_texto": false,
+            "diario_conciliado": false,
+            "fuentes_identidad": true,
+            "fuentes_financieras": true,
+            "raiz_privacidad_directa": true,
+            "proveedor_configurado": true
+          }
+        },
+        {
+          "id": "P03",
+          "status": "PASS",
+          "observed": {
+            "prospectos_diario_esquema": false,
+            "diario_capacidad_y_texto": true,
+            "diario_conciliado": false,
+            "fuentes_identidad": true,
+            "fuentes_financieras": true,
+            "raiz_privacidad_directa": true,
+            "proveedor_configurado": true
+          }
+        },
+        {
+          "id": "P04",
+          "status": "PASS",
+          "observed": {
+            "prospectos_diario_esquema": true,
+            "diario_capacidad_y_texto": false,
+            "diario_conciliado": true,
+            "fuentes_identidad": true,
+            "fuentes_financieras": true,
+            "raiz_privacidad_directa": true,
+            "proveedor_configurado": true
+          }
+        },
+        {
+          "id": "P05",
+          "status": "PASS",
+          "observed": {
+            "prospectos_diario_esquema": true,
+            "diario_capacidad_y_texto": false,
+            "diario_conciliado": true,
+            "fuentes_identidad": true,
+            "fuentes_financieras": true,
+            "raiz_privacidad_directa": true,
+            "proveedor_configurado": true
+          }
+        },
+        {
+          "id": "P06",
+          "status": "PASS",
+          "observed": {
+            "prospectos_diario_esquema": true,
+            "diario_capacidad_y_texto": true,
+            "diario_conciliado": false,
+            "fuentes_identidad": true,
+            "fuentes_financieras": true,
+            "raiz_privacidad_directa": true,
+            "proveedor_configurado": true
+          }
+        },
+        {
+          "id": "P07",
+          "status": "PASS",
+          "observed": {
+            "prospectos_diario_esquema": true,
+            "diario_capacidad_y_texto": true,
+            "diario_conciliado": true,
+            "fuentes_identidad": false,
+            "fuentes_financieras": true,
+            "raiz_privacidad_directa": true,
+            "proveedor_configurado": true
+          }
+        },
+        {
+          "id": "P08",
+          "status": "PASS",
+          "observed": {
+            "prospectos_diario_esquema": true,
+            "diario_capacidad_y_texto": true,
+            "diario_conciliado": true,
+            "fuentes_identidad": false,
+            "fuentes_financieras": true,
+            "raiz_privacidad_directa": true,
+            "proveedor_configurado": true
+          }
+        },
+        {
+          "id": "P09",
+          "status": "PASS",
+          "observed": {
+            "prospectos_diario_esquema": true,
+            "diario_capacidad_y_texto": true,
+            "diario_conciliado": true,
+            "fuentes_identidad": true,
+            "fuentes_financieras": false,
+            "raiz_privacidad_directa": true,
+            "proveedor_configurado": true
+          }
+        },
+        {
+          "id": "P10",
+          "status": "PASS",
+          "observed": {
+            "prospectos_diario_esquema": true,
+            "diario_capacidad_y_texto": true,
+            "diario_conciliado": true,
+            "fuentes_identidad": true,
+            "fuentes_financieras": true,
+            "raiz_privacidad_directa": false,
+            "proveedor_configurado": true
+          }
+        },
+        {
+          "id": "P11",
+          "status": "PASS",
+          "observed": {
+            "prospectos_diario_esquema": true,
+            "diario_capacidad_y_texto": true,
+            "diario_conciliado": true,
+            "fuentes_identidad": true,
+            "fuentes_financieras": true,
+            "raiz_privacidad_directa": true,
+            "proveedor_configurado": false
+          }
+        },
+        {
+          "id": "P12 unresolved journal",
+          "status": "PASS"
+        },
+        {
+          "id": "P13 duplicate attempt",
+          "status": "PASS"
+        }
+      ]
+    },
+    {
+      "file": "INS830D_TARGETED_RESULT.json",
+      "suite": "D targeted changed code, direct wrapper, note actor and frontend consumers; simulated services",
+      "total": 10,
+      "pass": 10,
+      "fail": 0,
+      "results": [
+        {
+          "id": "D-X01 actor from session not body",
+          "status": "PASS"
+        },
+        {
+          "id": "D-X02 note formula rejected",
+          "status": "PASS"
+        },
+        {
+          "id": "D-X03 note wrong owner denied",
+          "status": "PASS"
+        },
+        {
+          "id": "D-X04 direct RPC forged session denied",
+          "status": "PASS"
+        },
+        {
+          "id": "D-X05 private schema helper not public",
+          "status": "PASS"
+        },
+        {
+          "id": "D-X06 syntax all changed backend modules",
+          "status": "PASS",
+          "detail": [
+            "prod/01_Router.js",
+            "prod/02_Auth_Sesiones_Usuarios.js",
+            "prod/10_Estudiantes.js",
+            "prod/14_Notas_Cierre_Certificados.js"
+          ]
+        },
+        {
+          "id": "D-X07 JSX compilation",
+          "status": "PASS"
+        },
+        {
+          "id": "D-X08 public UI, images and gate unchanged since C",
+          "status": "PASS"
+        },
+        {
+          "id": "D-X09 legacy Matriculas authenticated catalog wiring",
+          "status": "PASS"
+        },
+        {
+          "id": "D-X10 actual ventas client preserves program filter",
+          "status": "PASS"
+        }
+      ]
+    }
+  ],
+  "total": 190,
+  "pass": 190,
+  "reexecution": false,
+  "sourceSHA256": {
+    "BE": {
+      "prod/01_Router.js": "4037e11756ea35a941396c45734324c6b717e87cb1d861f71c7d6e909beb7635",
+      "prod/02_Auth_Sesiones_Usuarios.js": "defbdd0ea807c8c63625ddcfc477fe44f8282884146f2ba1fc805f3504fc94f4",
+      "prod/10_Estudiantes.js": "33cbf896d5625efb92edcb73cec5da275ff0e96cdc08a7b62065e43f4a1b2d36",
+      "prod/14_Notas_Cierre_Certificados.js": "814229a89ace13dc39e756a29031f958d7dbeceb120a838a94eaa8b5fce0a29d"
+    },
+    "FE": {
+      "campus_bundled_src.html": "9e84e9d2997c7d3776f910a5ba5f99f8f6812b8f5798f69efc5a9c7c6179afd9",
+      "campus_test.html": "a54114edf2c86a87c75e91afd079b87ba85355914746c3cb6d1532ee639e3ffe",
+      "src/matriculas.jsx": "a080a2ed8445593357575086a05ccf9d85a21c768cfde8a6d19b30f35857aedd",
+      "src/ventas_data.jsx": "3facabb248bd8ffd065b4512dc29d3bf373c0c11f27defdedb10cac523113539",
+      "ventas.html": "857fa4fe33c703e3af3b2f01618e5aea8b7d828272f1c8114b1810dd1135868d"
+    }
+  },
+  "scriptSHA256": {
+    "BE": {
+      "tests/ins830-d/qa_d_core.cjs": "b59b928407ed38595a545a2320569081e45aa8a751aa7c2c074da35301e18a77",
+      "tests/ins830-d/qa_d_environment.cjs": "e102ed208c7915a553ee981c863484db975a937b4d324e487cbe9491343b7ccc",
+      "tests/ins830-d/qa_d_integration.cjs": "c713ed1bcd0c9dfc64dc07c9034cd2c06cb21da8376a9ef46cb501337c6613a3",
+      "tests/ins830-d/qa_d_preflight.cjs": "8d501dd30d210a0245df9427770e301a6280fc1656baa3e0f3522f5455fca1e1",
+      "tests/ins830-d/qa_d_targeted.cjs": "9b7da84c59eb9527c943ee1e7aebc72814a46f65f7e266b502df8096660ccd1b"
+    },
+    "FE": {
+      "docs/qa/inscripcion-conape-extras-wizard/scripts/qa_ins830d_browser.cjs": "6937a9e01b495e87fed95cbb5d5bdb72514b5521d6e21dd3b2aa8a2ea352d8fb"
+    }
+  },
+  "manifest": {
+    "parent": "3e6c80c3056724e863696dda7b87044533588a78",
+    "sourceSHA256": "6803cd9a1c050d6e6bfd684b160693044ad2543c4b3aa392f295072a67ce398f",
+    "cssSHA256": "e492f8ffae7e9a5f929346fe970afaa1d1b0b0293ef41d4b514c6a4a8cda28dc",
+    "demoSHA256": "d5b8ecccdc3943549b8244a1ac86e8f1a1a8fdf751318bbc23f6cc697d3f68f5",
+    "productionFlag": false,
+    "localFlag": true,
+    "scope": "Full app; simulated fetch; test hook only in INS830C_ON/OFF; independent demo"
+  },
+  "screenshots": {
+    "D_REVIEW_390.png": "e8f1e8470978d19bdfddca74065c30491d47ab92b749728796a1b8e00268c400",
+    "D_RECEPCION_390.png": "6546be9bf39bfdbb5dd11de4d008f06298000596b1060194b083e2e2aca13b06"
+  },
+  "limitations": [
+    "Historical D result files reused; no pre-test source hash recorded for every changed module, so not independent rerun or absolute proof of exact tested bytes. Current source hashes recorded and syntax checked.",
+    "No actual Apps Script, distributed concurrency, effective ACL, provider or live acceptance.",
+    "No full staff browser E2E, bundle build/release or REBECA certification.",
+    "No merge, publication, ACL change, CONAPE activation or INS05."
+  ],
+  "next": "D2 preparation; D3 acceptance; Claude final independent audit when available; explicit publication authorization"
+}

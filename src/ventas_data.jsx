@@ -726,8 +726,7 @@ async function getResumenVentas(asesor) {
   return await postVentasData('getResumenVentas', { asesor: asesor || '' });
 }
 async function getGruposVentas(programa) {
-  const res = await fetch(`${SCRIPT_URL_V}?fn=getGruposDisponibles&programa=${encodeURIComponent(programa)}`);
-  return await res.json();
+  return await postVentasData('getGruposInscripcionStaff', { programa: programa || '' });
 }
 
 // ── ENDPOINTS POST (text/plain para esquivar el preflight CORS) ────────────
@@ -756,8 +755,8 @@ async function postVentasData(fn, payload = {}) {
 const agregarNotaProspecto    = (cedula, asesor, texto)               => { ventasDashCacheClear(); return postVentas({ fn:'agregarNotaProspecto', cedula, asesor, texto }); };
 const subirDocumentoExtra     = (cedula, nombre_archivo, mime_type, base64) => { ventasDashCacheClear(); return postVentasData('subirDocumentoExtra', { cedula, nombre_archivo, mime_type, base64 }); };
 const marcarEtapaProspecto    = (cedula, etapa, asesor)               => { ventasDashCacheClear(); return postVentas({ fn:'marcarEtapaProspecto', cedula, etapa, asesor }); };
-const cobrarMatriculaProspecto= (cedula, grupo, monto, comprobante, asesor) => { ventasDashCacheClear(); return postVentas({ fn:'cobrarMatriculaProspecto', cedula, grupo, monto, comprobante, asesor }); };
-const activarEstudiante       = (cedula, grupo, asesor)               => { ventasDashCacheClear(); return postVentas({ fn:'activarEstudiante', cedula, grupo, asesor }); };
+const cobrarMatriculaProspecto= (cedula, grupo, monto, comprobante, asesor, prospecto_ref='') => { ventasDashCacheClear(); return postVentas({ fn:'cobrarMatriculaProspecto', cedula, grupo, monto, comprobante, asesor, prospecto_ref }); };
+const activarEstudiante       = (cedula, grupo, asesor, prospecto_ref='') => { ventasDashCacheClear(); return postVentas({ fn:'activarEstudiante', cedula, grupo, asesor, prospecto_ref }); };
 
 // ── VENTAS-DOC-002-B: documentos PDF del estudiante (hoja de matrícula / CONAPE) ──
 // Llama al endpoint SEGURO de ventas (generarDocumentoVentas, VENTAS-DOC-002-A).
@@ -850,8 +849,8 @@ async function generarProformaProspecto(cedula, tipo = 'ambas') {
     tipo: tipoSeguro,
   });
 }
-const aprobarBecaProspecto = (cedula, decision, admin) =>
-  postVentas({ fn:'aprobarBecaProspecto', cedula, decision, admin });
+const aprobarBecaProspecto = (cedula, decision, admin, prospecto_ref='') =>
+  postVentas({ fn:'aprobarBecaProspecto', cedula, decision, admin, prospecto_ref });
 
 // Convierte un File a base64 con prefijo data: (para subirDocumentoExtra)
 function fileToBase64V(file) {

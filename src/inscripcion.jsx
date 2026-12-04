@@ -3,6 +3,59 @@
 // Revisión orientada a experiencia comercial, guiado visual y mobile-first.
 
 const CONAPE_INSCRIPCION_ACTIVA = true;
+const INS_PAYMENT_POLICY = 'DIRECT_CONAPE_NO_SCHOLARSHIPS_V1';
+const INS_DECLARACIONES_VERSION = 'INS830-B1-20261202-v1';
+const INS_TARIFA_VERSION = 'INS830-B2-20261202-v1';
+const INS_TX_VERSION='INS830-B3-20261202-v1';
+const INS_SECURITY_VERSION='INS830-C-20261202-v1';
+let insTurnstileLoading=null;
+function insLoadTurnstile(){
+  if(window.turnstile&&typeof window.turnstile.render==='function')return Promise.resolve(window.turnstile);
+  if(insTurnstileLoading)return insTurnstileLoading;
+  insTurnstileLoading=new Promise((resolve,reject)=>{
+    const script=document.createElement('script');script.src='https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';script.async=true;
+    const fail=()=>{clearTimeout(timer);script.remove();reject(new Error('challenge unavailable'));};
+    const timer=setTimeout(fail,15000);
+    script.onload=()=>{clearTimeout(timer);if(window.turnstile&&typeof window.turnstile.render==='function')resolve(window.turnstile);else fail();};
+    script.onerror=fail;document.head.appendChild(script);
+  }).catch(e=>{insTurnstileLoading=null;throw e;});
+  return insTurnstileLoading;
+}
+function InsSecurityChallenge({config,epoch,onToken}){
+  const slot=React.useRef(null),[problem,setProblem]=React.useState(false),[retry,setRetry]=React.useState(0);
+  const ready=config?.ins830_c_version===INS_SECURITY_VERSION&&config?.ins830_c_ready===true&&!!config?.ins830_c_sitekey;
+  const sitekey=config?.ins830_c_sitekey||'';
+  React.useEffect(()=>{
+    onToken('');setProblem(false);
+    if(!ready)return;
+    let active=true,api=null,widget=null;
+    insLoadTurnstile().then(t=>{
+      if(!active||!slot.current)return;api=t;
+      widget=t.render(slot.current,{sitekey,action:'inscripcion_submit',size:'flexible',callback:v=>{if(active){setProblem(false);onToken(typeof v==='string'?v:'');}},'expired-callback':()=>{if(active){onToken('');setProblem(true);}},'error-callback':()=>{if(active){onToken('');setProblem(true);}},'timeout-callback':()=>{if(active){onToken('');setProblem(true);}}});
+    }).catch(()=>{if(active)setProblem(true);});
+    return()=>{active=false;onToken('');if(api&&widget!==null)try{api.remove(widget);}catch(_){}};
+  },[ready,sitekey,epoch,retry,onToken]);
+  return <div className="ins-security-challenge" aria-label="Verificación de seguridad">
+    <strong>Verificación de seguridad</strong>
+    {ready?<><div ref={slot} className="ins-security-slot"/>{problem&&<><Alert type="error">No pudimos completar la verificación. Intentá nuevamente.</Alert><button type="button" className="ins-btn ghost" onClick={()=>setRetry(v=>v+1)}>Reiniciar verificación</button></>}</>:<Alert>El servicio de seguridad no está disponible. Contactá a admisiones.</Alert>}
+    <small>La verificación evita solicitudes automatizadas; no verifica tu identidad ni confirma la matrícula.</small>
+  </div>;
+}
+const INS_TX_SESSION_KEY='anorteam_ins830_solicitud';
+function insNewRequestId(){
+  if(typeof crypto?.randomUUID==='function')return crypto.randomUUID();
+  const bytes=crypto.getRandomValues(new Uint8Array(16));bytes[6]=(bytes[6]&15)|64;bytes[8]=(bytes[8]&63)|128;
+  const h=Array.from(bytes,b=>b.toString(16).padStart(2,'0')).join('');
+  return [h.slice(0,8),h.slice(8,12),h.slice(12,16),h.slice(16,20),h.slice(20)].join('-');
+}
+function insRequestId(){
+  try{const old=sessionStorage.getItem(INS_TX_SESSION_KEY);if(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(old||''))return old;}catch(_){}
+  const id=insNewRequestId();
+  try{sessionStorage.setItem(INS_TX_SESSION_KEY,id);}catch(_){}
+  return id;
+}
+function insClearRequestId(){try{sessionStorage.removeItem(INS_TX_SESSION_KEY);}catch(_){}}
+const INS_TX_FINAL_REJECTIONS=new Set(['cedula_duplicada_prospecto','cedula_duplicada_datos','cedula_duplicada_usuario','grupo_cerrado','grupo_no_disponible','grupo_no_resuelto','lista_espera','beca_sin_cupo','beca_requerida','beca_config_no_disponible','beca_invalida','tarifa_ordinaria_no_confirmada','montos_financiamiento_no_coinciden','programa_grupo_no_coincide','ina_identificacion_no_elegible','conape_no_disponible','financiamiento_invalido','documentos_no_guardados','documento_identidad_requerido','titulo_requerido','documento_identidad_modo_ambiguo','titulo_modo_ambiguo','documentos_fuente_no_admitidos','transaccion_revertida','solicitud_invalida','documento_invalido','solicitud_demasiado_grande','edad_minima','fecha_nacimiento_invalida','consentimiento_version_invalida','requisito_academico','consentimiento_ina_requerido','encargado_requerido','identificacion_invalida']);
 const INS_VERSION = 'F98.4-Z6-IP5C-HOTFIX-SUPER94';
 const INS_STORAGE_KEY = 'anorteam_inscripcion_ip5_draft';
 const INS_LEGACY_STORAGE_KEYS = Object.freeze(['anorteam_inscripcion_ip3_draft']);
@@ -35,18 +88,44 @@ const INS_ERROR_MESSAGES={
  grupo_no_disponible:'El horario ya no está disponible. Volvé a elegir un grupo.',
  lista_espera:'Este horario está en lista de espera. Confirmá la aceptación o elegí otro horario.',
  beca_sin_cupo:'La beca ya no tiene cupos disponibles. Consultá con admisiones.',
- documentos_no_guardados:'No pudimos guardar los documentos. Revisá las fotos e intentá nuevamente.'
+ documentos_no_guardados:'No pudimos guardar los documentos. Revisá las fotos e intentá nuevamente.',
+ edad_minima:'La edad mínima para inscribirte es de 15 años cumplidos.',
+ fecha_nacimiento_invalida:'Ingresá una fecha de nacimiento válida.',
+ consentimiento_version_invalida:'La versión de las declaraciones cambió. Recargá y confirmalas nuevamente.',
+ requisito_academico:'Confirmá el requisito académico.',
+ consentimiento_ina_requerido:'Confirmá la autorización INA.',
+ encargado_requerido:'Completá los datos del encargado legal y confirmá su autorización.',
+ consentimiento_almacenamiento_no_disponible:'No pudimos registrar las autorizaciones. Contactá a admisiones.',
+ programa_grupo_no_coincide:'El programa del horario cambió. Volvé a elegirlo.',
+ grupo_no_resuelto:'El horario ya no está disponible. Volvé a elegir un grupo.',
+ financiamiento_invalido:'Seleccioná una opción de pago válida.',
+ conape_no_disponible:'El financiamiento CONAPE no está disponible en esta inscripción.',
+ ina_identificacion_no_elegible:'Los cursos con INA requieren cédula costarricense.',
+ beca_config_no_disponible:'No pudimos verificar Beca Impacta. Contactá a admisiones.',
+ beca_requerida:'Beca Impacta vuelve a estar disponible. Revisá las opciones de pago.',
+ tarifa_ordinaria_no_confirmada:'Los montos cambiaron. Confirmá nuevamente la tarifa ordinaria.',
+ beca_invalida:'Revisá la selección de beca.',
+ montos_financiamiento_no_coinciden:'Los montos cambiaron. Revisá las opciones de pago.',
+ inscripcion_ocupada:'Hay una inscripción en proceso. Reintentá la misma solicitud sin modificar sus datos.',
+ transaccion_revertida:'La solicitud no se guardó. Los efectos del intento fueron revertidos. Podés intentar nuevamente.',
+ transaccion_revision:'No pudimos confirmar el resultado. No cambiés los datos ni creés otra solicitud; contactá a admisiones si persiste.',
+ transaccion_almacenamiento_no_disponible:'El registro seguro no está disponible. Contactá a admisiones.',
+ solicitud_id_conflicto:'La solicitud anterior contiene otros datos. Contactá a admisiones antes de enviar otra.',
+ seguridad_no_disponible:'La verificación de seguridad no está disponible. Contactá a admisiones.',
+ verificacion_seguridad_requerida:'Completá una nueva verificación de seguridad para enviar la misma solicitud.',
+ limite_solicitudes:'Hay muchas solicitudes en este momento. Intentá más tarde sin cambiar tus datos.',
+ solicitud_invalida:'Revisá los datos: hay campos inválidos o demasiado extensos.',
+ documento_invalido:'Revisá que los documentos finales sean imágenes JPEG válidas de hasta 3 MB.',
+ solicitud_demasiado_grande:'Los documentos exceden el límite total. Volvé a cargarlos con menor tamaño.',
+ identificacion_invalida:'Ingresá una identificación con formato válido.',
+ consulta_privada:'Por privacidad, esta consulta requiere atención de admisiones.'
 };
-// Apps Script termina la ejecución en 3-7 s, pero parte de las respuestas no llega al navegador
-// (más con varias consultas simultáneas). Las lecturas se reintentan con tiempos cortos y las de
-// catálogo van en fila, una a la vez. El envío de la inscripción es siempre un único intento.
-const INS_READ_ATTEMPTS={
+// Preserve the published commercial transport behavior: only public catalog reads retry.
+const INS_CATALOG_READ_ATTEMPTS={
+ getInscripcionPublicConfig:[12000,15000,20000],
  getGruposDisponibles:[12000,12000,12000,12000,15000,15000],
- getAsesoresActivos:[12000,12000],
- buscarEnPadron:[15000,15000],
- verificarCedulaInscripcion:[20000,20000]
+ getAsesoresActivos:[12000,12000]
 };
-const INS_SERIAL_FNS=new Set(['getGruposDisponibles','getAsesoresActivos']);
 let insSerialTail=Promise.resolve();
 function insSerial(task){const run=insSerialTail.then(task,task);insSerialTail=run.catch(()=>{});return run;}
 async function insPostOnce(fn,payload,ms){
@@ -58,17 +137,13 @@ async function insPostOnce(fn,payload,ms){
  }catch(e){if(controller.signal.aborted){const error=new Error(INS_TIMEOUT_MSG);error.timeout=true;throw error;}throw e;}finally{clearTimeout(timer);}
 }
 async function insPost(fn,payload={}){
- const attempts=INS_READ_ATTEMPTS[fn];
+ const attempts=INS_CATALOG_READ_ATTEMPTS[fn];
  if(!attempts)return insPostOnce(fn,payload,fn==='crearInscripcionPublica'?90000:45000);
- const run=async()=>{
+ return insSerial(async()=>{
   let last;
-  for(const ms of attempts){
-   try{return await insPostOnce(fn,payload,ms);}
-   catch(e){if(e&&e.codes)throw e;last=e;}
-  }
+  for(const ms of attempts){try{return await insPostOnce(fn,payload,ms);}catch(e){if(e&&e.codes)throw e;last=e;}}
   throw last;
- };
- return INS_SERIAL_FNS.has(fn)?insSerial(run):run();
+ });
 }
 function inscripcionSafeUserError(raw,fallback,context){
  if(raw?.timeout)return INS_TIMEOUT_MSG;
@@ -141,7 +216,9 @@ function rangeTo12h(inicio, fin){
   const b = timeTo12h(fin);
   return a && b ? `${a} a ${b}` : '';
 }
-function normalizeHorarioFromGroup(g){return clean(g.hora_label||g.hora||g.HORA||'')||rangeTo12h(g.hora_inicio||g.HORA_INICIO||'',g.hora_fin||g.HORA_FIN||'')||'Por confirmar';}
+function catalogClockLabel(value){const m=clean(value).match(/^(\d{1,2}):(\d{2})$/);if(!m||Number(m[1])>23||Number(m[2])>59)return '';const h=Number(m[1]);return (h%12||12)+':'+m[2]+' '+(h>=12?'p.m.':'a.m.');}
+function catalogRangeLabel(a,b){const x=catalogClockLabel(a),y=catalogClockLabel(b);return x&&y?x+' a '+y:'';}
+function normalizeHorarioFromGroup(g){return catalogRangeLabel(g.hora_inicio||g.HORA_INICIO||'',g.hora_fin||g.HORA_FIN||'')||clean(g.hora_label||g.hora||g.HORA||'')||'Por confirmar';}
 function becaKey(v){
   return upper(v).normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^A-Z0-9]+/g,'_').replace(/^_|_$/g,'');
 }
@@ -310,11 +387,32 @@ function normalizeBeca(raw){
     nombre: key === 'BECA_IMPACTA' ? 'BECA IMPACTA' : (key === 'BECA_MUJER' ? 'BECA MUJER' : name),
     porcentaje: pct,
     cupo_disponible: cupo,
+    cupo_total:cupoTotal,
+    compatible_ina:raw.compatible_ina!==false,
+    compatible_sin_ina:raw.compatible_sin_ina!==false,
+    agotada:typeof raw.agotada==='boolean'?raw.agotada:activa&&visible&&raw.vigente!==false&&cupoTotal>0&&cupo===0&&disponible===false,
+    pct_cuota:raw.pct_cuota===undefined?Number(clean(pct).replace('%','')):Number(raw.pct_cuota),
+    pct_matricula:raw.pct_matricula===undefined?0:Number(raw.pct_matricula),
     disponible,
     descripcion: publicBecaDescription(key, pct, raw.descripcion || raw.DESCRIPCION || '')
   };
 }
 
+function insImpactaForGroup(becas,group){
+  const all=(becas||[]).filter(b=>b?.key==='BECA_IMPACTA');
+  if(all.length!==1||!group)return null;
+  const b=all[0];
+  return (upper(group.programa)==='INA'?b.compatible_ina:b.compatible_sin_ina)!==false?b:null;
+}
+function insOrdinaryQuote(group){
+  if(group?.precio_matricula==null||group?.precio_cuota==null||String(group.precio_matricula).trim()===''||String(group.precio_cuota).trim()==='')return null;
+  const matricula=Number(group.precio_matricula),cuota=Number(group.precio_cuota);
+  return group?.codigo&&Number.isFinite(matricula)&&matricula>=0&&Number.isFinite(cuota)&&cuota>0?{version:INS_TARIFA_VERSION,aceptada:true,grupo:group.codigo,matricula,cuota}:null;
+}
+function insOrdinaryAccepted(form,group){
+  const q=insOrdinaryQuote(group),a=form.tarifa_ordinaria_aceptada;
+  return !form.beca&&!form.beca_propio&&!!q&&!!a&&Object.keys(q).every(k=>a[k]===q[k]);
+}
 function normalizeGroup(g){
   const code = clean(g.code || g.codigo || g.cod || g.CODIGO_GRUPO);
   const nivelId = clean(g.nivelId || g.nivel_id || g.NIVEL_ID || '');
@@ -339,15 +437,15 @@ function normalizeGroup(g){
     fecha_inicio_label: normalizeDateLabel(g.fecha_inicio_label || g.fecha_inicio),
     estado_cupo: upper(g.estado_cupo || 'DISPONIBLE'),
     cupo_disponible: Number(g.cupo_disponible ?? g.cupos ?? g.cupo ?? 0),
-    precio_matricula: Number(g.precio_matricula || 0),
-    precio_cuota: Number(g.precio_cuota || 0),
+    precio_matricula: g.precio_matricula==null||String(g.precio_matricula).trim()===''?null:Number(g.precio_matricula),
+    precio_cuota: g.precio_cuota==null||String(g.precio_cuota).trim()===''?null:Number(g.precio_cuota),
     precio_certificado: Number(g.precio_certificado || 0),
     precio_titulo: Number(g.precio_titulo || 0),
     toeic_disponible: isTruthy(g.toeic_disponible),
     toeic_monto: Number(g.toeic_monto || 0),
     ican_aplica: isTruthy(g.ican_aplica),
     ican_dias_label: clean(g.ican_dias_label || g.ican_dias || ''),
-    ican_horario: clean(g.ican_horario || '')
+    ican_horario: catalogRangeLabel(g.ican_hora_inicio,g.ican_hora_fin)||clean(g.ican_horario || '')
   };
   return group;
 }
@@ -360,7 +458,6 @@ function useDraft(initial){
       });
       const saved=JSON.parse(localStorage.getItem(INS_STORAGE_KEY)||'{}');
       const draft=pickDraftFields(saved);
-      // Las becas no forman parte de esta inscripción pública.
       const keepConape=insConapeEligible(draft) && draft.financiamiento==='CONAPE';
       const equipoRespondido=keepConape && draft.conape_resp_equipo===true && ['NINGUNO',...CONAPE_EQUIPO_OPTIONS.map(o=>o.value)].includes(draft.conape_equipo);
       const sostRespondido=keepConape && draft.conape_resp_sost===true && SOSTENIMIENTO_OPTIONS.some(o=>o.value===draft.conape_sostenimiento);
@@ -371,6 +468,7 @@ function useDraft(initial){
         financiamiento:keepConape?'CONAPE':'PROPIO',
         beca:'',
         beca_propio:'',
+        tarifa_ordinaria_aceptada:null,
         conape_toeic:toeicRespondido && draft.conape_toeic,
         conape_equipo:equipoRespondido ? draft.conape_equipo : 'NINGUNO',
         conape_sostenimiento:sostRespondido ? draft.conape_sostenimiento : 'NO',
@@ -392,7 +490,8 @@ function useDraft(initial){
     setFormRaw(prev=>{
       const next=typeof patch==='function' ? patch(prev) : {...prev,...patch};
       const age=insAge(next.fecha_nac);next.es_menor=age!==null&&age>=15&&age<18;
-      if(!next.es_menor||['fecha_nac','tutor_nombre','tutor_cedula','tutor_tel'].some(k=>next[k]!==prev[k]))next.confirm_encargado=false;
+      if(['tipo_id','cedula','grupo_tentativo','financiamiento','beca','beca_propio'].some(k=>next[k]!==prev[k])&&next.tarifa_ordinaria_aceptada===prev.tarifa_ordinaria_aceptada)next.tarifa_ordinaria_aceptada=null;
+      if(!next.es_menor||['fecha_nac','nombre','tutor_nombre','tutor_cedula','tutor_tel','tutor_correo','confirm_academico','confirm_crediticio','confirm_ina'].some(k=>next[k]!==prev[k]))next.confirm_encargado=false;
       if(next.financiamiento==='CONAPE' && !insConapeEligible(next)) next.financiamiento='PROPIO';
       if(prev.financiamiento==='CONAPE' && next.financiamiento!=='CONAPE'){
         Object.assign(next,{conape_equipo:'NINGUNO',conape_sostenimiento:'NO',conape_toeic:false,conape_toeic_monto:0,toeic_monto:0,conape_resp_equipo:false,conape_resp_sost:false,conape_resp_toeic:false});
@@ -419,12 +518,12 @@ const INITIAL_FORM = {
   programa:'INA', modalidad:'', financiamiento:'PROPIO', beca:'', beca_propio:'',
   grupo_tentativo:'', conape_equipo:'NINGUNO', conape_toeic:false, conape_toeic_monto:0, toeic_monto:0,
   conape_sostenimiento:'NO', conape_resp_equipo:false, conape_resp_sost:false, conape_resp_toeic:false, como_entero:'', asesor_ref:'', conocimientos_previos:'', aceptar_lista_espera:false,
-  confirm_academico:false, confirm_crediticio:false, confirm_ina:false, confirm_encargado:false,
+  confirm_academico:false, confirm_crediticio:false, confirm_ina:false, confirm_encargado:false, tarifa_ordinaria_aceptada:null,
   foto_ced_frente:'', foto_ced_dorso:'', foto_titulo:''
 };
 
 const STEPS = [
-  ['cedula','Cédula'], ['grupo','Curso y horario'], ['datos','Datos'], ['finanzas','Opciones de pago'], ['docs','Documentos'], ['resumen','Resumen']
+  ['cedula','Cédula'], ['grupo','Curso y horario'], ['datos','Datos'], ['finanzas','Opciones de pago'], ['docs','Documentos'], ['referencia','Referencias'], ['resumen','Resumen']
 ];
 
 function Header({scrollToForm}){
@@ -884,12 +983,12 @@ function insValidPhone(v){return /^(?:\d{8}|\+\d{8,15})$/.test(insNormPhone(v));
 function insPhonePayload(v){const n=insNormPhone(v);return /^\+506\d{8}$/.test(n)?n.slice(4):onlyDigits(n);}
 function insPersonalError(form){
   const age=insAge(form.fecha_nac);
-  if(age===null||age>100)return 'Ingresá una fecha de nacimiento válida.';
+  if(age===null||age<0||age>100)return 'Ingresá una fecha de nacimiento válida.';
   if(age<15)return 'La edad mínima para inscribirte es de 15 años cumplidos.';
   if(!insValidEmail(form.correo))return 'Ingresá un correo electrónico válido.';
   if(!insValidPhone(form.whatsapp))return 'Ingresá un WhatsApp válido: 8 dígitos o + seguido de 8 a 15 dígitos.';
   if(clean(form.telefono)&&!insValidPhone(form.telefono))return 'Ingresá un teléfono adicional válido.';
-  if(age<18&&(!clean(form.tutor_nombre)||!insValidTutorId(form.tutor_cedula)||!insValidPhone(form.tutor_tel)||form.confirm_encargado!==true))return 'Completá los datos válidos del encargado legal y confirmá su autorización.';
+  if(age<18&&(!clean(form.tutor_nombre)||!insValidTutorId(form.tutor_cedula)||insNormTutorId(form.tutor_cedula)===cedClean(form.cedula)||!insValidPhone(form.tutor_tel)||form.confirm_encargado!==true))return 'Completá los datos válidos del encargado legal y confirmá su autorización.';
   return '';
 }
 function insConapeEligible(form){const age=insAge(form.fecha_nac);return CONAPE_INSCRIPCION_ACTIVA&&form.tipo_id==='CEDULA_NACIONAL'&&age!==null&&age>=18&&age<=100;}
@@ -897,7 +996,7 @@ function insGroupEligible(g,form){return !!g&&(upper(g.programa)!=='INA'||form.t
 function RequirementCard({req,form,setForm,onChange}){
  return <label className={'ins-requirement '+(form[req.key]===true?'confirmed':'')}><input type="checkbox" checked={form[req.key]===true} onChange={e=>{setForm({[req.key]:e.target.checked});onChange?.();}}/><span className="ins-requirement-copy"><strong>{req.title}</strong><span>{req.text}</span>{req.hint&&<small>{req.hint}</small>}</span><span className="ins-requirement-state" aria-hidden="true">{form[req.key]===true?'✓ Confirmado':'Pendiente'}</span></label>;
 }
-const INS_GUARDIAN_REQUIREMENT={key:'confirm_encargado',title:'Confirmación del encargado legal',text:'Como encargado legal, confirmo las declaraciones y autorizaciones del Paso 1'};
+const INS_GUARDIAN_REQUIREMENT={key:'confirm_encargado',title:'Confirmación del encargado legal',text:'Como encargado legal, declaro que estoy autorizado para representar al estudiante y confirmo las declaraciones y autorizaciones del Paso 1.'};
 
 function CedulaStep({form,setForm,cedulaStatus,setCedulaStatus,setStep,setPadronName,lastVerified}){
   const [busy,setBusy]=React.useState(false);
@@ -943,13 +1042,9 @@ function CedulaStep({form,setForm,cedulaStatus,setCedulaStatus,setStep,setPadron
     busyRef.current=true;setBusy(true);setErr('');setCedulaStatus(null);
     const current=()=>mounted.current&&identityKey(latest.current.tipo_id,latest.current.cedula)===key;
     try{
-      const r=await insPost('verificarCedulaInscripcion',{cedula:cedClean(cedula)});
+      const r=await insPost('verificarCedulaInscripcion',{cedula:cedClean(cedula),tipo_id:latest.current.tipo_id});
       if(!current())return;
-      if(!r.puedeContinuar){setCedulaStatus(r);return;}
-      const changed=lastVerified.current!==key;
-      if(changed||!clean(latest.current.nombre)){
-        try{const pad=await insPost('buscarEnPadron',{cedula:cedClean(cedula)});if(!current())return;if(pad?.encontrado&&pad.nombre){setPadronName(pad.nombre);setForm(prev=>({...prev,nombre:changed||!clean(prev.nombre)?pad.nombre:prev.nombre}));}}catch(_){}
-      }
+      if(r.formatoValido!==true||r.puedeContinuar!==true){setErr('No pudimos confirmar el formato de la identificación. Contactá a admisiones.');return;}
       if(!current())return;
       lastVerified.current=key;setCedulaStatus({...r,verifiedKey:key});setStep(1);
     }catch(e){if(current())setErr(inscripcionSafeUserError(e,'No pudimos verificar la identificación. Intentá nuevamente.','verificarCedulaInscripcion'));}
@@ -958,7 +1053,7 @@ function CedulaStep({form,setForm,cedulaStatus,setCedulaStatus,setStep,setPadron
 
   const motivo = upper(cedulaStatus?.motivo);
   return <section className="ins-card ins-step-card" id="inscripcion-form">
-    <div className="ins-card-head"><span>Paso 1</span><h2>Verificá tu identificación</h2><p>Antes de seguir comprobamos que no exista una matrícula o una solicitud activa con la misma cédula.</p></div>
+    <div className="ins-card-head"><span>Paso 1</span><h2>Verificá tu identificación</h2><p>Validamos el formato de tu identificación. Por privacidad, admisiones revisará si ya existe una solicitud al recibirla.</p></div>
     <div className="ins-grid two">
       <Field label="Tipo de identificación" required>
         <SelectInput value={form.tipo_id} disabled={busy} onChange={v=>changeIdentity({tipo_id:v})}>
@@ -977,12 +1072,7 @@ function CedulaStep({form,setForm,cedulaStatus,setCedulaStatus,setStep,setPadron
     <fieldset className="ins-requirements"><legend>Confirmaciones de requisitos</legend><p>Marcá las declaraciones que correspondan a tu solicitud.</p>
       {INS_REQUIREMENTS.map(req=><RequirementCard key={req.key} req={req} form={form} setForm={setForm} onChange={()=>setErr('')}/>)}
     </fieldset>
-    {cedulaStatus && !cedulaStatus.puedeContinuar && <Alert type="error">
-      {motivo==='ESTUDIANTE_EXISTE' && 'Esta cédula ya aparece como estudiante activo. Iniciá sesión o contactá a la academia.'}
-      {motivo==='PROSPECTO_ACTIVO' && <>Esta cédula ya tiene una inscripción en proceso. {cedulaStatus.asesorNombre ? <>Asesor asignado: <strong>{cedulaStatus.asesorNombre}</strong>.</> : 'Contactá a admisiones para continuar.'}</>}
-      {!['ESTUDIANTE_EXISTE','PROSPECTO_ACTIVO'].includes(motivo) && (cedulaStatus.mensaje || cedulaStatus.error || 'No se puede continuar con esta cédula.')}
-    </Alert>}
-    {cedulaStatus && cedulaStatus.puedeContinuar && <Alert type="ok">Identificación validada. Ahora elegí tu curso y horario.</Alert>}
+    {cedulaStatus && cedulaStatus.puedeContinuar && <Alert type="ok">Formato de identificación válido. Ahora elegí tu curso y horario.</Alert>}
     <div className="ins-actions right"><button type="button" className="ins-btn primary" onClick={()=>verify()} disabled={busy||!!pendingIdentity}>{busy?'Verificando…':'Verificar y continuar'}</button></div>
   </section>;
 }
@@ -1009,7 +1099,7 @@ function GroupCard({group,selected,onSelect,disabled=false}){
     {withINA && <div className="ins-group-ina"><b>CON INA</b></div>}
     <dl>
       <div><dt>Inicio</dt><dd>{group.fecha_inicio_label}</dd></div>
-      <div><dt>Cupos</dt><dd>{group.cupo_disponible > 0 ? group.cupo_disponible : (group.estado_cupo === 'LISTA_ESPERA'?'Reserva':'Por confirmar')}</dd></div>
+      <div><dt>Cupos</dt><dd>{group.estado_cupo === 'LISTA_ESPERA'?'Reserva':'Disponible'}</dd></div>
     </dl>
     <small>Código: {group.codigo}</small>
   </button>;
@@ -1133,7 +1223,7 @@ function DatosStep({form,setForm,setStep,padronName}){
 
   return <section className="ins-card ins-step-card">
     <div className="ins-card-head"><span>Paso 3</span><h2>Datos personales</h2><p>Completá esta información para que admisiones pueda revisar y dar continuidad a tu solicitud.</p></div>
-    {padronName && <Alert type="ok">Nombre encontrado en padrón: <strong>{padronName}</strong>. Podés ajustarlo si necesitás corregir mayúsculas o composición.</Alert>}
+    <Alert>Ingresá tu nombre tal como aparece en tu documento de identificación.</Alert>
     <div className="ins-grid two">
       <Field label="Nombre completo" required><TextInput value={form.nombre} onChange={v=>setForm({nombre:v})} autoComplete="name" /></Field>
       <Field label="Correo electrónico" required><TextInput type="email" value={form.correo} onChange={v=>setForm({correo:v})} autoComplete="email" /></Field>
@@ -1176,18 +1266,23 @@ function conapeExtrasTotal(form,group){
 }
 function conapeExtrasMoney(n){ return n ? fmtMoney(n) : '₡0'; }
 
-function ProformaDetails({summaries,form,group,lastChange,showNotice=true}){
-  return <>
-    <div className="ins-conape-chips">{summaries.map(s=><span key={s.flag} className={'ins-conape-chip '+(form[s.flag]!==true?'pending':s.chip?'added':'none')}>{form[s.flag]!==true?s.label+' · pendiente':s.chip?'✓ '+s.chip:s.label+' · no'}</span>)}</div>
-    <div className="ins-conape-course">Curso: matrícula {fmtMoney(group?.precio_matricula)} · mensualidad {fmtMoney(group?.precio_cuota)}</div>
-    <div className="ins-conape-change" aria-live="polite">{lastChange || 'Elegí las opciones para actualizar tu propuesta.'}</div>
-    {showNotice&&<small>Preliminar · no es la proforma oficial; admisiones la emite después de revisar</small>}
-  </>;
+function conapePeriod(group){
+  const raw=upper(group?.modalidad||group?.modalidad_label||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'');
+  return raw.includes('SUPER')?{months:2,label:'bimestre'}:raw.includes('INTENSIVO')?{months:4,label:'cuatrimestre'}:null;
+}
+function ConapeSelectionChips({form,toeicAvailable}){
+  const equipo=CONAPE_EQUIPO_OPTIONS.find(o=>o.value===upper(form.conape_equipo));
+  const sost=SOSTENIMIENTO_OPTIONS.find(o=>o.value===String(form.conape_sostenimiento));
+  const chips=[
+    form.conape_resp_equipo!==true?'Laptop · pendiente':equipo?'✓ Laptop '+equipo.plan.replace('Plan ',''):'Laptop · No solicitada',
+    form.conape_resp_sost!==true?'Sostenimiento · pendiente':sost?.amount?'✓ Sostenimiento '+fmtMoney(sost.amount)+'/mes':'Sostenimiento · No solicitado',
+    form.conape_resp_toeic!==true?'TOEIC · pendiente':form.conape_toeic&&toeicAvailable?'TOEIC · Incluido':'TOEIC · No incluido'
+  ];
+  return <span className="ins-conape-selection-chips" aria-live="polite">{chips.map((chip,i)=><span key={i} className="ins-conape-selection-chip">{chip}</span>)}</span>;
 }
 function ConapeWizard({form,setForm,group,question,setQuestion,lastChange,setLastChange,toeicAvailable,toeicAmount}){
   const titleRef=React.useRef(null);
   const [editMode,setEditMode]=React.useState(false);
-  const [detailOpen,setDetailOpen]=React.useState(false);
   React.useEffect(()=>{titleRef.current?.focus({preventScroll:true});},[question]);
   const equipo=CONAPE_EQUIPO_OPTIONS.find(o=>o.value===upper(form.conape_equipo));
   const sost=SOSTENIMIENTO_OPTIONS.find(o=>o.value===String(form.conape_sostenimiento));
@@ -1196,6 +1291,7 @@ function ConapeWizard({form,setForm,group,question,setQuestion,lastChange,setLas
     {label:'Sostenimiento',answer:sost?.amount ? fmtMoney(sost.amount)+' por mes' : 'No solicitado',chip:sost?.amount ? 'Sostenimiento '+fmtMoney(sost.amount)+'/mes' : '',flag:'conape_resp_sost'},
     {label:'TOEIC',answer:form.conape_toeic ? fmtMoney(toeicAmount) : 'No solicitado',chip:form.conape_toeic ? 'TOEIC '+fmtMoney(toeicAmount) : '',flag:'conape_resp_toeic'}
   ];
+  const period=conapePeriod(group);
   const active=question===null ? null : CONAPE_QUESTIONS[question];
   const options=question===0 ? [
     {value:'NINGUNO',title:'No, gracias',amount:0},
@@ -1233,21 +1329,14 @@ function ConapeWizard({form,setForm,group,question,setQuestion,lastChange,setLas
       <div className="ins-conape-options">
         {options.map(o=><button key={String(o.value)} type="button" aria-pressed={selected(o)} disabled={!!o.disabled} className="ins-conape-choice" onClick={()=>choose(o)}>
           {o.img && <span className="ins-conape-equipment-photo"><img src={o.img} alt={o.plan+' · equipo y accesorios'}/></span>}
-          <span className="ins-conape-choice-copy"><strong>{o.title}</strong>{question!==1&&o.amount>0&&<span className="ins-conape-price">{fmtMoney(o.amount)}</span>}{o.detalle&&<span className="ins-conape-detail">{o.detalle}</span>}{o.disabled&&<span>No disponible para este grupo</span>}</span>
-          <span className="ins-conape-choice-status">{o.disabled?'No disponible':selected(o)?(o.amount?'En tu proforma ✓':'Elegido'):'Elegir'}</span>
+          <span className="ins-conape-choice-copy"><strong>{o.title}</strong>{question===1&&o.amount>0&&period&&<span className="ins-conape-period-total">({fmtMoney(o.amount*period.months)} x {period.label})</span>}{question!==1&&o.amount>0&&<span className="ins-conape-price">{fmtMoney(o.amount)}</span>}{o.detalle&&<span className="ins-conape-detail">{o.detalle}</span>}{o.disabled&&<span>No disponible para este grupo</span>}</span>
+          <span className="ins-conape-choice-status">{o.disabled?'No disponible':selected(o)?(o.amount?'Seleccionado ✓':'Elegido'):'Elegir'}</span>
         </button>)}
       </div>
       {question===1&&<p className="ins-conape-note">Sujeto a requisitos y aprobación de CONAPE. No se aprueba desde este formulario.</p>}
       <div className="ins-conape-nav">{question>0&&<button type="button" className="ins-btn ghost" onClick={()=>setQuestion(question-1)}>Atrás</button>}<button type="button" className="ins-btn primary" disabled={form[active.flag]!==true} onClick={forward}>{question===2?'Listo':'Siguiente'}</button></div>
     </div> : <div className="ins-conape-summary"><h4>Extras elegidos</h4>{summaries.map((s,i)=><div key={s.flag}><span><b>{s.label}</b> · {s.answer}</span><button type="button" className="ins-btn ghost" onClick={()=>{setEditMode(true);setQuestion(i);}} aria-label={'Cambiar '+s.label}>Cambiar</button></div>)}</div>}
-    <div className="ins-conape-proforma">
-      <div className="ins-conape-proforma-top"><strong>Tu proforma</strong><div className="ins-conape-total"><span>Extras pago único</span><b>{conapeExtrasMoney(conapeExtrasTotal(form,group))}</b></div></div>
-      <div className="ins-conape-mobile-line"><strong>Tu proforma · {conapeExtrasMoney(conapeExtrasTotal(form,group))} · {3-conapeMissing(form).length} de 3</strong><button type="button" aria-expanded={detailOpen} aria-controls="ins-conape-mobile-details" onClick={()=>setDetailOpen(v=>!v)}>{detailOpen?'Ocultar':'Ver detalle'}</button></div>
-      <div className="ins-conape-desktop-detail"><ProformaDetails summaries={summaries} form={form} group={group} lastChange={lastChange}/></div>
-    </div>
-    <p className="ins-conape-mobile-notice">Preliminar · no es la proforma oficial; admisiones la emite después de revisar</p>
-    <div className="ins-conape-mobile-detail" id="ins-conape-mobile-details" hidden={!detailOpen}><ProformaDetails summaries={summaries} form={form} group={group} lastChange={lastChange} showNotice={false}/></div>
-    <Alert>Estas opciones quedan como solicitud inicial. La propuesta final se confirma con admisiones antes de formalizar el proceso.</Alert>
+
   </div>;
 }
 
@@ -1269,10 +1358,12 @@ function BecaCard({beca,selected,onSelect,onUnavailable}){
   </button>;
 }
 
-function FinanceStep({form,setForm,setStep,selectedGroup,becas,asesores}){
+function FinanceStep({form,setForm,setStep,selectedGroup,becas,asesores,financialNotice='',reloadFinancial}){
   const [err,setErr]=React.useState('');
   const propio = upper(form.financiamiento) === 'PROPIO';
   const conape = upper(form.financiamiento) === 'CONAPE';
+  const ordinary=insOrdinaryQuote(selectedGroup);
+  const ordinaryAccepted=insOrdinaryAccepted(form,selectedGroup);
   const toeicAmount = conapeToeicAmount(selectedGroup);
   const toeicAvailable = conapeToeicAvailable(selectedGroup);
   const canConape=insConapeEligible(form);
@@ -1289,19 +1380,18 @@ function FinanceStep({form,setForm,setStep,selectedGroup,becas,asesores}){
       if(form.confirm_crediticio!==true){setErr('Confirmá el requisito de financiamiento.');return;}
     }else{
       if(!propio) missing.push('matrícula con la Academia');
+      if(!ordinaryAccepted) missing.push('aceptación de la tarifa ordinaria');
     }
-    if(!clean(form.como_entero)) missing.push('cómo se enteró');
-    if(!clean(form.conocimientos_previos)) missing.push('experiencia con el inglés');
     if(selectedGroup?.estado_cupo === 'LISTA_ESPERA' && !form.aceptar_lista_espera) missing.push('aceptación de lista de espera');
     if(missing.length){ setErr('Falta completar: ' + missing.join(', ') + '.'); return; }
     setErr(''); setStep(4);
   }
 
   return <section className="ins-card ins-step-card">
-    <div className="ins-card-head"><span>Paso 4</span><h2>Opciones de pago</h2><p>{canConape && conape ? 'Armá tu propuesta de financiamiento CONAPE.' : 'Revisá el costo de matrícula y mensualidad del horario seleccionado.'}</p></div>
+    <div className="ins-card-head"><span>Paso 4</span><h2>Opciones de pago</h2><p>{canConape && conape ? 'Armá tu propuesta de financiamiento CONAPE.' : 'Revisá las opciones de pago y sus tarifas vigentes.'}</p></div>
     <div className="ins-choice-grid finance-grid">
-      <button type="button" className={`ins-choice finance academy-pay ${propio?'selected':''}`} onClick={()=>setForm({financiamiento:'PROPIO',beca:'',beca_propio:''})}><i>🎓</i><strong>Matrícula con la Academia</strong><span>Pago directo.</span></button>
-      <button type="button" className={'ins-choice finance conape-pay '+(!canConape?'is-disabled':conape?'selected':'')} disabled={!canConape} aria-disabled={!canConape} onClick={()=>{if(!conape){const i=CONAPE_QUESTIONS.findIndex(q=>form[q.flag]!==true);setQuestion(i<0?null:i);setLastChange('');}setForm({financiamiento:'CONAPE'});}}><i>🏦</i><strong>Financiamiento CONAPE</strong><span>{form.tipo_id!=='CEDULA_NACIONAL'?'CONAPE requiere cédula costarricense':!CONAPE_INSCRIPCION_ACTIVA?'Temporalmente no disponible':!canConape?'CONAPE requiere mayoría de edad':'Armá tu propuesta de financiamiento.'}</span></button>
+      <button type="button" className={`ins-choice finance academy-pay ${propio?'selected':''}`} onClick={()=>setForm({financiamiento:'PROPIO'})}><i>🎓</i><strong>Matrícula con la Academia</strong><span>Pago directo.</span></button>
+      <button type="button" className={'ins-choice finance conape-pay '+(!canConape?'is-disabled':conape?'selected':'')} disabled={!canConape} aria-disabled={!canConape} onClick={()=>{if(!conape){const i=CONAPE_QUESTIONS.findIndex(q=>form[q.flag]!==true);setQuestion(i<0?null:i);setLastChange('');}setForm({financiamiento:'CONAPE'});}}><i>🏦</i><strong>Financiamiento CONAPE</strong><span>{form.tipo_id!=='CEDULA_NACIONAL'?'CONAPE requiere cédula costarricense':!CONAPE_INSCRIPCION_ACTIVA?'Temporalmente no disponible':form.es_menor?'CONAPE requiere mayoría de edad':'Armá tu propuesta de financiamiento.'}</span>{canConape&&conape&&<ConapeSelectionChips form={form} toeicAvailable={toeicAvailable}/>}</button>
     </div>
 
     {canConape && conape && <RequirementCard req={INS_REQUIREMENTS[1]} form={form} setForm={setForm} onChange={()=>setErr('')}/>}
@@ -1309,26 +1399,43 @@ function FinanceStep({form,setForm,setStep,selectedGroup,becas,asesores}){
 
     {propio && <div className="ins-subcard">
       <h3>Pago directo</h3>
-      <div className="ins-beca-precio">
-        <span>Mensualidad</span>
-        <strong>{Number(selectedGroup?.precio_cuota)>0 ? fmtMoney(selectedGroup.precio_cuota) : 'Por confirmar con Admisiones'}</strong>
-        <small>Matrícula: {Number(selectedGroup?.precio_matricula)>0 ? fmtMoney(selectedGroup.precio_matricula) : 'Por confirmar con Admisiones'}.</small>
-      </div>
+      {ordinary
+        ? <div className="ins-beca-precio"><span>Matrícula ordinaria: {ordinary.matricula===0?'₡0':fmtMoney(ordinary.matricula)}</span><span>Mensualidad ordinaria: {fmtMoney(ordinary.cuota)}</span><label className="ins-check"><input type="checkbox" checked={ordinaryAccepted} onChange={e=>setForm({beca:'',beca_propio:'',tarifa_ordinaria_aceptada:e.target.checked?ordinary:null})}/><span>Acepto la matrícula y mensualidad ordinarias indicadas.</span></label></div>
+        : <Alert type="error">No pudimos confirmar los precios del horario. Actualizá las opciones de pago.</Alert>}
+      {financialNotice && <Alert type="error">{financialNotice}</Alert>}
+      {reloadFinancial&&<button type="button" className="ins-btn ghost" onClick={reloadFinancial}>Actualizar opciones de pago</button>}
     </div>}
 
+    {selectedGroup?.estado_cupo === 'LISTA_ESPERA' && <label className="ins-check danger"><input type="checkbox" checked={!!form.aceptar_lista_espera} onChange={e=>setForm({aceptar_lista_espera:e.target.checked})} /><span>Acepto quedar en lista de espera para este horario si no hay cupo inmediato.</span></label>}
+    {err && <Alert type="error">{err}</Alert>}
+    <div className="ins-actions"><button type="button" className="ins-btn ghost" onClick={()=>setStep(2)}>Atrás</button><button type="button" className="ins-btn primary" onClick={next}>Continuar</button></div>
+  </section>;
+}
+
+function ReferencesStep({form,setForm,setStep,asesores}){
+  const [err,setErr]=React.useState('');
+  function next(){
+    const missing=[];
+    if(!clean(form.como_entero))missing.push('cómo se enteró');
+    if(!clean(form.conocimientos_previos))missing.push('experiencia con el inglés');
+    if(missing.length){setErr('Falta completar: '+missing.join(', ')+'.');return;}
+    setErr('');setStep(6);
+  }
+  return <section className="ins-card ins-step-card">
+    <div className="ins-card-head"><span>Paso 6</span><h2>Referencias y experiencia</h2><p>Contanos cómo nos conociste y tu experiencia previa con el inglés.</p></div>
     <div className="ins-grid two">
       <Field label="¿Cómo se enteró?" required><SelectInput value={form.como_entero} onChange={v=>setForm({como_entero:v})}><option value="">Seleccionar</option><option>Facebook / Instagram</option><option>WhatsApp</option><option>Recomendación</option><option>CONAPE</option><option>Google</option><option>Otro</option></SelectInput></Field>
       <Field label="Asesor de referencia"><SelectInput value={form.asesor_ref} onChange={v=>setForm({asesor_ref:v})}><option value="">Sin asesor específico</option>{asesores.map(a=><option key={a.cedula || a.nombre} value={a.nombre}>{a.nombre}</option>)}</SelectInput></Field>
     </div>
-    <Field label="Contanos tu experiencia con el ingles" required>
+    <Field label="Contanos tu experiencia con el inglés" required>
       <SelectInput value={form.conocimientos_previos} onChange={v=>setForm({conocimientos_previos:v})}>
         <option value="">Seleccionar</option>
         {ENGLISH_EXPERIENCE_OPTIONS.map(o=><option key={o} value={o}>{o}</option>)}
       </SelectInput>
     </Field>
-    {selectedGroup?.estado_cupo === 'LISTA_ESPERA' && <label className="ins-check danger"><input type="checkbox" checked={!!form.aceptar_lista_espera} onChange={e=>setForm({aceptar_lista_espera:e.target.checked})} /><span>Acepto quedar en lista de espera para este horario si no hay cupo inmediato.</span></label>}
-    {err && <Alert type="error">{err}</Alert>}
-    <div className="ins-actions"><button type="button" className="ins-btn ghost" onClick={()=>setStep(2)}>Atrás</button><button type="button" className="ins-btn primary" onClick={next}>Continuar</button></div>
+
+    {err&&<Alert type="error">{err}</Alert>}
+    <div className="ins-actions"><button type="button" className="ins-btn ghost" onClick={()=>setStep(4)}>Atrás</button><button type="button" className="ins-btn primary" onClick={next}>Continuar</button></div>
   </section>;
 }
 
@@ -1408,7 +1515,7 @@ function DocsStep({form,setForm,setStep}){
 
     <div className="ins-actions">
       <button type="button" className="ins-btn ghost" onClick={()=>setStep(3)}>Atrás</button>
-      <button type="button" className="ins-btn primary" onClick={next}>Ver resumen</button>
+      <button type="button" className="ins-btn primary" onClick={next}>Continuar a referencias</button>
     </div>
   </section>;
 }
@@ -1424,12 +1531,12 @@ function ReviewPanel({title,editLabel,onEdit,children}){
   </div>;
 }
 
-function ReviewStep({form,selectedGroup,setStep,onSubmit,submitting,error,becas}){
+function ReviewStep({form,selectedGroup,setStep,onSubmit,submitting,error,becas,receiptUncertain=false,securityConfig,securityEpoch,onSecurityToken}){
   const conape = upper(form.financiamiento)==='CONAPE';
   const wait = selectedGroup?.estado_cupo === 'LISTA_ESPERA';
   const canSubmit = !wait || form.aceptar_lista_espera;
   return <section className="ins-card ins-step-card">
-    <div className="ins-card-head"><span>Paso 6</span><h2>Revisá antes de enviar</h2><p>Confirmá tus datos antes de registrar la solicitud. Aún no es matrícula activa.</p></div>
+    <div className="ins-card-head"><span>Paso 7</span><h2>Revisá antes de enviar</h2><p>Confirmá tus datos antes de registrar la solicitud. Aún no es matrícula activa.</p></div>
     <div className="ins-review-grid">
       <ReviewPanel title="Estudiante" onEdit={()=>setStep(2)}>
         <SummaryRow label="Nombre" value={form.nombre}/>
@@ -1450,40 +1557,34 @@ function ReviewStep({form,selectedGroup,setStep,onSubmit,submitting,error,becas}
         {conape && <SummaryRow label="Sostenimiento" value={conapeSostenimientoLabel(form.conape_sostenimiento)}/>}
         {conape && <SummaryRow label="TOEIC" value={form.conape_toeic ? `Solicitado · ${fmtMoney(conapeToeicAmount(selectedGroup))}` : 'No solicitado'}/>}
         {conape && <SummaryRow label="Extras pago único" value={conapeExtrasMoney(conapeExtrasTotal(form,selectedGroup))}/>}
-        {!conape && <SummaryRow label="Mensualidad" value={Number(selectedGroup?.precio_cuota)>0 ? fmtMoney(selectedGroup.precio_cuota) : "Por confirmar con Admisiones"}/>}
-        {!conape && <SummaryRow label="Matrícula" value={Number(selectedGroup?.precio_matricula)>0 ? fmtMoney(selectedGroup.precio_matricula) : "Por confirmar con Admisiones"}/>}
-        <SummaryRow label="Experiencia" value={form.conocimientos_previos}/>
+        {!conape&&insOrdinaryAccepted(form,selectedGroup)&&<><SummaryRow label="Matrícula ordinaria" value={selectedGroup.precio_matricula===0?'₡0':fmtMoney(selectedGroup.precio_matricula)}/><SummaryRow label="Mensualidad ordinaria" value={fmtMoney(selectedGroup.precio_cuota)}/><SummaryRow label="Tarifa ordinaria" value="Aceptada expresamente"/></>}
       </ReviewPanel>
+      <ReviewPanel title="Referencias y experiencia" onEdit={()=>setStep(5)}><SummaryRow label="Cómo se enteró" value={form.como_entero}/><SummaryRow label="Asesor de referencia" value={form.asesor_ref||"Sin asesor específico"}/><SummaryRow label="Experiencia" value={form.conocimientos_previos}/></ReviewPanel>
     </div>
     <div className="ins-legal"><strong>Importante:</strong> tu solicitud queda sujeta a revisión de admisiones. La matrícula se confirma cuando el proceso quede validado.</div>
-    {!canSubmit && <Alert type="error">Este horario está en lista de espera. Marcá la aceptación en el paso anterior o elegí otra opción.</Alert>}
+    <InsSecurityChallenge config={securityConfig} epoch={securityEpoch} onToken={onSecurityToken}/>
+    {!canSubmit && <Alert type="error">Este horario está en lista de espera. Marcá la aceptación en Opciones de pago o elegí otra opción.</Alert>}
     {error && <Alert type="error">{error}</Alert>}
-    <div className="ins-actions"><button type="button" className="ins-btn ghost" onClick={()=>setStep(4)}>Atrás</button><button type="button" className="ins-btn primary" onClick={onSubmit} disabled={submitting || !canSubmit}>{submitting?'Enviando…':'Enviar solicitud'}</button></div>
+    <div className="ins-actions"><button type="button" className="ins-btn ghost" onClick={()=>setStep(5)}>Atrás</button><button type="button" className="ins-btn primary" onClick={onSubmit} disabled={submitting || receiptUncertain || !canSubmit}>{receiptUncertain?'Revision pendiente':submitting?'Enviando…':'Enviar solicitud'}</button></div>
   </section>;
 }
 
 function SuccessTicket({result,form,selectedGroup}){
-  const conape = upper(form.financiamiento)==='CONAPE';
   return <section className="ins-success">
     <div className="ins-ticket">
-      <span>Solicitud recibida</span>
-      <h2>{first(form.nombre)}, tu solicitud quedó registrada.</h2>
-      <p>{result?.mensaje || (conape ? 'Admisiones revisará tu solicitud CONAPE y te indicará el siguiente paso.' : 'Admisiones te contactará para continuar el proceso de matrícula.')}</p>
+      <span>Solicitud recibida para revisión</span>
+      <h2>Admisiones debe confirmar tu solicitud.</h2>
+      <p>Guardá esta referencia para consultar con admisiones. No confirma una matrícula, un cupo, una beca ni la creación de una cuenta.</p>
       <div className="ins-ticket-grid">
-        <SummaryRow label="Usuario del portal" value={form.cedula}/>
-        <SummaryRow label="Acceso al Campus" value="Contraseña personal después de verificar tu correo"/>
-        <SummaryRow label="Grupo tentativo" value={selectedGroup?.codigo}/>
-        <SummaryRow label="Horario" value={selectedGroup?.schedule_short}/>
-        <SummaryRow label="Estado inicial" value={result?.estado || (conape?'PENDIENTE_CONAPE':'PENDIENTE_PAGO')}/>
-        <SummaryRow label="Opción de pago" value={paymentLabel(form.financiamiento)}/>
+        <SummaryRow label="Referencia del envío" value={result?.solicitud_id}/>
+        <SummaryRow label="Horario solicitado" value={selectedGroup?.schedule_short}/>
+        <SummaryRow label="Opción solicitada" value={paymentLabel(form.financiamiento)}/>
       </div>
       <div className="ins-success-actions">
         <a className="ins-btn primary" href="index.html">Volver al inicio</a>
-        <button type="button" className="ins-btn ghost" onClick={()=>window.print()}>Guardar comprobante</button>
+        <button type="button" className="ins-btn ghost" onClick={()=>window.print()}>Guardar referencia</button>
       </div>
     </div>
-    <Timeline active={0}/>
-    <Alert>Desde el portal podrás dar seguimiento a tu solicitud mientras admisiones confirma el proceso.</Alert>
   </section>;
 }
 
@@ -1493,7 +1594,7 @@ function Timeline({active=0}){
 }
 
 function LoadingPage(){
-  const messages = ['Cargando configuración de la academia…','Consultando horarios disponibles…','Revisando opciones de ingreso…'];
+  const messages = ['Cargando configuración de la academia…','Consultando horarios disponibles…','Revisando becas activas y opciones de ingreso…'];
   const [index,setIndex]=React.useState(0);
   React.useEffect(()=>{
     const timer = setInterval(()=>setIndex(prev=>(prev+1)%messages.length), 1400);
@@ -1508,6 +1609,13 @@ function LoadingPage(){
   </div></main>;
 }
 
+async function insLoadStartup(post,loadGroups){
+  const [cfg,groups]=await Promise.allSettled([post('getInscripcionPublicConfig',{}),loadGroups()]);
+  const c=cfg.status==='fulfilled'?cfg.value.config:null;
+  const compatible=c?.ins830_b1_version===INS_DECLARACIONES_VERSION&&c?.ins830_b1_ready===true&&c?.ins830_b2_version===INS_TARIFA_VERSION&&c?.ins830_payment_policy===INS_PAYMENT_POLICY&&c?.ins830_b3_version===INS_TX_VERSION&&c?.ins830_b3_ready===true&&c?.ins830_c_version===INS_SECURITY_VERSION&&c?.ins830_c_ready===true&&!!c?.ins830_c_sitekey;
+  return {config:c,becas:[],groupsOk:groups.status==='fulfilled'&&groups.value===true,compatible:!!compatible};
+}
+
 function InscripcionApp(){
   const [config,setConfig]=React.useState(null);
   const [groups,setGroups]=React.useState([]);
@@ -1517,6 +1625,8 @@ function InscripcionApp(){
   const [groupsLoading,setGroupsLoading]=React.useState(true);
   const [groupsError,setGroupsError]=React.useState('');
   const [globalError,setGlobalError]=React.useState('');
+  const [startupReady,setStartupReady]=React.useState(false);
+  const [startupEpoch,setStartupEpoch]=React.useState(0);
   const [step,setStep]=React.useState(0);
   const [form,setForm]=useDraft(INITIAL_FORM);
   const [cedulaStatus,setCedulaStatus]=React.useState(null);
@@ -1524,9 +1634,14 @@ function InscripcionApp(){
   const [padronName,setPadronName]=React.useState('');
   const [submitting,setSubmitting]=React.useState(false);
   const [submitError,setSubmitError]=React.useState('');
+  const [financialNotice,setFinancialNotice]=React.useState('');
   const [success,setSuccess]=React.useState(null);
+  const [consentReceiptUncertain,setConsentReceiptUncertain]=React.useState(false);
   const lastVerified=React.useRef(null);
   const submittingRef=React.useRef(false);
+  const requestRef=React.useRef(null);
+  const [securityToken,setSecurityToken]=React.useState('');
+  const [securityEpoch,setSecurityEpoch]=React.useState(0);
 
   const reloadGroups = React.useCallback(async()=>{
     setGroupsLoading(true); setGroupsError('');
@@ -1539,23 +1654,50 @@ function InscripcionApp(){
         const found = list.find(g=>g.codigo === groupCode);
         setSelectedGroup(found||null);
       }
-    }catch(e){ setGroupsError(inscripcionSafeUserError(e, 'No pudimos cargar los grupos disponibles. Intentá nuevamente.', 'getGruposInscripcion')); }
+      if(!Array.isArray(r.grupos))throw new Error('Catálogo inválido');
+      return true;
+    }catch(e){ setGroupsError(inscripcionSafeUserError(e, 'No pudimos cargar los grupos disponibles. Intentá nuevamente.', 'getGruposInscripcion')); return false; }
     finally{ setGroupsLoading(false); }
   },[form.grupo_tentativo]);
 
+  const reloadFinancial=React.useCallback(async()=>{
+    setForm({tarifa_ordinaria_aceptada:null});
+    try{if(!await reloadGroups())setFinancialNotice('No pudimos actualizar las opciones de pago. Intentá nuevamente.');}
+    catch(_){setFinancialNotice('No pudimos actualizar las opciones de pago. Intentá nuevamente.');}
+  },[reloadGroups,setForm]);
   React.useEffect(()=>{
     let mounted=true;
-    // Paso 1 (identificación) no necesita catálogos: se muestra de inmediato.
-    // Grupos y asesores cargan en segundo plano, con reintentos acotados.
-    setConfig({});
-    reloadGroups();
-    insPost('getAsesoresActivos', {}).then(r=>{if(mounted)setAsesores(Array.isArray(r.asesores)?r.asesores:[]);}).catch(()=>{});
-    setLoading(false);
-    return ()=>{ mounted=false; };
-  },[]);
+    async function load(){
+      setLoading(true); setGlobalError(''); setStartupReady(false);
+      // Queue readiness and groups before optional advisor attribution.
+      try{
+        const startup=insLoadStartup(insPost,reloadGroups);
+        const r=await startup;
+        if(!mounted)return;
+        setConfig(r.config);
+        if(!r.compatible||!r.groupsOk){setGlobalError('No pudimos confirmar los horarios, las opciones de pago o el servicio de inscripción. Intentá nuevamente.');return;}
+        setStartupReady(true);
+      }catch(_){if(mounted)setGlobalError('No pudimos cargar la inscripción. Intentá nuevamente.');}
+      finally{if(mounted)setLoading(false);}
+    }
+    load();
+    return ()=>{mounted=false;};
+  },[startupEpoch]);
+  React.useEffect(()=>{
+    if(step!==5)return;
+    let mounted=true;
+    insPost('getAsesoresActivos',{}).then(r=>{if(mounted)setAsesores(Array.isArray(r.asesores)?r.asesores:[]);}).catch(()=>{});
+    return ()=>{mounted=false;};
+  },[step]);
+
   function scrollToForm(){ document.getElementById('inscripcion-form')?.scrollIntoView({behavior:'smooth', block:'start'}); }
 
   function validateBeforeSubmit(){
+    if(config?.ins830_b1_version!==INS_DECLARACIONES_VERSION||config?.ins830_b1_ready!==true) return 'El registro seguro de autorizaciones no está disponible. Recargá o contactá a admisiones.';
+    if(config?.ins830_b2_version!==INS_TARIFA_VERSION||config?.ins830_payment_policy!==INS_PAYMENT_POLICY)return 'El motor financiero no está disponible. Recargá o contactá a admisiones.';
+    if(config?.ins830_b3_version!==INS_TX_VERSION||config?.ins830_b3_ready!==true)return 'El registro transaccional no está disponible. Recargá o contactá a admisiones.';
+    if(config?.ins830_c_version!==INS_SECURITY_VERSION||config?.ins830_c_ready!==true||!config?.ins830_c_sitekey)return INS_ERROR_MESSAGES.seguridad_no_disponible;
+    if(!securityToken)return INS_ERROR_MESSAGES.verificacion_seguridad_requerida;
     if(!cedulaStatus?.puedeContinuar || cedulaStatus.verifiedKey!==form.tipo_id+':'+cedClean(form.cedula) || !insValidId(form.tipo_id,form.cedula)) return 'Primero verificá la identificación.';
     if(!selectedGroup?.codigo || selectedGroup.codigo!==form.grupo_tentativo) return 'Seleccioná un horario.';
     if(!insGroupEligible(selectedGroup,form))return 'Los cursos con INA requieren cédula costarricense.';
@@ -1576,6 +1718,7 @@ function InscripcionApp(){
       if(unanswered.length) return 'Falta responder: '+unanswered.map(q=>q.label).join(', ')+'.';
     }else{
       if(upper(form.financiamiento)!=='PROPIO') return 'El financiamiento CONAPE no está disponible en esta inscripción.';
+      if(!insOrdinaryAccepted(form,selectedGroup))return 'Confirmá la matrícula y mensualidad ordinarias vigentes.';
     }
     if(!clean(form.como_entero)) return 'Indicá cómo te enteraste.';
     if(!clean(form.conocimientos_previos)) return 'Seleccioná tu experiencia con el inglés.';
@@ -1585,7 +1728,7 @@ function InscripcionApp(){
   }
 
   async function submit(){
-    if(submittingRef.current)return;
+    if(submittingRef.current||consentReceiptUncertain)return;
     const msg = validateBeforeSubmit();
     if(msg){ setSubmitError(msg); return; }
     submittingRef.current=true;setSubmitting(true); setSubmitError('');
@@ -1623,20 +1766,43 @@ function InscripcionApp(){
       delete payload.conape_resp_equipo;
       delete payload.conape_resp_sost;
       delete payload.conape_resp_toeic;
-      // Confirmaciones locales: el contrato del backend no cambia.
+      // Nuevo contrato B1: solo afirmaciones explícitas y versión; identidad y fecha se resuelven en servidor.
+      payload.confirmaciones_inscripcion={version:INS_DECLARACIONES_VERSION,academico:form.confirm_academico===true,credito:form.confirm_crediticio===true,ina:form.confirm_ina===true,encargado:form.es_menor===true&&form.confirm_encargado===true};
       delete payload.confirm_academico;
       delete payload.confirm_crediticio;
       delete payload.confirm_ina;
       delete payload.confirm_encargado;
+      if(upper(form.financiamiento)!=='PROPIO')delete payload.tarifa_ordinaria_aceptada;
+      const signature=JSON.stringify(payload);
+      if(requestRef.current&&requestRef.current.signature!==signature){setSubmitError('Hay una solicitud anterior sin confirmar. Restaurá los datos originales o contactá a admisiones.');return;}
+      if(!requestRef.current)requestRef.current={id:insRequestId(),signature};
+      payload.solicitud_id=requestRef.current.id;
+      payload.seguridad_token=securityToken;
+      setSecurityToken('');
       const r = await insPost('crearInscripcionPublica', payload);
-      setSuccess(r);
+      if(r.seguridad_version!==INS_SECURITY_VERSION||r.solicitud_id!==requestRef.current.id||r.recepcion!=='RECIBIDA_PARA_REVISION'){
+        setConsentReceiptUncertain(true);
+        setSubmitError('No pudimos confirmar la recepción. No enviés otra solicitud; contactá a admisiones.');
+        return;
+      }
+      setSuccess(r);requestRef.current=null;insClearRequestId();
       try{ localStorage.removeItem(INS_STORAGE_KEY); }catch(_){ }
       window.scrollTo({top:0, behavior:'smooth'});
-    }catch(e){ setSubmitError(inscripcionSafeUserError(e, 'No pudimos enviar la inscripción. Revisá los datos e intentá nuevamente.', 'crearInscripcionPublica')); }
-    finally{ submittingRef.current=false;setSubmitting(false); }
+    }catch(e){
+      const codes=e?.codes||[];
+      const definitive=codes.some(c=>INS_TX_FINAL_REJECTIONS.has(c))||codes.some(c=>/beca.*(?:sin.cupo|agotad)/.test(c));
+      if(definitive){requestRef.current=null;insClearRequestId();}
+      const message=inscripcionSafeUserError(e, 'No pudimos confirmar el envío. Reintentá la misma solicitud sin cambiar los datos o contactá a admisiones.', 'crearInscripcionPublica');
+      if(codes.includes('solicitud_id_conflicto'))setConsentReceiptUncertain(true);
+      if((e?.codes||[]).some(c=>['beca_sin_cupo','beca_requerida','tarifa_ordinaria_no_confirmada','montos_financiamiento_no_coinciden'].includes(c)||/beca.*(?:sin.cupo|agotad)/.test(c))){
+        setForm({beca:'',beca_propio:'',tarifa_ordinaria_aceptada:null});setFinancialNotice(message);setStep(3);await reloadFinancial();
+      }else setSubmitError(message);
+    }
+    finally{ submittingRef.current=false;setSubmitting(false);setSecurityEpoch(v=>v+1); }
   }
 
   if(loading) return <LoadingPage/>;
+  if(!startupReady) return <main className="ins-page"><div className="ins-main"><Alert type="error">{globalError||"La inscripción no está disponible en este momento."}</Alert><button type="button" className="ins-btn primary" onClick={()=>setStartupEpoch(v=>v+1)}>Reintentar carga</button></div></main>;
 
   return <main className="ins-page">
     <Header config={config} scrollToForm={scrollToForm}/>
@@ -1646,9 +1812,10 @@ function InscripcionApp(){
       {step===0 && <CedulaStep form={form} setForm={setForm} cedulaStatus={cedulaStatus} setCedulaStatus={setCedulaStatus} setStep={setStep} setPadronName={setPadronName} lastVerified={lastVerified}/>}
       {step===1 && <GroupStep groups={groups} loading={groupsLoading} error={groupsError} form={form} setForm={setForm} selectedGroup={selectedGroup} setSelectedGroup={setSelectedGroup} setStep={setStep} reloadGroups={reloadGroups}/>}
       {step===2 && <DatosStep form={form} setForm={setForm} setStep={setStep} padronName={padronName}/>}
-      {step===3 && <FinanceStep form={form} setForm={setForm} setStep={setStep} selectedGroup={selectedGroup} becas={becas} asesores={asesores}/>}
+      {step===3 && <FinanceStep form={form} setForm={setForm} setStep={setStep} selectedGroup={selectedGroup} becas={becas} asesores={asesores} financialNotice={financialNotice} reloadFinancial={reloadFinancial}/>}
       {step===4 && <DocsStep form={form} setForm={setForm} setStep={setStep}/>}
-      {step===5 && <ReviewStep form={form} selectedGroup={selectedGroup} setStep={setStep} onSubmit={submit} submitting={submitting} error={submitError} becas={becas}/>}
+      {step===5 && <ReferencesStep form={form} setForm={setForm} setStep={setStep} asesores={asesores}/>}
+      {step===6 && <ReviewStep form={form} selectedGroup={selectedGroup} setStep={setStep} onSubmit={submit} submitting={submitting} receiptUncertain={consentReceiptUncertain} error={submitError} becas={becas} securityConfig={config} securityEpoch={securityEpoch} onSecurityToken={setSecurityToken}/>}
     </div>}
     {success && <div className="ins-main"><SuccessTicket result={success} form={form} selectedGroup={selectedGroup}/></div>}
     <footer className="ins-footer">

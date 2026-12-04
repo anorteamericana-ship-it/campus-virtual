@@ -21,5 +21,12 @@ jobs:
         run: node scripts/qa_sec004_session_demo_isolation_cs21a198.mjs
       - name: Regress CS21A197
         run: node scripts/qa_lazy_loader_safe_user_errors_cs21a197.mjs
-      - name: Diff hygiene against stacked base
-        run: git diff --check origin/fix/sec004-real-session-demo-isolation-cs21a198...HEAD -- ':!00_DOCUMENTACION/**'
+      - name: Diff hygiene against effective PR base
+        env:
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          set -euo pipefail
+          base="${PR_BASE_SHA:-origin/main}"
+          git rev-parse --verify "$base^{commit}"
+          git merge-base "$base" HEAD
+          git diff --check "$base...HEAD"

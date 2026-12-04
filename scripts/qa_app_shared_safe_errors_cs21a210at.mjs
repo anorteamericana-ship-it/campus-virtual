@@ -15,7 +15,7 @@ const NEW_WRITTEN=`      .catch(e=>setState({loading:false,error:appSafeUserErro
 
 function must(ok,msg){if(!ok)throw new Error(msg);}
 function replaceOnce(src,a,b,label){const n=src.split(a).length-1;must(n===1,`${label}: ${n} coincidencias`);return src.replace(a,b);}
-const src=fs.readFileSync(FILE,'utf8');
+const src=fs.readFileSync(FILE,'utf8').replace(/\r\n/g,'\n');
 for(const [needle,label] of [[HELPER,'helper'],[NEW_LOAD,'repos load'],[NEW_ACT,'repos action'],[NEW_STUDENT,'student evaluations'],[NEW_WRITTEN,'teacher written availability'],[NEW_ADMIN_MASTER,'CONAPE admin lazy deps']]) must(src.includes(needle),`Falta ${label}`);
 for(const [needle,label] of [[OLD_LOAD,'raw repos load'],[OLD_ACT,'raw repos action'],[OLD_STUDENT,'raw student evaluations'],[OLD_WRITTEN,'raw teacher written']]) must(!src.includes(needle),`Permanece ${label}`);
 

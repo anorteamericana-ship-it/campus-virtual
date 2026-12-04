@@ -28,8 +28,9 @@ const entryRefs=html.match(/src="src\/inscripcion\.jsx\?v=[^"]+"/g) || [];
 if(entryRefs.length!==1) throw new Error(`expected exactly one effective inscripcion.jsx entry, got ${entryRefs.length}`);
 
 const helper=`\nfunction inscripcionSafeUserError(raw, fallback, context){\n  const detail=String(raw&&raw.message||raw||'').trim();\n  if(detail) console.warn('[inscripcion] '+context, detail);\n  return fallback;\n}\n`;
-const compat=entryRefs[0]==='src="src/inscripcion.jsx?v=INS830-COMPAT-CONAPE-20261203"';
-if(!compat) exactly(src,helper);
+const definitiveEntries=['src="src/inscripcion.jsx?v=INS830-PAYMENT-R1-20261203"','src="src/inscripcion.jsx?v=INS830-R6-20261203"','src="src/inscripcion.jsx?v=INS830-RECONCILED-R10-20261203"'];
+const ins830=definitiveEntries.includes(entryRefs[0]);
+if(!ins830) exactly(src,helper);
 
 const replacements=[
   ["setErr(String(e&&e.message||'No se pudo abrir la foto.'));","setErr(captureErrorMessage(e&&e.message));"],
@@ -39,23 +40,22 @@ const replacements=[
   ["}catch(e){ setSubmitError(e.message); }","}catch(e){ setSubmitError(inscripcionSafeUserError(e, 'No pudimos enviar la inscripción. Revisá los datos e intentá nuevamente.', 'crearInscripcionPublica')); }"],
 ];
 for(const [oldSink] of replacements) absent(src,oldSink);
-// Preserve historical reconstruction; recognize the exact P0 startup-failure handler only for the new entry.
+// Both public entrypoints retain their exact independent safe-error contracts.
 const noCtaEntry='src="src/inscripcion.jsx?v=INS830-EMERGENCY-NOCTA-20261203"';
 const historicalStartup=replacements[3][1];
 const emergencyStartup="}catch(e){ if(mounted){setStartupFailed(true);setGlobalError(inscripcionSafeUserError(e, 'No pudimos cargar la información de inscripción. Intentá nuevamente.', 'cargaInicial'));} }";
-if(!compat) for(const [,safeSink] of replacements.slice(1)){
+if(!ins830) for(const [,safeSink] of replacements.slice(1)){
   if(safeSink===historicalStartup && entryRefs[0]===noCtaEntry){
     exactly(src,emergencyStartup);
     absent(src,historicalStartup);
     exactly(src,"setGlobalError(inscripcionSafeUserError(e, 'No pudimos cargar la información de inscripción. Intentá nuevamente.', 'cargaInicial'));");
-    absent(src,'Contactar a Admisiones');
   }else exactly(src,safeSink);
 }
+if(ins830||entryRefs[0]===noCtaEntry) absent(src,'Contactar a Admisiones');
 exactly(src,'setErr(captureErrorMessage(e&&e.message));',3);
-if(compat) absent(src,'Contactar a Admisiones');
 
 for(const contract of [
-  ...(compat?["insPost('verificarCedulaInscripcion',{cedula:cedClean(cedula)})","insPost('buscarEnPadron',{cedula:cedClean(cedula)})"]:["insPost('verificarCedulaInscripcion', {cedula})","insPost('buscarEnPadron', {cedula})"]),
+  ...(ins830?["insPost('verificarCedulaInscripcion',{cedula:cedClean(cedula),tipo_id:latest.current.tipo_id})"]:["insPost('verificarCedulaInscripcion', {cedula})","insPost('buscarEnPadron', {cedula})"]),
   "insPost('getGruposDisponibles', {})",
   "insPost('crearInscripcionPublica', payload)",
   "origen_web: 'INSCRIPCION_PUBLICA_IP5A'",
@@ -65,10 +65,13 @@ for(const contract of [
   if(!src.includes(contract)) throw new Error(`contract missing: ${contract}`);
 }
 
-if(compat){
-  // INS830-COMPAT: nuevo formulario compatible con el Apps Script vigente; mismas fronteras de error seguro.
+if(ins830){
+  assert(src.includes("const INS_PAYMENT_POLICY = 'DIRECT_CONAPE_NO_SCHOLARSHIPS_V1';"),'Explicit new payment policy');
+  assert(src.includes("const CONAPE_INSCRIPCION_ACTIVA = true;"),'CONAPE enabled');
+  assert(!/selectedImpacta|impactaElegible|becaVigente|setBecas/.test(src),'No mandatory scholarship path');
+  assert(src.includes('c?.ins830_payment_policy===INS_PAYMENT_POLICY'),'New backend capability gate');
   const start=src.indexOf('const INS_TIMEOUT_MSG='),end=src.indexOf('\nfunction clean(v)',start);
-  assert(start>=0&&end>start,'INS830-COMPAT error boundary slice');
+  assert(start>=0&&end>start,'INS830 error boundary slice');
   const warnings=[],ctx=vm.createContext({console:{warn:(...args)=>warnings.push(args.join(' '))}});
   vm.runInContext(src.slice(start,end)+'\nthis.safe=inscripcionSafeUserError;this.messages=INS_ERROR_MESSAGES;this.timeout=INS_TIMEOUT_MSG;',ctx);
   const sentinel='PRIVATE_RAW_SENTINEL_731',fallback='Mensaje seguro de prueba';
@@ -78,29 +81,16 @@ if(compat){
   }
   assert.equal(ctx.safe({codes:[sentinel]},fallback,'QA'),fallback);
   assert.equal(ctx.safe({timeout:true},fallback,'QA'),ctx.timeout);
-  for(const code of ['grupo_cerrado','lista_espera','beca_sin_cupo']) assert.equal(ctx.safe({codes:[code]},fallback,'QA'),ctx.messages[code]);
+  for(const code of ['seguridad_no_disponible','verificacion_seguridad_requerida','solicitud_id_conflicto','transaccion_revision','beca_sin_cupo','grupo_cerrado']) assert.equal(ctx.safe({codes:[code]},fallback,'QA'),ctx.messages[code]);
   assert(!warnings.some(x=>x.includes(sentinel)),'No raw technical data in console');
+  assert(!/insPost\(\s*['"](?:buscarEnPadron|verificarCedulaExiste)['"]/.test(src),'No public identity lookup');
+  exactly(src,"if(current())setErr(inscripcionSafeUserError(e,'No pudimos verificar la identificación. Intentá nuevamente.','verificarCedulaInscripcion'));");
   exactly(src,"setGroupsError(inscripcionSafeUserError(e, 'No pudimos cargar los grupos disponibles. Intentá nuevamente.', 'getGruposInscripcion'));");
-  exactly(src,"setSubmitError(inscripcionSafeUserError(e, 'No pudimos enviar la inscripción. Revisá los datos e intentá nuevamente.', 'crearInscripcionPublica'));");
-  assert(!/\b(?:setErr|setGroupsError|setGlobalError|setSubmitError)\s*\(\s*(?:e|err|error|raw)(?:\s*[,)]|\.)/.test(src),'No direct raw error sink');
-  assert(src.includes('delete payload.clave'),'Credential removal preserved');
-  exactly(src,"if(!attempts)return insPostOnce(fn,payload,fn==='crearInscripcionPublica'?90000:45000);");
-  const readSet=(src.match(/const INS_READ_ATTEMPTS=\{([\s\S]*?)\n\};/)||[])[1]||'';
-  assert(readSet&&!readSet.includes('crearInscripcionPublica'),'Writer never retried');
-  assert(!readSet.includes('getBecasDisponibles'),'No inactive scholarship catalog');
-  for(const name of ['selectedImpacta','impactaElegible','becaVigente','loadBecas','keepImpacta']) absent(src,name);
-  const finance=src.slice(src.indexOf('function FinanceStep('),src.indexOf('function DocsStep('));
-  assert(finance.includes('Pago directo')&&finance.includes('selectedGroup.precio_cuota'),'Direct payment uses group price');
-  absent(finance,'Beca Impacta');
-  const submit=src.slice(src.indexOf('async function submit(){'),src.indexOf('if(loading) return <LoadingPage/>;'));
-  assert(submit.includes("beca: '',")&&submit.includes("beca_propio: '',"),'Writer always sends empty scholarship fields');
-  const eligibility=src.match(/^function insConapeEligible\(form\)\{[^\n]+\}$/m)?.[0];
-  assert(eligibility,'CONAPE eligibility function exists');
-  const policy=vm.createContext({CONAPE_INSCRIPCION_ACTIVA:true,insAge:v=>v});
-  vm.runInContext(eligibility+'\nthis.eligible=insConapeEligible;',policy);
-  for(const [id,age,expected] of [['CEDULA_NACIONAL',18,true],['CEDULA_NACIONAL',40,true],['CEDULA_NACIONAL',17,false],['CEDULA_NACIONAL',null,false],['CEDULA_NACIONAL',101,false],['DIMEX',30,false],['PASAPORTE',30,false]]) assert.equal(policy.eligible({tipo_id:id,fecha_nac:age}),expected);
-  assert(src.includes('const CONAPE_INSCRIPCION_ACTIVA = true;'),'CONAPE enabled');
-  for(const token of ['LAPTOP_319','LAPTOP_360','conape_sostenimiento_monto','conape_toeic_monto','form.confirm_crediticio!==true']) assert(src.includes(token),'Preserve '+token);
+  exactly(src,"if(mounted)setGlobalError('No pudimos cargar la inscripción. Intentá nuevamente.');");
+  exactly(src,"const message=inscripcionSafeUserError(e, 'No pudimos confirmar el envío. Reintentá la misma solicitud sin cambiar los datos o contactá a admisiones.', 'crearInscripcionPublica');");
+  exactly(src,'setFinancialNotice(message);');exactly(src,'setSubmitError(message);');
+  assert(!/\b(?:setErr|setGroupsError|setGlobalError|setSubmitError|setFinancialNotice)\s*\(\s*(?:e|err|error|raw)(?:\s*[,)]|\.)/.test(src),'No direct raw error sink');
+  assert(src.includes('payload.seguridad_token=securityToken')&&src.includes('delete payload.clave')&&src.includes("insPost('crearInscripcionPublica', payload)"),'Challenge and credential removal preserved');
 }
 
 const preimage=execFileSync('git',['show',`${frozenBase}:${sourcePath}`],{encoding:'utf8',maxBuffer:20*1024*1024});

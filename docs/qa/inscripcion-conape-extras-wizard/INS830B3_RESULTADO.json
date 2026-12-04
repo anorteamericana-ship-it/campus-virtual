@@ -1,0 +1,2041 @@
+{
+  "phase": "INS830-B3",
+  "parentFE": "85e2ae54c031f69bfeedc5f6f4833c9d30ad25f8",
+  "parentBE": "ad2b8763d67c5c0f47d1630d6e4647768f0e977b",
+  "findings": [
+    {
+      "id": "INS-19",
+      "status": "PASS_ISOLATED",
+      "controls": [
+        {
+          "area": "idempotencia y duplicados",
+          "checks": [
+            "TX01-14",
+            "TX34-35",
+            "TX54-59",
+            "TX62"
+          ]
+        },
+        {
+          "area": "lock y cupos",
+          "checks": [
+            "TX15-20",
+            "TX38-41"
+          ]
+        },
+        {
+          "area": "compensación y evidencia",
+          "checks": [
+            "TX21-37",
+            "TX61",
+            "TX63"
+          ]
+        },
+        {
+          "area": "liberación y transición administrativa",
+          "checks": [
+            "TX42-59"
+          ]
+        },
+        {
+          "area": "readiness y navegador",
+          "checks": [
+            "TX60",
+            "FE B3 17/17",
+            "payload 5/5"
+          ]
+        }
+      ]
+    }
+  ],
+  "suites": {
+    "backend": {
+      "suite": "B3 actual canonical writer, journal, compensation and staff transitions in Node VM; in-memory Sheet/Drive/Document and deterministic contested ScriptLock; no actual Apps Script",
+      "total": 63,
+      "pass": 63,
+      "fail": 0,
+      "results": [
+        {
+          "id": "TX01 committed row, one quota, four files",
+          "status": "PASS",
+          "detail": {
+            "rows": 1,
+            "quota": 1,
+            "live": 4
+          }
+        },
+        {
+          "id": "TX02 evidence binds request and attempt",
+          "status": "PASS"
+        },
+        {
+          "id": "TX03 lost response replay exactly same receipt even exhausted",
+          "status": "PASS"
+        },
+        {
+          "id": "TX04 same key changed payload denied",
+          "status": "PASS"
+        },
+        {
+          "id": "TX05 key cannot be used to read another identity",
+          "status": "PASS"
+        },
+        {
+          "id": "TX06 new key same identity not duplicate",
+          "status": "PASS"
+        },
+        {
+          "id": "TX07 passport duplicate case normalized",
+          "status": "PASS"
+        },
+        {
+          "id": "TX08 invalid key",
+          "status": "PASS",
+          "detail": {
+            "error": "solicitud_id_invalida",
+            "writes": 0
+          }
+        },
+        {
+          "id": "TX09 journal absent fail closed",
+          "status": "PASS",
+          "detail": {
+            "error": "transaccion_almacenamiento_no_disponible",
+            "writes": 0
+          }
+        },
+        {
+          "id": "TX10 journal malformed fail closed",
+          "status": "PASS",
+          "detail": {
+            "error": "transaccion_revision",
+            "writes": 0
+          }
+        },
+        {
+          "id": "TX11 identity data schema missing",
+          "status": "PASS",
+          "detail": {
+            "error": "grupo_cerrado",
+            "writes": 0
+          }
+        },
+        {
+          "id": "TX12 users schema missing",
+          "status": "PASS",
+          "detail": {
+            "error": "transaccion_revision",
+            "writes": 0
+          }
+        },
+        {
+          "id": "TX13 active in users",
+          "status": "PASS",
+          "detail": {
+            "error": "cedula_duplicada_usuario",
+            "writes": 0
+          }
+        },
+        {
+          "id": "TX14 active in datos",
+          "status": "PASS",
+          "detail": {
+            "error": "cedula_duplicada_datos",
+            "writes": 0
+          }
+        },
+        {
+          "id": "TX15 lock busy no side effects",
+          "status": "PASS",
+          "detail": {
+            "error": "inscripcion_ocupada",
+            "writes": 0
+          }
+        },
+        {
+          "id": "TX16 actual competing writer under held mock lock",
+          "status": "PASS"
+        },
+        {
+          "id": "TX17 last slot not double allocated",
+          "status": "PASS"
+        },
+        {
+          "id": "TX18 journal failure before effects",
+          "status": "PASS"
+        },
+        {
+          "id": "TX19 quota write fault rollback",
+          "status": "PASS",
+          "detail": {
+            "error": "transaccion_revertida",
+            "used": 0,
+            "status": "ROLLED_BACK"
+          }
+        },
+        {
+          "id": "TX20 quota write fault rollback",
+          "status": "PASS",
+          "detail": {
+            "error": "transaccion_revertida",
+            "used": 0,
+            "status": "ROLLED_BACK"
+          }
+        },
+        {
+          "id": "TX21 invalid second image compensates prior file",
+          "status": "PASS"
+        },
+        {
+          "id": "TX22 file created before response fault recovered by exact name",
+          "status": "PASS"
+        },
+        {
+          "id": "TX23 temp document created before response fault recovered",
+          "status": "PASS"
+        },
+        {
+          "id": "TX24 public file fails closed and owned artifacts cleaned",
+          "status": "PASS"
+        },
+        {
+          "id": "TX25 public parent no document write",
+          "status": "PASS"
+        },
+        {
+          "id": "TX26 ambiguous create absence remains OPEN",
+          "status": "PASS"
+        },
+        {
+          "id": "TX27 pending barrier prevents new writer",
+          "status": "PASS"
+        },
+        {
+          "id": "TX28 explicit absence resolution",
+          "status": "PASS"
+        },
+        {
+          "id": "TX29 retry same key after confirmed rollback",
+          "status": "PASS"
+        },
+        {
+          "id": "TX30 cleanup failure stays OPEN and no success",
+          "status": "PASS"
+        },
+        {
+          "id": "TX31 later cleanup recovers, no orphan",
+          "status": "PASS"
+        },
+        {
+          "id": "TX32 ambiguous append absent not destructively rolled back",
+          "status": "PASS"
+        },
+        {
+          "id": "TX33 confirmed append absence compensates",
+          "status": "PASS"
+        },
+        {
+          "id": "TX34 append committed then error returns success",
+          "status": "PASS"
+        },
+        {
+          "id": "TX35 replay after ambiguous append no side effects",
+          "status": "PASS"
+        },
+        {
+          "id": "TX36 partial row requires reconciliation, files preserved",
+          "status": "PASS"
+        },
+        {
+          "id": "TX37 journal final write fault reconciles committed row",
+          "status": "PASS"
+        },
+        {
+          "id": "TX38 capacity changes before append rollback",
+          "status": "PASS"
+        },
+        {
+          "id": "TX39 price changes before append rollback",
+          "status": "PASS"
+        },
+        {
+          "id": "TX40 ordinary no quota mutation",
+          "status": "PASS"
+        },
+        {
+          "id": "TX41 ordinary rollback preserves scholarship counter",
+          "status": "PASS"
+        },
+        {
+          "id": "TX42 approval retains reservation",
+          "status": "PASS"
+        },
+        {
+          "id": "TX43 reject once releases quota",
+          "status": "PASS"
+        },
+        {
+          "id": "TX44 repeat rejection no double release",
+          "status": "PASS"
+        },
+        {
+          "id": "TX45 rejected cannot reopen without new reservation",
+          "status": "PASS"
+        },
+        {
+          "id": "TX46 cancel after rejected no double release",
+          "status": "PASS"
+        },
+        {
+          "id": "TX47 cancellation releases once and keeps documents",
+          "status": "PASS"
+        },
+        {
+          "id": "TX48 release after-write error remains journaled",
+          "status": "PASS"
+        },
+        {
+          "id": "TX49 release recovery never decrements again",
+          "status": "PASS"
+        },
+        {
+          "id": "TX50 partial cancellation metadata recorded as OPEN",
+          "status": "PASS"
+        },
+        {
+          "id": "TX51 recovery completes cancellation and single note",
+          "status": "PASS"
+        },
+        {
+          "id": "TX52 stale reference denied",
+          "status": "PASS"
+        },
+        {
+          "id": "TX53 activated identity blocks cancellation and quota release",
+          "status": "PASS"
+        },
+        {
+          "id": "TX54 re-enrollment preserves historical files",
+          "status": "PASS"
+        },
+        {
+          "id": "TX55 stale cancellation replay never touches new row",
+          "status": "PASS"
+        },
+        {
+          "id": "TX56 cedula-only ambiguous mutation denied",
+          "status": "PASS"
+        },
+        {
+          "id": "TX57 admin detail returns exact new ref and no consent JSON",
+          "status": "PASS"
+        },
+        {
+          "id": "TX58 ambiguous seller detail fails closed",
+          "status": "PASS"
+        },
+        {
+          "id": "TX59 admin exact new ref release",
+          "status": "PASS"
+        },
+        {
+          "id": "TX60 protocol readiness announced",
+          "status": "PASS"
+        },
+        {
+          "id": "TX61 full row proof detects partial row even with intact evidence and IDs",
+          "status": "PASS"
+        },
+        {
+          "id": "TX62 free-text reason cannot bypass duplicate guard",
+          "status": "PASS"
+        },
+        {
+          "id": "TX63 corrupted journal file path never deleted",
+          "status": "PASS"
+        }
+      ]
+    },
+    "browser": {
+      "suite": "Chrome B3; simulated transport loss and actual writer VM shared across retry; no real services",
+      "total": 17,
+      "pass": 17,
+      "fail": 0,
+      "results": [
+        {
+          "id": "FE-TX01",
+          "status": "PASS",
+          "observed": ""
+        },
+        {
+          "id": "FE-TX02",
+          "status": "PASS",
+          "observed": ""
+        },
+        {
+          "id": "FE-TX03",
+          "status": "PASS",
+          "observed": ""
+        },
+        {
+          "id": "FE-TX04",
+          "status": "PASS",
+          "observed": ""
+        },
+        {
+          "id": "FE-TX05",
+          "status": "PASS",
+          "observed": ""
+        },
+        {
+          "id": "FE-TX06",
+          "status": "PASS",
+          "observed": ""
+        },
+        {
+          "id": "FE-TX07",
+          "status": "PASS",
+          "observed": ""
+        },
+        {
+          "id": "FE-TX08",
+          "status": "PASS",
+          "observed": ""
+        },
+        {
+          "id": "FE-TX09",
+          "status": "PASS",
+          "observed": ""
+        },
+        {
+          "id": "FE-TX10",
+          "status": "PASS",
+          "observed": ""
+        },
+        {
+          "id": "FE-TX11",
+          "status": "PASS",
+          "observed": ""
+        },
+        {
+          "id": "FE-TX12",
+          "status": "PASS",
+          "observed": ""
+        },
+        {
+          "id": "FE-TX13",
+          "status": "PASS",
+          "observed": ""
+        },
+        {
+          "id": "FE-TX14",
+          "status": "PASS",
+          "observed": ""
+        },
+        {
+          "id": "FE-TX15",
+          "status": "PASS",
+          "observed": ""
+        },
+        {
+          "id": "FE-TX16",
+          "status": "PASS",
+          "observed": ""
+        },
+        {
+          "id": "FE-TX17",
+          "status": "PASS",
+          "observed": ""
+        }
+      ],
+      "errors": []
+    },
+    "payload": {
+      "base": "85e2ae54c031f69bfeedc5f6f4833c9d30ad25f8",
+      "cases": [
+        {
+          "name": "PROPIO",
+          "before": 42,
+          "after": 43,
+          "diffs": [],
+          "added": [
+            "solicitud_id"
+          ],
+          "removed": [],
+          "pass": true
+        },
+        {
+          "name": "CONAPE disponible (solo QA)",
+          "before": 42,
+          "after": 43,
+          "diffs": [],
+          "added": [
+            "solicitud_id"
+          ],
+          "removed": [],
+          "pass": true
+        },
+        {
+          "name": "CONAPE sin TOEIC (solo QA)",
+          "before": 42,
+          "after": 43,
+          "diffs": [],
+          "added": [
+            "solicitud_id"
+          ],
+          "removed": [],
+          "pass": true
+        },
+        {
+          "name": "PROPIO menor",
+          "before": 42,
+          "after": 43,
+          "diffs": [],
+          "added": [
+            "solicitud_id"
+          ],
+          "removed": [],
+          "pass": true
+        },
+        {
+          "name": "PROPIO sin beca",
+          "before": 43,
+          "after": 44,
+          "diffs": [],
+          "added": [
+            "solicitud_id"
+          ],
+          "removed": [],
+          "pass": true
+        }
+      ],
+      "total": 5,
+      "pass": 5,
+      "scope": "actual payload construction; one additional opaque solicitud_id; preserves B1/B2 consent and tariff; CONAPE only QA"
+    },
+    "b1Backend": {
+      "suite": "actual canonical writer and config extracted from backend candidate; mocked Sheet/Drive/Utilities and fixed CR date; no real writes",
+      "total": 32,
+      "pass": 32,
+      "fail": 0,
+      "checks": [
+        {
+          "id": "BE01 adult INA persisted same row",
+          "status": "PASS",
+          "detail": {
+            "writes": [
+              "cell:INS830_TX",
+              "cell:INS830_TX",
+              "cell:CONFIG_BECAS",
+              "cell:INS830_TX",
+              "document",
+              "cell:INS830_TX",
+              "cell:INS830_TX",
+              "document",
+              "cell:INS830_TX",
+              "cell:INS830_TX",
+              "document",
+              "cell:INS830_TX",
+              "cell:INS830_TX",
+              "document",
+              "cell:INS830_TX",
+              "trash",
+              "cell:INS830_TX",
+              "document",
+              "cell:INS830_TX",
+              "cell:INS830_TX",
+              "append:PROSPECTOS",
+              "cell:INS830_TX"
+            ]
+          }
+        },
+        {
+          "id": "BE02 server receipt and hash",
+          "status": "PASS"
+        },
+        {
+          "id": "BE03 no raw evidence in public response",
+          "status": "PASS"
+        },
+        {
+          "id": "BE04 age 14y364d",
+          "status": "PASS",
+          "detail": {
+            "error": "edad_minima",
+            "writes": 0
+          }
+        },
+        {
+          "id": "BE05 invalid calendar date",
+          "status": "PASS",
+          "detail": {
+            "error": "fecha_nacimiento_invalida",
+            "writes": 0
+          }
+        },
+        {
+          "id": "BE06 future date",
+          "status": "PASS",
+          "detail": {
+            "error": "fecha_nacimiento_invalida",
+            "writes": 0
+          }
+        },
+        {
+          "id": "BE07 missing declaration",
+          "status": "PASS",
+          "detail": {
+            "error": "consentimiento_version_invalida",
+            "writes": 0
+          }
+        },
+        {
+          "id": "BE08 stale version",
+          "status": "PASS",
+          "detail": {
+            "error": "consentimiento_version_invalida",
+            "writes": 0
+          }
+        },
+        {
+          "id": "BE09 string booleans",
+          "status": "PASS",
+          "detail": {
+            "error": "consentimiento_version_invalida",
+            "writes": 0
+          }
+        },
+        {
+          "id": "BE10 academic denied",
+          "status": "PASS",
+          "detail": {
+            "error": "requisito_academico",
+            "writes": 0
+          }
+        },
+        {
+          "id": "BE11 INA denied",
+          "status": "PASS",
+          "detail": {
+            "error": "consentimiento_ina_requerido",
+            "writes": 0
+          }
+        },
+        {
+          "id": "BE12 spoof program",
+          "status": "PASS",
+          "detail": {
+            "error": "programa_grupo_no_coincide",
+            "writes": 0
+          }
+        },
+        {
+          "id": "BE13 missing group",
+          "status": "PASS",
+          "detail": {
+            "error": "grupo_no_resuelto",
+            "writes": 0
+          }
+        },
+        {
+          "id": "BE14 conflicting group rows",
+          "status": "PASS",
+          "detail": {
+            "error": "grupo_no_resuelto",
+            "writes": 0
+          }
+        },
+        {
+          "id": "BE15 schema missing",
+          "status": "PASS",
+          "detail": {
+            "error": "consentimiento_almacenamiento_no_disponible",
+            "writes": 0
+          }
+        },
+        {
+          "id": "BE16 schema duplicate",
+          "status": "PASS",
+          "detail": {
+            "error": "consentimiento_almacenamiento_no_disponible",
+            "writes": 0
+          }
+        },
+        {
+          "id": "BE17 sheet missing",
+          "status": "PASS",
+          "detail": {
+            "error": "consentimiento_almacenamiento_no_disponible",
+            "writes": 0
+          }
+        },
+        {
+          "id": "BE18 exactly 15 guardian DIMEX",
+          "status": "PASS"
+        },
+        {
+          "id": "BE19 17 guardian passport",
+          "status": "PASS"
+        },
+        {
+          "id": "BE20 exactly 18 adult",
+          "status": "PASS"
+        },
+        {
+          "id": "BE21 missing guardian assertion",
+          "status": "PASS",
+          "detail": {
+            "error": "encargado_requerido",
+            "writes": 0
+          }
+        },
+        {
+          "id": "BE22 guardian self",
+          "status": "PASS",
+          "detail": {
+            "error": "encargado_requerido",
+            "writes": 0
+          }
+        },
+        {
+          "id": "BE23 guardian invalid ID",
+          "status": "PASS",
+          "detail": {
+            "error": "encargado_requerido",
+            "writes": 0
+          }
+        },
+        {
+          "id": "BE24 guardian missing phone",
+          "status": "PASS",
+          "detail": {
+            "error": "encargado_requerido",
+            "writes": 0
+          }
+        },
+        {
+          "id": "BE25 Libre no INA consent required",
+          "status": "PASS"
+        },
+        {
+          "id": "BE26 direct writer cannot bypass",
+          "status": "PASS",
+          "detail": {
+            "error": "consentimiento_version_invalida",
+            "writes": 0
+          }
+        },
+        {
+          "id": "BE27 CONAPE credit declaration missing",
+          "status": "PASS",
+          "detail": {
+            "error": "requisito_crediticio",
+            "writes": 0
+          }
+        },
+        {
+          "id": "BE28 append fail never successful",
+          "status": "PASS",
+          "detail": {
+            "error": "transaccion_revision"
+          }
+        },
+        {
+          "id": "BE29 legacy group reject no evidence row",
+          "status": "PASS",
+          "detail": {
+            "note": "documents before capacity are B3 pending",
+            "writes": []
+          }
+        },
+        {
+          "id": "BE30 config capability exact",
+          "status": "PASS"
+        },
+        {
+          "id": "BE31 canonical aliases and REBECA contract static",
+          "status": "PASS"
+        },
+        {
+          "id": "BE32 evidence omitted common list/detail static",
+          "status": "PASS"
+        }
+      ]
+    },
+    "b2Backend": {
+      "suite": "actual writer and official proforma logic extracted; fake spreadsheets, PDF export stub, no live services",
+      "total": 46,
+      "pass": 46,
+      "fail": 0,
+      "results": [
+        {
+          "id": "B2-01 valid own scholarship",
+          "status": "PASS"
+        },
+        {
+          "id": "B2-02 unknown finance",
+          "status": "PASS",
+          "detail": {
+            "error": "financiamiento_invalido",
+            "writes": 0
+          }
+        },
+        {
+          "id": "B2-03 CONAPE off even direct",
+          "status": "PASS",
+          "detail": {
+            "error": "conape_no_disponible",
+            "writes": 0
+          }
+        },
+        {
+          "id": "B2-04 forged flag cannot enable",
+          "status": "PASS",
+          "detail": {
+            "error": "conape_no_disponible",
+            "writes": 0
+          }
+        },
+        {
+          "id": "B2-05 INA DIMEX",
+          "status": "PASS",
+          "detail": {
+            "error": "ina_identificacion_no_elegible",
+            "writes": 0
+          }
+        },
+        {
+          "id": "B2-06 INA passport",
+          "status": "PASS",
+          "detail": {
+            "error": "ina_identificacion_no_elegible",
+            "writes": 0
+          }
+        },
+        {
+          "id": "B2-07 Libre passport",
+          "status": "PASS"
+        },
+        {
+          "id": "B2-08 hidden group",
+          "status": "PASS",
+          "detail": {
+            "error": "grupo_no_resuelto",
+            "writes": 0
+          }
+        },
+        {
+          "id": "B2-09 invalid price",
+          "status": "PASS",
+          "detail": {
+            "error": "grupo_no_resuelto",
+            "writes": 0
+          }
+        },
+        {
+          "id": "B2-10 false modality",
+          "status": "PASS",
+          "detail": {
+            "error": "programa_grupo_no_coincide",
+            "writes": 0
+          }
+        },
+        {
+          "id": "B2-11 closed before documents",
+          "status": "PASS",
+          "detail": {
+            "error": "grupo_cerrado",
+            "writes": 0
+          }
+        },
+        {
+          "id": "B2-12 unknown equipment",
+          "status": "PASS",
+          "detail": {
+            "error": "extras_invalidos",
+            "writes": 0
+          }
+        },
+        {
+          "id": "B2-13 invalid support",
+          "status": "PASS",
+          "detail": {
+            "error": "extras_invalidos",
+            "writes": 0
+          }
+        },
+        {
+          "id": "B2-14 wrong TOEIC amount",
+          "status": "PASS",
+          "detail": {
+            "error": "montos_financiamiento_no_coinciden",
+            "writes": 0
+          }
+        },
+        {
+          "id": "B2-15 TOEIC off even if amount set",
+          "status": "PASS",
+          "detail": {
+            "error": "toeic_no_disponible",
+            "writes": 0
+          }
+        },
+        {
+          "id": "B2-16 own extra",
+          "status": "PASS",
+          "detail": {
+            "error": "extras_incompatibles",
+            "writes": 0
+          }
+        },
+        {
+          "id": "B2-17 own forged TOEIC zero",
+          "status": "PASS",
+          "detail": {
+            "error": "montos_financiamiento_no_coinciden",
+            "writes": 0
+          }
+        },
+        {
+          "id": "B2-18 own invalid scholarship",
+          "status": "PASS",
+          "detail": {
+            "error": "beca_invalida",
+            "writes": 0
+          }
+        },
+        {
+          "id": "B2-19 inconsistent scholarship alias",
+          "status": "PASS",
+          "detail": {
+            "error": "beca_invalida",
+            "writes": 0
+          }
+        },
+        {
+          "id": "B2-20 exhausted selected",
+          "status": "PASS",
+          "detail": {
+            "error": "beca_sin_cupo",
+            "writes": 0
+          }
+        },
+        {
+          "id": "B2-21 exhausted no acceptance",
+          "status": "PASS",
+          "detail": {
+            "error": "tarifa_ordinaria_no_confirmada",
+            "writes": 0
+          }
+        },
+        {
+          "id": "B2-22 available scholarship cannot bypass",
+          "status": "PASS",
+          "detail": {
+            "error": "beca_requerida",
+            "writes": 0
+          }
+        },
+        {
+          "id": "B2-23 ordinary stale amount",
+          "status": "PASS",
+          "detail": {
+            "error": "tarifa_ordinaria_no_confirmada",
+            "writes": 0
+          }
+        },
+        {
+          "id": "B2-24 ordinary stale group",
+          "status": "PASS",
+          "detail": {
+            "error": "tarifa_ordinaria_no_confirmada",
+            "writes": 0
+          }
+        },
+        {
+          "id": "B2-25 ordinary string bool",
+          "status": "PASS",
+          "detail": {
+            "error": "tarifa_ordinaria_no_confirmada",
+            "writes": 0
+          }
+        },
+        {
+          "id": "B2-26 exhausted ordinary persisted",
+          "status": "PASS"
+        },
+        {
+          "id": "B2-27 missing config no fallback",
+          "status": "PASS",
+          "detail": {
+            "error": "beca_config_no_disponible",
+            "writes": 0
+          }
+        },
+        {
+          "id": "B2-28 ambiguous Impacta",
+          "status": "PASS",
+          "detail": {
+            "error": "beca_config_no_disponible",
+            "writes": 0
+          }
+        },
+        {
+          "id": "B2-29 expired scholarship no fake exhaustion",
+          "status": "PASS",
+          "detail": {
+            "error": "beca_config_no_disponible",
+            "writes": 0
+          }
+        },
+        {
+          "id": "B2-30 incompatible INA scholarship",
+          "status": "PASS",
+          "detail": {
+            "error": "beca_config_no_disponible",
+            "writes": 0
+          }
+        },
+        {
+          "id": "B2-31 unlimited quota consistent",
+          "status": "PASS"
+        },
+        {
+          "id": "B2-32 last slot serialized",
+          "status": "PASS"
+        },
+        {
+          "id": "B2-33 lock contention no reservation",
+          "status": "PASS"
+        },
+        {
+          "id": "B2-34 unknown capacity closed",
+          "status": "PASS"
+        },
+        {
+          "id": "B2-35 TOEIC fallback 136730",
+          "status": "PASS"
+        },
+        {
+          "id": "B2-36 explicit TOEIC",
+          "status": "PASS"
+        },
+        {
+          "id": "B2-37 disabled TOEIC zero",
+          "status": "PASS"
+        },
+        {
+          "id": "B2-38 invalid TOEIC raw no guess",
+          "status": "PASS"
+        },
+        {
+          "id": "B2-39 dormant extras exact",
+          "status": "PASS"
+        },
+        {
+          "id": "B2-40 conflicting TOEIC aliases",
+          "status": "PASS"
+        },
+        {
+          "id": "B2-41 conflicting support amount",
+          "status": "PASS"
+        },
+        {
+          "id": "B2-42 version announced",
+          "status": "PASS"
+        },
+        {
+          "id": "B2-43 real official proforma fallback",
+          "status": "PASS",
+          "detail": {
+            "total": 1735730,
+            "net": 121000.00000000001
+          }
+        },
+        {
+          "id": "B2-44 disabled TOEIC no issuance",
+          "status": "PASS",
+          "detail": {
+            "error": "toeic_no_disponible"
+          }
+        },
+        {
+          "id": "B2-45 changed quote blocked before consecutive",
+          "status": "PASS",
+          "detail": {
+            "error": "toeic_monto_requiere_conciliacion"
+          }
+        },
+        {
+          "id": "B2-46 reconciled amount official",
+          "status": "PASS",
+          "detail": {
+            "total": 1749000
+          }
+        }
+      ]
+    },
+    "b1Browser": {
+      "suite": "Chrome with mock transport; actual extracted backend writer via local VM, simulated Sheets and Drive",
+      "total": 12,
+      "pass": 12,
+      "fail": 0,
+      "results": [
+        {
+          "id": "FE01",
+          "status": "PASS",
+          "observed": ""
+        },
+        {
+          "id": "FE02",
+          "status": "PASS",
+          "observed": ""
+        },
+        {
+          "id": "FE03",
+          "status": "PASS",
+          "observed": ""
+        },
+        {
+          "id": "FE04",
+          "status": "PASS",
+          "observed": ""
+        },
+        {
+          "id": "FE05",
+          "status": "PASS",
+          "observed": ""
+        },
+        {
+          "id": "FE06",
+          "status": "PASS",
+          "observed": ""
+        },
+        {
+          "id": "FE07",
+          "status": "PASS",
+          "observed": ""
+        },
+        {
+          "id": "FE08",
+          "status": "PASS",
+          "observed": ""
+        },
+        {
+          "id": "FE09",
+          "status": "PASS",
+          "observed": ""
+        },
+        {
+          "id": "FE10",
+          "status": "PASS",
+          "observed": ""
+        },
+        {
+          "id": "FE11",
+          "status": "PASS",
+          "observed": ""
+        },
+        {
+          "id": "FE12",
+          "status": "PASS",
+          "observed": ""
+        }
+      ],
+      "errors": []
+    },
+    "b2Browser": {
+      "suite": "actual Chrome B2, extracted backend writer via isolated Node VM, no actual data",
+      "total": 19,
+      "pass": 19,
+      "fail": 0,
+      "results": [
+        {
+          "id": "FE-B2-01",
+          "status": "PASS",
+          "observed": ""
+        },
+        {
+          "id": "FE-B2-02",
+          "status": "PASS",
+          "observed": ""
+        },
+        {
+          "id": "FE-B2-03",
+          "status": "PASS",
+          "observed": ""
+        },
+        {
+          "id": "FE-B2-04",
+          "status": "PASS",
+          "observed": ""
+        },
+        {
+          "id": "FE-B2-05",
+          "status": "PASS",
+          "observed": ""
+        },
+        {
+          "id": "FE-B2-06",
+          "status": "PASS",
+          "observed": ""
+        },
+        {
+          "id": "FE-B2-07",
+          "status": "PASS",
+          "observed": ""
+        },
+        {
+          "id": "FE-B2-08",
+          "status": "PASS",
+          "observed": ""
+        },
+        {
+          "id": "FE-B2-09",
+          "status": "PASS",
+          "observed": ""
+        },
+        {
+          "id": "FE-B2-10",
+          "status": "PASS",
+          "observed": ""
+        },
+        {
+          "id": "FE-B2-11",
+          "status": "PASS",
+          "observed": ""
+        },
+        {
+          "id": "FE-B2-12",
+          "status": "PASS",
+          "observed": ""
+        },
+        {
+          "id": "FE-B2-13",
+          "status": "PASS",
+          "observed": ""
+        },
+        {
+          "id": "FE-B2-14",
+          "status": "PASS",
+          "observed": ""
+        },
+        {
+          "id": "FE-B2-15",
+          "status": "PASS",
+          "observed": ""
+        },
+        {
+          "id": "FE-B2-16",
+          "status": "PASS",
+          "observed": ""
+        },
+        {
+          "id": "FE-B2-17",
+          "status": "PASS",
+          "observed": ""
+        },
+        {
+          "id": "FE-B2-18",
+          "status": "PASS",
+          "observed": ""
+        },
+        {
+          "id": "FE-B2-19",
+          "status": "PASS",
+          "observed": ""
+        }
+      ],
+      "errors": []
+    },
+    "annex": {
+      "suite": "Claude annex port, Puppeteer real Chrome; fixed denominator, strict hit target, TOEIC-2 always exercised and mock payload checked",
+      "expected": 31,
+      "total": 31,
+      "pass": 31,
+      "fail": 0,
+      "results": [
+        {
+          "id": "OFF-1",
+          "status": "PASS",
+          "observed": ""
+        },
+        {
+          "id": "OFF-2",
+          "status": "PASS",
+          "observed": ""
+        },
+        {
+          "id": "OFF-3",
+          "status": "PASS",
+          "observed": ""
+        },
+        {
+          "id": "OFF-4",
+          "status": "PASS",
+          "observed": "PROPIO"
+        },
+        {
+          "id": "TOEIC-1",
+          "status": "PASS",
+          "observed": ""
+        },
+        {
+          "id": "TOEIC-2",
+          "status": "PASS",
+          "observed": 0
+        },
+        {
+          "id": "MOB-390-1",
+          "status": "PASS",
+          "observed": {
+            "w": 390,
+            "sw": 390,
+            "height": 56,
+            "vh": 844,
+            "position": "sticky"
+          }
+        },
+        {
+          "id": "MOB-390-2",
+          "status": "PASS",
+          "observed": {
+            "w": 390,
+            "sw": 390,
+            "height": 56,
+            "vh": 844,
+            "position": "sticky"
+          }
+        },
+        {
+          "id": "MOB-390-3",
+          "status": "PASS",
+          "observed": {
+            "inView": true,
+            "covered": false,
+            "hit": true
+          }
+        },
+        {
+          "id": "MOB-390-4",
+          "status": "PASS",
+          "observed": {
+            "inView": true,
+            "covered": false,
+            "hit": true
+          }
+        },
+        {
+          "id": "MOB-320-1",
+          "status": "PASS",
+          "observed": {
+            "w": 320,
+            "sw": 320,
+            "height": 56,
+            "vh": 640,
+            "position": "sticky"
+          }
+        },
+        {
+          "id": "MOB-320-2",
+          "status": "PASS",
+          "observed": {
+            "w": 320,
+            "sw": 320,
+            "height": 56,
+            "vh": 640,
+            "position": "sticky"
+          }
+        },
+        {
+          "id": "MOB-320-3",
+          "status": "PASS",
+          "observed": {
+            "inView": true,
+            "covered": false,
+            "hit": true
+          }
+        },
+        {
+          "id": "MOB-320-4",
+          "status": "PASS",
+          "observed": {
+            "inView": true,
+            "covered": false,
+            "hit": true
+          }
+        },
+        {
+          "id": "A11Y-1",
+          "status": "PASS",
+          "observed": {
+            "tag": "H4",
+            "q": "Pregunta 2 de 3",
+            "live": true
+          }
+        },
+        {
+          "id": "A11Y-2",
+          "status": "PASS",
+          "observed": {
+            "tag": "H4",
+            "q": "Pregunta 2 de 3",
+            "live": true
+          }
+        },
+        {
+          "id": "GRP-1",
+          "status": "PASS",
+          "observed": "LAPTOP_319"
+        },
+        {
+          "id": "ID-1",
+          "status": "PASS",
+          "observed": "PASAPORTE"
+        },
+        {
+          "id": "P1-1",
+          "status": "PASS",
+          "observed": ""
+        },
+        {
+          "id": "P1-2",
+          "status": "PASS",
+          "observed": {
+            "step": 0,
+            "cedula": "222222222",
+            "status": null
+          }
+        },
+        {
+          "id": "P3-1",
+          "status": "PASS",
+          "observed": true
+        },
+        {
+          "id": "P3-2",
+          "status": "PASS",
+          "observed": ""
+        },
+        {
+          "id": "ENV-1",
+          "status": "PASS",
+          "observed": ""
+        },
+        {
+          "id": "ENV-2",
+          "status": "PASS",
+          "observed": 1
+        },
+        {
+          "id": "ENV-3",
+          "status": "PASS",
+          "observed": 44
+        },
+        {
+          "id": "ENV-4",
+          "status": "PASS",
+          "observed": 136730
+        },
+        {
+          "id": "ENV-5",
+          "status": "PASS",
+          "observed": "B1 versioned declaration preserved"
+        },
+        {
+          "id": "ENV-6",
+          "status": "PASS",
+          "observed": "PROPIO"
+        },
+        {
+          "id": "NAV-0",
+          "status": "PASS",
+          "observed": ""
+        },
+        {
+          "id": "NAV-1",
+          "status": "PASS",
+          "observed": ""
+        },
+        {
+          "id": "NAV-2",
+          "status": "PASS",
+          "observed": ""
+        }
+      ],
+      "errors": []
+    },
+    "regression": {
+      "suite": "regression of 33 distinct historical assertions; three screenshot duplicates not counted",
+      "total": 33,
+      "pass": 33,
+      "fail": 0,
+      "results": [
+        {
+          "id": "R01",
+          "status": "PASS",
+          "observed": ""
+        },
+        {
+          "id": "R02",
+          "status": "PASS",
+          "observed": ""
+        },
+        {
+          "id": "R03",
+          "status": "PASS",
+          "observed": ""
+        },
+        {
+          "id": "R04",
+          "status": "PASS",
+          "observed": ""
+        },
+        {
+          "id": "R05",
+          "status": "PASS",
+          "observed": ""
+        },
+        {
+          "id": "R06",
+          "status": "PASS",
+          "observed": ""
+        },
+        {
+          "id": "R07",
+          "status": "PASS",
+          "observed": ""
+        },
+        {
+          "id": "R08",
+          "status": "PASS",
+          "observed": ""
+        },
+        {
+          "id": "R09",
+          "status": "PASS",
+          "observed": ""
+        },
+        {
+          "id": "R10",
+          "status": "PASS",
+          "observed": ""
+        },
+        {
+          "id": "R11",
+          "status": "PASS",
+          "observed": ""
+        },
+        {
+          "id": "R12",
+          "status": "PASS",
+          "observed": ""
+        },
+        {
+          "id": "R13",
+          "status": "PASS",
+          "observed": ""
+        },
+        {
+          "id": "R14",
+          "status": "PASS",
+          "observed": ""
+        },
+        {
+          "id": "R15",
+          "status": "PASS",
+          "observed": ""
+        },
+        {
+          "id": "R16",
+          "status": "PASS",
+          "observed": ""
+        },
+        {
+          "id": "R17",
+          "status": "PASS",
+          "observed": ""
+        },
+        {
+          "id": "R18",
+          "status": "PASS",
+          "observed": ""
+        },
+        {
+          "id": "R19",
+          "status": "PASS",
+          "observed": ""
+        },
+        {
+          "id": "R20",
+          "status": "PASS",
+          "observed": ""
+        },
+        {
+          "id": "R21",
+          "status": "PASS",
+          "observed": ""
+        },
+        {
+          "id": "R22",
+          "status": "PASS",
+          "observed": ""
+        },
+        {
+          "id": "R23",
+          "status": "PASS",
+          "observed": ""
+        },
+        {
+          "id": "R24",
+          "status": "PASS",
+          "observed": ""
+        },
+        {
+          "id": "R25",
+          "status": "PASS",
+          "observed": ""
+        },
+        {
+          "id": "R26",
+          "status": "PASS",
+          "observed": ""
+        },
+        {
+          "id": "R27",
+          "status": "PASS",
+          "observed": ""
+        },
+        {
+          "id": "R28",
+          "status": "PASS",
+          "observed": ""
+        },
+        {
+          "id": "R29",
+          "status": "PASS",
+          "observed": ""
+        },
+        {
+          "id": "R30",
+          "status": "PASS",
+          "observed": ""
+        },
+        {
+          "id": "R31",
+          "status": "PASS",
+          "observed": ""
+        },
+        {
+          "id": "R32",
+          "status": "PASS",
+          "observed": ""
+        },
+        {
+          "id": "R33",
+          "status": "PASS",
+          "observed": ""
+        }
+      ],
+      "errors": []
+    },
+    "supplement": {
+      "suite": "targeted supplemental validation beyond Claude annex and historical checks",
+      "total": 31,
+      "pass": 31,
+      "fail": 0,
+      "results": [
+        {
+          "id": "S01",
+          "status": "PASS",
+          "observed": ""
+        },
+        {
+          "id": "S02",
+          "status": "PASS",
+          "observed": ""
+        },
+        {
+          "id": "S03",
+          "status": "PASS",
+          "observed": ""
+        },
+        {
+          "id": "S04",
+          "status": "PASS",
+          "observed": ""
+        },
+        {
+          "id": "S05",
+          "status": "PASS",
+          "observed": ""
+        },
+        {
+          "id": "S06",
+          "status": "PASS",
+          "observed": ""
+        },
+        {
+          "id": "S07",
+          "status": "PASS",
+          "observed": ""
+        },
+        {
+          "id": "S08",
+          "status": "PASS",
+          "observed": ""
+        },
+        {
+          "id": "S09",
+          "status": "PASS",
+          "observed": ""
+        },
+        {
+          "id": "S10",
+          "status": "PASS",
+          "observed": ""
+        },
+        {
+          "id": "S11",
+          "status": "PASS",
+          "observed": ""
+        },
+        {
+          "id": "S12",
+          "status": "PASS",
+          "observed": ""
+        },
+        {
+          "id": "S13",
+          "status": "PASS",
+          "observed": ""
+        },
+        {
+          "id": "S14",
+          "status": "PASS",
+          "observed": ""
+        },
+        {
+          "id": "S15",
+          "status": "PASS",
+          "observed": ""
+        },
+        {
+          "id": "S16",
+          "status": "PASS",
+          "observed": ""
+        },
+        {
+          "id": "S17",
+          "status": "PASS",
+          "observed": ""
+        },
+        {
+          "id": "S18",
+          "status": "PASS",
+          "observed": ""
+        },
+        {
+          "id": "S19",
+          "status": "PASS",
+          "observed": ""
+        },
+        {
+          "id": "S20",
+          "status": "PASS",
+          "observed": ""
+        },
+        {
+          "id": "S21",
+          "status": "PASS",
+          "observed": ""
+        },
+        {
+          "id": "S22",
+          "status": "PASS",
+          "observed": ""
+        },
+        {
+          "id": "S23",
+          "status": "PASS",
+          "observed": ""
+        },
+        {
+          "id": "S24",
+          "status": "PASS",
+          "observed": ""
+        },
+        {
+          "id": "S25",
+          "status": "PASS",
+          "observed": ""
+        },
+        {
+          "id": "S26",
+          "status": "PASS",
+          "observed": ""
+        },
+        {
+          "id": "S27",
+          "status": "PASS",
+          "observed": ""
+        },
+        {
+          "id": "S28",
+          "status": "PASS",
+          "observed": ""
+        },
+        {
+          "id": "S29",
+          "status": "PASS",
+          "observed": ""
+        },
+        {
+          "id": "S30",
+          "status": "PASS",
+          "observed": ""
+        },
+        {
+          "id": "S31",
+          "status": "PASS",
+          "observed": ""
+        }
+      ],
+      "errors": []
+    },
+    "a2": {
+      "suite": "A2 six cases with fixed 14 subcontrols; real Chrome / mock transport",
+      "expected": 14,
+      "total": 14,
+      "pass": 14,
+      "fail": 0,
+      "results": [
+        {
+          "id": "A2-1",
+          "status": "PASS",
+          "observed": {
+            "afterDelete": true,
+            "afterRetype": true
+          }
+        },
+        {
+          "id": "A2-2-cancel",
+          "status": "PASS",
+          "observed": ""
+        },
+        {
+          "id": "A2-2-confirm",
+          "status": "PASS",
+          "observed": {
+            "cedula": "900000109",
+            "photosCleared": true
+          }
+        },
+        {
+          "id": "A2-3-hyphen",
+          "status": "PASS",
+          "observed": {
+            "input": "8888-8888",
+            "actual": "88888888",
+            "expected": "88888888"
+          }
+        },
+        {
+          "id": "A2-3-space",
+          "status": "PASS",
+          "observed": {
+            "input": "8888 8888",
+            "actual": "88888888",
+            "expected": "88888888"
+          }
+        },
+        {
+          "id": "A2-3-parens",
+          "status": "PASS",
+          "observed": {
+            "input": "(8888) 8888",
+            "actual": "88888888",
+            "expected": "88888888"
+          }
+        },
+        {
+          "id": "A2-3-cr",
+          "status": "PASS",
+          "observed": {
+            "input": "+506 8888 8888",
+            "actual": "88888888",
+            "expected": "88888888"
+          }
+        },
+        {
+          "id": "A2-3-intl",
+          "status": "PASS",
+          "observed": {
+            "input": "+1 305 555 0101",
+            "actual": "13055550101",
+            "expected": "13055550101"
+          }
+        },
+        {
+          "id": "A2-3-invalid",
+          "status": "PASS",
+          "observed": ""
+        },
+        {
+          "id": "A2-4-cedula",
+          "status": "PASS",
+          "observed": {
+            "normalized": "102340567"
+          }
+        },
+        {
+          "id": "A2-4-passport",
+          "status": "PASS",
+          "observed": {
+            "normalized": "AB123456"
+          }
+        },
+        {
+          "id": "A2-5-invalid",
+          "status": "PASS",
+          "observed": ""
+        },
+        {
+          "id": "A2-5-dimex",
+          "status": "PASS",
+          "observed": ""
+        },
+        {
+          "id": "A2-6",
+          "status": "PASS",
+          "observed": ""
+        }
+      ],
+      "errors": []
+    },
+    "scanner": {
+      "suite": "real three synthetic files through DocumentCapture and mock submit",
+      "total": 2,
+      "pass": 2,
+      "fail": 0,
+      "results": [
+        {
+          "id": "DOC-1",
+          "status": "PASS",
+          "observed": ""
+        },
+        {
+          "id": "DOC-2",
+          "status": "PASS",
+          "observed": ""
+        }
+      ],
+      "errors": []
+    }
+  },
+  "initialPayload": {
+    "pass": 4,
+    "total": 5,
+    "reason": "Fixture ordinaria distinta entre bases; se corrigió usando la misma entrada, sin relajar criterio."
+  },
+  "manifest": {
+    "parent": "85e2ae54c031f69bfeedc5f6f4833c9d30ad25f8",
+    "sourceSHA256": "209d4a6c9da89ac5d882b89e6a67532f5f08f7f334011cb72e2a118d31c18b37",
+    "cssSHA256": "f08d6bd1d48ead6f13d80d9403dbd201d413abff3bd9cdf42e0f4ba44cc04b75",
+    "demoSHA256": "c0187fb419dc6e5f58e909336366c6f5b11aab1278441455b5eb86723cc8a5dd",
+    "productionFlag": false,
+    "localFlag": true,
+    "scope": "Full app; simulated fetch; test hook only in INS830B3_ON/OFF; independent demo"
+  },
+  "backendFiles": [
+    {
+      "file": "prod/01_Router.js",
+      "sha256": "8bd4b5756ccced0490a6c133bafe64cad944cd164f050fe61da6ee0933da7de5"
+    },
+    {
+      "file": "prod/02_Auth_Sesiones_Usuarios.js",
+      "sha256": "b4d2bb6f1424e4847e796fc7dd49bdffcb90f64de30ce1ba05d3d6bdd9b6efd4"
+    },
+    {
+      "file": "prod/10_Estudiantes.js",
+      "sha256": "7e6bfd60e3a20b2d690a458acd53d10b7331f1cf66d7dd2622039f80a5e3c7f6"
+    },
+    {
+      "file": "prod/14_Notas_Cierre_Certificados.js",
+      "sha256": "ca76c333c50aa5d359764ecb1192bbdd8b70491e66a3710cf1e7c18f748a5aec"
+    },
+    {
+      "file": "prod/20_Inscripcion_Ventas_Matricula.js",
+      "sha256": "6209768734ae99a83f3c3a34946bb9e151f9207fb1d08132a7f0829b5e08762e"
+    },
+    {
+      "file": "prod/47_REBECA_Core_CS21A81_A93.js",
+      "sha256": "d7b9f495a7fa22ceaf812cbc936e975cc2439ee6b6046ec6b834a888f57de0a0"
+    },
+    {
+      "file": "tests/ins830-b3/qa_b3_base.cjs",
+      "sha256": "de9a7d5c11b53c07836d8ff6b17d52329367e390301f31f5cc66e5c12279fe6a"
+    },
+    {
+      "file": "tests/ins830-b3/qa_b3_b2_regression.cjs",
+      "sha256": "b4fcadf90417919ac642c349c5eadc66e49509693273961178e20e8cf3fa119c"
+    },
+    {
+      "file": "tests/ins830-b3/qa_b3_backend.cjs",
+      "sha256": "4e040e99fc6d052bcf5c39e197b0b30cdd10b9bbb1456505cd1c58d599553439"
+    }
+  ],
+  "frontendFiles": [
+    {
+      "file": "src/inscripcion.jsx",
+      "sha256": "209d4a6c9da89ac5d882b89e6a67532f5f08f7f334011cb72e2a118d31c18b37"
+    },
+    {
+      "file": "src/ventas_data.jsx",
+      "sha256": "a971a697307ab1c2de3b2556e940a380800fd076b1bb49157dbca0e1b4893d98"
+    },
+    {
+      "file": "src/ventas_drawer.jsx",
+      "sha256": "917cb7686f160bdb6cad7fe6c9ed40ac9dfb4e2fa46436321bf803ff37d24b6a"
+    },
+    {
+      "file": "inscripcion.html",
+      "sha256": "e35580fa5ec8a4d3a210fe9a4de6c7cf5e7598b5e4e31df73fef2ceb9404b602"
+    },
+    {
+      "file": "ventas.html",
+      "sha256": "b7b10169cff3e1aaa89052d100600aead782d5499745201d0508d6048bd19eca"
+    },
+    {
+      "file": "docs/qa/inscripcion-conape-extras-wizard/scripts/build_ins830b3.cjs",
+      "sha256": "f45773eaaa7a94da95affb3093904aae03190f17eb6f9d6f2bae103213271433"
+    },
+    {
+      "file": "docs/qa/inscripcion-conape-extras-wizard/scripts/compare_ins830b3.cjs",
+      "sha256": "f3d21290003eb2c3cca43a6a24b6a2c8cbbd3af491b850d8254a2cc0cc5d60fc"
+    },
+    {
+      "file": "docs/qa/inscripcion-conape-extras-wizard/scripts/prepare_b3_regressions.cjs",
+      "sha256": "07e6b0f0aeab0e8cc9f008acd62463b2b50f0402be680bf8155fa3aad0e5ee3f"
+    },
+    {
+      "file": "docs/qa/inscripcion-conape-extras-wizard/scripts/qa_ins830b3_browser.cjs",
+      "sha256": "f7b300c45b6cfc21bb2973ec423c517adf15602788b5bb8352d82c80633a4973"
+    }
+  ],
+  "static": {
+    "backendSyntax": 9,
+    "frontendJSXCompiled": 3,
+    "productionCONAPE": false
+  },
+  "scope": "Chrome real, transporte simulado, código BE extraído en VM; contención reentrante mock, no Apps Script distribuido. No producción, merge, ACL, activación CONAPE, INS05.",
+  "limitations": [
+    "Journal y esquema requieren aprovisionamiento autorizado y validación real. No garantía ACID ni concurrencia distribuida.",
+    "OPEN ambiguo bloquea nuevas mutaciones hasta conciliación; compensación solo de efectos verificables. Pueden quedar carpetas vacías.",
+    "Privacidad directa, no ACL efectiva/heredada certificada.",
+    "Ediciones manuales y escritores externos no cubiertos; retención y acceso al diario por definir.",
+    "Activación coordina bloqueo pero no es transacción certificada; ventas no E2E. REBECA requiere nuevo contrato.",
+    "Recarga conserva UUID de sesión, pero verificación real puede bloquear reingreso ya registrado; sin consulta pública de estado.",
+    "Pruebas solapadas, no sumar como controles únicos."
+  ]
+}

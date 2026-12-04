@@ -22,11 +22,19 @@ for(const raw of [
   "setErrGuardar('Error de conexión: ' + e.message)"
 ]) must(!src.includes(raw),`raw sink removed: ${raw}`);
 
-for(const needle of ['?fn=getProspectos','?fn=getGruposDisponibles','?fn=actualizarEstatus']) must(src.includes(needle),`endpoint preserved: ${needle}`);
+for(const needle of ['?fn=getProspectos','?fn=actualizarEstatus']) must(src.includes(needle),`endpoint preserved: ${needle}`);
 must(src.includes("body: JSON.stringify({ fn: 'getProspectos', token: window.getSessionToken ? window.getSessionToken() : '', decay_pre_matricula: true })"),'getProspectos POST payload preserved');
 must(src.includes("if (MAT_DEMO) { setGrupos([]); setCargandoGrupos(false); return; }"),'demo groups fail-closed preserved');
 must(src.includes("if (MAT_DEMO) { setErrGuardar('Modo demostración: esta vista es solo lectura. No se enviaron cambios.'); return; }"),'demo save fail-closed preserved');
 must(src.includes("const previewReadOnly = React.useCallback"),'preview action boundary preserved');
 for(const state of ['showWizard','fichaProsp','verProsp','proformaProsp','conapeProsp','genProsp']) must(src.includes(`${state} && !MAT_DEMO && (`),`demo mount guard preserved: ${state}`);
+
+const entryRefs=fs.readFileSync('inscripcion.html','utf8').match(/src="src\/inscripcion\.jsx\?v=[^"]+"/g)||[];
+const definitiveEntries=['src="src/inscripcion.jsx?v=INS830-PAYMENT-R1-20261203"','src="src/inscripcion.jsx?v=INS830-R6-20261203"','src="src/inscripcion.jsx?v=INS830-RECONCILED-R10-20261203"'];
+const ins830=entryRefs.length===1&&definitiveEntries.includes(entryRefs[0]);
+const staffCatalog=src.match(/fetch\(\x60\$\{SCRIPT_URL_MAT\}\?fn=getGruposInscripcionStaff\x60, \{[\s\S]*?\n    \}\)/);
+const staffCatalogSafe=!!staffCatalog&&staffCatalog[0].includes("method: 'POST'")&&staffCatalog[0].includes("'Content-Type': 'text/plain;charset=utf-8'")&&staffCatalog[0].includes("body: JSON.stringify({ fn: 'getGruposInscripcionStaff', token: window.getSessionToken ? window.getSessionToken() : '' })")&&!src.includes('?fn=getGruposDisponibles')&&src.indexOf("if (MAT_DEMO) { setGrupos([]); setCargandoGrupos(false); return; }")<src.indexOf(staffCatalog[0]);
+const validCatalog=ins830?staffCatalogSafe:src.includes('?fn=getGruposDisponibles')&&!src.includes('?fn=getGruposInscripcionStaff');
+must(validCatalog,'staff catalog authenticated POST or historical contract, no mixed routes');
 
 if(!process.exitCode) console.log('CS21A210X PASS');

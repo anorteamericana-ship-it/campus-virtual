@@ -1,0 +1,20 @@
+const fs=require('fs'),path=require('path'),vm=require('vm'),cp=require('child_process');
+const w=path.resolve(__dirname,'../../../..'),root=path.resolve(process.env.INS_QA_OUT||path.join(require('os').tmpdir(),'campus-ins830-b1-qa')),rd=p=>fs.readFileSync(p,'utf8');fs.mkdirSync(root,{recursive:true});
+const baseline=cp.execFileSync('git',['show','0ee8a8f16fe01e611d8ef27ef778c929358f2aeb:src/inscripcion.jsx'],{cwd:w,encoding:'utf8'});
+const candidate=rd(path.join(w,'src/inscripcion.jsx'));
+const b=vm.createContext({});vm.runInContext(rd(path.join(w,'vendor/babel.js')),b);
+function pick(s,n){const ast=b.Babel.packages.parser.parse(s,{sourceType:'script',plugins:['jsx']}).program.body;for(const x of ast){if(x.type==='FunctionDeclaration'&&x.id.name===n)return s.slice(x.start,x.end);if(x.type==='VariableDeclaration'&&x.declarations.some(y=>y.id?.name===n))return s.slice(x.start,x.end);}throw Error(n);}
+const names=['INS_VERSION','INITIAL_FORM','clean','upper','cedClean','fmtMoney','conapeToeicAmount','conapeToeicAvailable','onlyDigits','CONAPE_EQUIPO_OPTIONS','conapeEquipoLabel'];
+const g={codigo:'B1-LM18-C1-0127',programa:'INA',modalidad:'INTENSIVO',toeic_disponible:true,toeic_monto:136730};
+const patch={tipo_id:'CEDULA_NACIONAL',cedula:'900000101',nombre:'PERSONA FICTICIA DEMO',correo:'demo@example.test',whatsapp:'88888888',telefono:'',grupo_tentativo:g.codigo,provincia:'San José',canton:'Coronado',distrito:'San Rafael',direccion:'FICTICIA',fecha_nac:'2000-01-01',sexo:'F',como_entero:'Google',conocimientos_previos:'DEMO',foto_ced_frente:'FICTICIO1',foto_ced_dorso:'FICTICIO2',foto_titulo:'FICTICIO3',confirm_academico:true,confirm_crediticio:true,confirm_ina:true};
+const conape={financiamiento:'CONAPE',conape_equipo:'LAPTOP_360',conape_sostenimiento:'40000',conape_toeic:true,conape_toeic_monto:136730,toeic_monto:136730,conape_resp_equipo:true,conape_resp_sost:true,conape_resp_toeic:true};
+const propio={financiamiento:'PROPIO',beca:'BECA_IMPACTA',beca_propio:'BECA_IMPACTA'};
+function payload(s,isNew,fixture,group){const i=s.indexOf('const finalDistrict = upper(form.distrito)'),j=s.indexOf("const r = await insPost('crearInscripcionPublica', payload);",i);if(i<0||j<0)throw Error('payload anchor');const ctx=vm.createContext({fixture,selectedGroup:group,becas:[{key:'BECA_IMPACTA',id:'BECA_IMPACTA',disponible:true}]});return vm.runInContext([...names,'insNormPhone','insPhonePayload','insNormTutorId',...(isNew?['INS_DECLARACIONES_VERSION']:[])].map(n=>pick(s,n)).join('\n')+'\n(()=>{const form={...INITIAL_FORM,...fixture'+(isNew?',confirm_encargado:false':'')+'};'+s.slice(i,j)+'return JSON.parse(JSON.stringify(payload));})()',ctx);}
+const cases=[];
+for(const [name,fixture] of [['PROPIO',{...patch,...propio}],['CONAPE disponible',{...patch,...conape}],['CONAPE sin TOEIC',{...patch,...conape,conape_toeic:false,conape_toeic_monto:0,toeic_monto:0}],['PROPIO menor',{...patch,...propio,fecha_nac:'2010-05-01',es_menor:true,tutor_nombre:'ENCARGADO FICTICIO',tutor_cedula:'900000000012',tutor_tel:'88888888'}]]){
+ const old=payload(baseline,false,fixture,g),now=payload(candidate,true,fixture,g);
+ const diffs=Object.keys(old).filter(k=>JSON.stringify(old[k])!==JSON.stringify(now[k])),added=Object.keys(now).filter(k=>!Object.hasOwn(old,k)),removed=Object.keys(old).filter(k=>!Object.hasOwn(now,k));
+ cases.push({name,before:Object.keys(old).length,after:Object.keys(now).length,diffs,added,removed,pass:Object.keys(old).length===41&&Object.keys(now).length===42&&!diffs.length&&!removed.length&&added.length===1&&added[0]==='confirmaciones_inscripcion'&&now.confirmaciones_inscripcion.version==='INS830-B1-20261202-v1'});
+}
+const result={base:'0ee8a8f16fe01e611d8ef27ef778c929358f2aeb',cases,total:cases.length,pass:cases.filter(c=>c.pass).length,scope:'exact source payload comparison; one intentional additional field, legacy values preserved'};
+fs.writeFileSync(path.join(root,'INS830B1_PAYLOAD_RESULT.json'),JSON.stringify(result,null,2));console.log(JSON.stringify(result));if(result.pass!==result.total)process.exitCode=1;

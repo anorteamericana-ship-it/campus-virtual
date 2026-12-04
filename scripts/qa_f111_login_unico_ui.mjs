@@ -43,18 +43,13 @@ assert(!enrollment.includes("missing.push('clave mínima de 6 caracteres')"),
   'El avance de matrícula no debe exigir contraseña');
 assert(!enrollment.includes("La que acabás de elegir"),
   'El comprobante no debe afirmar que el estudiante ya tiene una clave');
-assert(enrollment.includes('delete payload.clave'),
+assert(enrollment.includes('delete payload.clave;') && enrollment.includes('delete payload.claveConf;'),
   'El request de inscripción debe eliminar cualquier contraseña arrastrada por datos previos');
-const legacyEnrollmentEntry='src/inscripcion.jsx?v=F111LOGINUNICO20261015"';
-const noCtaEnrollmentEntry='src/inscripcion.jsx?v=INS830-EMERGENCY-NOCTA-20261203"';
-const compatEnrollmentEntry='src/inscripcion.jsx?v=INS830-COMPAT-CONAPE-20261203"';
-if(enrollmentHtml.includes(compatEnrollmentEntry)){
-  assert(!enrollment.includes('Contactar a Admisiones'),'No volver a introducir CTA de Admisiones');
-  assert(enrollment.includes('Actualizar horarios')&&enrollment.includes('reloadGroups'),'Conservar recuperación de carga de horarios');
-}
-assert(enrollmentHtml.includes(legacyEnrollmentEntry)||enrollmentHtml.includes(noCtaEnrollmentEntry)||enrollmentHtml.includes(compatEnrollmentEntry),
-  'Invalidar cache del formulario sin contraseña');
-if(enrollmentHtml.includes(noCtaEnrollmentEntry)){
+const refs=enrollmentHtml.match(/src="src\/inscripcion\.jsx\?v=[^"]+"/g)||[];
+const approvedEntries=['src="src/inscripcion.jsx?v=F111LOGINUNICO20261015"','src="src/inscripcion.jsx?v=INS830-PAYMENT-R1-20261203"','src="src/inscripcion.jsx?v=INS830-EMERGENCY-NOCTA-20261203"','src="src/inscripcion.jsx?v=INS830-R6-20261203"','src="src/inscripcion.jsx?v=INS830-RECONCILED-R10-20261203"'];
+assert(refs.length===1 && approvedEntries.includes(refs[0]),'Un único entrypoint de inscripción con caché aprobado');
+assert(approvedEntries.some(entry=>enrollmentHtml.includes(entry)), 'Invalidar cache del formulario sin contraseña');
+if(refs[0]!==approvedEntries[0]){
   assert(!enrollment.includes('Contactar a Admisiones'),'No volver a introducir CTA de Admisiones');
   assert(enrollment.includes('Reintentar'),'Conservar recuperación de carga');
 }

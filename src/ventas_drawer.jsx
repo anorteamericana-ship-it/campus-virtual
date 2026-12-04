@@ -439,7 +439,7 @@ function CobrarModal({ detalle, asesor, demo, onClose, onSuccess, onError }) {
     try {
       const r = demo
         ? (await sleep(900), { ok: true, codigo: 'C' + (17500 + Math.floor(Math.random()*400)), conape_sync: true })
-        : await window.cobrarMatriculaProspecto(detalle.cedula, grupo, monto.trim(), comprobante.trim(), asesor);
+        : await window.cobrarMatriculaProspecto(detalle.cedula, grupo, monto.trim(), comprobante.trim(), asesor, detalle.prospecto_ref || '');
       setLoading(false);
       if (r && r.ok) onSuccess({ ...r, grupo, etapa: 'ACTIVO' });
       else { setErr(vxSafeUserError(r && r.error, 'No se pudo registrar el cobro. Intentá de nuevo.', 'cobrar_matricula')); }
@@ -490,7 +490,7 @@ function ActivarModal({ detalle, asesor, demo, onClose, onSuccess }) {
     try {
       const r = demo
         ? (await sleep(900), { ok: true, codigo: 'C' + (17500 + Math.floor(Math.random()*400)), conape_sync: Math.random() > 0.4 })
-        : await window.activarEstudiante(detalle.cedula, grupo, asesor);
+        : await window.activarEstudiante(detalle.cedula, grupo, asesor, detalle.prospecto_ref || '');
       setLoading(false);
       if (r && r.ok) onSuccess({ ...r, grupo, etapa: 'ACTIVO' });
       else setErr(vxSafeUserError(r && r.error, 'No se pudo activar. Intentá de nuevo.', 'activar_estudiante'));
@@ -761,6 +761,7 @@ function CancelarProspectoModal({ detalle, usuario, onClose, onCancelado, onToas
     try {
       const res = await window.cancelarProspecto({
         cedula: detalle.cedula,
+        prospecto_ref: detalle.prospecto_ref || '',
         cancelado_por: (usuario && usuario.nombre) || '',
         motivo: motivo.trim(),
       });
@@ -1032,7 +1033,7 @@ function ProspectoDrawer({ cedula, seed, asesor, usuario, demo, esSuperadmin, on
     if (!window.confirm(`¿Confirmás ${decision === 'APROBADA' ? 'APROBAR' : 'RECHAZAR'} la beca?`)) return;
     try {
       const r = demo ? { ok: true }
-        : await window.aprobarBecaProspecto(detalle.cedula, decision, asesor);
+        : await window.aprobarBecaProspecto(detalle.cedula, decision, asesor, detalle.prospecto_ref || '');
       if (r && r.ok) {
         setDetalle(d => ({ ...d, beca_estado: decision }));
         onChanged && onChanged({ cedula: detalle.cedula, beca_estado: decision });

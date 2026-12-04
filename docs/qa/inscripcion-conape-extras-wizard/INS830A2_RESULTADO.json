@@ -1,0 +1,1125 @@
+{
+  "phase": "INS830-A2",
+  "parent": "7802955abf875a82ce45d1e6461a0c8737ef93d1",
+  "baseMain": "97ab90707b329ebb26d3f48429eccca3e7473875",
+  "findings": [
+    {
+      "id": "R2-01",
+      "status": "PASS_FRONTEND",
+      "checks": [
+        "A2-1",
+        "A2-2-cancel",
+        "A2-2-confirm"
+      ]
+    },
+    {
+      "id": "R2-02",
+      "status": "PASS_FRONTEND",
+      "checks": [
+        "A2-3-hyphen",
+        "A2-3-space",
+        "A2-3-parens",
+        "A2-3-cr",
+        "A2-3-invalid",
+        "A2-4-cedula",
+        "A2-4-passport"
+      ]
+    },
+    {
+      "id": "R2-03",
+      "status": "PASS_FRONTEND",
+      "checks": [
+        "A2-3-cr",
+        "A2-3-intl"
+      ]
+    },
+    {
+      "id": "R2-04",
+      "status": "PASS_FRONTEND",
+      "checks": [
+        "A2-5-dimex",
+        "A2-5-invalid"
+      ]
+    },
+    {
+      "id": "R2-05",
+      "status": "PASS_FRONTEND",
+      "checks": [
+        "A2-6"
+      ]
+    }
+  ],
+  "suites": {
+    "a2": {
+      "suite": "A2 six cases with fixed 14 subcontrols; real Chrome / mock transport",
+      "expected": 14,
+      "total": 14,
+      "pass": 14,
+      "fail": 0,
+      "results": [
+        {
+          "id": "A2-1",
+          "status": "PASS",
+          "observed": {
+            "afterDelete": true,
+            "afterRetype": true
+          }
+        },
+        {
+          "id": "A2-2-cancel",
+          "status": "PASS",
+          "observed": ""
+        },
+        {
+          "id": "A2-2-confirm",
+          "status": "PASS",
+          "observed": {
+            "cedula": "900000109",
+            "photosCleared": true
+          }
+        },
+        {
+          "id": "A2-3-hyphen",
+          "status": "PASS",
+          "observed": {
+            "input": "8888-8888",
+            "actual": "88888888",
+            "expected": "88888888"
+          }
+        },
+        {
+          "id": "A2-3-space",
+          "status": "PASS",
+          "observed": {
+            "input": "8888 8888",
+            "actual": "88888888",
+            "expected": "88888888"
+          }
+        },
+        {
+          "id": "A2-3-parens",
+          "status": "PASS",
+          "observed": {
+            "input": "(8888) 8888",
+            "actual": "88888888",
+            "expected": "88888888"
+          }
+        },
+        {
+          "id": "A2-3-cr",
+          "status": "PASS",
+          "observed": {
+            "input": "+506 8888 8888",
+            "actual": "88888888",
+            "expected": "88888888"
+          }
+        },
+        {
+          "id": "A2-3-intl",
+          "status": "PASS",
+          "observed": {
+            "input": "+1 305 555 0101",
+            "actual": "13055550101",
+            "expected": "13055550101"
+          }
+        },
+        {
+          "id": "A2-3-invalid",
+          "status": "PASS",
+          "observed": ""
+        },
+        {
+          "id": "A2-4-cedula",
+          "status": "PASS",
+          "observed": {
+            "normalized": "102340567"
+          }
+        },
+        {
+          "id": "A2-4-passport",
+          "status": "PASS",
+          "observed": {
+            "normalized": "AB123456"
+          }
+        },
+        {
+          "id": "A2-5-invalid",
+          "status": "PASS",
+          "observed": ""
+        },
+        {
+          "id": "A2-5-dimex",
+          "status": "PASS",
+          "observed": ""
+        },
+        {
+          "id": "A2-6",
+          "status": "PASS",
+          "observed": ""
+        }
+      ],
+      "errors": []
+    },
+    "annex": {
+      "suite": "Claude annex port, Puppeteer real Chrome; fixed denominator, strict hit target, TOEIC-2 always exercised and mock payload checked",
+      "expected": 31,
+      "total": 31,
+      "pass": 30,
+      "fail": 1,
+      "results": [
+        {
+          "id": "OFF-1",
+          "status": "PASS",
+          "observed": ""
+        },
+        {
+          "id": "OFF-2",
+          "status": "PASS",
+          "observed": ""
+        },
+        {
+          "id": "OFF-3",
+          "status": "PASS",
+          "observed": ""
+        },
+        {
+          "id": "OFF-4",
+          "status": "PASS",
+          "observed": "PROPIO"
+        },
+        {
+          "id": "TOEIC-1",
+          "status": "PASS",
+          "observed": ""
+        },
+        {
+          "id": "TOEIC-2",
+          "status": "PASS",
+          "observed": 0
+        },
+        {
+          "id": "MOB-390-1",
+          "status": "PASS",
+          "observed": {
+            "w": 390,
+            "sw": 390,
+            "height": 56,
+            "vh": 844,
+            "position": "sticky"
+          }
+        },
+        {
+          "id": "MOB-390-2",
+          "status": "PASS",
+          "observed": {
+            "w": 390,
+            "sw": 390,
+            "height": 56,
+            "vh": 844,
+            "position": "sticky"
+          }
+        },
+        {
+          "id": "MOB-390-3",
+          "status": "PASS",
+          "observed": {
+            "inView": true,
+            "covered": false,
+            "hit": true
+          }
+        },
+        {
+          "id": "MOB-390-4",
+          "status": "PASS",
+          "observed": {
+            "inView": true,
+            "covered": false,
+            "hit": true
+          }
+        },
+        {
+          "id": "MOB-320-1",
+          "status": "PASS",
+          "observed": {
+            "w": 320,
+            "sw": 320,
+            "height": 56,
+            "vh": 640,
+            "position": "sticky"
+          }
+        },
+        {
+          "id": "MOB-320-2",
+          "status": "PASS",
+          "observed": {
+            "w": 320,
+            "sw": 320,
+            "height": 56,
+            "vh": 640,
+            "position": "sticky"
+          }
+        },
+        {
+          "id": "MOB-320-3",
+          "status": "PASS",
+          "observed": {
+            "inView": true,
+            "covered": false,
+            "hit": true
+          }
+        },
+        {
+          "id": "MOB-320-4",
+          "status": "PASS",
+          "observed": {
+            "inView": true,
+            "covered": false,
+            "hit": true
+          }
+        },
+        {
+          "id": "A11Y-1",
+          "status": "PASS",
+          "observed": {
+            "tag": "H4",
+            "q": "Pregunta 2 de 3",
+            "live": true
+          }
+        },
+        {
+          "id": "A11Y-2",
+          "status": "PASS",
+          "observed": {
+            "tag": "H4",
+            "q": "Pregunta 2 de 3",
+            "live": true
+          }
+        },
+        {
+          "id": "GRP-1",
+          "status": "PASS",
+          "observed": "LAPTOP_319"
+        },
+        {
+          "id": "ID-1",
+          "status": "PASS",
+          "observed": "PASAPORTE"
+        },
+        {
+          "id": "P1-1",
+          "status": "PASS",
+          "observed": ""
+        },
+        {
+          "id": "P1-2",
+          "status": "PASS",
+          "observed": {
+            "step": 0,
+            "cedula": "222222222",
+            "status": null
+          }
+        },
+        {
+          "id": "P3-1",
+          "status": "PASS",
+          "observed": true
+        },
+        {
+          "id": "P3-2",
+          "status": "PASS",
+          "observed": ""
+        },
+        {
+          "id": "ENV-1",
+          "status": "PASS",
+          "observed": ""
+        },
+        {
+          "id": "ENV-2",
+          "status": "PASS",
+          "observed": 1
+        },
+        {
+          "id": "ENV-3",
+          "status": "PASS",
+          "observed": 42
+        },
+        {
+          "id": "ENV-4",
+          "status": "PASS",
+          "observed": 136730
+        },
+        {
+          "id": "ENV-5",
+          "status": "FAIL",
+          "observed": "pendiente Bloque B, evidencia de consentimiento no viaja"
+        },
+        {
+          "id": "ENV-6",
+          "status": "PASS",
+          "observed": "PROPIO"
+        },
+        {
+          "id": "NAV-0",
+          "status": "PASS",
+          "observed": ""
+        },
+        {
+          "id": "NAV-1",
+          "status": "PASS",
+          "observed": ""
+        },
+        {
+          "id": "NAV-2",
+          "status": "PASS",
+          "observed": ""
+        }
+      ],
+      "errors": []
+    },
+    "regression": {
+      "suite": "regression of 33 distinct historical assertions; three screenshot duplicates not counted",
+      "total": 33,
+      "pass": 33,
+      "fail": 0,
+      "results": [
+        {
+          "id": "R01",
+          "status": "PASS",
+          "observed": ""
+        },
+        {
+          "id": "R02",
+          "status": "PASS",
+          "observed": ""
+        },
+        {
+          "id": "R03",
+          "status": "PASS",
+          "observed": ""
+        },
+        {
+          "id": "R04",
+          "status": "PASS",
+          "observed": ""
+        },
+        {
+          "id": "R05",
+          "status": "PASS",
+          "observed": ""
+        },
+        {
+          "id": "R06",
+          "status": "PASS",
+          "observed": ""
+        },
+        {
+          "id": "R07",
+          "status": "PASS",
+          "observed": ""
+        },
+        {
+          "id": "R08",
+          "status": "PASS",
+          "observed": ""
+        },
+        {
+          "id": "R09",
+          "status": "PASS",
+          "observed": ""
+        },
+        {
+          "id": "R10",
+          "status": "PASS",
+          "observed": ""
+        },
+        {
+          "id": "R11",
+          "status": "PASS",
+          "observed": ""
+        },
+        {
+          "id": "R12",
+          "status": "PASS",
+          "observed": ""
+        },
+        {
+          "id": "R13",
+          "status": "PASS",
+          "observed": ""
+        },
+        {
+          "id": "R14",
+          "status": "PASS",
+          "observed": ""
+        },
+        {
+          "id": "R15",
+          "status": "PASS",
+          "observed": ""
+        },
+        {
+          "id": "R16",
+          "status": "PASS",
+          "observed": ""
+        },
+        {
+          "id": "R17",
+          "status": "PASS",
+          "observed": ""
+        },
+        {
+          "id": "R18",
+          "status": "PASS",
+          "observed": ""
+        },
+        {
+          "id": "R19",
+          "status": "PASS",
+          "observed": ""
+        },
+        {
+          "id": "R20",
+          "status": "PASS",
+          "observed": ""
+        },
+        {
+          "id": "R21",
+          "status": "PASS",
+          "observed": ""
+        },
+        {
+          "id": "R22",
+          "status": "PASS",
+          "observed": ""
+        },
+        {
+          "id": "R23",
+          "status": "PASS",
+          "observed": ""
+        },
+        {
+          "id": "R24",
+          "status": "PASS",
+          "observed": ""
+        },
+        {
+          "id": "R25",
+          "status": "PASS",
+          "observed": ""
+        },
+        {
+          "id": "R26",
+          "status": "PASS",
+          "observed": ""
+        },
+        {
+          "id": "R27",
+          "status": "PASS",
+          "observed": ""
+        },
+        {
+          "id": "R28",
+          "status": "PASS",
+          "observed": ""
+        },
+        {
+          "id": "R29",
+          "status": "PASS",
+          "observed": ""
+        },
+        {
+          "id": "R30",
+          "status": "PASS",
+          "observed": ""
+        },
+        {
+          "id": "R31",
+          "status": "PASS",
+          "observed": ""
+        },
+        {
+          "id": "R32",
+          "status": "PASS",
+          "observed": ""
+        },
+        {
+          "id": "R33",
+          "status": "PASS",
+          "observed": ""
+        }
+      ],
+      "errors": []
+    },
+    "supplement": {
+      "suite": "targeted supplemental validation beyond Claude annex and historical checks",
+      "total": 31,
+      "pass": 31,
+      "fail": 0,
+      "results": [
+        {
+          "id": "S01",
+          "status": "PASS",
+          "observed": ""
+        },
+        {
+          "id": "S02",
+          "status": "PASS",
+          "observed": ""
+        },
+        {
+          "id": "S03",
+          "status": "PASS",
+          "observed": ""
+        },
+        {
+          "id": "S04",
+          "status": "PASS",
+          "observed": ""
+        },
+        {
+          "id": "S05",
+          "status": "PASS",
+          "observed": ""
+        },
+        {
+          "id": "S06",
+          "status": "PASS",
+          "observed": ""
+        },
+        {
+          "id": "S07",
+          "status": "PASS",
+          "observed": ""
+        },
+        {
+          "id": "S08",
+          "status": "PASS",
+          "observed": ""
+        },
+        {
+          "id": "S09",
+          "status": "PASS",
+          "observed": ""
+        },
+        {
+          "id": "S10",
+          "status": "PASS",
+          "observed": ""
+        },
+        {
+          "id": "S11",
+          "status": "PASS",
+          "observed": ""
+        },
+        {
+          "id": "S12",
+          "status": "PASS",
+          "observed": ""
+        },
+        {
+          "id": "S13",
+          "status": "PASS",
+          "observed": ""
+        },
+        {
+          "id": "S14",
+          "status": "PASS",
+          "observed": ""
+        },
+        {
+          "id": "S15",
+          "status": "PASS",
+          "observed": ""
+        },
+        {
+          "id": "S16",
+          "status": "PASS",
+          "observed": ""
+        },
+        {
+          "id": "S17",
+          "status": "PASS",
+          "observed": ""
+        },
+        {
+          "id": "S18",
+          "status": "PASS",
+          "observed": ""
+        },
+        {
+          "id": "S19",
+          "status": "PASS",
+          "observed": ""
+        },
+        {
+          "id": "S20",
+          "status": "PASS",
+          "observed": ""
+        },
+        {
+          "id": "S21",
+          "status": "PASS",
+          "observed": ""
+        },
+        {
+          "id": "S22",
+          "status": "PASS",
+          "observed": ""
+        },
+        {
+          "id": "S23",
+          "status": "PASS",
+          "observed": ""
+        },
+        {
+          "id": "S24",
+          "status": "PASS",
+          "observed": ""
+        },
+        {
+          "id": "S25",
+          "status": "PASS",
+          "observed": ""
+        },
+        {
+          "id": "S26",
+          "status": "PASS",
+          "observed": ""
+        },
+        {
+          "id": "S27",
+          "status": "PASS",
+          "observed": ""
+        },
+        {
+          "id": "S28",
+          "status": "PASS",
+          "observed": ""
+        },
+        {
+          "id": "S29",
+          "status": "PASS",
+          "observed": ""
+        },
+        {
+          "id": "S30",
+          "status": "PASS",
+          "observed": ""
+        },
+        {
+          "id": "S31",
+          "status": "PASS",
+          "observed": ""
+        }
+      ],
+      "errors": []
+    },
+    "timers": {
+      "suite": "real wall-time AbortController in Chrome, delayed mock 100 seconds, no external request",
+      "total": 2,
+      "pass": 2,
+      "fail": 0,
+      "results": [
+        {
+          "id": "T01",
+          "status": "PASS",
+          "observed": {
+            "ms": 45172
+          }
+        },
+        {
+          "id": "T02",
+          "status": "PASS",
+          "observed": {
+            "ms": 90051
+          }
+        }
+      ],
+      "errors": []
+    },
+    "scanner": {
+      "suite": "real three synthetic files through DocumentCapture and mock submit",
+      "total": 2,
+      "pass": 2,
+      "fail": 0,
+      "results": [
+        {
+          "id": "DOC-1",
+          "status": "PASS",
+          "observed": ""
+        },
+        {
+          "id": "DOC-2",
+          "status": "PASS",
+          "observed": ""
+        }
+      ],
+      "errors": []
+    },
+    "payload": {
+      "base": "7802955",
+      "cases": [
+        {
+          "name": "CONAPE disponible",
+          "fields": 41,
+          "differences": [],
+          "changes": {},
+          "pass": true
+        },
+        {
+          "name": "PROPIO Impacta",
+          "fields": 41,
+          "differences": [],
+          "changes": {},
+          "pass": true
+        },
+        {
+          "name": "CONAPE sin TOEIC",
+          "fields": 41,
+          "differences": [],
+          "changes": {},
+          "pass": true
+        },
+        {
+          "name": "WhatsApp con guion",
+          "fields": 41,
+          "differences": [
+            "whatsapp"
+          ],
+          "changes": {
+            "whatsapp": {
+              "before": "8888-8888",
+              "after": "88888888"
+            }
+          },
+          "pass": true
+        },
+        {
+          "name": "Telefonos formateados",
+          "fields": 41,
+          "differences": [
+            "telefono",
+            "tutor_tel",
+            "whatsapp"
+          ],
+          "changes": {
+            "telefono": {
+              "before": "+1 305 555 0101",
+              "after": "13055550101"
+            },
+            "tutor_tel": {
+              "before": "+506 8777.7777",
+              "after": "87777777"
+            },
+            "whatsapp": {
+              "before": "+506 8888 8888",
+              "after": "88888888"
+            }
+          },
+          "pass": true
+        }
+      ],
+      "total": 5,
+      "pass": 5,
+      "scope": "source payload extraction with same synthetic inputs; no live calls"
+    },
+    "captures": {
+      "total": 16,
+      "expected": 16,
+      "captures": [
+        {
+          "file": "OFF_PASO1_320.png",
+          "width": 320,
+          "height": 640,
+          "scrollWidth": 320,
+          "step": "PASO 1",
+          "selection": null,
+          "bar": null,
+          "target": true,
+          "pngWidth": 320,
+          "pngHeight": 1754,
+          "bytes": 114319,
+          "sha256": "c82769fe8fbe3153753927cbae08aa0430f945cd3b18d309285ca30580c274ed"
+        },
+        {
+          "file": "OFF_PASO5_320.png",
+          "width": 320,
+          "height": 640,
+          "scrollWidth": 320,
+          "step": "PASO 5",
+          "selection": null,
+          "bar": null,
+          "target": true,
+          "pngWidth": 320,
+          "pngHeight": 1823,
+          "bytes": 110048,
+          "sha256": "c18a7c11179e1f61bb060dbff7b1bbae6f434861355379beadb2de5fe305b2cf"
+        },
+        {
+          "file": "ON_CONAPE_P1_320.png",
+          "width": 320,
+          "height": 640,
+          "scrollWidth": 320,
+          "step": "PASO 4",
+          "selection": "Pregunta 1 de 3",
+          "bar": 56,
+          "target": true,
+          "pngWidth": 320,
+          "pngHeight": 3067,
+          "bytes": 268122,
+          "sha256": "963e0baddf7db8049e88db70049b95e46882a1d2891a6f5d131b56d92015742b"
+        },
+        {
+          "file": "ON_CONAPE_RESUMEN_320.png",
+          "width": 320,
+          "height": 640,
+          "scrollWidth": 320,
+          "step": "PASO 4",
+          "selection": null,
+          "bar": 56,
+          "target": true,
+          "pngWidth": 320,
+          "pngHeight": 2568,
+          "bytes": 186750,
+          "sha256": "f7daea7dfc95a5a3e20157ab3934946623a7b7510d8b051978a5b11ce601fe8c"
+        },
+        {
+          "file": "OFF_PASO1_390.png",
+          "width": 390,
+          "height": 844,
+          "scrollWidth": 390,
+          "step": "PASO 1",
+          "selection": null,
+          "bar": null,
+          "target": true,
+          "pngWidth": 390,
+          "pngHeight": 1505,
+          "bytes": 112413,
+          "sha256": "01a54e039799c5aadae9edf7e790eeea04b127f6ff490bec6312ea2a78f78381"
+        },
+        {
+          "file": "OFF_PASO5_390.png",
+          "width": 390,
+          "height": 844,
+          "scrollWidth": 390,
+          "step": "PASO 5",
+          "selection": null,
+          "bar": null,
+          "target": true,
+          "pngWidth": 390,
+          "pngHeight": 1710,
+          "bytes": 114623,
+          "sha256": "c1272aadc7d9a73f4254aed5b21e2a1312a09edcc2544a7d94589207ffd398ba"
+        },
+        {
+          "file": "ON_CONAPE_P1_390.png",
+          "width": 390,
+          "height": 844,
+          "scrollWidth": 390,
+          "step": "PASO 4",
+          "selection": "Pregunta 1 de 3",
+          "bar": 56,
+          "target": true,
+          "pngWidth": 390,
+          "pngHeight": 2855,
+          "bytes": 284277,
+          "sha256": "b29d25a741ee6d7add1d6ce0b10f26f090c1c0509261d0989b1d56b9d20414c0"
+        },
+        {
+          "file": "ON_CONAPE_RESUMEN_390.png",
+          "width": 390,
+          "height": 844,
+          "scrollWidth": 390,
+          "step": "PASO 4",
+          "selection": null,
+          "bar": 56,
+          "target": true,
+          "pngWidth": 390,
+          "pngHeight": 2380,
+          "bytes": 195849,
+          "sha256": "b7ae9b6efacbff602357d89479b8344db75cbc069c1ac03529d95da5f61244e6"
+        },
+        {
+          "file": "OFF_PASO1_768.png",
+          "width": 768,
+          "height": 1024,
+          "scrollWidth": 768,
+          "step": "PASO 1",
+          "selection": null,
+          "bar": null,
+          "target": true,
+          "pngWidth": 768,
+          "pngHeight": 1302,
+          "bytes": 152310,
+          "sha256": "e04fa38e385bf66b2ed9f6a88a1694cda433d899c9629646686e60cf97392ea6"
+        },
+        {
+          "file": "OFF_PASO5_768.png",
+          "width": 768,
+          "height": 1024,
+          "scrollWidth": 768,
+          "step": "PASO 5",
+          "selection": null,
+          "bar": null,
+          "target": true,
+          "pngWidth": 768,
+          "pngHeight": 1387,
+          "bytes": 151564,
+          "sha256": "ac7b7ab8949f1d1af2f8fdaad26b233a03f6a35d8657e78b4c6b47ff1249c173"
+        },
+        {
+          "file": "ON_CONAPE_P1_768.png",
+          "width": 768,
+          "height": 1024,
+          "scrollWidth": 768,
+          "step": "PASO 4",
+          "selection": "Pregunta 1 de 3",
+          "bar": 190.78125,
+          "target": true,
+          "pngWidth": 768,
+          "pngHeight": 2291,
+          "bytes": 336262,
+          "sha256": "cd5ec74a835ef602589be902d3927c3caa97c3716c65a3335e959e54ed9ce044"
+        },
+        {
+          "file": "ON_CONAPE_RESUMEN_768.png",
+          "width": 768,
+          "height": 1024,
+          "scrollWidth": 768,
+          "step": "PASO 4",
+          "selection": null,
+          "bar": 190.78125,
+          "target": true,
+          "pngWidth": 768,
+          "pngHeight": 2002,
+          "bytes": 272546,
+          "sha256": "b786dddf0b7d4206d57779961747a90069ab5e451737806190f5cb189dc50cf3"
+        },
+        {
+          "file": "OFF_PASO1_1280.png",
+          "width": 1280,
+          "height": 1000,
+          "scrollWidth": 1280,
+          "step": "PASO 1",
+          "selection": null,
+          "bar": null,
+          "target": true,
+          "pngWidth": 1280,
+          "pngHeight": 1109,
+          "bytes": 168686,
+          "sha256": "87d4faa184786b12da71cf2333dee19716c3257685af0e42110b509fc60cf063"
+        },
+        {
+          "file": "OFF_PASO5_1280.png",
+          "width": 1280,
+          "height": 1000,
+          "scrollWidth": 1280,
+          "step": "PASO 5",
+          "selection": null,
+          "bar": null,
+          "target": true,
+          "pngWidth": 1280,
+          "pngHeight": 1259,
+          "bytes": 141171,
+          "sha256": "a6c7ffa3c6e4531074e9fb20f8c0c5710b4b051d5c77169241f4ea1ffb1e2f42"
+        },
+        {
+          "file": "ON_CONAPE_P1_1280.png",
+          "width": 1280,
+          "height": 1000,
+          "scrollWidth": 1280,
+          "step": "PASO 4",
+          "selection": "Pregunta 1 de 3",
+          "bar": 190.78125,
+          "target": true,
+          "pngWidth": 1280,
+          "pngHeight": 1952,
+          "bytes": 336815,
+          "sha256": "61d7bfa7b13e5d955846c800dad6bbf2464e9a7070209568a27b8fd11de4c334"
+        },
+        {
+          "file": "ON_CONAPE_RESUMEN_1280.png",
+          "width": 1280,
+          "height": 1000,
+          "scrollWidth": 1280,
+          "step": "PASO 4",
+          "selection": null,
+          "bar": 190.78125,
+          "target": true,
+          "pngWidth": 1280,
+          "pngHeight": 1663,
+          "bytes": 258123,
+          "sha256": "2ae15e08e135b734b68aafce675efd0107825db58f27c05cc9934bc9e48c827e"
+        }
+      ],
+      "scope": "actual Puppeteer viewport, full-page screenshots; OFF for steps 1/5, ON for wizard only; no real data"
+    }
+  },
+  "manifest": {
+    "parent": "7802955abf875a82ce45d1e6461a0c8737ef93d1",
+    "sourceSHA256": "bead4f9ca51f2b9020c52b1e01eeb0d67cbdd6d5de06b5ef934d7c80edb6abc0",
+    "cssSHA256": "f08d6bd1d48ead6f13d80d9403dbd201d413abff3bd9cdf42e0f4ba44cc04b75",
+    "demoSHA256": "df7d2f4f2ae1f7007d09225a4a925642edbf36df773dba49cd7e2777fa5b6159",
+    "productionFlag": false,
+    "localFlag": true,
+    "scope": "Full app; simulated fetch; test hook only in INS830A_ON/OFF; independent demo"
+  },
+  "sourceSHA256": {
+    "jsx": "bead4f9ca51f2b9020c52b1e01eeb0d67cbdd6d5de06b5ef934d7c80edb6abc0",
+    "css": "f08d6bd1d48ead6f13d80d9403dbd201d413abff3bd9cdf42e0f4ba44cc04b75",
+    "html": "2c91115917f50ceec47c02fdf3a7f7044cfade209cba343c9581f75ca8c52800"
+  },
+  "scripts": [
+    {
+      "name": "build_ins830a.cjs",
+      "sha256": "2a46ea854c0925b7528441b269239a260cd6e23861fec30c7d611464d65ce542"
+    },
+    {
+      "name": "compare_ins830a2.cjs",
+      "sha256": "c3ce5d2d525fad67545b0a6b20ed76e3b73592d06906e7723ae1e01fc217754c"
+    },
+    {
+      "name": "qa_ins830a2.cjs",
+      "sha256": "602b224145d7945b4a5c0ab23685f31c446e6c785200a192fb9fe8dbdfa6c378"
+    },
+    {
+      "name": "qa_ins830a_capture.cjs",
+      "sha256": "42968464ae246f76ba25e1ad7eda6180eb8bfea1dfb9e2791de8e8a3e9daca75"
+    },
+    {
+      "name": "qa_ins830a_claude.cjs",
+      "sha256": "dd11a8304f2b7a7556cedba7bf416316ec9e0944bf46d90da2bfc1729ad98860"
+    },
+    {
+      "name": "qa_ins830a_regression.cjs",
+      "sha256": "f1e40d8b933f96fcf9a80dd10bc2b6265386a0c9053ad2965a81061717ae172f"
+    },
+    {
+      "name": "qa_ins830a_scan.cjs",
+      "sha256": "7646676c34ec2378c7e86ee35d0cc389d10143490a76895ee90ac296da474c19"
+    },
+    {
+      "name": "qa_ins830a_supplement.cjs",
+      "sha256": "1a958e14afbe0f150e3144baacff0287fb2df730742c74c3dffd4124ce5cdc45"
+    },
+    {
+      "name": "qa_ins830a_timer.cjs",
+      "sha256": "2f7299b76683e6c48963140c2c4f92948803f82f70f306ba1f60cccefeb8a0c6"
+    },
+    {
+      "name": "run_ins830a2.cjs",
+      "sha256": "998c9a38d0ef3116bfb3954677bbe57ba3b26658b7c71bb6d38753e0e6c44a2c"
+    }
+  ],
+  "scope": "Chrome real con backend simulado; no producción ni datos reales",
+  "notes": [
+    "ENV-5 único FAIL esperado; consentimiento y controles de servidor pendientes Bloque B.",
+    "Edad mínima 12 sin cambios, pendiente decisión institucional.",
+    "S14 adaptado: requiere preservar nombre y documentos mientras se edita la identificación; no repetir borrado anterior.",
+    "No se suman suites con controles solapados como si fueran únicos.",
+    "Payload 41 campos, solo cambios esperados en teléfonos de fixtures formateados. A2 usa fotos sintéticas en estado; scanner separado usa tres PNG ficticios reales.",
+    "Se actualizó la versión de caché de HTML para que se sirva el JSX A2. Capturas anteriores se conservan en el commit padre; el JSON A histórico no certifica el nuevo SHA.",
+    "Scripts individuales ejecutados en G3; runner agregado y comprobado sintácticamente, no ejecutado nuevamente como conjunto para evitar repetir las mismas suites. Puppeteer 25.12.0; no certificación de navegador móvil físico o backend real."
+  ]
+}

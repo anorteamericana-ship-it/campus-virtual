@@ -1,0 +1,7 @@
+# INS830-B2 — reproducción coordinada
+
+Usar Node 22+, Chrome y Puppeteer 25.12.0. Definir INS_QA_OUT como carpeta nueva externa al repo, INS_B1_BE_TEST como ruta absoluta de tests/ins830-b2/qa_b2_base.cjs del candidato backend correspondiente, INS_PUPPETEER_MODULE y INS_CHROME si son necesarios. El nombre INS_B1_BE_TEST conserva la interfaz del harness, pero apunta a B2.
+
+Desde scripts: node build_ins830b2.cjs; node qa_ins830b2_browser.cjs; node compare_ins830b2.cjs; node prepare_b2_regressions.cjs. Ejecutar los seis scripts B2_qa_*.cjs generados en INS_QA_OUT. No ejecutar contra URL real. Backend y proforma: ver tests/ins830-b2/README.md del PR #178. Evidencias históricas A/A2/B1 preservadas. El adaptador de regresiones cambia la edad fixture a 16 años según B1, mantiene ENV-5 versionado y separa casos S22–S27 para no reutilizar el formulario después de la navegación de beca agotada; S25 usa financiamiento propio. Primer suplemento 29/31 por estado del harness; final 31/31.
+
+Demo privada: INSCRIPCION_PROPUESTA_B.html en INS_QA_OUT. Con ?agotada se puede demostrar el pago sin beca; identificación ficticia 900000101. Mock no guarda registros reales; CONAPE activo solamente en copia de demostración aislada, no en repositorio. Los scripts de aceptación ON muestran extras futuros; el escritor real candidato siempre bloquea CONAPE. R03 mantiene espera de estado visual real. Sin pruebas físicas, sin despliegue, sin cambios ACL. Los 42 campos B1 se preservan; solo pago ordinario añade tarifa_ordinaria_aceptada.
