@@ -174,7 +174,7 @@ function studentSharedProfileSafeUserError(raw, fallback, context = '') {
 // F98.4-Z6-CS-PERF1: cache corto por estudiante para evitar que Mi Campus
 // quede en blanco/lento por cada recarga. El reload fuerza lectura fresca.
 const STUDENT_PROFILE_CACHE_TTL_MS = 90 * 1000;
-function studentProfileCacheKey(codigo) { return 'an_student_profile_v1_' + String(codigo || '').trim(); }
+function studentProfileCacheKey(codigo) { return 'an_student_profile_v2_' + String(codigo || '').trim(); }
 function studentProfileCacheGet(codigo) {
   try {
     const raw = sessionStorage.getItem(studentProfileCacheKey(codigo));
