@@ -2,7 +2,7 @@
 // F98.4-Z6-IP3J · descripciones públicas de beca
 // Revisión orientada a experiencia comercial, guiado visual y mobile-first.
 
-const CONAPE_INSCRIPCION_ACTIVA = false;
+const CONAPE_INSCRIPCION_ACTIVA = true;
 const INS_VERSION = 'F98.4-Z6-IP5C-HOTFIX-SUPER94';
 const INS_STORAGE_KEY = 'anorteam_inscripcion_ip5_draft';
 const INS_LEGACY_STORAGE_KEYS = Object.freeze(['anorteam_inscripcion_ip3_draft']);
@@ -361,7 +361,7 @@ function useDraft(initial){
       const saved=JSON.parse(localStorage.getItem(INS_STORAGE_KEY)||'{}');
       const draft=pickDraftFields(saved);
       // Las becas no forman parte de esta inscripción pública.
-      const keepConape=CONAPE_INSCRIPCION_ACTIVA && draft.financiamiento==='CONAPE';
+      const keepConape=insConapeEligible(draft) && draft.financiamiento==='CONAPE';
       const equipoRespondido=keepConape && draft.conape_resp_equipo===true && ['NINGUNO',...CONAPE_EQUIPO_OPTIONS.map(o=>o.value)].includes(draft.conape_equipo);
       const sostRespondido=keepConape && draft.conape_resp_sost===true && SOSTENIMIENTO_OPTIONS.some(o=>o.value===draft.conape_sostenimiento);
       const toeicRespondido=keepConape && draft.conape_resp_toeic===true && typeof draft.conape_toeic==='boolean';
@@ -393,7 +393,7 @@ function useDraft(initial){
       const next=typeof patch==='function' ? patch(prev) : {...prev,...patch};
       const age=insAge(next.fecha_nac);next.es_menor=age!==null&&age>=15&&age<18;
       if(!next.es_menor||['fecha_nac','tutor_nombre','tutor_cedula','tutor_tel'].some(k=>next[k]!==prev[k]))next.confirm_encargado=false;
-      if(next.financiamiento==='CONAPE' && (!CONAPE_INSCRIPCION_ACTIVA || next.tipo_id!=='CEDULA_NACIONAL')) next.financiamiento='PROPIO';
+      if(next.financiamiento==='CONAPE' && !insConapeEligible(next)) next.financiamiento='PROPIO';
       if(prev.financiamiento==='CONAPE' && next.financiamiento!=='CONAPE'){
         Object.assign(next,{conape_equipo:'NINGUNO',conape_sostenimiento:'NO',conape_toeic:false,conape_toeic_monto:0,toeic_monto:0,conape_resp_equipo:false,conape_resp_sost:false,conape_resp_toeic:false});
       }
@@ -892,6 +892,7 @@ function insPersonalError(form){
   if(age<18&&(!clean(form.tutor_nombre)||!insValidTutorId(form.tutor_cedula)||!insValidPhone(form.tutor_tel)||form.confirm_encargado!==true))return 'Completá los datos válidos del encargado legal y confirmá su autorización.';
   return '';
 }
+function insConapeEligible(form){const age=insAge(form.fecha_nac);return CONAPE_INSCRIPCION_ACTIVA&&form.tipo_id==='CEDULA_NACIONAL'&&age!==null&&age>=18&&age<=100;}
 function insGroupEligible(g,form){return !!g&&(upper(g.programa)!=='INA'||form.tipo_id==='CEDULA_NACIONAL');}
 function RequirementCard({req,form,setForm,onChange}){
  return <label className={'ins-requirement '+(form[req.key]===true?'confirmed':'')}><input type="checkbox" checked={form[req.key]===true} onChange={e=>{setForm({[req.key]:e.target.checked});onChange?.();}}/><span className="ins-requirement-copy"><strong>{req.title}</strong><span>{req.text}</span>{req.hint&&<small>{req.hint}</small>}</span><span className="ins-requirement-state" aria-hidden="true">{form[req.key]===true?'✓ Confirmado':'Pendiente'}</span></label>;
@@ -1274,7 +1275,7 @@ function FinanceStep({form,setForm,setStep,selectedGroup,becas,asesores}){
   const conape = upper(form.financiamiento) === 'CONAPE';
   const toeicAmount = conapeToeicAmount(selectedGroup);
   const toeicAvailable = conapeToeicAvailable(selectedGroup);
-  const canConape=CONAPE_INSCRIPCION_ACTIVA && form.tipo_id==='CEDULA_NACIONAL';
+  const canConape=insConapeEligible(form);
   const [question,setQuestion]=React.useState(()=>{const i=CONAPE_QUESTIONS.findIndex(q=>form[q.flag]!==true);return i<0?null:i;});
   const [lastChange,setLastChange]=React.useState('');
   React.useEffect(()=>{if(form.conape_toeic&&!toeicAvailable){setForm({conape_toeic:false,conape_resp_toeic:false,conape_toeic_monto:0,toeic_monto:0});setQuestion(2);}},[form.conape_toeic,toeicAvailable,setForm]);
@@ -1300,7 +1301,7 @@ function FinanceStep({form,setForm,setStep,selectedGroup,becas,asesores}){
     <div className="ins-card-head"><span>Paso 4</span><h2>Opciones de pago</h2><p>{canConape && conape ? 'Armá tu propuesta de financiamiento CONAPE.' : 'Revisá el costo de matrícula y mensualidad del horario seleccionado.'}</p></div>
     <div className="ins-choice-grid finance-grid">
       <button type="button" className={`ins-choice finance academy-pay ${propio?'selected':''}`} onClick={()=>setForm({financiamiento:'PROPIO',beca:'',beca_propio:''})}><i>🎓</i><strong>Matrícula con la Academia</strong><span>Pago directo.</span></button>
-      <button type="button" className={'ins-choice finance conape-pay '+(!canConape?'is-disabled':conape?'selected':'')} disabled={!canConape} aria-disabled={!canConape} onClick={()=>{if(!conape){const i=CONAPE_QUESTIONS.findIndex(q=>form[q.flag]!==true);setQuestion(i<0?null:i);setLastChange('');}setForm({financiamiento:'CONAPE'});}}><i>🏦</i><strong>Financiamiento CONAPE</strong><span>{form.tipo_id!=='CEDULA_NACIONAL'?'CONAPE requiere cédula costarricense':!CONAPE_INSCRIPCION_ACTIVA?'Temporalmente no disponible':'Armá tu propuesta de financiamiento.'}</span></button>
+      <button type="button" className={'ins-choice finance conape-pay '+(!canConape?'is-disabled':conape?'selected':'')} disabled={!canConape} aria-disabled={!canConape} onClick={()=>{if(!conape){const i=CONAPE_QUESTIONS.findIndex(q=>form[q.flag]!==true);setQuestion(i<0?null:i);setLastChange('');}setForm({financiamiento:'CONAPE'});}}><i>🏦</i><strong>Financiamiento CONAPE</strong><span>{form.tipo_id!=='CEDULA_NACIONAL'?'CONAPE requiere cédula costarricense':!CONAPE_INSCRIPCION_ACTIVA?'Temporalmente no disponible':!canConape?'CONAPE requiere mayoría de edad':'Armá tu propuesta de financiamiento.'}</span></button>
     </div>
 
     {canConape && conape && <RequirementCard req={INS_REQUIREMENTS[1]} form={form} setForm={setForm} onChange={()=>setErr('')}/>}
@@ -1569,7 +1570,7 @@ function InscripcionApp(){
     if(form.es_menor && (!clean(form.tutor_nombre) || !clean(form.tutor_cedula) || !clean(form.tutor_tel))) return 'Completá los datos del representante legal.';
     if(upper(form.financiamiento)==='CONAPE'){
       if(form.conape_toeic&&!conapeToeicAvailable(selectedGroup))return 'TOEIC no disponible para este grupo.';
-      if(!CONAPE_INSCRIPCION_ACTIVA || form.tipo_id!=='CEDULA_NACIONAL') return 'El financiamiento CONAPE no está disponible en esta inscripción.';
+      if(!insConapeEligible(form)) return 'CONAPE requiere cédula costarricense y mayoría de edad.';
       if(form.confirm_crediticio!==true) return 'Confirmá el requisito de financiamiento.';
       const unanswered=conapeMissing(form);
       if(unanswered.length) return 'Falta responder: '+unanswered.map(q=>q.label).join(', ')+'.';
