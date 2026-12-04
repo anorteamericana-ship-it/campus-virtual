@@ -120,13 +120,30 @@ const INS_ERROR_MESSAGES={
  identificacion_invalida:'Ingresá una identificación con formato válido.',
  consulta_privada:'Por privacidad, esta consulta requiere atención de admisiones.'
 };
-async function insPost(fn,payload={}){
- const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),fn==='crearInscripcionPublica'?90000:45000);
+// Preserve the published commercial transport behavior: only public catalog reads retry.
+const INS_CATALOG_READ_ATTEMPTS={
+ getInscripcionPublicConfig:[12000,15000,20000],
+ getGruposDisponibles:[12000,12000,12000,12000,15000,15000],
+ getAsesoresActivos:[12000,12000]
+};
+let insSerialTail=Promise.resolve();
+function insSerial(task){const run=insSerialTail.then(task,task);insSerialTail=run.catch(()=>{});return run;}
+async function insPostOnce(fn,payload,ms){
+ const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),ms);
  try{
   const res=await fetch(insUrl(),{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({fn,...payload}),signal:controller.signal});
   let json;try{json=JSON.parse(await res.text());}catch(e){if(controller.signal.aborted)throw e;throw new Error('Respuesta inválida del servidor.');}
   if(!json||json.ok===false){const e=new Error('Solicitud rechazada');e.codes=[json?.error,json?.mensaje,json?.estado_cupo].map(v=>String(v||'').trim().toLowerCase());throw e;}return json;
  }catch(e){if(controller.signal.aborted){const error=new Error(INS_TIMEOUT_MSG);error.timeout=true;throw error;}throw e;}finally{clearTimeout(timer);}
+}
+async function insPost(fn,payload={}){
+ const attempts=INS_CATALOG_READ_ATTEMPTS[fn];
+ if(!attempts)return insPostOnce(fn,payload,fn==='crearInscripcionPublica'?90000:45000);
+ return insSerial(async()=>{
+  let last;
+  for(const ms of attempts){try{return await insPostOnce(fn,payload,ms);}catch(e){if(e&&e.codes)throw e;last=e;}}
+  throw last;
+ });
 }
 function inscripcionSafeUserError(raw,fallback,context){
  if(raw?.timeout)return INS_TIMEOUT_MSG;
@@ -1636,10 +1653,11 @@ function InscripcionApp(){
     let mounted=true;
     async function load(){
       setLoading(true); setGlobalError(''); setStartupReady(false);
-      // Advisor attribution is optional; it must not delay enrollment.
-      insPost('getAsesoresActivos',{}).then(r=>{if(mounted)setAsesores(Array.isArray(r.asesores)?r.asesores:[]);}).catch(()=>{});
+      // Queue readiness and groups before optional advisor attribution.
       try{
-        const r=await insLoadStartup(insPost,reloadGroups);
+        const startup=insLoadStartup(insPost,reloadGroups);
+        insPost('getAsesoresActivos',{}).then(r=>{if(mounted)setAsesores(Array.isArray(r.asesores)?r.asesores:[]);}).catch(()=>{});
+        const r=await startup;
         if(!mounted)return;
         setConfig(r.config);
         if(!r.compatible||!r.groupsOk){setGlobalError('No pudimos confirmar los horarios, las opciones de pago o el servicio de inscripción. Intentá nuevamente.');return;}
