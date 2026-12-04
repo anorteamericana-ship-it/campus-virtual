@@ -45,7 +45,7 @@ footer{font-size:12px;color:#627a93;text-align:center;padding:18px;line-height:1
 <section class="notice noticesub" role="status"></section>
 <nav id="nav" aria-label="Secciones de la prueba"></nav><div class="progress"><div id="progress" aria-hidden="true"></div></div>
 <section id="panel" class="panel" aria-live="polite"></section>
-<div class="actions"><button type="button" id="prev">← Anterior</button><span id="state">0 de 25 campos completados en esta vista local</span>
+<div class="actions"><button type="button" id="prev">← Anterior</button><span id="state">0 respuestas completadas</span>
 <button type="button" id="next" class="primary">Siguiente →</button>
 <button type="button" id="finish" class="primary" hidden>Finalizar cuestionario</button></div>
 <footer>PROGRESS CHECK 02 · Unidades 3–4 · Lección 8 · 25 respuestas · 0% oficial.</footer>
@@ -155,7 +155,7 @@ async function api(fn,data={}){
  const base=String((window.parent!==window&&window.parent.F111_QZ_API_URL)||window.F111_QZ_API_URL||'');
  const currentToken=sessionToken();if(!token||currentToken!==token||!base)throw Error('Abrí el quiz desde Evaluaciones con tu sesión');
  const controller=new AbortController();
- const timeout=setTimeout(()=>controller.abort(),fn==='qzProgressAudio'?45000:25000);
+ const timeout=setTimeout(()=>controller.abort(),fn==='qzProgressAudio'?90000:65000);
  try{
   const r=await fetch(base+'?fn='+encodeURIComponent(fn),{method:'POST',signal:controller.signal,
    headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({fn,token,...context,...data})});
@@ -268,7 +268,7 @@ function show(){
   matchOptions.forEach(([letter,answer])=>{const option=el('option',letter+' · '+answer);option.value=letter;sel.append(option)});
   sel.value=answers[q[0]]||'';sel.disabled=finished||review||(live&&!ready);sel.onchange=()=>{answers[q[0]]=sel.value;refresh()};box.append(sel);
  } else {
-  const input=el('input');input.type='text';input.autocomplete='off';input.maxLength=240;input.placeholder='Respuesta para revisar el diseño';
+  const input=el('input');input.type='text';input.autocomplete='off';input.maxLength=240;input.placeholder='Escribí tu respuesta';
   input.setAttribute('aria-label',q[0]);input.value=answers[q[0]]||'';input.disabled=finished||review||(live&&!ready);
   input.oninput=()=>{answers[q[0]]=input.value;refresh()};box.append(input);
  }
@@ -334,6 +334,7 @@ async function initialize(){
   if(teacherPreview&&lesson===13){token=sessionToken();if(token&&group)void loadVoice();}
   return;}
  if(loading||ready)return;loading=true;token=sessionToken();
+ retryBtn.hidden=true;show();setMessage('Cargando cuestionario...');
  try{
   if(!token||!group)throw Error('Entrá al Campus desde tu cuenta de estudiante.');
   const meta=await api('qzProgressGet');
@@ -348,8 +349,8 @@ async function initialize(){
    '✓ ENTREGADO · Esperando revisión docente.':'');
   show();
   if(lesson===13)void loadVoice();
- }catch(e){ready=false;retryBtn.hidden=false;setMessage('No se pudo cargar el quiz. Reintentá.');show();}finally{loading=false;updateButtons();}
+ }catch(e){ready=false;retryBtn.hidden=false;show();setMessage(e?.name==='AbortError'?'El servidor está tardando más de lo normal. Reintentá.':'No se pudo cargar el quiz. Reintentá.');console.warn('[Quiz carga]',e?.name==='AbortError'?'timeout':String(e?.message||'error').slice(0,100));}finally{loading=false;updateButtons();}
 }
 window.addEventListener('beforeunload',()=>{if(lastAudioUrl)URL.revokeObjectURL(lastAudioUrl);clearTimeout(lastSave)});
-const retryBtn=el('button','REINTENTAR CARGA');retryBtn.type='button';retryBtn.hidden=true;retryBtn.onclick=()=>void (uncertain?recoverSubmission():initialize());document.querySelector('.actions').prepend(retryBtn);window.addEventListener('online',()=>{if(uncertain)void recoverSubmission();else if(live&&!ready)void initialize();else if(dirty)void saveReal()});initialize();
+const retryBtn=el('button','REINTENTAR CARGA');retryBtn.type='button';retryBtn.hidden=true;retryBtn.onclick=()=>void (uncertain?recoverSubmission():initialize());document.querySelector('.actions').prepend(retryBtn);updateButtons();window.addEventListener('online',()=>{if(uncertain)void recoverSubmission();else if(live&&!ready)void initialize();else if(dirty)void saveReal()});initialize();
 </script></body></html>

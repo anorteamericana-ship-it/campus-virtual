@@ -49,7 +49,7 @@ function previewB1Protected(lesson,authorizedGroup){
     digital?'modulos/qz_b1_pc04_pc08_digital.html':'modulos/quiz_progress.html',
    new URL('./',location.href));
  url.searchParams.set('teacher_preview','1');
- if(digital)url.searchParams.set('v','F111QZOPERATIVO20261203');
+ if(digital)url.searchParams.set('v','F111P0RECOVERY20261203');
  url.searchParams.set('grupo',authorizedGroup);
  url.searchParams.set('nivel','B1');
  url.searchParams.set('leccion',String(lesson));
@@ -144,7 +144,7 @@ function openB1TeacherReview(lesson,group){
      const url=new URL(number<=3?'modulos/qz_b1_pc02_pc03_digital.html':
        'modulos/qz_b1_pc04_pc08_digital.html',new URL('./',location.href));
      url.searchParams.set('review','1');url.searchParams.set('grupo',group);
-     url.searchParams.set('leccion',String(lesson));url.searchParams.set('v','F111QZOPERATIVO20261203');
+     url.searchParams.set('leccion',String(lesson));url.searchParams.set('v','F111P0RECOVERY20261203');
      frame.src=url.href;
      frame.onload=()=>frame.contentWindow?.postMessage({
        type:'F111_PC23_TEACHER_REVIEW',leccion:lesson,grupo,respuestas:obj
@@ -616,7 +616,7 @@ function openReviewWorkspace(group){
   const frame=make('iframe');frame.className='f111-tqr-exam-frame';frame.title='Examen del estudiante y corrección por pregunta';
   const url=new URL('modulos/qz_b1_pc01_digital.html',new URL('./',location.href));
   url.searchParams.set('review','1');
-  url.searchParams.set('v','F111QZOPERATIVO20261203');
+  url.searchParams.set('v','F111P0RECOVERY20261203');
   let frameLoaded=false,payload=null,score=null;
   frame.addEventListener('load',()=>{
    frameLoaded=true;

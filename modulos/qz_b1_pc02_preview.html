@@ -45,7 +45,7 @@ footer{font-size:12px;color:#627a93;text-align:center;padding:18px;line-height:1
 <section class="notice noticesub" role="status"></section>
 <nav id="nav" aria-label="Secciones de la prueba"></nav><div class="progress"><div id="progress" aria-hidden="true"></div></div>
 <section id="panel" class="panel" aria-live="polite"></section>
-<div class="actions"><button type="button" id="prev">← Anterior</button><span id="state">0 de 25 campos completados en esta vista local</span>
+<div class="actions"><button type="button" id="prev">← Anterior</button><span id="state">0 respuestas completadas</span>
 <button type="button" id="next" class="primary">Siguiente →</button>
 <button type="button" id="finish" class="primary" hidden>Finalizar cuestionario</button></div>
 <footer>PROGRESS CHECK 02 · Unidades 3–4 · Lección 8 · 25 respuestas · 0% oficial.</footer>
@@ -140,7 +140,7 @@ function show(){
   matchOptions.forEach(([letter,answer])=>{const option=el('option',letter+' · '+answer);option.value=letter;sel.append(option)});
   sel.value=answers[q[0]]||'';sel.disabled=finished;sel.onchange=()=>{answers[q[0]]=sel.value;refresh()};box.append(sel);
  } else {
-  const input=el('input');input.type='text';input.autocomplete='off';input.maxLength=240;input.placeholder='Respuesta para revisar el diseño';
+  const input=el('input');input.type='text';input.autocomplete='off';input.maxLength=240;input.placeholder='Escribí tu respuesta';
   input.setAttribute('aria-label',q[0]);input.value=answers[q[0]]||'';input.disabled=finished;
   input.oninput=()=>{answers[q[0]]=input.value;refresh()};box.append(input);
  }

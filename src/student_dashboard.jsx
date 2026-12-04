@@ -796,6 +796,7 @@ function StudentDashboard({ toast, onNavigate }) {
       <AntesDeEmpezar codigo={codigo} onNavigate={go} />
 
       <DatosAcademicosInicio
+        academicStatus={data?.academico_conape ? estatusDeNivelSD(niveles,nivelReal) : null}
         est={est}
         grupo={grupo}
         nombreCompleto={nombreCompleto}
@@ -1028,7 +1029,7 @@ function DashboardBloqueoMora({ est, nombreCompleto, acc, codGrupo, pendientes, 
 // F96.5 — Datos a la mano + cumplimiento INA en Mi Campus
 // ─────────────────────────────────────────────────────────────────────────
 
-function DatosAcademicosInicio({ est, grupo, nombreCompleto, codigo, cedula, codGrupo, nivelReal, nivelSeleccionado, nivelNombre, libroNivel, docente, horario, programa, contactos, progresoPct, cerradas, totalLecciones, onNavigate, expanded, onReload }) {
+function DatosAcademicosInicio({ academicStatus, est, grupo, nombreCompleto, codigo, cedula, codGrupo, nivelReal, nivelSeleccionado, nivelNombre, libroNivel, docente, horario, programa, contactos, progresoPct, cerradas, totalLecciones, onNavigate, expanded, onReload }) {
   const correoBase = est.CORREO || est.EMAIL || est.Email || est.correo || est.email || '';
   const telefonoBase = est.TEL1 || est.Tel1 || est.TELEFONO1 || est.TELEFONO_1 || est.TELEFONO || est.tel1 || '';
   const fotoInicial = est.FOTO_PERFIL_URL || est.foto_perfil_url || est.FOTO_URL || '';
@@ -1060,7 +1061,7 @@ function DatosAcademicosInicio({ est, grupo, nombreCompleto, codigo, cedula, cod
   React.useEffect(() => { setContactosVista(contactosIniciales); }, [contactosIniciales]);
   React.useEffect(() => { setFotoUrl(fotoInicial); }, [fotoInicial]);
 
-  const rawStatus = String(est.ESTATUS || est.estatus || est.ESTADO || est.estado ||
+  const rawStatus = String(academicStatus || est.ESTATUS || est.estatus || est.ESTADO || est.estado ||
     est.niveles?.[nivelReal]?.estatus || grupo?.ESTATUS || '').trim().toUpperCase();
   const estadoReal = ['CA','ACTIVO'].includes(rawStatus) ? 'Activo'
     : ['RI','RJ','RET','RETIRADO'].includes(rawStatus) ? 'Retirado'
