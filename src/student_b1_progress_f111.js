@@ -12,13 +12,16 @@ const token=()=>window.getSessionToken?String(window.getSessionToken()||''):'';
 async function api(fn,body){
  const t=token(),url=String(window.F111_QZ_API_URL||'');
  if(!t||!url)throw Error('Sin sesión de Campus o Quiz');
- const res=await fetch(url+'?fn='+encodeURIComponent(fn),{
-  method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},
-  body:JSON.stringify({fn,token:t,...(body||{})})
- });
- let j;try{j=await res.json()}catch(_){throw Error('Respuesta de Quiz no válida')}
- if(!res.ok||!j||j.ok!==true)throw Error(String(j?.error||'Quiz no disponible'));
- return j;
+ const controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),25000);
+ try{
+  const res=await fetch(url+'?fn='+encodeURIComponent(fn),{
+   method:'POST',signal:controller.signal,headers:{'Content-Type':'text/plain;charset=utf-8'},
+   body:JSON.stringify({fn,token:t,...(body||{})})
+  });
+  let j;try{j=await res.json()}catch(_){throw Error('Respuesta de Quiz no disponible')}
+  if(!res.ok||!j||j.ok!==true||token()!==t)throw Error(String(j?.error||'Quiz no disponible'));
+  return j;
+ }finally{clearTimeout(timeout)}
 }
 function valid(item){
  const data=LESSONS[Number(item?.leccion)];
@@ -38,7 +41,7 @@ function host(){
  return section;
 }
 function openQuiz(item){
- if(modal||!token()||!current.some(x=>x.quiz_id===item.quiz_id&&x.grupo===item.grupo&&x.state==='SIN_INICIAR'||x.quiz_id===item.quiz_id&&x.grupo===item.grupo&&x.state==='BORRADOR'))return;
+ if(modal||!token()||!current.some(x=>x.quiz_id===item.quiz_id&&x.grupo===item.grupo&&['SIN_INICIAR','BORRADOR','DESCONOCIDO'].includes(x.state)))return;
  modal=make('div',undefined,'f111-b1-extra-modal');
  modal.setAttribute('role','dialog');modal.setAttribute('aria-modal','true');
  modal.setAttribute('aria-label','Quiz de Progress Check Básico I');
@@ -59,7 +62,7 @@ function openQuiz(item){
    new URL('./',location.href));
  url.searchParams.set('grupo',item.grupo);url.searchParams.set('nivel','B1');
  url.searchParams.set('leccion',String(item.leccion));
- if(digital){url.searchParams.set('live','1');url.searchParams.set('v','F111QZHOTFIX20261203');}
+ if(digital){url.searchParams.set('live','1');url.searchParams.set('v','F111QZOPERATIVO20261203');}
  frame.src=url.href;frame.setAttribute('referrerpolicy','same-origin');
  pane.append(frame);modal.append(pane);document.body.append(modal);
  close.focus();
@@ -137,7 +140,7 @@ function render(){
   const card=make('div',undefined,'f111-b1-extra-card');
   card.append(make('strong','Quiz '+Number(item.quiz_id.slice(-2))+' · Lección '+item.leccion));
   card.append(make('p','Unidades '+LESSONS[item.leccion][1]));
-  const label=item.state==='BORRADOR'?'CONTINUAR QUIZ':item.state==='SIN_INICIAR'?'INICIAR QUIZ':null;
+  const label=item.state==='BORRADOR'?'CONTINUAR QUIZ':item.state==='SIN_INICIAR'?'INICIAR QUIZ':item.state==='DESCONOCIDO'?'CONSULTAR QUIZ':null;
   if(label){if(firstPending&&item!==firstPending)card.append(make('small','En cola'));const b=make('button',label);b.type='button';b.addEventListener('click',()=>openQuiz(item));card.append(b)}
   else card.append(make('small',item.state==='ENTREGADO'?'Prueba entregada · pendiente de revisión':item.state==='REVISADO'?'Prueba revisada':'Verificando disponibilidad…'));
   list.append(card);
@@ -162,6 +165,8 @@ async function check(force){
    if(!dedup.has(key)&&dedup.size<14)dedup.set(key,{...x,state:'DESCONOCIDO'});
   }
   const items=Array.from(dedup.values()).sort((a,b)=>a.grupo.localeCompare(b.grupo)||a.leccion-b.leccion);
+  if(t!==token())return;
+  current=items;render();
   await Promise.all(items.map(async x=>{
    if(['SIN_INICIAR','BORRADOR','ENTREGADO','REVISADO'].includes(x.estado_intento)){x.state=x.estado_intento;return;}
    try{const r=await api('qzProgressMyAttempt',{cod_grupo:x.grupo,nivel:'B1',leccion:x.leccion});
@@ -170,7 +175,7 @@ async function check(force){
   }));
   if(t!==token())return;
   current=items;render();maybeInvite();
- }catch(_){if(t===token()){render()}}
+ }catch(_){if(t===token()){lastAt=0;render()}}
  finally{inFlight=false}
 }
 function install(){
