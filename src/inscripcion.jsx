@@ -386,7 +386,8 @@ function insImpactaForGroup(becas,group){
   return (upper(group.programa)==='INA'?b.compatible_ina:b.compatible_sin_ina)!==false?b:null;
 }
 function insOrdinaryQuote(group){
-  const matricula=Number(group?.precio_matricula),cuota=Number(group?.precio_cuota);
+  if(group?.precio_matricula==null||group?.precio_cuota==null||String(group.precio_matricula).trim()===''||String(group.precio_cuota).trim()==='')return null;
+  const matricula=Number(group.precio_matricula),cuota=Number(group.precio_cuota);
   return group?.codigo&&Number.isFinite(matricula)&&matricula>=0&&Number.isFinite(cuota)&&cuota>0?{version:INS_TARIFA_VERSION,aceptada:true,grupo:group.codigo,matricula,cuota}:null;
 }
 function insOrdinaryAccepted(form,group){
@@ -417,8 +418,8 @@ function normalizeGroup(g){
     fecha_inicio_label: normalizeDateLabel(g.fecha_inicio_label || g.fecha_inicio),
     estado_cupo: upper(g.estado_cupo || 'DISPONIBLE'),
     cupo_disponible: Number(g.cupo_disponible ?? g.cupos ?? g.cupo ?? 0),
-    precio_matricula: Number(g.precio_matricula || 0),
-    precio_cuota: Number(g.precio_cuota || 0),
+    precio_matricula: g.precio_matricula==null||String(g.precio_matricula).trim()===''?null:Number(g.precio_matricula),
+    precio_cuota: g.precio_cuota==null||String(g.precio_cuota).trim()===''?null:Number(g.precio_cuota),
     precio_certificado: Number(g.precio_certificado || 0),
     precio_titulo: Number(g.precio_titulo || 0),
     toeic_disponible: isTruthy(g.toeic_disponible),
@@ -438,7 +439,7 @@ function useDraft(initial){
       });
       const saved=JSON.parse(localStorage.getItem(INS_STORAGE_KEY)||'{}');
       const draft=pickDraftFields(saved);
-      const keepConape=CONAPE_INSCRIPCION_ACTIVA && draft.financiamiento==='CONAPE' && draft.tipo_id==='CEDULA_NACIONAL' && insAge(draft.fecha_nac)>=18;
+      const keepConape=insConapeEligible(draft) && draft.financiamiento==='CONAPE';
       const equipoRespondido=keepConape && draft.conape_resp_equipo===true && ['NINGUNO',...CONAPE_EQUIPO_OPTIONS.map(o=>o.value)].includes(draft.conape_equipo);
       const sostRespondido=keepConape && draft.conape_resp_sost===true && SOSTENIMIENTO_OPTIONS.some(o=>o.value===draft.conape_sostenimiento);
       const toeicRespondido=keepConape && draft.conape_resp_toeic===true && typeof draft.conape_toeic==='boolean';
@@ -472,7 +473,7 @@ function useDraft(initial){
       const age=insAge(next.fecha_nac);next.es_menor=age!==null&&age>=15&&age<18;
       if(['tipo_id','cedula','grupo_tentativo','financiamiento','beca','beca_propio'].some(k=>next[k]!==prev[k])&&next.tarifa_ordinaria_aceptada===prev.tarifa_ordinaria_aceptada)next.tarifa_ordinaria_aceptada=null;
       if(!next.es_menor||['fecha_nac','nombre','tutor_nombre','tutor_cedula','tutor_tel','tutor_correo','confirm_academico','confirm_crediticio','confirm_ina'].some(k=>next[k]!==prev[k]))next.confirm_encargado=false;
-      if(next.financiamiento==='CONAPE' && (!CONAPE_INSCRIPCION_ACTIVA || next.tipo_id!=='CEDULA_NACIONAL' || age===null || age<18)) next.financiamiento='PROPIO';
+      if(next.financiamiento==='CONAPE' && !insConapeEligible(next)) next.financiamiento='PROPIO';
       if(prev.financiamiento==='CONAPE' && next.financiamiento!=='CONAPE'){
         Object.assign(next,{conape_equipo:'NINGUNO',conape_sostenimiento:'NO',conape_toeic:false,conape_toeic_monto:0,toeic_monto:0,conape_resp_equipo:false,conape_resp_sost:false,conape_resp_toeic:false});
       }
@@ -971,6 +972,7 @@ function insPersonalError(form){
   if(age<18&&(!clean(form.tutor_nombre)||!insValidTutorId(form.tutor_cedula)||insNormTutorId(form.tutor_cedula)===cedClean(form.cedula)||!insValidPhone(form.tutor_tel)||form.confirm_encargado!==true))return 'Completá los datos válidos del encargado legal y confirmá su autorización.';
   return '';
 }
+function insConapeEligible(form){const age=insAge(form.fecha_nac);return CONAPE_INSCRIPCION_ACTIVA&&form.tipo_id==='CEDULA_NACIONAL'&&age!==null&&age>=18&&age<=100;}
 function insGroupEligible(g,form){return !!g&&(upper(g.programa)!=='INA'||form.tipo_id==='CEDULA_NACIONAL');}
 function RequirementCard({req,form,setForm,onChange}){
  return <label className={'ins-requirement '+(form[req.key]===true?'confirmed':'')}><input type="checkbox" checked={form[req.key]===true} onChange={e=>{setForm({[req.key]:e.target.checked});onChange?.();}}/><span className="ins-requirement-copy"><strong>{req.title}</strong><span>{req.text}</span>{req.hint&&<small>{req.hint}</small>}</span><span className="ins-requirement-state" aria-hidden="true">{form[req.key]===true?'✓ Confirmado':'Pendiente'}</span></label>;
@@ -1346,7 +1348,7 @@ function FinanceStep({form,setForm,setStep,selectedGroup,becas,asesores,financia
   const ordinaryAccepted=insOrdinaryAccepted(form,selectedGroup);
   const toeicAmount = conapeToeicAmount(selectedGroup);
   const toeicAvailable = conapeToeicAvailable(selectedGroup);
-  const canConape=CONAPE_INSCRIPCION_ACTIVA && form.tipo_id==='CEDULA_NACIONAL' && !form.es_menor;
+  const canConape=insConapeEligible(form);
   const [question,setQuestion]=React.useState(()=>{const i=CONAPE_QUESTIONS.findIndex(q=>form[q.flag]!==true);return i<0?null:i;});
   const [lastChange,setLastChange]=React.useState('');
   React.useEffect(()=>{if(form.conape_toeic&&!toeicAvailable){setForm({conape_toeic:false,conape_resp_toeic:false,conape_toeic_monto:0,toeic_monto:0});setQuestion(2);}},[form.conape_toeic,toeicAvailable,setForm]);
@@ -1653,7 +1655,7 @@ function InscripcionApp(){
 
   function validateBeforeSubmit(){
     if(config?.ins830_b1_version!==INS_DECLARACIONES_VERSION||config?.ins830_b1_ready!==true) return 'El registro seguro de autorizaciones no está disponible. Recargá o contactá a admisiones.';
-    if(config?.ins830_b2_version!==INS_TARIFA_VERSION)return 'El motor financiero no está disponible. Recargá o contactá a admisiones.';
+    if(config?.ins830_b2_version!==INS_TARIFA_VERSION||config?.ins830_payment_policy!==INS_PAYMENT_POLICY)return 'El motor financiero no está disponible. Recargá o contactá a admisiones.';
     if(config?.ins830_b3_version!==INS_TX_VERSION||config?.ins830_b3_ready!==true)return 'El registro transaccional no está disponible. Recargá o contactá a admisiones.';
     if(config?.ins830_c_version!==INS_SECURITY_VERSION||config?.ins830_c_ready!==true||!config?.ins830_c_sitekey)return INS_ERROR_MESSAGES.seguridad_no_disponible;
     if(!securityToken)return INS_ERROR_MESSAGES.verificacion_seguridad_requerida;
@@ -1671,7 +1673,7 @@ function InscripcionApp(){
     if(form.es_menor && (!clean(form.tutor_nombre) || !clean(form.tutor_cedula) || !clean(form.tutor_tel))) return 'Completá los datos del representante legal.';
     if(upper(form.financiamiento)==='CONAPE'){
       if(form.conape_toeic&&!conapeToeicAvailable(selectedGroup))return 'TOEIC no disponible para este grupo.';
-      if(!CONAPE_INSCRIPCION_ACTIVA || form.tipo_id!=='CEDULA_NACIONAL' || form.es_menor) return 'El financiamiento CONAPE no está disponible en esta inscripción.';
+      if(!insConapeEligible(form)) return 'CONAPE requiere cédula costarricense y mayoría de edad.';
       if(form.confirm_crediticio!==true) return 'Confirmá el requisito de financiamiento.';
       const unanswered=conapeMissing(form);
       if(unanswered.length) return 'Falta responder: '+unanswered.map(q=>q.label).join(', ')+'.';
