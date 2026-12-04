@@ -1424,7 +1424,7 @@ function DocsStep({form,setForm,setStep}){
 
     <div className="ins-actions">
       <button type="button" className="ins-btn ghost" onClick={()=>setStep(3)}>Atrás</button>
-      <button type="button" className="ins-btn primary" onClick={next}>Ver resumen</button>
+      <button type="button" className="ins-btn primary" onClick={next}>Continuar a referencias</button>
     </div>
   </section>;
 }
@@ -1472,7 +1472,7 @@ function ReviewStep({form,selectedGroup,setStep,onSubmit,submitting,error,becas}
       <ReviewPanel title="Referencias y experiencia" onEdit={()=>setStep(5)}><SummaryRow label="Cómo se enteró" value={form.como_entero}/><SummaryRow label="Asesor de referencia" value={form.asesor_ref||"Sin asesor específico"}/><SummaryRow label="Experiencia" value={form.conocimientos_previos}/></ReviewPanel>
     </div>
     <div className="ins-legal"><strong>Importante:</strong> tu solicitud queda sujeta a revisión de admisiones. La matrícula se confirma cuando el proceso quede validado.</div>
-    {!canSubmit && <Alert type="error">Este horario está en lista de espera. Marcá la aceptación en el paso anterior o elegí otra opción.</Alert>}
+    {!canSubmit && <Alert type="error">Este horario está en lista de espera. Marcá la aceptación en Opciones de pago o elegí otra opción.</Alert>}
     {error && <Alert type="error">{error}</Alert>}
     <div className="ins-actions"><button type="button" className="ins-btn ghost" onClick={()=>setStep(5)}>Atrás</button><button type="button" className="ins-btn primary" onClick={onSubmit} disabled={submitting || !canSubmit}>{submitting?'Enviando…':'Enviar solicitud'}</button></div>
   </section>;
