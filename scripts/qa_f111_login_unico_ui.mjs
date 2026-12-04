@@ -46,7 +46,7 @@ assert(!enrollment.includes("La que acabás de elegir"),
 assert(enrollment.includes('delete payload.clave;') && enrollment.includes('delete payload.claveConf;'),
   'El request de inscripción debe eliminar cualquier contraseña arrastrada por datos previos');
 const refs=enrollmentHtml.match(/src="src\/inscripcion\.jsx\?v=[^"]+"/g)||[];
-const approvedEntries=['src="src/inscripcion.jsx?v=F111LOGINUNICO20261015"','src="src/inscripcion.jsx?v=INS830R6STARTUP-20261203"','src="src/inscripcion.jsx?v=INS830-EMERGENCY-NOCTA-20261203"'];
+const approvedEntries=['src="src/inscripcion.jsx?v=F111LOGINUNICO20261015"','src="src/inscripcion.jsx?v=INS830-PAYMENT-R1-20261203"','src="src/inscripcion.jsx?v=INS830-EMERGENCY-NOCTA-20261203"'];
 assert(refs.length===1 && approvedEntries.includes(refs[0]),'Un único entrypoint de inscripción con caché aprobado');
 assert(approvedEntries.some(entry=>enrollmentHtml.includes(entry)), 'Invalidar cache del formulario sin contraseña');
 if(refs[0]===approvedEntries[1]||refs[0]===approvedEntries[2]){
