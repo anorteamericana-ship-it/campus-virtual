@@ -922,7 +922,7 @@ function CedulaStep({form,setForm,cedulaStatus,setCedulaStatus,setStep,setPadron
       Object.assign(patch,{confirm_academico:false,confirm_crediticio:false,confirm_ina:false,confirm_encargado:false});
       setIdentityNotice('Cambiaste la identificación: confirmá de nuevo las declaraciones.');
     }else setIdentityNotice('');
-    setPendingIdentity(null);
+    setPendingIdentity(null);setPadronName('');
     latest.current={...latest.current,...patch};setForm(patch);setCedulaStatus(null);setErr('');
   }
   async function verify(confirmedKey=null){
@@ -948,11 +948,7 @@ function CedulaStep({form,setForm,cedulaStatus,setCedulaStatus,setStep,setPadron
       const r=await insPost('verificarCedulaInscripcion',{cedula:cedClean(cedula)});
       if(!current())return;
       if(!r.puedeContinuar){setCedulaStatus(r);return;}
-      const changed=lastVerified.current!==key;
-      if(changed||!clean(latest.current.nombre)){
-        try{const pad=await insPost('buscarEnPadron',{cedula:cedClean(cedula)});if(!current())return;if(pad?.encontrado&&pad.nombre){setPadronName(pad.nombre);setForm(prev=>({...prev,nombre:changed||!clean(prev.nombre)?pad.nombre:prev.nombre}));}}catch(_){}
-      }
-      if(!current())return;
+      // The optional padron lookup must not hold the required identity transition.
       lastVerified.current=key;setCedulaStatus({...r,verifiedKey:key});setStep(1);
     }catch(e){if(current())setErr(inscripcionSafeUserError(e,'No pudimos verificar la identificación. Intentá nuevamente.','verificarCedulaInscripcion'));}
     finally{busyRef.current=false;if(mounted.current)setBusy(false);}
@@ -1572,6 +1568,21 @@ function InscripcionApp(){
     insPost('getAsesoresActivos',{}).then(r=>{if(mounted)setAsesores(Array.isArray(r.asesores)?r.asesores:[]);}).catch(()=>{});
     return ()=>{mounted=false;};
   },[step]);
+  // Optional name prefill runs after successful identification, never overwrites manual input.
+  const padronKey=cedulaStatus?.verifiedKey||'';
+  const currentPadronIdentity=React.useRef('');
+  currentPadronIdentity.current=form.tipo_id+':'+cedClean(form.cedula);
+  React.useEffect(()=>{
+    const key=padronKey,cedula=form.cedula;
+    if(!key||lastVerified.current!==key||currentPadronIdentity.current!==key||clean(form.nombre))return;
+    let active=true;
+    insPost('buscarEnPadron',{cedula:cedClean(cedula)}).then(pad=>{
+      if(!active||lastVerified.current!==key||currentPadronIdentity.current!==key||!pad?.encontrado||!clean(pad.nombre))return;
+      setPadronName(pad.nombre);
+      setForm(prev=>({...prev,nombre:prev.tipo_id+':'+cedClean(prev.cedula)===key&&!clean(prev.nombre)?pad.nombre:prev.nombre}));
+    }).catch(()=>{});
+    return ()=>{active=false;};
+  },[padronKey,form.tipo_id,form.cedula,setForm]);
   function scrollToForm(){ document.getElementById('inscripcion-form')?.scrollIntoView({behavior:'smooth', block:'start'}); }
 
   function validateBeforeSubmit(){
