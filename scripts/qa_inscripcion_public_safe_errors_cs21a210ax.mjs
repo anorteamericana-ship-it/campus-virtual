@@ -28,7 +28,7 @@ const entryRefs=html.match(/src="src\/inscripcion\.jsx\?v=[^"]+"/g) || [];
 if(entryRefs.length!==1) throw new Error(`expected exactly one effective inscripcion.jsx entry, got ${entryRefs.length}`);
 
 const helper=`\nfunction inscripcionSafeUserError(raw, fallback, context){\n  const detail=String(raw&&raw.message||raw||'').trim();\n  if(detail) console.warn('[inscripcion] '+context, detail);\n  return fallback;\n}\n`;
-const r7=entryRefs[0]==='src="src/inscripcion.jsx?v=MAT2027-R7"';
+const r7=entryRefs[0]==='src="src/inscripcion.jsx?v=MAT2027-R7"'||entryRefs[0]==='src="src/inscripcion.jsx?v=MAT2027-CM02-B1"';
 const compat=entryRefs[0]==='src="src/inscripcion.jsx?v=INS830-COMPAT-CONAPE-20261203"'||r7;
 if(!compat) exactly(src,helper);
 

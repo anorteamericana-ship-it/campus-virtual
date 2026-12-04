@@ -351,6 +351,8 @@ function normalizeGroup(g){
     ican_dias_label: clean(g.ican_dias_label || g.ican_dias || ''),
     ican_horario: catalogRangeLabel(g.ican_hora_inicio,g.ican_hora_fin)||clean(g.ican_horario || '')
   };
+  const schedule=groupScheduleDetails(group);
+  if(schedule?.dayLabel){group.dias_label=schedule.dayLabel;group.dias_short=toShortDayLabel(schedule.dayLabel);group.schedule_short=[schedule.dayLabel,horaLabel].join(' · ');}
   return group;
 }
 
@@ -995,14 +997,44 @@ function CourseTypeCard({type,selected,count,onSelect,includeICAN=false}){
   </button>;
 }
 
-function GroupCard({group,selected,onSelect,disabled=false}){
+function groupScheduleDetails(g){
+  if(!g) return null;
+  const normal=v=>upper(v).normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim();
+  const days={'L':'lunes','K':'martes','M':'miércoles','J':'jueves','V':'viernes','S':'sábado','D':'domingo'};
+  const sets={LM:['L','M'],KJ:['K','J'],LJ:['L','K','M','J'],L4:['L','K','M','J'],SA:['S'],
+    'LUN/MIE':['L','M'],'LUNES Y MIERCOLES':['L','M'],'MAR/JUE':['K','J'],'MARTES Y JUEVES':['K','J'],
+    'LUNES A JUEVES':['L','K','M','J'],'LUNES, MARTES, MIERCOLES Y JUEVES':['L','K','M','J'],'SABADO':['S']};
+  function getDays(v,label){
+    const k=normal(v),l=normal(label);
+    if(sets[k]) return sets[k];
+    if(sets[l]) return sets[l];
+    if(days[k])return [k];
+    const names={LUNES:'L',MARTES:'K',MIERCOLES:'M',JUEVES:'J',VIERNES:'V',SABADO:'S',DOMINGO:'D'};
+    if(names[k])return [names[k]];
+    if(names[l])return [names[l]];
+    return [];
+  }
+  const ina=upper(g.programa)==='INA',regular=getDays(g.dias_raw,g.dias_label);
+  const club=ina?getDays(g.ican_dias,g.ican_dias_label):[];
+  const union=Array.from(new Set([...regular,...club])).sort((a,b)=>Object.keys(days).indexOf(a)-Object.keys(days).indexOf(b));
+  const complete=regular.length>0&&(!ina||club.length>0&&!!g.ican_horario);
+  const superMode=modalityKey(g)==='SUPERINTENSIVO',hours=superMode?12:6,extra=ina?(superMode?4:2):0;
+  const ican=ina?'Club iCAN: '+(club.length?club.map(x=>days[x]).join(' y '):'Por confirmar')+(g.ican_horario?' · '+g.ican_horario:' · Hora por confirmar'):'';
+  const regularLabel=regular.map(x=>days[x]).join(regular.length===2?' y ':', ');
+  return {ican,dayLabel:regularLabel?regularLabel[0].toUpperCase()+regularLabel.slice(1):'',attendance:complete?'Asistís '+union.length+' '+(union.length===1?'día':'días')+' por semana: '+union.map(x=>days[x]).join(', '):'Días de asistencia por confirmar',
+    hours:extra?(hours+extra)+' h ('+hours+' + '+extra+') por semana':hours+' h por semana'};
+}
+
+function GroupCard({group,selected,onSelect,disabled=false,dimmed=false}){
   const withINA = upper(group.programa) === 'INA';
-  const icanDay = {'V':'viernes','S':'sábado','L':'lunes','K':'martes','M':'miércoles','J':'jueves','D':'domingo'}[upper(group.ican_dias_label)] || clean(group.ican_dias_label);
-  return <button type="button" className={`ins-group-card ${levelClass(group)} ${selected?'selected':''}`} disabled={disabled} aria-disabled={disabled} onClick={()=>{if(!disabled)onSelect(group);}}>
+  const schedule=groupScheduleDetails(group);
+  return <button type="button" className={`ins-group-card ${levelClass(group)} ${selected?'selected':''} ${dimmed?'dimmed':''}`} disabled={disabled} aria-disabled={disabled} aria-pressed={selected} onClick={()=>{if(!disabled)onSelect(group);}}>
     <div className="ins-group-top"><span>{group.nivel}</span><b>{groupStatusLabel(group)}</b></div>
     <h3>{group.dias_label || 'Por confirmar'} · {group.hora_label || 'Por confirmar'}</h3>
     {disabled && <small>Los cursos con INA requieren cédula costarricense</small>}
-    {(withINA || group.ican_aplica) && <small className="ins-group-ican-day">Club iCAN: {icanDay || 'Por confirmar'}{group.ican_horario ? ' · '+group.ican_horario : ''}</small>}
+    {selected && <span className="ins-group-selected-label">✓ Seleccionado</span>}
+    {schedule.ican && <div className="ins-group-ican-day">{schedule.ican}</div>}
+    <div className="ins-group-attendance">{schedule.attendance}</div><div className="ins-group-hours">{schedule.hours}</div>
     <p>{group.modalidad_label || 'Por confirmar'}</p>
     {withINA && <div className="ins-group-ina"><b>CON INA</b></div>}
     <dl>
@@ -1083,14 +1115,14 @@ function GroupStep({groups,loading,error,form,setForm,selectedGroup,setSelectedG
     {!loading && !error && courseType && filtered.length===0 && <Alert>No encontramos horarios activos para esta modalidad. Probá la otra opción o actualizá la lista.</Alert>}
     {courseType && Object.keys(grouped).map(level=><div key={level} className="ins-level-block">
       <div className="ins-level-title"><span className={`ins-level-dot ${levelClass(grouped[level][0])}`}></span><strong>{level}</strong></div>
-      <div className="ins-groups-grid">{grouped[level].map(g=><GroupCard key={g.codigo} group={g} selected={selectedGroup?.codigo===g.codigo} onSelect={chooseGroup} disabled={!insGroupEligible(g,form)} />)}</div>
+      <div className="ins-groups-grid">{grouped[level].map(g=><GroupCard key={g.codigo} group={g} selected={selectedGroup?.codigo===g.codigo} dimmed={!!selectedGroup&&selectedGroup.codigo!==g.codigo} onSelect={chooseGroup} disabled={!insGroupEligible(g,form)} />)}</div>
     </div>)}
     <button type="button" className="ins-btn ghost" disabled={loading} onClick={reloadGroups}>Actualizar horarios</button>
     {!loading && groups.length>0 && !groups.some(g=>insGroupEligible(g,form)) && <Alert>Los cursos con INA requieren cédula costarricense. No hay horarios elegibles; contactá a admisiones.</Alert>}
     {requirementError && <Alert type="error">{requirementError}</Alert>}
     {selectedGroup && insGroupEligible(selectedGroup,form) && upper(selectedGroup.programa)==='INA' && <RequirementCard req={INS_REQUIREMENTS[2]} form={form} setForm={setForm} onChange={()=>setRequirementError('')}/> }
     {selectedGroup && insGroupEligible(selectedGroup,form) && <div className="ins-selected-box">
-      <div><span>Horario seleccionado</span><strong>{selectedGroup.nivel} · {selectedGroup.schedule_short}</strong><small>Inicio {selectedGroup.fecha_inicio_label} · {groupStatusLabel(selectedGroup)}</small></div>
+      <div><span>Horario seleccionado</span><strong>{selectedGroup.nivel} · {selectedGroup.schedule_short}</strong>{groupScheduleDetails(selectedGroup)?.ican && <strong className="ins-group-ican-day">{groupScheduleDetails(selectedGroup).ican}</strong>}<small>{groupScheduleDetails(selectedGroup)?.attendance} · {groupScheduleDetails(selectedGroup)?.hours}</small><small>Inicio {selectedGroup.fecha_inicio_label} · {groupStatusLabel(selectedGroup)}</small></div>
       <button type="button" className="ins-btn primary" onClick={()=>{if(upper(selectedGroup?.programa)==='INA' && form.confirm_ina!==true){setRequirementError('Para este programa acreditado por el INA, confirmá la autorización de acreditación INA.');return;}setRequirementError('');setStep(2);}}>Continuar</button>
     </div>}
   </section>;
@@ -1453,6 +1485,8 @@ function ReviewStep({form,selectedGroup,setStep,onSubmit,submitting,error,becas}
       <ReviewPanel title="Curso" onEdit={()=>setStep(1)}>
         <SummaryRow label="Nivel" value={selectedGroup?.nivel}/>
         <SummaryRow label="Horario" value={selectedGroup?.schedule_short}/>
+        {groupScheduleDetails(selectedGroup)?.ican && <SummaryRow label="Club iCAN" value={groupScheduleDetails(selectedGroup).ican.replace(/^Club iCAN: /,'')}/>}
+        <SummaryRow label="Asistencia semanal" value={groupScheduleDetails(selectedGroup)?.attendance}/><SummaryRow label="Horas semanales" value={groupScheduleDetails(selectedGroup)?.hours}/>
         <SummaryRow label="Inicio" value={selectedGroup?.fecha_inicio_label}/>
         <SummaryRow label="Código" value={selectedGroup?.codigo}/>
       </ReviewPanel>
@@ -1486,6 +1520,8 @@ function SuccessTicket({result,form,selectedGroup}){
         <SummaryRow label="Acceso al Campus" value="Contraseña personal después de verificar tu correo"/>
         <SummaryRow label="Grupo tentativo" value={selectedGroup?.codigo}/>
         <SummaryRow label="Horario" value={selectedGroup?.schedule_short}/>
+        {groupScheduleDetails(selectedGroup)?.ican && <SummaryRow label="Club iCAN" value={groupScheduleDetails(selectedGroup).ican.replace(/^Club iCAN: /,'')}/>}
+        <SummaryRow label="Asistencia semanal" value={groupScheduleDetails(selectedGroup)?.attendance}/><SummaryRow label="Horas semanales" value={groupScheduleDetails(selectedGroup)?.hours}/>
         <SummaryRow label="Estado inicial" value={result?.estado || (conape?'PENDIENTE_CONAPE':'PENDIENTE_PAGO')}/>
         <SummaryRow label="Opción de pago" value={paymentLabel(form.financiamiento)}/>
       </div>
