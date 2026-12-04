@@ -45,17 +45,18 @@ body.f111-review-only .question[data-review-state="parcial"] input[type=radio]{a
 .f111-review-score{margin:10px 0;padding:13px;border-radius:11px;background:#e6f2ff;border:1px solid #bbd7f0;color:#154773;font-size:15px;font-weight:800}
 .f111-review-score[data-ready=false]{background:#fff5e3;border-color:#ecd29b;color:#8a5515}
 @media(max-width:620px){.wrap{padding:8px}.card{padding:14px}.hero{padding:17px}}
+.notice:empty,.note:empty{display:none}
 </style></head>
 <body><main class="wrap">
-<header class="hero"><div><small>ACADEMIA NORTEAMERICANA · PROGRESS CHECK</small><h1>Quiz 1 · Básico I</h1><p>Unidades 1–2 · Lección 4 · Grupo Diego 0826</p></div><span class="pill">25 preguntas</span></header>
-<div class="note" id="note" role="status">Vista previa docente · Podés probar el quiz. Las respuestas no se envían.</div>
+<header class="hero"><div><small>ACADEMIA NORTEAMERICANA · PROGRESS CHECK</small><h1>Quiz 1 · Básico I</h1><p>Unidades 1–2 · Lección 4</p></div><span class="pill">25 preguntas</span></header>
+<div class="note" id="note" role="status"></div>
 <nav class="tabs" id="tabs" role="tablist"></nav><div class="track"><div class="fill" id="fill"></div></div>
 <section id="page" class="card" aria-live="polite"></section>
 <footer class="foot"><span class="progress" id="progress"></span><div>
 <button type="button" class="action secondary" id="prev">Anterior</button>
 <button type="button" class="action secondary" id="save">Guardar</button>
 <button type="button" class="action" id="next">Siguiente sección</button>
-<button type="button" class="action" id="submit">Finalizar vista previa</button>
+<button type="button" class="action" id="submit">Finalizar cuestionario</button>
 </div></footer>
 
 </main>
@@ -156,7 +157,7 @@ function status(){var n=filled();byId('progress').textContent=n+' de '+total+' r
 function render(){
 var s=sections[active],page=byId('page');page.replaceChildren();
 page.append(node('h2',s.id+' · '+s.title+' · '+s.items.length+' puntos'),node('p',s.help,'help'));
-if(sent)page.append(node('p',reviewMode?'Revisión docente · respuestas guardadas del estudiante.':liveMode?'PRUEBA ENTREGADA · Pendiente de revisión docente.':'Vista previa finalizada.','done'));
+if(sent)page.append(node('p',reviewMode?'Revisión docente · respuestas guardadas del estudiante.':liveMode?'PRUEBA ENTREGADA · Pendiente de revisión docente.':'Cuestionario finalizado.','done'));
 if(reviewMode){
  var summary=node('div',reviewLocked?'Revisión cerrada · consultá la calificación final en el panel docente.':reviewReady&&reviewKey?'Nota diagnóstica · '+reviewPoints()+'/25 · '+(reviewPoints()*4)+'% · '+reviewLetter(reviewPoints()*4):
   'Cargando clave privada docente para evaluar los 25 puntos…','f111-review-score');
@@ -209,8 +210,8 @@ byId('submit').hidden=active!==sections.length-1||sent;byId('save').disabled=sen
 
 byId('prev').onclick=function(){if(active>0){active--;render();window.scrollTo(0,0)}};
 byId('next').onclick=function(){if(active<sections.length-1){active++;render();window.scrollTo(0,0)}};
-byId('save').onclick=function(){persist();byId('note').textContent='Respuestas guardadas en esta vista previa.'};
-byId('submit').onclick=function(){var missing=total-filled();if(!confirm('Finalizar vista previa'+(missing?' con '+missing+' preguntas sin responder':'')+'?'))return;sent=true;persist();render();byId('note').textContent='Vista previa finalizada · Sin envío real.'};
+byId('save').onclick=function(){persist();byId('note').textContent=''};
+byId('submit').onclick=function(){var missing=total-filled();if(!confirm('Finalizar cuestionario'+(missing?' con '+missing+' preguntas sin responder':'')+'?'))return;sent=true;persist();render();byId('note').textContent='Cuestionario finalizado.'};
 render();
 if(reviewMode){
  document.body.classList.add('f111-review-only');

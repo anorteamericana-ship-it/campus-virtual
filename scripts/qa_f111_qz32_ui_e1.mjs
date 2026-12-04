@@ -34,7 +34,7 @@ assert.ok(firstDigital.includes('b1Pc01Player')&&firstDigital.includes('b1_pc01_
 assert.ok(!firstDigital.includes('b1Pc01AudioFile'),'students and Diego do not need to upload a local track');
 assert.ok(!firstDigital.includes('speechSynthesis')&&!firstDigital.includes('track2.mp3'),'do not impersonate unverified original recording');
 assert.ok(!firstDigital.includes('El guion Cambridge está identificado')&&!firstDigital.includes('Google Sheets'),'no technical QA explanation shown to teacher');
-assert.ok(firstDigital.includes('Vista previa docente · Podés probar el quiz.'),'teacher preview has short clear disclaimer');
+assert.ok(!firstDigital.includes('Vista previa docente'),'no internal preview banner');
 
 assert.ok(firstDigital.includes('sessionStorage.setItem'),'preview state local only');
 assert.ok(firstDigital.includes("get('live')==='1'")&&firstDigital.includes('if(liveMode)'),'all real writes require explicit live mode');

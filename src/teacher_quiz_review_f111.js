@@ -29,12 +29,12 @@ function previewB1Protected(lesson,authorizedGroup){
  overlay.dataset.f111B1PrivatePreview='true';
  overlay.setAttribute('role','dialog');
  overlay.setAttribute('aria-modal','true');
- overlay.setAttribute('aria-label','Vista previa privada de Progress Check');
+ overlay.setAttribute('aria-label','Progress Check');
  const shell=make('section',null,'f111-tqr-workspace');
  const header=make('header',null,'f111-tqr-workspace-header');
  const ttl=make('div');
  ttl.append(make('small','PROGRESS CHECK · BÁSICO I · ACCESO DOCENTE'),
-   make('h2','Vista previa del Quiz '+(LESSONS.findIndex(x=>x[0]===lesson)+1)),
+   make('h2','Quiz '+(LESSONS.findIndex(x=>x[0]===lesson)+1)),
    make('p',[8,13].includes(Number(lesson))?
     'Modelo digital':
     'Modelo de examen'));
@@ -49,7 +49,7 @@ function previewB1Protected(lesson,authorizedGroup){
     digital?'modulos/qz_b1_pc04_pc08_digital.html':'modulos/quiz_progress.html',
    new URL('./',location.href));
  url.searchParams.set('teacher_preview','1');
- if(digital)url.searchParams.set('v','F111R65B1DIGITAL20261119');
+ if(digital)url.searchParams.set('v','F111QZHOTFIX20261203');
  url.searchParams.set('grupo',authorizedGroup);
  url.searchParams.set('nivel','B1');
  url.searchParams.set('leccion',String(lesson));
@@ -144,7 +144,7 @@ function openB1TeacherReview(lesson,group){
      const url=new URL(number<=3?'modulos/qz_b1_pc02_pc03_digital.html':
        'modulos/qz_b1_pc04_pc08_digital.html',new URL('./',location.href));
      url.searchParams.set('review','1');url.searchParams.set('grupo',group);
-     url.searchParams.set('leccion',String(lesson));url.searchParams.set('v','F111R65B1DIGITAL20261119');
+     url.searchParams.set('leccion',String(lesson));url.searchParams.set('v','F111QZHOTFIX20261203');
      frame.src=url.href;
      frame.onload=()=>frame.contentWindow?.postMessage({
        type:'F111_PC23_TEACHER_REVIEW',leccion:lesson,grupo,respuestas:obj
@@ -616,7 +616,7 @@ function openReviewWorkspace(group){
   const frame=make('iframe');frame.className='f111-tqr-exam-frame';frame.title='Examen del estudiante y corrección por pregunta';
   const url=new URL('modulos/qz_b1_pc01_digital.html',new URL('./',location.href));
   url.searchParams.set('review','1');
-  url.searchParams.set('v','F111PC01REVIEWCOLORS20261024');
+  url.searchParams.set('v','F111QZHOTFIX20261203');
   let frameLoaded=false,payload=null,score=null;
   frame.addEventListener('load',()=>{
    frameLoaded=true;
