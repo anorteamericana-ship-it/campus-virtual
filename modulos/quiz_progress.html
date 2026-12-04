@@ -53,7 +53,7 @@ if(level==='B1'&&[8,13,16,21,24,28,30].includes(lesson)){
  const digital=new URL([8,13].includes(lesson)?'qz_b1_pc02_pc03_digital.html':
    'qz_b1_pc04_pc08_digital.html',location.href);
  digital.searchParams.set('grupo',group);digital.searchParams.set('leccion',String(lesson));
- digital.searchParams.set('v','F111R65B1DIGITAL20261119');
+ digital.searchParams.set('v','F111QZHOTFIX20261203');
  if(teacherPreview)digital.searchParams.set('teacher_preview','1');
  else if(preview)digital.searchParams.set('preview','1');
  else if(qs.get('review')==='1')digital.searchParams.set('review','1');
@@ -161,7 +161,7 @@ function decorateStructuredControls(root,sections){
      if(multi&&selected.length>cap){input.checked=false;return;}
      response[key]=multi?selected.join(','):(selected[0]||'');
      dirty=true;
-     setStatus(teacherPreview?'Ensayo privado: no se guardan las respuestas.':'Cambios por guardar…');
+     setStatus(teacherPreview?'':'Cambios por guardar…');
      update();clearTimeout(saveTimer);
      if(!teacherPreview)saveTimer=setTimeout(()=>save(false),1100);
     });
@@ -194,7 +194,7 @@ function build(secciones){
    field.setAttribute('aria-label',label.textContent+' · '+section.id);
    field.placeholder=num==null?'Escribí las respuestas de este apartado, usando la numeración del documento.':'Completá esta respuesta siguiendo el documento original.';
    field.dataset.section=key;
-   field.addEventListener('input',()=>{response[key]=field.value;dirty=true;setStatus(teacherPreview?'Ensayo privado: no se guardan las respuestas.':'Cambios por guardar…');update();clearTimeout(saveTimer);if(!teacherPreview)saveTimer=setTimeout(()=>save(false),1100);});
+   field.addEventListener('input',()=>{response[key]=field.value;dirty=true;setStatus(teacherPreview?'':'Cambios por guardar…');update();clearTimeout(saveTimer);if(!teacherPreview)saveTimer=setTimeout(()=>save(false),1100);});
    field.addEventListener('blur',()=>{if(dirty&&!teacherPreview)save(false)});
    wrapper.append(label,field);box.appendChild(wrapper);
   }
@@ -321,7 +321,7 @@ async function audioOriginal(meta){
 async function start(){
  update();
  if(!units){setError('La lección no corresponde a un Progress Check.');return}
- if(preview){build([{id:'A',tipo_respuesta:'ITEMS_NUMERADOS',items:[1,2,3,4]},{id:'B',tipo_respuesta:'TEXTO_GUIADO',items:[]},{id:'C',tipo_respuesta:'ITEMS_NUMERADOS',items:[1,2,3]}]);$('badge').textContent='Vista previa QA';setStatus('Diseño de muestra: sin datos ni guardado.');$('pdfInfo').textContent='Vista previa: el PDF original se entrega desde el servidor protegido en la fecha autorizada.';return;}
+ if(preview){build([{id:'A',tipo_respuesta:'ITEMS_NUMERADOS',items:[1,2,3,4]},{id:'B',tipo_respuesta:'TEXTO_GUIADO',items:[]},{id:'C',tipo_respuesta:'ITEMS_NUMERADOS',items:[1,2,3]}]);$('badge').textContent='Cuestionario digital';setStatus('');$('pdfInfo').textContent='';return;}
  // QA URL explícita, o la API ya configurada en el Campus que hospeda el iframe.
  let parentApi='';try{if(window.parent&&window.parent!==window)parentApi=String(window.parent.F111_QZ_API_URL||'')}catch(_){}
  apiUrl=qz24TeacherPreview&&!QZ24_LOCAL_QA
@@ -354,8 +354,8 @@ async function start(){
   }
   $('badge').textContent=meta.disponible_hoy?'Disponible · '+meta.fecha:'Fuera de fecha · '+meta.fecha;
   if(teacherPreview){
-    submitted=false;expired=false;setStatus('Vista previa docente autenticada: sin guardar ni entregar.');
-    $('badge').textContent='Vista previa docente · 0% oficial';
+    submitted=false;expired=false;setStatus('');
+    $('badge').textContent='Cuestionario digital';
   }else{
     const past=await api('qzProgressMyAttempt',context());
     for(const field of fields){if(past.respuestas?.[field.key])response[field.key]=String(past.respuestas[field.key]);}

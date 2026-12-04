@@ -66,7 +66,7 @@ function select(o){
  render();
 }
 async function showFile(material){
- if(preview){error('Vista previa: no se descargan documentos originales.');return;}
+ if(preview){error('Documento no disponible.');return;}
  try{
   const doc=material==='material'?await api('qzProgressPaper'):await api('qzProgressTeacherMaterials',{material});
   const slot=[4,8,13,16,21,24,28,30].indexOf(ctx.leccion)+1;
@@ -98,7 +98,7 @@ async function save(){
  }catch(e){$('save').disabled=false;error(e.message)}
 }
 async function boot(){
- if(preview){people=[{name:'Estudiante de muestra',attempt:{COD_ESTUDIANTE:'QA-001',ESTADO:'ENTREGADO',RESPUESTAS_JSON:JSON.stringify({A:'1. Respuesta de muestra',B:'2. Texto de ejemplo'})}}];$('total').textContent='Muestra';render();select(people[0].attempt);$('save').disabled=true;$('status').textContent='Vista previa sin guardar';return;}
+ if(preview){people=[{name:'Estudiante de muestra',attempt:{COD_ESTUDIANTE:'QA-001',ESTADO:'ENTREGADO',RESPUESTAS_JSON:JSON.stringify({A:'1. Respuesta de muestra',B:'2. Texto de ejemplo'})}}];$('total').textContent='Muestra';render();select(people[0].attempt);$('save').disabled=true;$('status').textContent='';return;}
  if(!token||!ctx.cod_grupo||!apiUrl){error('Falta sesión docente, grupo o URL de Apps Script QA.');return;}
  try{
   // La lista de entregas es la fuente principal. El roster es un enriquecimiento
