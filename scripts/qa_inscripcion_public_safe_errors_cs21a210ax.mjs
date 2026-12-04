@@ -94,6 +94,13 @@ if(compat){
   absent(finance,'Beca Impacta');
   const submit=src.slice(src.indexOf('async function submit(){'),src.indexOf('if(loading) return <LoadingPage/>;'));
   assert(submit.includes("beca: '',")&&submit.includes("beca_propio: '',"),'Writer always sends empty scholarship fields');
+  const eligibility=src.match(/^function insConapeEligible\(form\)\{[^\n]+\}$/m)?.[0];
+  assert(eligibility,'CONAPE eligibility function exists');
+  const policy=vm.createContext({CONAPE_INSCRIPCION_ACTIVA:true,insAge:v=>v});
+  vm.runInContext(eligibility+'\nthis.eligible=insConapeEligible;',policy);
+  for(const [id,age,expected] of [['CEDULA_NACIONAL',18,true],['CEDULA_NACIONAL',40,true],['CEDULA_NACIONAL',17,false],['CEDULA_NACIONAL',null,false],['CEDULA_NACIONAL',101,false],['DIMEX',30,false],['PASAPORTE',30,false]]) assert.equal(policy.eligible({tipo_id:id,fecha_nac:age}),expected);
+  assert(src.includes('const CONAPE_INSCRIPCION_ACTIVA = true;'),'CONAPE enabled');
+  for(const token of ['LAPTOP_319','LAPTOP_360','conape_sostenimiento_monto','conape_toeic_monto','form.confirm_crediticio!==true']) assert(src.includes(token),'Preserve '+token);
 }
 
 const preimage=execFileSync('git',['show',`${frozenBase}:${sourcePath}`],{encoding:'utf8',maxBuffer:20*1024*1024});
