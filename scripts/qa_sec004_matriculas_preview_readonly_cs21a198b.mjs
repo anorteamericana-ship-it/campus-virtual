@@ -27,7 +27,7 @@ for (const needle of ["?fn=getProspectos", "?fn=actualizarEstatus", 'MatProforma
   must(src.includes(needle), `Debe preservarse ${needle}.`);
 }
 
-const ins830=fs.readFileSync('inscripcion.html','utf8').includes('src/inscripcion.jsx?v=INS830R6STARTUP-20261203');
+const ins830=fs.readFileSync('inscripcion.html','utf8').includes('src/inscripcion.jsx?v=INS830-PAYMENT-R1-20261203');
 const staffCatalog=src.match(/fetch\(\x60\$\{SCRIPT_URL_MAT\}\?fn=getGruposInscripcionStaff\x60, \{[\s\S]*?\n    \}\)/);
 const staffCatalogSafe=!!staffCatalog&&staffCatalog[0].includes("method: 'POST'")&&staffCatalog[0].includes("'Content-Type': 'text/plain;charset=utf-8'")&&staffCatalog[0].includes("body: JSON.stringify({ fn: 'getGruposInscripcionStaff', token: window.getSessionToken ? window.getSessionToken() : '' })")&&!src.includes('?fn=getGruposDisponibles')&&src.indexOf("if (MAT_DEMO) { setGrupos([]); setCargandoGrupos(false); return; }")<src.indexOf(staffCatalog[0]);
 const validCatalog=ins830?staffCatalogSafe:src.includes('?fn=getGruposDisponibles')&&!src.includes('?fn=getGruposInscripcionStaff');
