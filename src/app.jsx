@@ -76,7 +76,7 @@ const F96_LAZY = {
   teacher_views: ['src/vista_docente.jsx?v=F111ARCHIVESEP20261020&menus=F111MENUSENFINAL20261104A','src/teacher_views.jsx?v=F111R56CONAPERO20261106A&rl=F111ROSTER20261104CLEAN&menus=F111MENUSENFINAL20261104A&exui=F111EXUI05C20261111&attedit=F111ATTEDITV320261113&models=F111REALMODELS20261118&orallate=F11120261118&modelview=F111R57&students=F111R58L19&latecore=F111R59C19&oralanytime=F111R60N19&oralui=F111R61N19&quiz23=F111R63DIGITAL20261119&quiz48=F111R65B1DIGITAL20261119&pending=F111WRITTENPENDING20261125&cards=F111CARDOPEN20261125&clean=F111REVIEWCOMPACT20261125','src/teacher_agenda_slots_cs19f.jsx?v=F98.4Z6CS21A146CAL&exui=F111EXUI011110'],
   english_lab_live: ['src/english_lab_live.jsx?v=F98.4Z6CS20H'],
   vista_docente: ['src/vista_docente.jsx?v=F111ARCHIVESEP20261020&menus=F111MENUSENFINAL20261104A'],
-  admin_views: ['src/becas_admin.jsx?v=F96.5G','src/admin_views.jsx?v=F98.4Z6R-HOTFIX-DATES-SUPER'],
+  admin_views: ['src/becas_admin.jsx?v=F96.5G','src/admin_views.jsx?v=MAT2027-CM03-P1'],
   admin_master: ['src/conape_bridge_config_c3_6.js?v=V4.2.9','src/conape_bridge_client_c3_6.js?v=V3.1.0','src/admin_master_charts.jsx?v=F98.4Z6CL','src/admin_master_dashboard.jsx?v=F98.4Z6CS21A94C'],
   admin_students: ['src/admin_students.jsx?v=F111PEPAID20261102&hotfix=F111ANTICIPOS20261103&att=F111ATTLIMIT20261103A&coadvance=F111CONAPEADVANCEREADONLY20261104A&quote=F111CONSULTA410330&compact=F111COMPACT1107&aplicados=F111APLICADOS1107'],
   matriculas: ['src/matriculas_admin.jsx?v=F96.5G','src/matriculas_calendario.jsx?v=F96.5G','src/matriculas.jsx?v=F96.5G'],

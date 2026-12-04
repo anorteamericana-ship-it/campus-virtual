@@ -882,8 +882,8 @@ function WizardCrearGrupo({ onClose, onCrear, grupos }) {
             };
           }),
           // I CAN — solo grupos INA. dias_ican usa la convención del sistema (Mar=K, Mié=M).
-          // Para grupos Sin INA se envía vacío; no generar Club iCAN.
-          dias_ican:      form.modelo === 'ina' ? icanDiasCod : '',
+          // Para grupos Sin INA se conserva NO; no generar Club iCAN.
+          dias_ican:      form.modelo === 'ina' ? icanDiasCod : 'NO',
           hora_ini_ican:  form.modelo === 'ina' ? form.icanHoraInicio : '',
           hora_fin_ican:  form.modelo === 'ina' ? form.icanHoraFin : '',
           docente_ican:   form.modelo === 'ina' ? (icanDocenteObj ? icanDocenteObj.nombre : 'POR DEFINIR') : '',

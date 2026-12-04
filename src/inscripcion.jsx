@@ -997,31 +997,46 @@ function CourseTypeCard({type,selected,count,onSelect,includeICAN=false}){
   </button>;
 }
 
-function groupScheduleDetails(g){
-  if(!g) return null;
-  const normal=v=>upper(v).normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim();
-  const days={'L':'lunes','K':'martes','M':'miércoles','J':'jueves','V':'viernes','S':'sábado','D':'domingo'};
-  const sets={LM:['L','M'],KJ:['K','J'],LJ:['L','K','M','J'],L4:['L','K','M','J'],SA:['S'],
-    'LUN/MIE':['L','M'],'LUNES Y MIERCOLES':['L','M'],'MAR/JUE':['K','J'],'MARTES Y JUEVES':['K','J'],
-    'LUNES A JUEVES':['L','K','M','J'],'LUNES, MARTES, MIERCOLES Y JUEVES':['L','K','M','J'],'SABADO':['S']};
-  function getDays(v,label){
-    const k=normal(v),l=normal(label);
-    if(sets[k]) return sets[k];
-    if(sets[l]) return sets[l];
-    if(days[k])return [k];
-    const names={LUNES:'L',MARTES:'K',MIERCOLES:'M',JUEVES:'J',VIERNES:'V',SABADO:'S',DOMINGO:'D'};
-    if(names[k])return [names[k]];
-    if(names[l])return [names[l]];
-    return [];
+// MAT-R308 CM03: course codes and Club iCAN day letters are distinct contracts.
+const MAT_R308_DAY_NAMES={L:'lunes',K:'martes',M:'miércoles',J:'jueves',V:'viernes',S:'sábado',D:'domingo'};
+function matR308NormalizeDay(v){return upper(v).normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim();}
+function matR308CourseDays(v,label){
+  const map={LM:['L','M'],KJ:['K','J'],MJ:['K','J'],LJ:['L','K','M','J'],L4:['L','K','M','J'],SA:['S'],LV:['L','V'],'LUN/MIE':['L','M'],'LUNES Y MIERCOLES':['L','M'],'MAR/JUE':['K','J'],'MARTES Y JUEVES':['K','J'],'LUNES A JUEVES':['L','K','M','J'],'LUNES, MARTES, MIERCOLES Y JUEVES':['L','K','M','J'],'SABADO':['S']};
+  const k=matR308NormalizeDay(v),l=matR308NormalizeDay(label);
+  const names={LUNES:'L',MARTES:'K',MIERCOLES:'M',JUEVES:'J',VIERNES:'V',SABADO:'S',DOMINGO:'D'};
+  const single=Object.prototype.hasOwnProperty.call(MAT_R308_DAY_NAMES,k)?k:(names[k]||names[l]);
+  return (map[k]||map[l]||(single?[single]:[])).slice();
+}
+function matR308IcanDays(v,label){
+  const order=Object.keys(MAT_R308_DAY_NAMES), raw=matR308NormalizeDay(v);
+  // NO is an explicit absence; do not revive a stale label.
+  if(['NO','FALSE','0','N/A','NA','SIN INA','SIN_INA'].includes(raw))return [];
+  const names={LUNES:'L',MARTES:'K',MIERCOLES:'M',JUEVES:'J',VIERNES:'V',SABADO:'S',DOMINGO:'D',SABADOS:'S',DOMINGOS:'D'};
+  function parse(x){
+    if(x==='SA')return ['S']; // historical Saturday alias
+    if(/^[DLKMJVS]+$/.test(x))return x.split('');
+    const parts=x.split(/\s+Y\s+|[,/;]+/).map(z=>z.trim()).filter(Boolean);
+    return parts.length&&parts.every(z=>names[z])?parts.map(z=>names[z]):[];
   }
-  const ina=upper(g.programa)==='INA',regular=getDays(g.dias_raw,g.dias_label);
-  const club=ina?getDays(g.ican_dias,g.ican_dias_label):[];
-  const union=Array.from(new Set([...regular,...club])).sort((a,b)=>Object.keys(days).indexOf(a)-Object.keys(days).indexOf(b));
+  const out=raw?parse(raw):parse(matR308NormalizeDay(label));
+  return Array.from(new Set(out)).sort((a,b)=>order.indexOf(a)-order.indexOf(b));
+}
+function matR308DayList(codes){
+  const a=codes.map(x=>MAT_R308_DAY_NAMES[x]).filter(Boolean);
+  return a.length<2?(a[0]||''):a.slice(0,-1).join(', ')+' y '+a[a.length-1];
+}
+// Public read-only frontend contract for N6; backend must reproduce the same parser.
+window.matR308IcanDays=matR308IcanDays;
+function groupScheduleDetails(g){
+  if(!g)return null;
+  const ina=upper(g.programa)==='INA',regular=matR308CourseDays(g.dias_raw,g.dias_label);
+  const club=ina?matR308IcanDays(g.ican_dias,g.ican_dias_label):[];
+  const union=Array.from(new Set([...regular,...club])).sort((a,b)=>Object.keys(MAT_R308_DAY_NAMES).indexOf(a)-Object.keys(MAT_R308_DAY_NAMES).indexOf(b));
   const complete=regular.length>0&&(!ina||club.length>0&&!!g.ican_horario);
   const superMode=modalityKey(g)==='SUPERINTENSIVO',hours=superMode?12:6,extra=ina?(superMode?4:2):0;
-  const ican=ina?'Club iCAN: '+(club.length?club.map(x=>days[x]).join(' y '):'Por confirmar')+(g.ican_horario?' · '+g.ican_horario:' · Hora por confirmar'):'';
-  const regularLabel=regular.map(x=>days[x]).join(regular.length===2?' y ':', ');
-  return {ican,dayLabel:regularLabel?regularLabel[0].toUpperCase()+regularLabel.slice(1):'',attendance:complete?'Asistís '+union.length+' '+(union.length===1?'día':'días')+' por semana: '+union.map(x=>days[x]).join(', '):'Días de asistencia por confirmar',
+  const ican=ina?'Club iCAN: '+(club.length?matR308DayList(club):'Por confirmar')+(g.ican_horario?' · '+g.ican_horario:' · Hora por confirmar'):'';
+  const regularLabel=matR308DayList(regular);
+  return {ican,dayLabel:regularLabel?regularLabel[0].toUpperCase()+regularLabel.slice(1):'',attendance:complete?'Asistís '+union.length+' '+(union.length===1?'día':'días')+' por semana: '+matR308DayList(union):'Días de asistencia por confirmar',
     hours:extra?(hours+extra)+' h ('+hours+' + '+extra+') por semana':hours+' h por semana'};
 }
 
