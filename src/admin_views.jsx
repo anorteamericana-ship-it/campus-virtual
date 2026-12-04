@@ -323,16 +323,14 @@ const DIAS_CODIGO = {
   'Mar/Jue':            'KJ',
   'Sáb':                'SA',
   'Sáb (día completo)': 'SA',
-  'Lun/Mar/Mié/Jue':    'L4',
-  'Mar/Mié/Jue/Vie':    'L4',
-  'Lun/Mié/Jue/Vie':    'L4',
+  'Lun/Mar/Mié/Jue':    'LJ',
 };
 
 // Mapa hora inicio → código de 2 dígitos (hora inicio + hora fin abreviada)
-// 06:00 → 6 a 9   = "69"
+// 06:00 → 06; el código legado 69 no identifica 6am de forma segura.
 // 09:00 → 9 a 4   = "94"
 const HORA_CODIGO = {
-  '06:00': '69',
+  '06:00': '06',
   '09:00': '94',
 };
 
@@ -346,7 +344,7 @@ function diasGrupoEfectivos(form) {
 function esDiaCompleto94(form) {
   const dias = diasGrupoEfectivos(form);
   if (form?.horaInicio !== '09:00') return false;
-  if (dias === 'Sáb (día completo)') return true;
+  if (DIAS_CODIGO[dias] === 'SA') return true;
   return form?.modalidad === 'super_intensivo' && (dias === 'Lun/Mié' || dias === 'Mar/Jue');
 }
 
@@ -407,9 +405,25 @@ function siguienteConsecutivo(grupos) {
 
 // Genera el código de grupo: NIVEL-DIASHORA-PERIODO-CONSECYY
 // Ej: B1-LM69-C3-0126
+function horarioNuevoGrupoValido(form){
+  const d=DIAS_CODIGO[diasGrupoEfectivos(form)],mode=form.modalidad;
+  const days={LM:[1,3],KJ:[2,4],LJ:[1,2,3,4],SA:[6]}[d];
+  if(!days||!['intensivo','super_intensivo'].includes(mode)||(mode==='intensivo'&&d==='LJ')||(mode==='super_intensivo'&&d==='SA'))return false;
+  const min=v=>/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(v||'')?Number(v.slice(0,2))*60+Number(v.slice(3)):NaN;
+  const hi=min(form.horaInicio),hf=min(horaFinGrupo(form)),full=esDiaCompleto94(form);
+  const duration=(hf-hi-(full?60:0))*days.length;
+  if(duration!==(mode==='intensivo'?360:720))return false;
+  if(form.modelo!=='ina')return true;
+  const club=form.icanDias||[],ci=min(form.icanHoraInicio),cf=min(form.icanHoraFin);
+  if(!club.length||new Set(club).size!==club.length||club.some(x=>!Number.isInteger(x)||x<0||x>6)||!Number.isFinite(ci)||!Number.isFinite(cf)||cf<=ci)return false;
+  if((cf-ci)*club.length!==(mode==='intensivo'?120:240))return false;
+  return !(club.some(x=>days.includes(x))&&ci<hf&&cf>hi);
+}
+
 function generarCodigoGrupo(form, grupos) {
   const nivel    = (form.niveles?.[0] || 'b1').toUpperCase();
-  const diasCod  = DIAS_CODIGO[diasGrupoEfectivos(form)] || 'XX';
+  const diasCod  = DIAS_CODIGO[diasGrupoEfectivos(form)] || '';
+  if(!diasCod)return {code:'',consec:'',periodo:'',año:''};
   const horaCod  = horaCodigoGrupo(form);
   const periodo  = periodoFromFecha(form.fechaInicio, form.modalidad) || 'C1';
   const consec   = siguienteConsecutivo(grupos);
@@ -552,7 +566,7 @@ function fechasValidas(modalidad) {
 const DIAS_OPTIONS = {
   // 12 h/semana: dos días completos (2 bloques por día) o cuatro días de 3 h.
   super_intensivo: ['Lun/Mié','Mar/Jue','Lun/Mar/Mié/Jue'],
-  intensivo:       ['Lun/Mié','Mar/Jue','Sáb (día completo)','Otro'],
+  intensivo:       ['Lun/Mié','Mar/Jue','Sáb (día completo)'],
 };
 
 // Estado inicial del wizard
@@ -665,6 +679,7 @@ function WizardCrearGrupo({ onClose, onCrear, grupos }) {
   const setModelo = (modelo) => setForm(f => ({
     ...f,
     modelo,
+    capacidad: modelo === 'ina' ? Math.min(15,Number(f.capacidad)||12) : f.capacidad,
     certificadosPorNivel: modelo === 'ina'
       ? {
           b1:{ monto:15000, obligatorio:false },
@@ -772,11 +787,12 @@ function WizardCrearGrupo({ onClose, onCrear, grupos }) {
       if (!form.modalidad) e.modalidad = 'Selecciona modalidad';
     }
     if (step === 2) {
-      if (!diasGrupoEfectivos(form)) e.dias = form.dias === 'Otro' ? 'Escribí los días personalizados' : 'Selecciona días';
+      if (!horarioNuevoGrupoValido(form)) e.dias = 'Revisá días, duración de clases y Club iCAN: deben corresponder a la modalidad y no solaparse.';
       if (!form.fechaInicio) e.fechaInicio = 'Selecciona fecha de inicio';
     }
     if (step === 3) {
       if (!form.docente) e.docente = 'Selecciona un docente';
+      if (!Number.isInteger(Number(form.capacidad)) || Number(form.capacidad)<5 || Number(form.capacidad)>(form.modelo==='ina'?15:20)) e.capacidad = 'Capacidad fuera del rango permitido.';
     }
     setErrors(e);
     return Object.keys(e).length === 0;
@@ -800,6 +816,7 @@ function WizardCrearGrupo({ onClose, onCrear, grupos }) {
     if (!form.confirmado || guardando) return;
     if (adminPreview) { alert('Modo demostración: esta vista es solo lectura. No se abrió ningún grupo.'); return; }
     const { code, consec, periodo, año } = generarCodigoGrupo(form, grupos);
+    if(!code || !horarioNuevoGrupoValido(form) || !Number.isInteger(Number(form.capacidad)) || Number(form.capacidad)<5 || Number(form.capacidad)>(form.modelo==='ina'?15:20)){window.alert('Revisá días y capacidad antes de crear el grupo.');return;}
     const docenteObj = docentesActivos.find(d => d.id === form.docente);
 
     // I CAN — código de días con la convención del sistema (Mar=K, Mié=M).
@@ -819,18 +836,18 @@ function WizardCrearGrupo({ onClose, onCrear, grupos }) {
           codigo_grupo:            code,
           docente:                 docenteObj?.nombre || 'POR DEFINIR',
           modalidad:               form.modalidad,
-          dias:                    diasGrupoEfectivos(form),
+          dias:                    DIAS_CODIGO[diasGrupoEfectivos(form)],
           hora_ini:                form.horaInicio,
           hora_fin:                horaFinGrupo(form),
           fecha_inicio:            form.fechaInicio,
           periodo_inicio:          periodo,
           programa:                form.modelo === 'ina' ? 'INA' : 'SIN_INA',
           activo:                  true,
-          capacidad:               form.capacidad || 40,
+          capacidad:               Number(form.capacidad),
           nivel_inicio:            (form.niveles[0] || 'b1').toUpperCase(),
           tipo_periodo:            form.modalidad === 'super_intensivo' ? 'B' : 'C',
           año_inicio:              form.fechaInicio ? parseDateLocal(form.fechaInicio).getFullYear() : new Date().getFullYear(),
-          dias_sem:                Math.max(1, parseDias(diasGrupoEfectivos(form)).length),
+          dias_sem:                parseDias(diasGrupoEfectivos(form)).length,
           consecutivo:             `${consec}${año}`,   // ej. "0726" — string, preserva ceros y año
           // v4.15 — campos nuevos
           disponible_inscripcion:  form.disponibleInscripcion === true,
@@ -865,8 +882,8 @@ function WizardCrearGrupo({ onClose, onCrear, grupos }) {
             };
           }),
           // I CAN — solo grupos INA. dias_ican usa la convención del sistema (Mar=K, Mié=M).
-          // Para grupos Sin INA se envía "NO" (valor que el sistema usa para "no aplica").
-          dias_ican:      form.modelo === 'ina' ? icanDiasCod : 'NO',
+          // Para grupos Sin INA se envía vacío; no generar Club iCAN.
+          dias_ican:      form.modelo === 'ina' ? icanDiasCod : '',
           hora_ini_ican:  form.modelo === 'ina' ? form.icanHoraInicio : '',
           hora_fin_ican:  form.modelo === 'ina' ? form.icanHoraFin : '',
           docente_ican:   form.modelo === 'ina' ? (icanDocenteObj ? icanDocenteObj.nombre : 'POR DEFINIR') : '',
@@ -877,11 +894,13 @@ function WizardCrearGrupo({ onClose, onCrear, grupos }) {
       const data = await res.json();
       if (!data.ok) {
         setAvisoManual(true);
+        window.alert('El servidor rechazó la creación. Revisá horario, capacidad y datos del grupo.');return;
       } else if (data.fecha_ajustada) {
         window.alert('Aviso del calendario: ' + data.fecha_ajustada);
       }
     } catch(_) {
       setAvisoManual(true);
+      window.alert('No se pudo confirmar la creación. Verificá si el grupo existe antes de reintentar.');return;
     } finally {
       setGuardando(false);
     }
@@ -990,7 +1009,7 @@ function WizardCrearGrupo({ onClose, onCrear, grupos }) {
           <div style={{ overflowY:'auto', padding:'28px 32px' }}>
             {step===1 && <Step1 form={form} set={set} setModelo={setModelo} errors={errors} nivel={nivel} />}
             {step===2 && <Step2 form={form} set={set} errors={errors} nivel={nivel} nCuotas={nCuotas} docentesActivos={docentesActivos} />}
-            {step===3 && <Step3 form={form} set={set} errors={errors} nivel={nivel} docentesActivos={docentesActivos} nuevoHorarioCod={(() => { const p=(DIAS_CODIGO[diasGrupoEfectivos(form)]||'XX')+horaCodigoGrupo(form); return p; })()} />}
+            {step===3 && <Step3 form={form} set={set} errors={errors} nivel={nivel} docentesActivos={docentesActivos} nuevoHorarioCod={(() => { const p=(DIAS_CODIGO[diasGrupoEfectivos(form)]||'')+horaCodigoGrupo(form); return p; })()} />}
             {step===4 && <Step4 form={form} set={set} errors={errors} nivel={nivel} nCuotas={nCuotas}
               matFinal={matFinal} cuotasFinal={cuotasFinal} descuento={descuento}
               becasConfig={becasConfig} becasLoading={becasLoading} selectedBeca={selectedBeca} />}
@@ -1294,9 +1313,9 @@ function Step2({ form, set, errors, nivel, nCuotas, docentesActivos = [] }) {
   ]);
 
   // Los tres presets súper-intensivos son horarios institucionales fijos.
-  // LM/KJ = 2 días completos (09-12 + 13-16); L4 = 4 días de 18-21.
+  // LM/KJ = 2 días completos (09-12 + 13-16); LJ = 4 días de 18-21.
   React.useEffect(() => {
-    if (form.modalidad !== 'super_intensivo') return;
+    if (form.modalidad !== 'super_intensivo') {if(DIAS_CODIGO[diasGrupoEfectivos(form)]==='SA'&&form.horaInicio!=='09:00')set('horaInicio','09:00');return;}
     const horaPreset = (form.dias === 'Lun/Mié' || form.dias === 'Mar/Jue') ? '09:00' : '18:00';
     if (form.horaInicio !== horaPreset) set('horaInicio', horaPreset);
   }, [form.modalidad, form.dias]);
@@ -1347,7 +1366,7 @@ function Step2({ form, set, errors, nivel, nCuotas, docentesActivos = [] }) {
       <div style={{ display:'grid', gridTemplateColumns:'1fr 1fr', gap:16, marginBottom:24 }}>
         <div>
           <SectionTitle>Hora de inicio</SectionTitle>
-          {form.modalidad === 'super_intensivo'
+          {(form.modalidad === 'super_intensivo'||DIAS_CODIGO[diasGrupoEfectivos(form)]==='SA')
             ? <div style={{ width:'100%', padding:'10px 12px', border:'1px solid var(--line)', borderRadius:'var(--r-md)', background:'var(--surface-2)', fontFamily:'var(--f-mono)', fontSize:14, color:'var(--ink-2)' }}>
                 {form.horaInicio}
                 <span style={{ fontSize:10, color:'var(--ink-3)', marginLeft:6 }}>horario fijo del preset</span>
@@ -1369,7 +1388,7 @@ function Step2({ form, set, errors, nivel, nCuotas, docentesActivos = [] }) {
 
       {esDiaCompleto94(form) && (
         <div style={{ margin:'-8px 0 24px', padding:'13px 14px', border:'1px solid var(--line)', borderRadius:'var(--r-md)', background:'var(--surface-2)' }}>
-          <div style={{ fontSize:11, fontWeight:800, color:'var(--an-navy)', marginBottom:8 }}>{bloquesSemana} BLOQUES SEMANALES · 12 HORAS</div>
+          <div style={{ fontSize:11, fontWeight:800, color:'var(--an-navy)', marginBottom:8 }}>{bloquesSemana} BLOQUES SEMANALES · {bloquesSemana*3} HORAS</div>
           <div style={{ display:'grid', gridTemplateColumns:'repeat(2,minmax(0,1fr))', gap:8 }}>
             {etiquetasDiaCompleto.map(dia => <div key={dia} style={{ padding:'9px 10px', borderRadius:'var(--r-sm)', background:'white', border:'1px solid var(--line)' }}>
               <strong style={{ display:'block', fontSize:12, marginBottom:3 }}>{dia}</strong>
@@ -1722,14 +1741,14 @@ function Step3({ form, set, errors, nivel, docentesActivos, nuevoHorarioCod }) {
 
       <SectionTitle>Capacidad máxima</SectionTitle>
       <div style={{ display:'flex', alignItems:'center', gap:14 }}>
-        <input type="range" min={5} max={20} value={form.capacidad} onChange={e => set('capacidad', Number(e.target.value))}
+        <input type="range" min={5} max={form.modelo==='ina'?15:20} value={form.capacidad} onChange={e => set('capacidad', Number(e.target.value))}
           style={{ flex:1, accentColor: nivel.color }} />
         <div style={{ fontFamily:'var(--f-serif)', fontSize:32, fontWeight:500, color: nivel.color, minWidth:56, textAlign:'right' }}>
           {form.capacidad}
         </div>
         <div style={{ fontSize:12, color:'var(--ink-3)' }}>estudiantes</div>
       </div>
-      <div style={{ fontSize:11, color:'var(--ink-3)', marginTop:4 }}>Mín. 5 · Máx. 20 · Recomendado: 12</div>
+      <div style={{ fontSize:11, color:'var(--ink-3)', marginTop:4 }}>Mín. 5 · Máx. {form.modelo==='ina'?15:20} · Recomendado: 12</div>
     </div>
   );
 }
