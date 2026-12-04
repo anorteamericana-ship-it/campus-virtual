@@ -3,12 +3,16 @@
 (function(){
 'use strict';
 const LESSONS={8:['02','3–4'],13:['03','5–6'],16:['04','7–8'],21:['05','9–10'],24:['06','11–12'],28:['07','13–14'],30:['08','15–16']};
-const INTERVAL=30000;
+const INTERVAL=60000;
 let current=[],inFlight=false,lastToken='',lastAt=0,signature='',modal=null,studentCode='';
 const notifiedInPage=Object.create(null);
 function el(tag,text,className){const e=document.createElement(tag);if(text!==undefined)e.textContent=text;if(className)e.className;return e;}
 function make(tag,text,className){const x=document.createElement(tag);if(text!==undefined)x.textContent=text;if(className)x.className=className;return x;}
-const token=()=>window.getSessionToken?String(window.getSessionToken()||''):'';
+function studentSession(){
+ try{const u=typeof window.getSesion==='function'?window.getSesion():JSON.parse(sessionStorage.getItem('an_usuario')||'null');return String(u?.rol||'').toLowerCase()==='student'}catch(_){return false}
+}
+const token=()=>studentSession()&&window.getSessionToken?String(window.getSessionToken()||''):'';
+function quizInProgress(){return !!(modal||document.querySelector('.f111-pc01-modal,.f111-b1-extra-modal'))}
 async function api(fn,body){
  const t=token(),url=String(window.F111_QZ_API_URL||'');
  if(!t||!url)throw Error('Sin sesión de Campus o Quiz');
@@ -150,7 +154,7 @@ function render(){
 async function check(force){
  const t=token();
  if(!t){current=[];studentCode='';lastToken='';lastAt=0;signature='';render();return;}
- if(inFlight)return;
+ if(inFlight||quizInProgress())return;
  if(!force&&t===lastToken&&Date.now()-lastAt<INTERVAL){render();return;}
  if(lastToken&&lastToken!==t){current=[];studentCode='';signature='';}inFlight=true;lastToken=t;lastAt=Date.now();
  try{
@@ -166,16 +170,23 @@ async function check(force){
   }
   const items=Array.from(dedup.values()).sort((a,b)=>a.grupo.localeCompare(b.grupo)||a.leccion-b.leccion);
   if(t!==token())return;
+  // Keep the authenticated list visible without fanning out unbounded requests.
+  const previous=current;
+  for(const x of items){
+   if(['SIN_INICIAR','BORRADOR','ENTREGADO','REVISADO'].includes(x.estado_intento))x.state=x.estado_intento;
+   else x.state=previous.find(y=>y.quiz_id===x.quiz_id&&y.grupo===x.grupo)?.state||'DESCONOCIDO';
+  }
   current=items;render();
-  await Promise.all(items.map(async x=>{
-   if(['SIN_INICIAR','BORRADOR','ENTREGADO','REVISADO'].includes(x.estado_intento)){x.state=x.estado_intento;return;}
+  for(const x of items){
+   if(t!==token()||quizInProgress())break;
+   if(['SIN_INICIAR','BORRADOR','ENTREGADO','REVISADO'].includes(x.estado_intento))continue;
    try{const r=await api('qzProgressMyAttempt',{cod_grupo:x.grupo,nivel:'B1',leccion:x.leccion});
     if(r.quiz_id===x.quiz_id&&['SIN_INICIAR','BORRADOR','ENTREGADO','REVISADO'].includes(r.estado))x.state=r.estado;
    }catch(_){const old=current.find(y=>y.quiz_id===x.quiz_id&&y.grupo===x.grupo);x.state=old?.state||'DESCONOCIDO'}
-  }));
+  }
   if(t!==token())return;
-  current=items;render();maybeInvite();
- }catch(_){if(t===token()){lastAt=0;render()}}
+  current=items;render();if(!quizInProgress())maybeInvite();
+ }catch(_){if(t===token()){lastAt=Date.now();render()}}
  finally{inFlight=false}
 }
 function install(){
@@ -217,7 +228,7 @@ function install(){
  window.addEventListener('focus',()=>void check(false));
  document.addEventListener('visibilitychange',()=>{if(!document.hidden)void check(false)});
  // Avisos nuevos mientras el alumno mantiene abierto el Campus.
- setInterval(()=>{if(!document.hidden&&token())void check(false)},30000);
+ setInterval(()=>{if(!document.hidden&&token()&&!quizInProgress())void check(false)},INTERVAL);
 }
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',install,{once:true});else install();
 })();
