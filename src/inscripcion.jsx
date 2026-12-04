@@ -141,7 +141,9 @@ function rangeTo12h(inicio, fin){
   const b = timeTo12h(fin);
   return a && b ? `${a} a ${b}` : '';
 }
-function normalizeHorarioFromGroup(g){return clean(g.hora_label||g.hora||g.HORA||'')||rangeTo12h(g.hora_inicio||g.HORA_INICIO||'',g.hora_fin||g.HORA_FIN||'')||'Por confirmar';}
+function catalogClockLabel(value){const m=clean(value).match(/^(\d{1,2}):(\d{2})$/);if(!m||Number(m[1])>23||Number(m[2])>59)return '';const h=Number(m[1]);return (h%12||12)+':'+m[2]+' '+(h>=12?'p.m.':'a.m.');}
+function catalogRangeLabel(a,b){const x=catalogClockLabel(a),y=catalogClockLabel(b);return x&&y?x+' a '+y:'';}
+function normalizeHorarioFromGroup(g){return catalogRangeLabel(g.hora_inicio||g.HORA_INICIO||'',g.hora_fin||g.HORA_FIN||'')||clean(g.hora_label||g.hora||g.HORA||'')||'Por confirmar';}
 function becaKey(v){
   return upper(v).normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^A-Z0-9]+/g,'_').replace(/^_|_$/g,'');
 }
@@ -347,8 +349,10 @@ function normalizeGroup(g){
     toeic_monto: Number(g.toeic_monto || 0),
     ican_aplica: isTruthy(g.ican_aplica),
     ican_dias_label: clean(g.ican_dias_label || g.ican_dias || ''),
-    ican_horario: clean(g.ican_horario || '')
+    ican_horario: catalogRangeLabel(g.ican_hora_inicio,g.ican_hora_fin)||clean(g.ican_horario || '')
   };
+  const schedule=groupScheduleDetails(group);
+  if(schedule?.dayLabel){group.dias_label=schedule.dayLabel;group.dias_short=toShortDayLabel(schedule.dayLabel);group.schedule_short=[schedule.dayLabel,horaLabel].join(' · ');}
   return group;
 }
 
@@ -424,7 +428,7 @@ const INITIAL_FORM = {
 };
 
 const STEPS = [
-  ['cedula','Cédula'], ['grupo','Curso y horario'], ['datos','Datos'], ['finanzas','Opciones de pago'], ['docs','Documentos'], ['resumen','Resumen']
+  ['cedula','Cédula'], ['grupo','Curso y horario'], ['datos','Datos'], ['finanzas','Opciones de pago'], ['docs','Documentos'], ['referencia','Referencias'], ['resumen','Resumen']
 ];
 
 function Header({scrollToForm}){
@@ -920,7 +924,7 @@ function CedulaStep({form,setForm,cedulaStatus,setCedulaStatus,setStep,setPadron
       Object.assign(patch,{confirm_academico:false,confirm_crediticio:false,confirm_ina:false,confirm_encargado:false});
       setIdentityNotice('Cambiaste la identificación: confirmá de nuevo las declaraciones.');
     }else setIdentityNotice('');
-    setPendingIdentity(null);
+    setPendingIdentity(null);setPadronName('');
     latest.current={...latest.current,...patch};setForm(patch);setCedulaStatus(null);setErr('');
   }
   async function verify(confirmedKey=null){
@@ -946,11 +950,7 @@ function CedulaStep({form,setForm,cedulaStatus,setCedulaStatus,setStep,setPadron
       const r=await insPost('verificarCedulaInscripcion',{cedula:cedClean(cedula)});
       if(!current())return;
       if(!r.puedeContinuar){setCedulaStatus(r);return;}
-      const changed=lastVerified.current!==key;
-      if(changed||!clean(latest.current.nombre)){
-        try{const pad=await insPost('buscarEnPadron',{cedula:cedClean(cedula)});if(!current())return;if(pad?.encontrado&&pad.nombre){setPadronName(pad.nombre);setForm(prev=>({...prev,nombre:changed||!clean(prev.nombre)?pad.nombre:prev.nombre}));}}catch(_){}
-      }
-      if(!current())return;
+      // The optional padron lookup must not hold the required identity transition.
       lastVerified.current=key;setCedulaStatus({...r,verifiedKey:key});setStep(1);
     }catch(e){if(current())setErr(inscripcionSafeUserError(e,'No pudimos verificar la identificación. Intentá nuevamente.','verificarCedulaInscripcion'));}
     finally{busyRef.current=false;if(mounted.current)setBusy(false);}
@@ -997,14 +997,59 @@ function CourseTypeCard({type,selected,count,onSelect,includeICAN=false}){
   </button>;
 }
 
-function GroupCard({group,selected,onSelect,disabled=false}){
+// MAT-R308 CM03: course codes and Club iCAN day letters are distinct contracts.
+const MAT_R308_DAY_NAMES={L:'lunes',K:'martes',M:'miércoles',J:'jueves',V:'viernes',S:'sábado',D:'domingo'};
+function matR308NormalizeDay(v){return upper(v).normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim();}
+function matR308CourseDays(v,label){
+  const map={LM:['L','M'],KJ:['K','J'],MJ:['K','J'],LJ:['L','K','M','J'],L4:['L','K','M','J'],SA:['S'],LV:['L','V'],'LUN/MIE':['L','M'],'LUNES Y MIERCOLES':['L','M'],'MAR/JUE':['K','J'],'MARTES Y JUEVES':['K','J'],'LUNES A JUEVES':['L','K','M','J'],'LUNES, MARTES, MIERCOLES Y JUEVES':['L','K','M','J'],'SABADO':['S']};
+  const k=matR308NormalizeDay(v),l=matR308NormalizeDay(label);
+  const names={LUNES:'L',MARTES:'K',MIERCOLES:'M',JUEVES:'J',VIERNES:'V',SABADO:'S',DOMINGO:'D'};
+  const single=Object.prototype.hasOwnProperty.call(MAT_R308_DAY_NAMES,k)?k:(names[k]||names[l]);
+  return (map[k]||map[l]||(single?[single]:[])).slice();
+}
+function matR308IcanDays(v,label){
+  const order=Object.keys(MAT_R308_DAY_NAMES), raw=matR308NormalizeDay(v);
+  // NO is an explicit absence; do not revive a stale label.
+  if(['NO','FALSE','0','N/A','NA','SIN INA','SIN_INA'].includes(raw))return [];
+  const names={LUNES:'L',MARTES:'K',MIERCOLES:'M',JUEVES:'J',VIERNES:'V',SABADO:'S',DOMINGO:'D',SABADOS:'S',DOMINGOS:'D'};
+  function parse(x){
+    if(x==='SA')return ['S']; // historical Saturday alias
+    if(/^[DLKMJVS]+$/.test(x))return x.split('');
+    const parts=x.split(/\s+Y\s+|[,/;]+/).map(z=>z.trim()).filter(Boolean);
+    return parts.length&&parts.every(z=>names[z])?parts.map(z=>names[z]):[];
+  }
+  const out=raw?parse(raw):parse(matR308NormalizeDay(label));
+  return Array.from(new Set(out)).sort((a,b)=>order.indexOf(a)-order.indexOf(b));
+}
+function matR308DayList(codes){
+  const a=codes.map(x=>MAT_R308_DAY_NAMES[x]).filter(Boolean);
+  return a.length<2?(a[0]||''):a.slice(0,-1).join(', ')+' y '+a[a.length-1];
+}
+// Public read-only frontend contract for N6; backend must reproduce the same parser.
+window.matR308IcanDays=matR308IcanDays;
+function groupScheduleDetails(g){
+  if(!g)return null;
+  const ina=upper(g.programa)==='INA',regular=matR308CourseDays(g.dias_raw,g.dias_label);
+  const club=ina?matR308IcanDays(g.ican_dias,g.ican_dias_label):[];
+  const union=Array.from(new Set([...regular,...club])).sort((a,b)=>Object.keys(MAT_R308_DAY_NAMES).indexOf(a)-Object.keys(MAT_R308_DAY_NAMES).indexOf(b));
+  const complete=regular.length>0&&(!ina||club.length>0&&!!g.ican_horario);
+  const superMode=modalityKey(g)==='SUPERINTENSIVO',hours=superMode?12:6,extra=ina?(superMode?4:2):0;
+  const ican=ina?'Club iCAN: '+(club.length?matR308DayList(club):'Por confirmar')+(g.ican_horario?' · '+g.ican_horario:' · Hora por confirmar'):'';
+  const regularLabel=matR308DayList(regular);
+  return {ican,dayLabel:regularLabel?regularLabel[0].toUpperCase()+regularLabel.slice(1):'',attendance:complete?'Asistís '+union.length+' '+(union.length===1?'día':'días')+' por semana: '+matR308DayList(union):'Días de asistencia por confirmar',
+    hours:extra?(hours+extra)+' h ('+hours+' + '+extra+') por semana':hours+' h por semana'};
+}
+
+function GroupCard({group,selected,onSelect,disabled=false,dimmed=false}){
   const withINA = upper(group.programa) === 'INA';
-  const icanDay = {'V':'viernes','S':'sábado','L':'lunes','K':'martes','M':'miércoles','J':'jueves','D':'domingo'}[upper(group.ican_dias_label)] || clean(group.ican_dias_label);
-  return <button type="button" className={`ins-group-card ${levelClass(group)} ${selected?'selected':''}`} disabled={disabled} aria-disabled={disabled} onClick={()=>{if(!disabled)onSelect(group);}}>
+  const schedule=groupScheduleDetails(group);
+  return <button type="button" className={`ins-group-card ${levelClass(group)} ${selected?'selected':''} ${dimmed?'dimmed':''}`} disabled={disabled} aria-disabled={disabled} aria-pressed={selected} onClick={()=>{if(!disabled)onSelect(group);}}>
     <div className="ins-group-top"><span>{group.nivel}</span><b>{groupStatusLabel(group)}</b></div>
     <h3>{group.dias_label || 'Por confirmar'} · {group.hora_label || 'Por confirmar'}</h3>
     {disabled && <small>Los cursos con INA requieren cédula costarricense</small>}
-    {(withINA || group.ican_aplica) && <small className="ins-group-ican-day">Club iCAN: {icanDay || 'Por confirmar'}{group.ican_horario ? ' · '+group.ican_horario : ''}</small>}
+    {selected && <span className="ins-group-selected-label">✓ Seleccionado</span>}
+    {schedule.ican && <div className="ins-group-ican-day">{schedule.ican}</div>}
+    <div className="ins-group-attendance">{schedule.attendance}</div><div className="ins-group-hours">{schedule.hours}</div>
     <p>{group.modalidad_label || 'Por confirmar'}</p>
     {withINA && <div className="ins-group-ina"><b>CON INA</b></div>}
     <dl>
@@ -1085,14 +1130,14 @@ function GroupStep({groups,loading,error,form,setForm,selectedGroup,setSelectedG
     {!loading && !error && courseType && filtered.length===0 && <Alert>No encontramos horarios activos para esta modalidad. Probá la otra opción o actualizá la lista.</Alert>}
     {courseType && Object.keys(grouped).map(level=><div key={level} className="ins-level-block">
       <div className="ins-level-title"><span className={`ins-level-dot ${levelClass(grouped[level][0])}`}></span><strong>{level}</strong></div>
-      <div className="ins-groups-grid">{grouped[level].map(g=><GroupCard key={g.codigo} group={g} selected={selectedGroup?.codigo===g.codigo} onSelect={chooseGroup} disabled={!insGroupEligible(g,form)} />)}</div>
+      <div className="ins-groups-grid">{grouped[level].map(g=><GroupCard key={g.codigo} group={g} selected={selectedGroup?.codigo===g.codigo} dimmed={!!selectedGroup&&selectedGroup.codigo!==g.codigo} onSelect={chooseGroup} disabled={!insGroupEligible(g,form)} />)}</div>
     </div>)}
     <button type="button" className="ins-btn ghost" disabled={loading} onClick={reloadGroups}>Actualizar horarios</button>
     {!loading && groups.length>0 && !groups.some(g=>insGroupEligible(g,form)) && <Alert>Los cursos con INA requieren cédula costarricense. No hay horarios elegibles; contactá a admisiones.</Alert>}
     {requirementError && <Alert type="error">{requirementError}</Alert>}
     {selectedGroup && insGroupEligible(selectedGroup,form) && upper(selectedGroup.programa)==='INA' && <RequirementCard req={INS_REQUIREMENTS[2]} form={form} setForm={setForm} onChange={()=>setRequirementError('')}/> }
     {selectedGroup && insGroupEligible(selectedGroup,form) && <div className="ins-selected-box">
-      <div><span>Horario seleccionado</span><strong>{selectedGroup.nivel} · {selectedGroup.schedule_short}</strong><small>Inicio {selectedGroup.fecha_inicio_label} · {groupStatusLabel(selectedGroup)}</small></div>
+      <div><span>Horario seleccionado</span><strong>{selectedGroup.nivel} · {selectedGroup.schedule_short}</strong>{groupScheduleDetails(selectedGroup)?.ican && <strong className="ins-group-ican-day">{groupScheduleDetails(selectedGroup).ican}</strong>}<small>{groupScheduleDetails(selectedGroup)?.attendance} · {groupScheduleDetails(selectedGroup)?.hours}</small><small>Inicio {selectedGroup.fecha_inicio_label} · {groupStatusLabel(selectedGroup)}</small></div>
       <button type="button" className="ins-btn primary" onClick={()=>{if(upper(selectedGroup?.programa)==='INA' && form.confirm_ina!==true){setRequirementError('Para este programa acreditado por el INA, confirmá la autorización de acreditación INA.');return;}setRequirementError('');setStep(2);}}>Continuar</button>
     </div>}
   </section>;
@@ -1176,18 +1221,23 @@ function conapeExtrasTotal(form,group){
 }
 function conapeExtrasMoney(n){ return n ? fmtMoney(n) : '₡0'; }
 
-function ProformaDetails({summaries,form,group,lastChange,showNotice=true}){
-  return <>
-    <div className="ins-conape-chips">{summaries.map(s=><span key={s.flag} className={'ins-conape-chip '+(form[s.flag]!==true?'pending':s.chip?'added':'none')}>{form[s.flag]!==true?s.label+' · pendiente':s.chip?'✓ '+s.chip:s.label+' · no'}</span>)}</div>
-    <div className="ins-conape-course">Curso: matrícula {fmtMoney(group?.precio_matricula)} · mensualidad {fmtMoney(group?.precio_cuota)}</div>
-    <div className="ins-conape-change" aria-live="polite">{lastChange || 'Elegí las opciones para actualizar tu propuesta.'}</div>
-    {showNotice&&<small>Preliminar · no es la proforma oficial; admisiones la emite después de revisar</small>}
-  </>;
+function conapePeriod(group){
+  const raw=upper(group?.modalidad||group?.modalidad_label||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'');
+  return raw.includes('SUPER')?{months:2,label:'bimestre'}:raw.includes('INTENSIVO')?{months:4,label:'cuatrimestre'}:null;
+}
+function ConapeSelectionChips({form,toeicAvailable}){
+  const equipo=CONAPE_EQUIPO_OPTIONS.find(o=>o.value===upper(form.conape_equipo));
+  const sost=SOSTENIMIENTO_OPTIONS.find(o=>o.value===String(form.conape_sostenimiento));
+  const chips=[
+    form.conape_resp_equipo!==true?'Laptop · pendiente':equipo?'✓ Laptop '+equipo.plan.replace('Plan ',''):'Laptop · No solicitada',
+    form.conape_resp_sost!==true?'Sostenimiento · pendiente':sost?.amount?'✓ Sostenimiento '+fmtMoney(sost.amount)+'/mes':'Sostenimiento · No solicitado',
+    form.conape_resp_toeic!==true?'TOEIC · pendiente':form.conape_toeic&&toeicAvailable?'TOEIC · Incluido':'TOEIC · No incluido'
+  ];
+  return <span className="ins-conape-selection-chips" aria-live="polite">{chips.map((chip,i)=><span key={i} className="ins-conape-selection-chip">{chip}</span>)}</span>;
 }
 function ConapeWizard({form,setForm,group,question,setQuestion,lastChange,setLastChange,toeicAvailable,toeicAmount}){
   const titleRef=React.useRef(null);
   const [editMode,setEditMode]=React.useState(false);
-  const [detailOpen,setDetailOpen]=React.useState(false);
   React.useEffect(()=>{titleRef.current?.focus({preventScroll:true});},[question]);
   const equipo=CONAPE_EQUIPO_OPTIONS.find(o=>o.value===upper(form.conape_equipo));
   const sost=SOSTENIMIENTO_OPTIONS.find(o=>o.value===String(form.conape_sostenimiento));
@@ -1196,6 +1246,7 @@ function ConapeWizard({form,setForm,group,question,setQuestion,lastChange,setLas
     {label:'Sostenimiento',answer:sost?.amount ? fmtMoney(sost.amount)+' por mes' : 'No solicitado',chip:sost?.amount ? 'Sostenimiento '+fmtMoney(sost.amount)+'/mes' : '',flag:'conape_resp_sost'},
     {label:'TOEIC',answer:form.conape_toeic ? fmtMoney(toeicAmount) : 'No solicitado',chip:form.conape_toeic ? 'TOEIC '+fmtMoney(toeicAmount) : '',flag:'conape_resp_toeic'}
   ];
+  const period=conapePeriod(group);
   const active=question===null ? null : CONAPE_QUESTIONS[question];
   const options=question===0 ? [
     {value:'NINGUNO',title:'No, gracias',amount:0},
@@ -1233,21 +1284,14 @@ function ConapeWizard({form,setForm,group,question,setQuestion,lastChange,setLas
       <div className="ins-conape-options">
         {options.map(o=><button key={String(o.value)} type="button" aria-pressed={selected(o)} disabled={!!o.disabled} className="ins-conape-choice" onClick={()=>choose(o)}>
           {o.img && <span className="ins-conape-equipment-photo"><img src={o.img} alt={o.plan+' · equipo y accesorios'}/></span>}
-          <span className="ins-conape-choice-copy"><strong>{o.title}</strong>{question!==1&&o.amount>0&&<span className="ins-conape-price">{fmtMoney(o.amount)}</span>}{o.detalle&&<span className="ins-conape-detail">{o.detalle}</span>}{o.disabled&&<span>No disponible para este grupo</span>}</span>
-          <span className="ins-conape-choice-status">{o.disabled?'No disponible':selected(o)?(o.amount?'En tu proforma ✓':'Elegido'):'Elegir'}</span>
+          <span className="ins-conape-choice-copy"><strong>{o.title}</strong>{question===1&&o.amount>0&&period&&<span className="ins-conape-period-total">({fmtMoney(o.amount*period.months)} x {period.label})</span>}{question!==1&&o.amount>0&&<span className="ins-conape-price">{fmtMoney(o.amount)}</span>}{o.detalle&&<span className="ins-conape-detail">{o.detalle}</span>}{o.disabled&&<span>No disponible para este grupo</span>}</span>
+          <span className="ins-conape-choice-status">{o.disabled?'No disponible':selected(o)?(o.amount?'Seleccionado ✓':'Elegido'):'Elegir'}</span>
         </button>)}
       </div>
       {question===1&&<p className="ins-conape-note">Sujeto a requisitos y aprobación de CONAPE. No se aprueba desde este formulario.</p>}
       <div className="ins-conape-nav">{question>0&&<button type="button" className="ins-btn ghost" onClick={()=>setQuestion(question-1)}>Atrás</button>}<button type="button" className="ins-btn primary" disabled={form[active.flag]!==true} onClick={forward}>{question===2?'Listo':'Siguiente'}</button></div>
     </div> : <div className="ins-conape-summary"><h4>Extras elegidos</h4>{summaries.map((s,i)=><div key={s.flag}><span><b>{s.label}</b> · {s.answer}</span><button type="button" className="ins-btn ghost" onClick={()=>{setEditMode(true);setQuestion(i);}} aria-label={'Cambiar '+s.label}>Cambiar</button></div>)}</div>}
-    <div className="ins-conape-proforma">
-      <div className="ins-conape-proforma-top"><strong>Tu proforma</strong><div className="ins-conape-total"><span>Extras pago único</span><b>{conapeExtrasMoney(conapeExtrasTotal(form,group))}</b></div></div>
-      <div className="ins-conape-mobile-line"><strong>Tu proforma · {conapeExtrasMoney(conapeExtrasTotal(form,group))} · {3-conapeMissing(form).length} de 3</strong><button type="button" aria-expanded={detailOpen} aria-controls="ins-conape-mobile-details" onClick={()=>setDetailOpen(v=>!v)}>{detailOpen?'Ocultar':'Ver detalle'}</button></div>
-      <div className="ins-conape-desktop-detail"><ProformaDetails summaries={summaries} form={form} group={group} lastChange={lastChange}/></div>
-    </div>
-    <p className="ins-conape-mobile-notice">Preliminar · no es la proforma oficial; admisiones la emite después de revisar</p>
-    <div className="ins-conape-mobile-detail" id="ins-conape-mobile-details" hidden={!detailOpen}><ProformaDetails summaries={summaries} form={form} group={group} lastChange={lastChange} showNotice={false}/></div>
-    <Alert>Estas opciones quedan como solicitud inicial. La propuesta final se confirma con admisiones antes de formalizar el proceso.</Alert>
+
   </div>;
 }
 
@@ -1290,8 +1334,6 @@ function FinanceStep({form,setForm,setStep,selectedGroup,becas,asesores}){
     }else{
       if(!propio) missing.push('matrícula con la Academia');
     }
-    if(!clean(form.como_entero)) missing.push('cómo se enteró');
-    if(!clean(form.conocimientos_previos)) missing.push('experiencia con el inglés');
     if(selectedGroup?.estado_cupo === 'LISTA_ESPERA' && !form.aceptar_lista_espera) missing.push('aceptación de lista de espera');
     if(missing.length){ setErr('Falta completar: ' + missing.join(', ') + '.'); return; }
     setErr(''); setStep(4);
@@ -1301,7 +1343,7 @@ function FinanceStep({form,setForm,setStep,selectedGroup,becas,asesores}){
     <div className="ins-card-head"><span>Paso 4</span><h2>Opciones de pago</h2><p>{canConape && conape ? 'Armá tu propuesta de financiamiento CONAPE.' : 'Revisá el costo de matrícula y mensualidad del horario seleccionado.'}</p></div>
     <div className="ins-choice-grid finance-grid">
       <button type="button" className={`ins-choice finance academy-pay ${propio?'selected':''}`} onClick={()=>setForm({financiamiento:'PROPIO',beca:'',beca_propio:''})}><i>🎓</i><strong>Matrícula con la Academia</strong><span>Pago directo.</span></button>
-      <button type="button" className={'ins-choice finance conape-pay '+(!canConape?'is-disabled':conape?'selected':'')} disabled={!canConape} aria-disabled={!canConape} onClick={()=>{if(!conape){const i=CONAPE_QUESTIONS.findIndex(q=>form[q.flag]!==true);setQuestion(i<0?null:i);setLastChange('');}setForm({financiamiento:'CONAPE'});}}><i>🏦</i><strong>Financiamiento CONAPE</strong><span>{form.tipo_id!=='CEDULA_NACIONAL'?'CONAPE requiere cédula costarricense':!CONAPE_INSCRIPCION_ACTIVA?'Temporalmente no disponible':!canConape?'CONAPE requiere mayoría de edad':'Armá tu propuesta de financiamiento.'}</span></button>
+      <button type="button" className={'ins-choice finance conape-pay '+(!canConape?'is-disabled':conape?'selected':'')} disabled={!canConape} aria-disabled={!canConape} onClick={()=>{if(!conape){const i=CONAPE_QUESTIONS.findIndex(q=>form[q.flag]!==true);setQuestion(i<0?null:i);setLastChange('');}setForm({financiamiento:'CONAPE'});}}><i>🏦</i><strong>Financiamiento CONAPE</strong><span>{form.tipo_id!=='CEDULA_NACIONAL'?'CONAPE requiere cédula costarricense':!CONAPE_INSCRIPCION_ACTIVA?'Temporalmente no disponible':!canConape?'CONAPE requiere mayoría de edad':'Armá tu propuesta de financiamiento.'}</span>{canConape&&conape&&<ConapeSelectionChips form={form} toeicAvailable={toeicAvailable}/>}</button>
     </div>
 
     {canConape && conape && <RequirementCard req={INS_REQUIREMENTS[1]} form={form} setForm={setForm} onChange={()=>setErr('')}/>}
@@ -1316,19 +1358,36 @@ function FinanceStep({form,setForm,setStep,selectedGroup,becas,asesores}){
       </div>
     </div>}
 
+    {selectedGroup?.estado_cupo === 'LISTA_ESPERA' && <label className="ins-check danger"><input type="checkbox" checked={!!form.aceptar_lista_espera} onChange={e=>setForm({aceptar_lista_espera:e.target.checked})} /><span>Acepto quedar en lista de espera para este horario si no hay cupo inmediato.</span></label>}
+    {err && <Alert type="error">{err}</Alert>}
+    <div className="ins-actions"><button type="button" className="ins-btn ghost" onClick={()=>setStep(2)}>Atrás</button><button type="button" className="ins-btn primary" onClick={next}>Continuar</button></div>
+  </section>;
+}
+
+function ReferencesStep({form,setForm,setStep,asesores}){
+  const [err,setErr]=React.useState('');
+  function next(){
+    const missing=[];
+    if(!clean(form.como_entero))missing.push('cómo se enteró');
+    if(!clean(form.conocimientos_previos))missing.push('experiencia con el inglés');
+    if(missing.length){setErr('Falta completar: '+missing.join(', ')+'.');return;}
+    setErr('');setStep(6);
+  }
+  return <section className="ins-card ins-step-card">
+    <div className="ins-card-head"><span>Paso 6</span><h2>Referencias y experiencia</h2><p>Contanos cómo nos conociste y tu experiencia previa con el inglés.</p></div>
     <div className="ins-grid two">
       <Field label="¿Cómo se enteró?" required><SelectInput value={form.como_entero} onChange={v=>setForm({como_entero:v})}><option value="">Seleccionar</option><option>Facebook / Instagram</option><option>WhatsApp</option><option>Recomendación</option><option>CONAPE</option><option>Google</option><option>Otro</option></SelectInput></Field>
       <Field label="Asesor de referencia"><SelectInput value={form.asesor_ref} onChange={v=>setForm({asesor_ref:v})}><option value="">Sin asesor específico</option>{asesores.map(a=><option key={a.cedula || a.nombre} value={a.nombre}>{a.nombre}</option>)}</SelectInput></Field>
     </div>
-    <Field label="Contanos tu experiencia con el ingles" required>
+    <Field label="Contanos tu experiencia con el inglés" required>
       <SelectInput value={form.conocimientos_previos} onChange={v=>setForm({conocimientos_previos:v})}>
         <option value="">Seleccionar</option>
         {ENGLISH_EXPERIENCE_OPTIONS.map(o=><option key={o} value={o}>{o}</option>)}
       </SelectInput>
     </Field>
-    {selectedGroup?.estado_cupo === 'LISTA_ESPERA' && <label className="ins-check danger"><input type="checkbox" checked={!!form.aceptar_lista_espera} onChange={e=>setForm({aceptar_lista_espera:e.target.checked})} /><span>Acepto quedar en lista de espera para este horario si no hay cupo inmediato.</span></label>}
-    {err && <Alert type="error">{err}</Alert>}
-    <div className="ins-actions"><button type="button" className="ins-btn ghost" onClick={()=>setStep(2)}>Atrás</button><button type="button" className="ins-btn primary" onClick={next}>Continuar</button></div>
+
+    {err&&<Alert type="error">{err}</Alert>}
+    <div className="ins-actions"><button type="button" className="ins-btn ghost" onClick={()=>setStep(4)}>Atrás</button><button type="button" className="ins-btn primary" onClick={next}>Continuar</button></div>
   </section>;
 }
 
@@ -1408,7 +1467,7 @@ function DocsStep({form,setForm,setStep}){
 
     <div className="ins-actions">
       <button type="button" className="ins-btn ghost" onClick={()=>setStep(3)}>Atrás</button>
-      <button type="button" className="ins-btn primary" onClick={next}>Ver resumen</button>
+      <button type="button" className="ins-btn primary" onClick={next}>Continuar a referencias</button>
     </div>
   </section>;
 }
@@ -1429,7 +1488,7 @@ function ReviewStep({form,selectedGroup,setStep,onSubmit,submitting,error,becas}
   const wait = selectedGroup?.estado_cupo === 'LISTA_ESPERA';
   const canSubmit = !wait || form.aceptar_lista_espera;
   return <section className="ins-card ins-step-card">
-    <div className="ins-card-head"><span>Paso 6</span><h2>Revisá antes de enviar</h2><p>Confirmá tus datos antes de registrar la solicitud. Aún no es matrícula activa.</p></div>
+    <div className="ins-card-head"><span>Paso 7</span><h2>Revisá antes de enviar</h2><p>Confirmá tus datos antes de registrar la solicitud. Aún no es matrícula activa.</p></div>
     <div className="ins-review-grid">
       <ReviewPanel title="Estudiante" onEdit={()=>setStep(2)}>
         <SummaryRow label="Nombre" value={form.nombre}/>
@@ -1441,6 +1500,8 @@ function ReviewStep({form,selectedGroup,setStep,onSubmit,submitting,error,becas}
       <ReviewPanel title="Curso" onEdit={()=>setStep(1)}>
         <SummaryRow label="Nivel" value={selectedGroup?.nivel}/>
         <SummaryRow label="Horario" value={selectedGroup?.schedule_short}/>
+        {groupScheduleDetails(selectedGroup)?.ican && <SummaryRow label="Club iCAN" value={groupScheduleDetails(selectedGroup).ican.replace(/^Club iCAN: /,'')}/>}
+        <SummaryRow label="Asistencia semanal" value={groupScheduleDetails(selectedGroup)?.attendance}/><SummaryRow label="Horas semanales" value={groupScheduleDetails(selectedGroup)?.hours}/>
         <SummaryRow label="Inicio" value={selectedGroup?.fecha_inicio_label}/>
         <SummaryRow label="Código" value={selectedGroup?.codigo}/>
       </ReviewPanel>
@@ -1452,13 +1513,13 @@ function ReviewStep({form,selectedGroup,setStep,onSubmit,submitting,error,becas}
         {conape && <SummaryRow label="Extras pago único" value={conapeExtrasMoney(conapeExtrasTotal(form,selectedGroup))}/>}
         {!conape && <SummaryRow label="Mensualidad" value={Number(selectedGroup?.precio_cuota)>0 ? fmtMoney(selectedGroup.precio_cuota) : "Por confirmar con Admisiones"}/>}
         {!conape && <SummaryRow label="Matrícula" value={Number(selectedGroup?.precio_matricula)>0 ? fmtMoney(selectedGroup.precio_matricula) : "Por confirmar con Admisiones"}/>}
-        <SummaryRow label="Experiencia" value={form.conocimientos_previos}/>
       </ReviewPanel>
+      <ReviewPanel title="Referencias y experiencia" onEdit={()=>setStep(5)}><SummaryRow label="Cómo se enteró" value={form.como_entero}/><SummaryRow label="Asesor de referencia" value={form.asesor_ref||"Sin asesor específico"}/><SummaryRow label="Experiencia" value={form.conocimientos_previos}/></ReviewPanel>
     </div>
     <div className="ins-legal"><strong>Importante:</strong> tu solicitud queda sujeta a revisión de admisiones. La matrícula se confirma cuando el proceso quede validado.</div>
-    {!canSubmit && <Alert type="error">Este horario está en lista de espera. Marcá la aceptación en el paso anterior o elegí otra opción.</Alert>}
+    {!canSubmit && <Alert type="error">Este horario está en lista de espera. Marcá la aceptación en Opciones de pago o elegí otra opción.</Alert>}
     {error && <Alert type="error">{error}</Alert>}
-    <div className="ins-actions"><button type="button" className="ins-btn ghost" onClick={()=>setStep(4)}>Atrás</button><button type="button" className="ins-btn primary" onClick={onSubmit} disabled={submitting || !canSubmit}>{submitting?'Enviando…':'Enviar solicitud'}</button></div>
+    <div className="ins-actions"><button type="button" className="ins-btn ghost" onClick={()=>setStep(5)}>Atrás</button><button type="button" className="ins-btn primary" onClick={onSubmit} disabled={submitting || !canSubmit}>{submitting?'Enviando…':'Enviar solicitud'}</button></div>
   </section>;
 }
 
@@ -1474,6 +1535,8 @@ function SuccessTicket({result,form,selectedGroup}){
         <SummaryRow label="Acceso al Campus" value="Contraseña personal después de verificar tu correo"/>
         <SummaryRow label="Grupo tentativo" value={selectedGroup?.codigo}/>
         <SummaryRow label="Horario" value={selectedGroup?.schedule_short}/>
+        {groupScheduleDetails(selectedGroup)?.ican && <SummaryRow label="Club iCAN" value={groupScheduleDetails(selectedGroup).ican.replace(/^Club iCAN: /,'')}/>}
+        <SummaryRow label="Asistencia semanal" value={groupScheduleDetails(selectedGroup)?.attendance}/><SummaryRow label="Horas semanales" value={groupScheduleDetails(selectedGroup)?.hours}/>
         <SummaryRow label="Estado inicial" value={result?.estado || (conape?'PENDIENTE_CONAPE':'PENDIENTE_PAGO')}/>
         <SummaryRow label="Opción de pago" value={paymentLabel(form.financiamiento)}/>
       </div>
@@ -1544,15 +1607,33 @@ function InscripcionApp(){
   },[form.grupo_tentativo]);
 
   React.useEffect(()=>{
-    let mounted=true;
     // Paso 1 (identificación) no necesita catálogos: se muestra de inmediato.
     // Grupos y asesores cargan en segundo plano, con reintentos acotados.
     setConfig({});
     reloadGroups();
-    insPost('getAsesoresActivos', {}).then(r=>{if(mounted)setAsesores(Array.isArray(r.asesores)?r.asesores:[]);}).catch(()=>{});
     setLoading(false);
-    return ()=>{ mounted=false; };
   },[]);
+  React.useEffect(()=>{
+    if(step!==5)return;
+    let mounted=true;
+    insPost('getAsesoresActivos',{}).then(r=>{if(mounted)setAsesores(Array.isArray(r.asesores)?r.asesores:[]);}).catch(()=>{});
+    return ()=>{mounted=false;};
+  },[step]);
+  // Optional name prefill runs after successful identification, never overwrites manual input.
+  const padronKey=cedulaStatus?.verifiedKey||'';
+  const currentPadronIdentity=React.useRef('');
+  currentPadronIdentity.current=form.tipo_id+':'+cedClean(form.cedula);
+  React.useEffect(()=>{
+    const key=padronKey,cedula=form.cedula;
+    if(!key||lastVerified.current!==key||currentPadronIdentity.current!==key||clean(form.nombre))return;
+    let active=true;
+    insPost('buscarEnPadron',{cedula:cedClean(cedula)}).then(pad=>{
+      if(!active||lastVerified.current!==key||currentPadronIdentity.current!==key||!pad?.encontrado||!clean(pad.nombre))return;
+      setPadronName(pad.nombre);
+      setForm(prev=>({...prev,nombre:prev.tipo_id+':'+cedClean(prev.cedula)===key&&!clean(prev.nombre)?pad.nombre:prev.nombre}));
+    }).catch(()=>{});
+    return ()=>{active=false;};
+  },[padronKey,form.tipo_id,form.cedula,setForm]);
   function scrollToForm(){ document.getElementById('inscripcion-form')?.scrollIntoView({behavior:'smooth', block:'start'}); }
 
   function validateBeforeSubmit(){
@@ -1648,7 +1729,8 @@ function InscripcionApp(){
       {step===2 && <DatosStep form={form} setForm={setForm} setStep={setStep} padronName={padronName}/>}
       {step===3 && <FinanceStep form={form} setForm={setForm} setStep={setStep} selectedGroup={selectedGroup} becas={becas} asesores={asesores}/>}
       {step===4 && <DocsStep form={form} setForm={setForm} setStep={setStep}/>}
-      {step===5 && <ReviewStep form={form} selectedGroup={selectedGroup} setStep={setStep} onSubmit={submit} submitting={submitting} error={submitError} becas={becas}/>}
+      {step===5 && <ReferencesStep form={form} setForm={setForm} setStep={setStep} asesores={asesores}/>}
+      {step===6 && <ReviewStep form={form} selectedGroup={selectedGroup} setStep={setStep} onSubmit={submit} submitting={submitting} error={submitError} becas={becas}/>}
     </div>}
     {success && <div className="ins-main"><SuccessTicket result={success} form={form} selectedGroup={selectedGroup}/></div>}
     <footer className="ins-footer">

@@ -28,7 +28,8 @@ const entryRefs=html.match(/src="src\/inscripcion\.jsx\?v=[^"]+"/g) || [];
 if(entryRefs.length!==1) throw new Error(`expected exactly one effective inscripcion.jsx entry, got ${entryRefs.length}`);
 
 const helper=`\nfunction inscripcionSafeUserError(raw, fallback, context){\n  const detail=String(raw&&raw.message||raw||'').trim();\n  if(detail) console.warn('[inscripcion] '+context, detail);\n  return fallback;\n}\n`;
-const compat=entryRefs[0]==='src="src/inscripcion.jsx?v=INS830-COMPAT-CONAPE-20261203"';
+const r7=entryRefs[0]==='src="src/inscripcion.jsx?v=MAT2027-R7"'||entryRefs[0]==='src="src/inscripcion.jsx?v=MAT2027-CM03-P1"';
+const compat=entryRefs[0]==='src="src/inscripcion.jsx?v=INS830-COMPAT-CONAPE-20261203"'||r7;
 if(!compat) exactly(src,helper);
 
 const replacements=[
@@ -101,6 +102,16 @@ if(compat){
   for(const [id,age,expected] of [['CEDULA_NACIONAL',18,true],['CEDULA_NACIONAL',40,true],['CEDULA_NACIONAL',17,false],['CEDULA_NACIONAL',null,false],['CEDULA_NACIONAL',101,false],['DIMEX',30,false],['PASAPORTE',30,false]]) assert.equal(policy.eligible({tipo_id:id,fecha_nac:age}),expected);
   assert(src.includes('const CONAPE_INSCRIPCION_ACTIVA = true;'),'CONAPE enabled');
   for(const token of ['LAPTOP_319','LAPTOP_360','conape_sostenimiento_monto','conape_toeic_monto','form.confirm_crediticio!==true']) assert(src.includes(token),'Preserve '+token);
+}
+
+if(r7){
+  assert(src.includes("['referencia','Referencias']"),'R7 references step exists');
+  assert(src.includes('step===6 && <ReviewStep'),'R7 review follows references');
+  assert(src.includes('function ReferencesStep('),'R7 separate references component');
+  assert(src.includes('function catalogRangeLabel('),'R7 formatted clock labels');
+  assert(src.includes('TOEIC · Incluido'),'R7 conditional TOEIC chip');
+  absent(src,'className="ins-conape-proforma"');
+  absent(src,'Estas opciones quedan como solicitud inicial.');
 }
 
 const preimage=execFileSync('git',['show',`${frozenBase}:${sourcePath}`],{encoding:'utf8',maxBuffer:20*1024*1024});
