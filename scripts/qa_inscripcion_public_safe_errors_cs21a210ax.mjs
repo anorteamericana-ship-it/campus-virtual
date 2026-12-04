@@ -28,7 +28,7 @@ const entryRefs=html.match(/src="src\/inscripcion\.jsx\?v=[^"]+"/g) || [];
 if(entryRefs.length!==1) throw new Error(`expected exactly one effective inscripcion.jsx entry, got ${entryRefs.length}`);
 
 const helper=`\nfunction inscripcionSafeUserError(raw, fallback, context){\n  const detail=String(raw&&raw.message||raw||'').trim();\n  if(detail) console.warn('[inscripcion] '+context, detail);\n  return fallback;\n}\n`;
-const ins830=entryRefs[0]==='src="src/inscripcion.jsx?v=INS830R6STARTUP-20261203"';
+const ins830=entryRefs[0]==='src="src/inscripcion.jsx?v=INS830-PAYMENT-R1-20261203"';
 if(!ins830) exactly(src,helper);
 
 const replacements=[
@@ -65,6 +65,10 @@ for(const contract of [
 }
 
 if(ins830){
+  assert(src.includes("const INS_PAYMENT_POLICY = 'DIRECT_CONAPE_NO_SCHOLARSHIPS_V1';"),'Explicit new payment policy');
+  assert(src.includes("const CONAPE_INSCRIPCION_ACTIVA = true;"),'CONAPE enabled');
+  assert(!/selectedImpacta|impactaElegible|becaVigente|setBecas/.test(src),'No mandatory scholarship path');
+  assert(src.includes('c?.ins830_payment_policy===INS_PAYMENT_POLICY'),'New backend capability gate');
   const start=src.indexOf('const INS_TIMEOUT_MSG='),end=src.indexOf('\nfunction clean(v)',start);
   assert(start>=0&&end>start,'INS830 error boundary slice');
   const warnings=[],ctx=vm.createContext({console:{warn:(...args)=>warnings.push(args.join(' '))}});
