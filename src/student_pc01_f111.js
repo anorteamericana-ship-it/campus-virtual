@@ -40,8 +40,9 @@ function openQuiz(){
 // El backend decide quién está matriculado y si Diego abrió el quiz.
 // Una notificación nunca se fabrica desde el grupo visible ni desde la URL.
 let active=false, lastToken='', notifiedToken='', inviteVersion='',lastChecked=0, inFlight=false,attemptState='DESCONOCIDO';
-const CHECK_INTERVAL=15000;
-function currentToken(){return window.getSessionToken?String(window.getSessionToken()||''):''}
+const CHECK_INTERVAL=60000;
+function currentToken(){try{const u=typeof window.getSesion==='function'?window.getSesion():JSON.parse(sessionStorage.getItem('an_usuario')||'null');return String(u?.rol||'').toLowerCase()==='student'&&window.getSessionToken?String(window.getSessionToken()||''):''}catch(_){return ''}}
+function quizInProgress(){return !!document.querySelector('.f111-pc01-modal,.f111-b1-extra-modal')}
 function isAvailable(r){
  return r&&r.ok===true&&r.disponible===true&&
  r.grupo===TARGET&&r.nivel==='B1'&&Number(r.leccion)===4&&Number(r.peso_oficial)===0;
@@ -110,7 +111,7 @@ function showInvite(token){
 async function checkActive(force){
  const token=currentToken();
  if(!token){active=false;attemptState='DESCONOCIDO';lastToken='';inviteVersion='';notifiedToken='';lastChecked=0;document.querySelectorAll('.f111-pc01-invite').forEach(x=>x.remove());syncCard();return;}
- if(inFlight)return;
+ if(inFlight||quizInProgress())return;
  const now=Date.now();
  if(!force&&token===lastToken&&now-lastChecked<CHECK_INTERVAL){syncCard();return;}
  inFlight=true;lastToken=token;lastChecked=now;
@@ -132,7 +133,7 @@ async function checkActive(force){
   if(token!==currentToken())return;
   if(attemptState==='ENTREGADO'||attemptState==='REVISADO')document.querySelectorAll('.f111-pc01-invite').forEach(x=>x.remove());
   syncCard();
-  if(active&&attemptState==='SIN_INICIAR')showInvite(token);
+  if(active&&attemptState==='SIN_INICIAR'&&!quizInProgress())showInvite(token);
  }catch(_){
   if(token!==currentToken())return;
   // Ante falta de autenticación o backend, no anunciar una evaluación inexistente.
