@@ -216,7 +216,9 @@ function rangeTo12h(inicio, fin){
   const b = timeTo12h(fin);
   return a && b ? `${a} a ${b}` : '';
 }
-function normalizeHorarioFromGroup(g){return rangeTo12h(g.hora_inicio||g.HORA_INICIO||'',g.hora_fin||g.HORA_FIN||'')||clean(g.hora_label||g.hora||g.HORA||'')||'Por confirmar';}
+function catalogClockLabel(value){const m=clean(value).match(/^(\d{1,2}):(\d{2})$/);if(!m||Number(m[1])>23||Number(m[2])>59)return '';const h=Number(m[1]);return (h%12||12)+':'+m[2]+' '+(h>=12?'p.m.':'a.m.');}
+function catalogRangeLabel(a,b){const x=catalogClockLabel(a),y=catalogClockLabel(b);return x&&y?x+' a '+y:'';}
+function normalizeHorarioFromGroup(g){return catalogRangeLabel(g.hora_inicio||g.HORA_INICIO||'',g.hora_fin||g.HORA_FIN||'')||clean(g.hora_label||g.hora||g.HORA||'')||'Por confirmar';}
 function becaKey(v){
   return upper(v).normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^A-Z0-9]+/g,'_').replace(/^_|_$/g,'');
 }
@@ -443,7 +445,7 @@ function normalizeGroup(g){
     toeic_monto: Number(g.toeic_monto || 0),
     ican_aplica: isTruthy(g.ican_aplica),
     ican_dias_label: clean(g.ican_dias_label || g.ican_dias || ''),
-    ican_horario: rangeTo12h(g.ican_hora_inicio,g.ican_hora_fin)||clean(g.ican_horario || '')
+    ican_horario: catalogRangeLabel(g.ican_hora_inicio,g.ican_hora_fin)||clean(g.ican_horario || '')
   };
   return group;
 }
@@ -1513,7 +1515,7 @@ function DocsStep({form,setForm,setStep}){
 
     <div className="ins-actions">
       <button type="button" className="ins-btn ghost" onClick={()=>setStep(3)}>Atrás</button>
-      <button type="button" className="ins-btn primary" onClick={next}>Ver resumen</button>
+      <button type="button" className="ins-btn primary" onClick={next}>Continuar a referencias</button>
     </div>
   </section>;
 }
@@ -1561,7 +1563,7 @@ function ReviewStep({form,selectedGroup,setStep,onSubmit,submitting,error,becas,
     </div>
     <div className="ins-legal"><strong>Importante:</strong> tu solicitud queda sujeta a revisión de admisiones. La matrícula se confirma cuando el proceso quede validado.</div>
     <InsSecurityChallenge config={securityConfig} epoch={securityEpoch} onToken={onSecurityToken}/>
-    {!canSubmit && <Alert type="error">Este horario está en lista de espera. Marcá la aceptación en el paso anterior o elegí otra opción.</Alert>}
+    {!canSubmit && <Alert type="error">Este horario está en lista de espera. Marcá la aceptación en Opciones de pago o elegí otra opción.</Alert>}
     {error && <Alert type="error">{error}</Alert>}
     <div className="ins-actions"><button type="button" className="ins-btn ghost" onClick={()=>setStep(5)}>Atrás</button><button type="button" className="ins-btn primary" onClick={onSubmit} disabled={submitting || receiptUncertain || !canSubmit}>{receiptUncertain?'Revision pendiente':submitting?'Enviando…':'Enviar solicitud'}</button></div>
   </section>;

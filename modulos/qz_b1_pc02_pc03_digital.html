@@ -45,7 +45,7 @@ footer{font-size:12px;color:#627a93;text-align:center;padding:18px;line-height:1
 <section class="notice noticesub" role="status"></section>
 <nav id="nav" aria-label="Secciones de la prueba"></nav><div class="progress"><div id="progress" aria-hidden="true"></div></div>
 <section id="panel" class="panel" aria-live="polite"></section>
-<div class="actions"><button type="button" id="prev">← Anterior</button><span id="state">0 de 25 campos completados en esta vista local</span>
+<div class="actions"><button type="button" id="prev">← Anterior</button><span id="state">0 respuestas completadas</span>
 <button type="button" id="next" class="primary">Siguiente →</button>
 <button type="button" id="finish" class="primary" hidden>Finalizar cuestionario</button></div>
 <footer>PROGRESS CHECK 02 · Unidades 3–4 · Lección 8 · 25 respuestas · 0% oficial.</footer>
@@ -147,45 +147,68 @@ const sections=lesson===13?pc03Sections:pc02Sections,matchOptions=lesson===13?pc
 const TOTAL=sections.reduce((a,s)=>a+s.items.length,0);
 const POINTS=sections.reduce((a,s)=>a+s.points,0);
 if(!pcNumber||POINTS!==25||(TOTAL!==25&&!(lesson===13&&TOTAL===26)))throw Error('Banco Quiz inválido');
-let ready=false,loading=false;let token='',busy=false,uncertain=false,dirty=false,saveDelay=2500,lastSave=null,lastAudioUrl='',quizState='SIN_INICIAR',voiceLoaded=false;
+let draftSaving=false;let ready=false,loading=false;let token='',busy=false,uncertain=false,dirty=false,saveDelay=2500,lastSave=null,lastAudioUrl='',quizState='SIN_INICIAR',voiceLoaded=false,voiceLoading=false,voiceError=false,submitQueued=false;
 const context={cod_grupo:group,nivel:'B1',leccion:lesson},expected='IC5_B1_WQ0'+pcNumber;
 function sessionToken(){try{if(window.parent!==window&&typeof window.parent.getSessionToken==='function')return String(window.parent.getSessionToken()||'')}catch(_){}
  try{return String(JSON.parse(sessionStorage.getItem('an_usuario')||'{}').token||'')}catch(_){return ''}}
 async function api(fn,data={}){
  const base=String((window.parent!==window&&window.parent.F111_QZ_API_URL)||window.F111_QZ_API_URL||'');
  const currentToken=sessionToken();if(!token||currentToken!==token||!base)throw Error('Abrí el quiz desde Evaluaciones con tu sesión');
- const r=await fetch(base+'?fn='+encodeURIComponent(fn),{method:'POST',
-  headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({fn,token,...context,...data})});
- let j;try{j=await r.json()}catch(_){throw Error('Respuesta del servidor inválida')}
- if(!r.ok||j?.ok!==true)throw Error(String(j?.error||'Servicio de Quiz no disponible'));
- return j;
+ const controller=new AbortController();
+ const timeout=setTimeout(()=>controller.abort(),fn==='qzProgressAudio'?90000:65000);
+ try{
+  const r=await fetch(base+'?fn='+encodeURIComponent(fn),{method:'POST',signal:controller.signal,
+   headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({fn,token,...context,...data})});
+  let j;try{j=await r.json()}catch(_){throw Error('Respuesta del servidor no disponible')}
+  if(!r.ok||j?.ok!==true)throw Error(String(j?.error||'Servicio de Quiz no disponible'));
+  if(sessionToken()!==token)throw Error('Sesi?n cambi?');
+  return j;
+ }finally{clearTimeout(timeout)}
 }
 function setMessage(t){document.querySelector('.notice[role=status]').textContent=t}
 function updateButtons(){
  if(saveBtn)saveBtn.disabled=!live||!ready||finished||busy||uncertain;
- document.getElementById('finish').disabled=!live||!ready||finished||busy||uncertain||counts()===0;
+ document.getElementById('finish').disabled=!live||!ready||finished||(busy&&!draftSaving)||submitQueued||uncertain||counts()===0;
 }
 async function saveReal(){
  if(!live||!ready||finished||uncertain||busy||!dirty)return;
- busy=true;updateButtons();const snapshot={...answers};dirty=false;
+ busy=true;draftSaving=true;updateButtons();const snapshot={...answers};dirty=false;
  try{const r=await api('qzProgressSaveDraft',{respuestas:snapshot});
   if(r.quiz_id!==expected||!['BORRADOR','ENTREGADO','REVISADO'].includes(r.estado))throw Error('No se confirmó el borrador');
   saveDelay=2500;if(r.estado!=='BORRADOR')finished=true;
   setMessage(finished?'Prueba ya entregada: no se pueden modificar respuestas.':'✓ Borrador guardado en el Campus.');
  }catch(_){saveDelay=Math.min(saveDelay*2,30000);dirty=true;setMessage('No se confirmó el guardado. Podés reintentar Guardar borrador.')}
- finally{busy=false;updateButtons();if(dirty&&!finished&&sessionToken()===token){clearTimeout(lastSave);lastSave=setTimeout(()=>void saveReal(),saveDelay)}}
+ finally{busy=false;draftSaving=false;const queued=submitQueued;submitQueued=false;updateButtons();if(queued&&!finished&&!uncertain&&sessionToken()===token){void submitConfirmed()}else if(dirty&&!finished&&sessionToken()===token){clearTimeout(lastSave);lastSave=setTimeout(()=>void saveReal(),saveDelay)}}
 }
 function changed(){if(!live||!ready||finished)return;dirty=true;updateButtons();clearTimeout(lastSave);lastSave=setTimeout(()=>void saveReal(),1400)}
+function syncVoice(){
+ const player=panel.querySelector('audio[data-protected-voice]');
+ const status=panel.querySelector('[data-voice-status]'),retry=panel.querySelector('[data-voice-retry]');
+ if(!player||!status||!retry)return;
+ if(lastAudioUrl&&player.getAttribute('src')!==lastAudioUrl)player.src=lastAudioUrl;
+ status.textContent=voiceLoading?'Cargando audio...':voiceError?'No se pudo cargar el audio. Intent? nuevamente.':'';
+ retry.hidden=!voiceError;
+}
 async function loadVoice(){
- if((!live&&!teacherPreview)||lesson!==13||voiceLoaded)return;
+ if((!live&&!teacherPreview)||lesson!==13||voiceLoading||voiceLoaded)return;
+ voiceLoading=true;voiceError=false;syncVoice();
  try{
   const r=await api('qzProgressAudio');
   if(r.quiz_id!==expected||r.mime!=='audio/mpeg'||typeof r.audio_base64!=='string')throw Error('Audio no disponible');
   const bytes=Uint8Array.from(atob(r.audio_base64),c=>c.charCodeAt(0));
-  if(bytes.length<1024||bytes.length>4*1024*1024)throw Error('Pista inválida');
+  if(bytes.length<1024||bytes.length>4*1024*1024||(r.bytes!=null&&Number(r.bytes)!==bytes.length))throw Error('Pista no disponible');
+  if(lastAudioUrl)URL.revokeObjectURL(lastAudioUrl);
   lastAudioUrl=URL.createObjectURL(new Blob([bytes],{type:'audio/mpeg'}));voiceLoaded=true;
-  if(sections[active]?.id==='A')show();
- }catch(_){setMessage('El audio no cargó. El docente podrá reproducir el listening durante la clase.')}
+ }catch(_){voiceError=true}
+ finally{voiceLoading=false;syncVoice()}
+}
+function bindProtectedVoice(player,box){
+ player.dataset.protectedVoice='1';
+ const status=el('p','','help');status.dataset.voiceStatus='1';
+ const retry=el('button','REINTENTAR AUDIO','primary');retry.type='button';retry.dataset.voiceRetry='1';retry.hidden=true;
+ retry.onclick=()=>{voiceLoaded=false;voiceError=false;if(lastAudioUrl)URL.revokeObjectURL(lastAudioUrl);lastAudioUrl='';player.removeAttribute('src');void loadVoice()};
+ player.addEventListener('error',()=>{if(!player.getAttribute('src'))return;voiceLoaded=false;voiceError=true;syncVoice()});
+ box.append(player,status,retry);
 }
 const answers=Object.create(null);
 let finished=false;
@@ -212,15 +235,17 @@ function show(){
  if(s.reading){panel.append(el('p',s.reading,'help'));}
  if(s.id==='A'){
   const audioBox=el('section',null,'listening-box');
-  audioBox.append(el('strong','♪ Listening · pista original 02'));
+  audioBox.append(el('strong','Listening'));
   const player=el('audio');
   player.controls=true;player.preload='metadata';
-  player.src=lesson===8?'../media/qz32/b1_pc02_listening_track02.mp3?v=F111R63PC02':lastAudioUrl;
-  player.setAttribute('aria-label','Listening original de Progress Check 02 · unidades 3 y 4');
-  const audioError=el('p','','help');
-  player.addEventListener('error',()=>{audioError.textContent='No se pudo reproducir el audio original. Informá al equipo académico.'});
-  audioBox.append(player,audioError);
-  panel.append(audioBox);
+  player.setAttribute('aria-label','Listening Quiz '+pcNumber);
+  if(lesson===8){
+   const audioError=el('p','','help');
+   player.addEventListener('error',()=>{audioError.textContent='No se pudo reproducir el audio. Avis? a tu profesor.'});
+   player.src='../media/qz32/b1_pc02_listening_track02.mp3?v=F111R63PC02';
+   audioBox.append(player,audioError);
+  }else{bindProtectedVoice(player,audioBox)}
+  panel.append(audioBox);syncVoice();
  }
  if(finished)panel.append(el('p',review?'Revisión del docente · intento archivado, solo lectura.':
   live?'PRUEBA ENTREGADA · No se pueden modificar respuestas.':
@@ -243,7 +268,7 @@ function show(){
   matchOptions.forEach(([letter,answer])=>{const option=el('option',letter+' · '+answer);option.value=letter;sel.append(option)});
   sel.value=answers[q[0]]||'';sel.disabled=finished||review||(live&&!ready);sel.onchange=()=>{answers[q[0]]=sel.value;refresh()};box.append(sel);
  } else {
-  const input=el('input');input.type='text';input.autocomplete='off';input.maxLength=240;input.placeholder='Respuesta para revisar el diseño';
+  const input=el('input');input.type='text';input.autocomplete='off';input.maxLength=240;input.placeholder='Escribí tu respuesta';
   input.setAttribute('aria-label',q[0]);input.value=answers[q[0]]||'';input.disabled=finished||review||(live&&!ready);
   input.oninput=()=>{answers[q[0]]=input.value;refresh()};box.append(input);
  }
@@ -265,8 +290,14 @@ document.getElementById('finish').onclick=async()=>{
   if(!window.confirm('Finalizar cuestionario?'))return;
   finished=true;show();setMessage('Cuestionario finalizado.');return;
  }
- if(!ready||busy||finished||uncertain||counts()<1)return;
+ if(!ready||(busy&&!draftSaving)||submitQueued||finished||uncertain||counts()<1)return;
  if(!window.confirm('¿ENTREGAR QUIZ '+pcNumber+'? Las respuestas no podrán modificarse después.'))return;
+ clearTimeout(lastSave);
+ if(draftSaving){submitQueued=true;updateButtons();setMessage('Preparando entrega...');return;}
+ await submitConfirmed();
+};
+async function submitConfirmed(){
+ if(!ready||busy||finished||uncertain||counts()<1)return;
  clearTimeout(lastSave);busy=true;updateButtons();
  try{
   const r=await api('qzProgressSubmit',{respuestas:{...answers}});
@@ -277,7 +308,7 @@ document.getElementById('finish').onclick=async()=>{
   alert('✓ Quiz '+pcNumber+' entregado. Podés cerrar la ventana; se registró tu envío.');
  }catch(_){uncertain=true;retryBtn.textContent='COMPROBAR ENTREGA';retryBtn.hidden=false;setMessage('No se pudo confirmar la entrega. Comprobá el estado.')}
  finally{busy=false;updateButtons()}
-};
+}
 async function recoverSubmission(){
  if(!uncertain||busy)return;busy=true;updateButtons();retryBtn.disabled=true;
  try{const own=await api('qzProgressMyAttempt');if(own.quiz_id!==expected||!['SIN_INICIAR','BORRADOR','ENTREGADO','REVISADO'].includes(own.estado))throw Error('Estado no confirmado');
@@ -303,13 +334,14 @@ async function initialize(){
   if(teacherPreview&&lesson===13){token=sessionToken();if(token&&group)void loadVoice();}
   return;}
  if(loading||ready)return;loading=true;token=sessionToken();
+ retryBtn.hidden=true;show();setMessage('Cargando cuestionario...');
  try{
   if(!token||!group)throw Error('Entrá al Campus desde tu cuenta de estudiante.');
-  const meta=await api('qzProgressGet');
+  const meta=await api('qzProgressGet',{include_attempt:true});
   if(meta.quiz_id!==expected||meta.nivel!=='B1'||Number(meta.leccion)!==lesson||
     meta.peso_oficial!==0||meta.disponible_hoy!==true)throw Error('La prueba no está habilitada para tu matrícula.');
-  const own=await api('qzProgressMyAttempt');
-  if(own.quiz_id!==expected||!['SIN_INICIAR','BORRADOR','ENTREGADO','REVISADO'].includes(own.estado))throw Error('Expediente individual no verificado.');
+  const own=meta.intento===undefined?await api('qzProgressMyAttempt'):meta.intento;
+  if(!own||own.ok!==true||own.quiz_id!==expected||!['SIN_INICIAR','BORRADOR','ENTREGADO','REVISADO'].includes(own.estado))throw Error('Expediente individual no verificado.');
   for(const s of sections)for(const q of s.items)
    if(typeof own.respuestas?.[q[0]]==='string')answers[q[0]]=own.respuestas[q[0]];
   ready=true;retryBtn.hidden=true;quizState=own.estado;finished=['ENTREGADO','REVISADO'].includes(own.estado);
@@ -317,8 +349,8 @@ async function initialize(){
    '✓ ENTREGADO · Esperando revisión docente.':'');
   show();
   if(lesson===13)void loadVoice();
- }catch(e){ready=false;retryBtn.hidden=false;setMessage('No se pudo cargar el quiz. Reintentá.');show();}finally{loading=false;updateButtons();}
+ }catch(e){ready=false;retryBtn.hidden=false;show();setMessage(e?.name==='AbortError'?'El servidor está tardando más de lo normal. Reintentá.':'No se pudo cargar el quiz. Reintentá.');console.warn('[Quiz carga]',e?.name==='AbortError'?'timeout':String(e?.message||'error').slice(0,100));}finally{loading=false;updateButtons();}
 }
 window.addEventListener('beforeunload',()=>{if(lastAudioUrl)URL.revokeObjectURL(lastAudioUrl);clearTimeout(lastSave)});
-const retryBtn=el('button','REINTENTAR CARGA');retryBtn.type='button';retryBtn.hidden=true;retryBtn.onclick=()=>void (uncertain?recoverSubmission():initialize());document.querySelector('.actions').prepend(retryBtn);window.addEventListener('online',()=>{if(uncertain)void recoverSubmission();else if(live&&!ready)void initialize();else if(dirty)void saveReal()});initialize();
+const retryBtn=el('button','REINTENTAR CARGA');retryBtn.type='button';retryBtn.hidden=true;retryBtn.onclick=()=>void (uncertain?recoverSubmission():initialize());document.querySelector('.actions').prepend(retryBtn);updateButtons();window.addEventListener('online',()=>{if(uncertain)void recoverSubmission();else if(live&&!ready)void initialize();else if(dirty)void saveReal()});initialize();
 </script></body></html>

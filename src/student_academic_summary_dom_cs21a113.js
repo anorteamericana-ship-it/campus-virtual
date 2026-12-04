@@ -80,7 +80,7 @@
     const defs=C.DEFS.filter(d=>d[0]!=='ICAN'||isINA).map(d=>{const[key,title,lesson,kind]=d,row=levelEvals.find(r=>C.type(r)===key),max=key==='ICAN'?20:key==='SOCIAL'?10:(isINA&&kind==='written'?5:15),registered=C.registered(row),rawMax=C.num(row?.max??row?.peso_maximo,max)||max,raw=C.num(row?.nota??row?.puntos,0)||0,p=registered?Math.max(0,Math.min(100,C.num(row?.pct,null)??(raw/rawMax*100))):0;return{key,title,lesson,max,registered,pct:p,points:registered?Math.round((rawMax===max?raw:p*max/100)*100)/100:0};});
     const totalMax=defs.reduce((s,x)=>s+x.max,0)||100,total=Math.round(defs.reduce((s,x)=>s+x.points,0)*100)/100,official=C.final(niveles,level),grade=official??total;
     const cp=course.filter(r=>C.presence(r)==='p').length,ca=course.filter(r=>C.presence(r)==='a').length,ip=ican.filter(r=>C.presence(r)==='p').length;
-    return{niveles,est,grupoObj,active,level,group,course,ican,levelRetro,pcMap,isINA,defs,totalMax,total,official,grade,cp,ca,cPct:course.length?cp/course.length*100:null,ip,iPct:ican.length?ip/ican.length*100:null,pcDone:C.PC.filter(n=>String(pcMap.get(n)?.comentario||'').trim()).length+
+    return{niveles,est,grupoObj,academicConape:portal?.academico_conape===true,active,level,group,course,ican,levelRetro,pcMap,isINA,defs,totalMax,total,official,grade,cp,ca,cPct:course.length?cp/course.length*100:null,ip,iPct:ican.length?ip/ican.length*100:null,pcDone:C.PC.filter(n=>String(pcMap.get(n)?.comentario||'').trim()).length+
     (pc01?.estado==='REVISADO'&&pc01.comentario&&!String(pcMap.get(4)?.comentario||'').trim()?1:0),
     pc01,status:C.status(niveles,level),name:C.name(est.NOMBRE||session?.nombre),teacher:(level===active&&liveGroup?.teacherName)||(level===active&&liveGroup?.docente)||((level===active&&C.up(C.group(grupoObj))===C.up(group))?grupoObj.DOCENTE:'')||st113('Por confirmar'),schedule:grupoObj.HORARIO||grupoObj.HORARIO_CURSO||portal?.horario||st113('Según cronograma')};
   }
@@ -115,7 +115,7 @@
   }
   function panel(title,sub,body,action=''){return `<section class="as113-panel"><header><div><h2>${esc(st113(title))}</h2><p>${esc(st113(sub))}</p></div>${action?`<button data-go="${action}">${esc(st113("Abrir detalle"))}</button>`:''}</header>${body}</section>`;}
   function render(node,d,codigo){
-    const levelButtons=C.LEVELS.map(n=>`<button data-level="${n}" class="${n===d.level?'active':''}" style="--c:${C.COLORS[n]}"><strong>${n}</strong><span>${esc(st113Level(n))}</span><small>${esc(st113(C.status(d.niveles,n)))} · ${C.final(d.niveles,n)??'—'}</small></button>`).join('');
+    const levelButtons=C.LEVELS.map(n=>`<button data-level="${n}" ${d.academicConape&&C.status(d.niveles,n)==='PE'?'disabled':''} class="${n===d.level?'active':''}" style="--c:${C.COLORS[n]}"><strong>${n}</strong><span>${esc(st113Level(n))}</span><small>${esc(st113(C.status(d.niveles,n)))} · ${C.final(d.niveles,n)??'—'}</small></button>`).join('');
     const evalCards=d.defs.map(x=>`<article><small>${x.lesson?`${st113("Lección")} ${String(x.lesson).padStart(2,'0')}`:st113("Nivel")}</small><h3>${esc(x.title)}</h3><div><b>${x.registered?x.points:'—'}</b><span>/ ${x.max}</span></div><i><u style="width:${x.pct}%"></u></i><p>${x.registered?`${Math.round(x.pct)}% ${st113("obtenido")}`:st113("Pendiente")}</p></article>`).join('');
     const pcs=C.PC.map((n,i)=>{
       const text=String(d.pcMap.get(n)?.comentario||'').trim();

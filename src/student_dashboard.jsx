@@ -623,7 +623,7 @@ function StudentDashboard({ toast, onNavigate }) {
   React.useEffect(() => {
     setNivelVista(nivelInicial);
   }, [nivelReal, codGrupo]);
-  const nivelSeleccionado = nivelVista || nivelInicial;
+  const nivelSeleccionado = data?.academico_conape && estatusDeNivelSD(niveles,nivelVista) === "PE" ? nivelInicial : nivelVista || nivelInicial;
   const codGrupoSeleccionado = grupoDeNivelSD(niveles, nivelSeleccionado, codGrupo);
   React.useEffect(() => { setRegistroFocus(null); }, [nivelSeleccionado, codGrupoSeleccionado]);
   const esConape     = String(est.CONVENIO || est.convenio || '').trim().toUpperCase() === 'CONAPE';
@@ -796,6 +796,7 @@ function StudentDashboard({ toast, onNavigate }) {
       <AntesDeEmpezar codigo={codigo} onNavigate={go} />
 
       <DatosAcademicosInicio
+        academicStatus={data?.academico_conape ? estatusDeNivelSD(niveles,nivelReal) : null}
         est={est}
         grupo={grupo}
         nombreCompleto={nombreCompleto}
@@ -830,6 +831,7 @@ function StudentDashboard({ toast, onNavigate }) {
         nivelActivo={nivelReal}
         nivelSeleccionado={nivelSeleccionado}
         onSelect={setNivelVista}
+        academicConape={data?.academico_conape === true}
       />
 
       {/* 6. Objetivo general y libro del nivel seleccionado. */}
@@ -1027,7 +1029,7 @@ function DashboardBloqueoMora({ est, nombreCompleto, acc, codGrupo, pendientes, 
 // F96.5 — Datos a la mano + cumplimiento INA en Mi Campus
 // ─────────────────────────────────────────────────────────────────────────
 
-function DatosAcademicosInicio({ est, grupo, nombreCompleto, codigo, cedula, codGrupo, nivelReal, nivelSeleccionado, nivelNombre, libroNivel, docente, horario, programa, contactos, progresoPct, cerradas, totalLecciones, onNavigate, expanded, onReload }) {
+function DatosAcademicosInicio({ academicStatus, est, grupo, nombreCompleto, codigo, cedula, codGrupo, nivelReal, nivelSeleccionado, nivelNombre, libroNivel, docente, horario, programa, contactos, progresoPct, cerradas, totalLecciones, onNavigate, expanded, onReload }) {
   const correoBase = est.CORREO || est.EMAIL || est.Email || est.correo || est.email || '';
   const telefonoBase = est.TEL1 || est.Tel1 || est.TELEFONO1 || est.TELEFONO_1 || est.TELEFONO || est.tel1 || '';
   const fotoInicial = est.FOTO_PERFIL_URL || est.foto_perfil_url || est.FOTO_URL || '';
@@ -1059,7 +1061,7 @@ function DatosAcademicosInicio({ est, grupo, nombreCompleto, codigo, cedula, cod
   React.useEffect(() => { setContactosVista(contactosIniciales); }, [contactosIniciales]);
   React.useEffect(() => { setFotoUrl(fotoInicial); }, [fotoInicial]);
 
-  const rawStatus = String(est.ESTATUS || est.estatus || est.ESTADO || est.estado ||
+  const rawStatus = String(academicStatus || est.ESTATUS || est.estatus || est.ESTADO || est.estado ||
     est.niveles?.[nivelReal]?.estatus || grupo?.ESTATUS || '').trim().toUpperCase();
   const estadoReal = ['CA','ACTIVO'].includes(rawStatus) ? 'Activo'
     : ['RI','RJ','RET','RETIRADO'].includes(rawStatus) ? 'Retirado'
@@ -1656,7 +1658,7 @@ function SoportePruebaViva({ nombreCompleto, codGrupo }) {
 // ─────────────────────────────────────────────────────────────────────────
 // F95.0 — Ruta académica interactiva y accesos rápidos fusionados en Mi Campus
 // ─────────────────────────────────────────────────────────────────────────
-function RutaAcademicaDashboard({ niveles, nivelActivo, nivelSeleccionado, onSelect }) {
+function RutaAcademicaDashboard({ niveles, nivelActivo, nivelSeleccionado, onSelect, academicConape }) {
   const STATUS = { CA:'Cursando', APR:'Aprobado', CNV:'Convalidado', PE:'Pendiente', RPB:'Reprobado', REP:'Reprobado' };
   return (
     <section className="card" style={{ padding:0, marginBottom:18, overflow:'hidden' }} aria-label={studentDashT("Ruta académica")}>
@@ -1668,10 +1670,11 @@ function RutaAcademicaDashboard({ niveles, nivelActivo, nivelSeleccionado, onSel
         {(niveles || []).map(item => {
           const n=item.nivel, est=String(item.estatus||'PE').toUpperCase();
           const selected=n===nivelSeleccionado, active=n===nivelActivo;
+          const locked=academicConape&&est==="PE";
           const color=NIVEL_COLOR[n] || 'var(--an-navy)';
-          const pct=['APR','CNV'].includes(est)?100:est==='CA'?55:['RPB','REP'].includes(est)?100:8;
+          const pct=['APR','CNV'].includes(est)?100:est==='CA'?55:['RPB','REP'].includes(est)?100:locked?0:8;
           return (
-            <button key={n} type="button" onClick={()=>onSelect && onSelect(n)} aria-pressed={selected}
+            <button key={n} type="button" disabled={locked} onClick={()=>!locked && onSelect && onSelect(n)} aria-pressed={selected}
               style={{ appearance:'none', textAlign:'left', cursor:'pointer', fontFamily:'inherit', border:`2px solid ${selected?color:'var(--line)'}`, borderRadius:16, padding:14, background:selected?`color-mix(in srgb, ${color} 8%, white)`:'#fff', boxShadow:selected?'0 10px 24px rgba(0,30,71,.08)':'none', transition:'transform .16s ease,border-color .16s ease', minWidth:0 }}>
               <div style={{ display:'flex', justifyContent:'space-between', alignItems:'center', gap:8 }}>
                 <strong style={{ color, fontSize:17, fontFamily:'var(--f-mono)' }}>{n}</strong>
