@@ -248,7 +248,7 @@ function levelLabelF90(v){return({B1:'Básico I',B2:'Básico II',I1:'Intermedio 
 function formatDateEsF90(v){const raw=String(v||'').slice(0,10);const d=/^\d{4}-\d{2}-\d{2}$/.test(raw)?new Date(raw+'T12:00:00'):new Date(v);if(Number.isNaN(d.getTime()))return String(v||'');return d.toLocaleDateString('es-CR',{weekday:'long',year:'numeric',month:'long',day:'numeric'});}
 function escF90(v){return String(v==null?'':v).replace(/[&<>\"]/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','\"':'&quot;'}[ch]));}
 function setStatus(text,kind='warn'){const el=document.getElementById('status-chip');el.className=`status ${kind}`;el.textContent=text;}
-function buildRubric(){document.getElementById('rubric-body').innerHTML=CRITERIA.map(c=>`<tr><td><div class="crit">${c[1]}</div><div class="desc">${c[2]}</div></td>${[0,1,2,3,4,5].map(v=>`<td><button class="score-btn" data-crit="${c[0]}" data-v="${v}">${v}</button></td>`).join('')}</tr>`).join('');document.querySelectorAll('.score-btn').forEach(b=>b.onclick=()=>{if(state.busy||(!state.selected&&!state.panel?.preview))return;if(state.selected&&oralLockedF111(state.evaluations[state.selected.codigo]))return;state.scores[b.dataset.crit]=Number(b.dataset.v);if(!state.panel?.preview)oralMarcarCambiosR49();renderScores();});}
+function buildRubric(){document.getElementById('rubric-body').innerHTML=CRITERIA.map(c=>`<tr><td><div class="crit">${c[1]}</div><div class="desc">${c[2]}</div></td>${[0,1,2,3,4,5].map(v=>`<td><button class="score-btn" data-crit="${c[0]}" data-v="${v}">${v}</button></td>`).join('')}</tr>`).join('');document.querySelectorAll('.score-btn').forEach(b=>b.onclick=()=>{if(state.busy||(!state.selected&&!state.panel?.preview))return;if(state.selected){if(oralLockedF111(state.evaluations[state.selected.codigo]))return;if(state.uncertainCloseCodes?.[String(state.selected.codigo)]||oralLateProtectedF111(state.selected))return;}state.scores[b.dataset.crit]=Number(b.dataset.v);if(!state.panel?.preview)oralMarcarCambiosR49();renderScores();});}
 function oralRetryEligibleF111(ev){
  const status=String(ev?.ESTADO||'').toUpperCase(),sync=String(ev?.NOTA_OFICIAL_ESTADO||'').toUpperCase();
  return state.regularizacionGuardadaVersion==='F111_ORAL_GUARDADO_1'&&state.panel?.aplicacion_tardia==='SI'&&!state.panel?.es_reposicion&&!state.panel?.preview&&!state.panel?.historico&&state.selected?.aplicacion_tardia_elegible===true&&!!ev?.ORAL_ID&&Number(ev.NOTA_100)>0&&((status==='BORRADOR'&&!sync)||(status==='CIERRE_PENDIENTE_NOTA'&&sync==='ERROR'));
@@ -986,6 +986,12 @@ async function loadPanel(){
     toast(msg);
   }
 }
+window.addEventListener('message',function(event){
+ if(event.origin!==window.location.origin||event.source!==window.parent||window.parent===window||event.data?.type!=='an:oral-request-return')return;
+ if(state.busy){toast('Esperá a que termine el guardado.');return;}
+ if(state.dirty&&!window.confirm('Hay cambios sin guardar. ¿Salir sin guardarlos?'))return;
+ window.parent.postMessage({type:'an:oral-return-to-exams'},window.location.origin);
+});
 let lastHeightF89=0,heightTimerF89=null;function reportHeightF89(){clearTimeout(heightTimerF89);heightTimerF89=setTimeout(()=>{const h=Math.max(document.body.scrollHeight,document.documentElement.scrollHeight);if(Math.abs(h-lastHeightF89)<4)return;lastHeightF89=h;try{window.parent.postMessage({type:'an:oral-height',height:h},window.location.origin);}catch(_){ }},60);}if(typeof ResizeObserver!=='undefined'){new ResizeObserver(reportHeightF89).observe(document.body);}window.addEventListener('load',reportHeightF89);window.addEventListener('resize',reportHeightF89);document.getElementById('btn-reload').onclick=resetEvaluationF90;document.getElementById('btn-draft').onclick=saveDraft;document.getElementById('btn-finalize-saved').onclick=f111FinalizarGuardadoR47;document.getElementById('r50-admin-approve').onclick=r50AprobarAdminF111;['comentarios','sugerencias','otras-global'].forEach(id=>document.getElementById(id).addEventListener('input',()=>{if(state.selected)oralMarcarCambiosR49();}));document.getElementById('btn-retry-saved').onclick=retrySavedOralF111;document.getElementById('btn-pdf').onclick=generatePdfAndCloseF90;document.getElementById('btn-pdf-close').onclick=closePdfPreviewF90;document.getElementById('btn-pdf-final').onclick=printPdfF90;buildRubric();
 oralF111QaBanner();
 if(ORAL_F111_ENV_BLOCKED){

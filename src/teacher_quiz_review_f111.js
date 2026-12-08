@@ -459,22 +459,16 @@ async function openTeacherQuizModelF111(lesson,group,level){
  const session=window.getSessionToken?String(window.getSessionToken()||''):'';
  if(!session)return false;
  if(lv==='B1'){
-  // PC01 tampoco debe abrir el antiguo demo sintético; usa el mismo
-  // modelo protegido de PDF, MP3 y controles por sesión real.
-  return previewB1Protected(Number(lesson),g)===true;
+   if(Number(lesson)!==4)return previewB1Protected(Number(lesson),g)===true;
+   const meta=await postQuiz('qzProgressGet',{cod_grupo:g,nivel:lv,leccion:4});
+   if(meta?.ok!==true||meta.quiz_id!=='IC5_B1_WQ01'||String(meta.nivel)!=='B1'||Number(meta.leccion)!==4||meta.vista_previa!==true||Number(meta.peso_oficial)!==0)return false;
+   f111TeacherExamModal('Quiz 1 · B1',f111ExamPageUrl('modulos/qz_b1_pc01_digital.html',{preview:1,teacher_preview:1,grupo:g,nivel:lv,leccion:4,v:'F111QZRESTORE20261208'}));
+   return true;
  }
- // Estos tres niveles siguen bajo habilitación explícita de QUIZ.
- // La consulta comprueba rol, grupo, nivel y modelo desde el servidor.
- const response=await postQuiz('qzProgressGet',
-  {cod_grupo:g,nivel:lv,leccion:Number(lesson)},
-  {qz24TeacherPreview:true});
- if(response?.ok!==true||response.quiz_id!=='IC5_'+lv+'_WQ'+String(i+1).padStart(2,'0')||
-    String(response.nivel)!==lv||Number(response.leccion)!==Number(lesson)||
-    response.vista_previa!==true||Number(response.peso_oficial)!==0)
-    return false;
- f111TeacherExamModal('Modelo docente · '+lv+' · PC'+String(i+1).padStart(2,'0'),
-   f111ExamPageUrl('modulos/quiz_progress.html',
-     {teacher_preview:1,qz24_preview:1,grupo:g,nivel:lv,leccion:Number(lesson)}));
+ const bank=await postQuiz('qzProgressQuestionBank',{cod_grupo:g,nivel:lv,leccion:Number(lesson)});
+ if(bank?.ok!==true||bank.solo_docente!==true||bank.quiz_id!=='IC5_'+lv+'_WQ'+String(i+1).padStart(2,'0')||
+    String(bank.grupo)!==g||String(bank.nivel)!==lv||Number(bank.leccion)!==Number(lesson)||Number(bank.peso_oficial)!==0||!Array.isArray(bank.banco?.sections))return false;
+ f111TeacherExamModal('Quiz '+(i+1)+' · '+lv,f111ExamPageUrl('modulos/qz_levels_digital.html',{teacher_preview:1,grupo:g,nivel:lv,leccion:Number(lesson),v:'F111QZRESTORE20261208'}));
  return true;
 }
 window.F111_QZ_openTeacherModel=openTeacherQuizModelF111;
