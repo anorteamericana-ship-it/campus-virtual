@@ -312,6 +312,7 @@ function useTeacherSession(activeSessionGroup='') {
   const [asistenciaDetalle, setAsistenciaDetalle] = React.useState({});
   const [comentariosDetalle, setComentariosDetalle] = React.useState({});
   const [notasGrupo, setNotasGrupo] = React.useState({});
+  const [panelScopeF111,setPanelScopeF111]=React.useState('');
   const [resumenGrupo, setResumenGrupo] = React.useState({});
   const [icanResumen, setIcanResumen] = React.useState({});
   const [panelPrograma, setPanelPrograma] = React.useState('');
@@ -415,6 +416,7 @@ function useTeacherSession(activeSessionGroup='') {
         setAsistenciaDetalle(r.asistencia_detalle || {});
         setComentariosDetalle(r.comentarios || {});
         setNotasGrupo(notes);
+        setPanelScopeF111(String(codGrupo)+'|'+String(nivel));
         setLeccionHoy(r.leccion_hoy || null);
         setSesionClase(r.sesion_clase || null);
         setIcanResumen(r.ican || {});
@@ -445,7 +447,7 @@ function useTeacherSession(activeSessionGroup='') {
     usuario, nombre, programa:panelPrograma || meta?.programa || programa,
     codGrupo, grupos:gruposMeta, meta, nivel, grupoInfo:meta,
     roster, lecciones, asistenciaGrupo, asistenciaDetalle, comentariosDetalle,
-    notasGrupo, resumenGrupo, icanResumen, leccionHoy, sesionClase,
+    notasGrupo, resumenGrupo, icanResumen, leccionHoy, sesionClase, panelScopeF111,
     loading:(loadingGroups && !gruposMeta.length) || loadingPanel,
     loadingGroups, loadingPanel,
     error:errorGroups || errorPanel,
@@ -1782,12 +1784,9 @@ const TV_EXAM_QUIZ_F111=[
 ];
 function TeacherExamsWorkspaceF111({onNavigate,onWrittenFocus,activeSession,activeSessionReady=true,activeSessionError=false}){
   const teacher=useTeacherSession(activeSession?.COD_GRUPO||activeSession?.cod_grupo||'');
-  const {grupos,codGrupo,cambiarGrupo,meta,nivel,roster,notasGrupo,lecciones,programa,loading,error,recargarPanel}=teacher;
-  const [examKey,setExamKey]=React.useState('');
-  const [recordKey,setRecordKey]=React.useState('');
+  const {grupos,codGrupo,cambiarGrupo,meta,nivel,roster,notasGrupo,lecciones,programa,loading,error,recargarPanel,asistenciaDetalle,panelScopeF111}=teacher;
   const [historyBusy,setHistoryBusy]=React.useState('');
   const [historyFeedback,setHistoryFeedback]=React.useState('');
-  const [reminderFeedback,setReminderFeedback]=React.useState('');
   const [preview,setPreview]=React.useState(null);
   // F111 LIVE · una sola fuente por grupo: lecturas docentes autorizadas de
   // QUIZ_PROGRESS_ATTEMPTS y QUIZ_PROGRESS_APERTURAS, sin datos DEMO.
@@ -1796,9 +1795,7 @@ function TeacherExamsWorkspaceF111({onNavigate,onWrittenFocus,activeSession,acti
   const [pcReal,setPcReal]=React.useState({status:'idle',grupo:'',nivel:'',leccion:0});
   const [pcModelStatus,setPcModelStatus]=React.useState({group:'',lesson:0,busy:false,message:''});
   const [lateOralStatus,setLateOralStatus]=React.useState({key:'',busy:false,message:''});
-  const [writtenHistory,setWrittenHistory]=React.useState({key:'',busy:false,error:'',data:null});
   const lateOralSeq=React.useRef(0);
-  const writtenReadSeq=React.useRef(0);
   const en=window.AN_I18N?.getLang?.()==='en';
   const tr=(es,english)=>en?english:es;
   const pal=nivelPal(nivel);
@@ -1806,10 +1803,8 @@ function TeacherExamsWorkspaceF111({onNavigate,onWrittenFocus,activeSession,acti
   const groupCode=String(codGrupo||'');
   React.useEffect(()=>{
     lateOralSeq.current+=1;
-    writtenReadSeq.current+=1;
     setLateOralStatus({key:'',busy:false,message:''});
-    setReminderFeedback('');
-    setWrittenHistory({key:'',busy:false,error:'',data:null});
+    setHistoryFeedback('');
   },[groupCode,nivel]);
   // Cambiar de grupo: destacar el último PC con fecha vencida que conste en
   // el calendario REAL. La fecha nunca activa el examen por sí misma.
@@ -1877,7 +1872,7 @@ function TeacherExamsWorkspaceF111({onNavigate,onWrittenFocus,activeSession,acti
           String(r.COD_GRUPO||'')===groupCode&&tvUpper(r.NIVEL)===tvUpper(nivel))});
     }).catch(()=>{if(current)setR57Lookup({status:'error',group:groupCode,level:nivel,rows:[]});});
     return()=>{current=false;};
-  },[groupCode,nivel]);
+  },[groupCode,nivel,loading]);
   // EXUI-04: F91 and oral drafts from a separate server endpoint with
   // no setup(), deadline sync, grade change or historical reconciliation.
   const [legacyLookup,setLegacyLookup]=React.useState({status:'idle',group:'',level:'',rows:[]});
@@ -1894,70 +1889,19 @@ function TeacherExamsWorkspaceF111({onNavigate,onWrittenFocus,activeSession,acti
       if(current)setLegacyLookup({status:'ready',group:groupCode,level:nivel,rows:reply.rows});
     }).catch(()=>{if(current)setLegacyLookup({status:'error',group:groupCode,level:nivel,rows:[]});});
     return()=>{current=false;};
-  },[groupCode,nivel]);
+  },[groupCode,nivel,loading]);
   const legacyVerified=legacyLookup.status==='ready'&&legacyLookup.group===groupCode&&
     legacyLookup.level===nivel;
   const extraForExam=d=>!legacyVerified?[]:legacyLookup.rows.filter(r=>
     Number(r.leccion)===d.lesson&&tvUpper(r.tipo_examen)===(d.kind==='oral'?'ORAL':'ESCRITO'));
-  const extraStatusLabel=r=>{
-    const st=tvUpper(r?.estado),source=r?.source||'';
-    if(source==='F91'){
-      const approved=['JUSTIFICADA_GRATUITA','PAGADA_AUTORIZADA','PROGRAMADA'].includes(st);
-      return approved?tr('Reposición histórica autorizada · ver control especial','Legacy make-up authorized · special controls'):
-        tr('Reposición histórica: '+(st||'SIN ESTADO'),'Legacy make-up: '+(st||'NO STATUS'));
-    }
-    if(source==='ORAL_R57_BORRADOR')return st==='BORRADOR'?
-      tr('Borrador de reposición oral','Oral make-up draft'):
-      tr('Reposición oral: '+st,'Oral make-up: '+st);
-    return st==='BORRADOR'?tr('Borrador oral pendiente','Pending oral draft'):
-      tr('Oral ordinario: '+st,'Regular oral: '+st);
-  };
   const r57Verified=r57Lookup.status==='ready'&&r57Lookup.group===groupCode&&
     r57Lookup.level===nivel;
   const r57ForExam=d=>!r57Verified?[]:r57Lookup.rows.filter(r=>
     Number(r.LECCION)===d.lesson&&tvUpper(r.TIPO_EXAMEN)===(d.kind==='oral'?'ORAL':'ESCRITO'));
-  const r57StatusLabel=state=>{
-    const labels={
-      INVITADA:[tr('Invitación enviada','Invitation sent'),false],
-      SOLICITADA:[tr('Esperando decisión del superadmin','Awaiting superadmin decision'),false],
-      AUTORIZADA_48H:[tr('Reposición autorizada · 48 h','Make-up authorized · 48 h'),true],
-      VENCIDA_SIN_PRESENTACION:[tr('Reposición vencida · sin nueva nota','Make-up expired · no new grade'),false],
-      APLICADA:[tr('Reposición aplicada','Make-up graded'),false],
-      RECHAZADA:[tr('Reposición rechazada','Make-up rejected'),false],
-      CANCELADA:[tr('Reposición cancelada','Make-up cancelled'),false]
-    };
-    return labels[tvUpper(state)]||[tr('Estado por verificar','Status to verify'),false];
-  };
   const plan=tvUpper(programa)==='INA'?'CON_INA':'SIN_INA';
   const sessions=(lecciones||[]).filter(l=>tvLessonRielF97(l)==='curso');
   const findLesson=number=>sessions.find(l=>Number(l.leccion)===number);
   const closed=l=>['CERRADA','CERRADO','FINALIZADA'].includes(tvUpper(l?.estado));
-  // Calendario solo indica fecha, no hora: iniciar conservadoramente
-  // a medianoche Costa Rica para no recordar después de 48 horas.
-  const reminderAllowed=d=>{
-    const iso=String(findLesson(d.lesson)?.fecha||'').slice(0,10);
-    if(!/^\d{4}-\d{2}-\d{2}$/.test(iso))return false;
-    const started=Date.parse(iso+'T00:00:00-06:00');
-    const elapsed=Date.now()-started;
-    return Number.isFinite(started)&&elapsed>=0&&elapsed<48*60*60*1000;
-  };
-  // Nunca declarar vencido un examen futuro o sin fecha confirmada.
-  const reminderExpired=d=>{
-    const iso=String(findLesson(d.lesson)?.fecha||'').slice(0,10);
-    if(!/^\d{4}-\d{2}-\d{2}$/.test(iso))return false;
-    const started=Date.parse(iso+'T00:00:00-06:00');
-    return Number.isFinite(started)&&Date.now()-started>=48*60*60*1000;
-  };
-  const copyAcademicMessage=async(text,label)=>{
-    try{
-      if(!navigator.clipboard?.writeText)throw Error('clipboard_not_available');
-      await navigator.clipboard.writeText(text);
-      setReminderFeedback(label);
-    }catch(_){
-      window.prompt('Copiá este mensaje para enviarlo por tu canal habitual:',text);
-      setReminderFeedback('Mensaje preparado. No se ha enviado automáticamente.');
-    }
-  };
   const activeCode=String(activeSession?.COD_GRUPO||activeSession?.cod_grupo||'');
   const activeLesson=Number(activeSession?.LECCION||activeSession?.leccion||0);
   const sessionOpen=tvUpper(activeSession?.ESTADO||activeSession?.estado)==='ABIERTA';
@@ -1997,9 +1941,7 @@ function TeacherExamsWorkspaceF111({onNavigate,onWrittenFocus,activeSession,acti
     ...TV_EXAM_QUIZ_F111.map(([lesson],i)=>({lesson,title:'Progress Check '+(i+1)}))
   ].sort((a,b)=>a.lesson-b.lesson);
   const next=courseNext?milestones.find(x=>x.lesson>=Number(courseNext.leccion)):null;
-  const selected=TV_EXAM_DEFS_F111.find(x=>x.key===examKey);
   const renderLabel=d=>(d.kind==='oral'?tr('Oral ','Oral '):tr('Escrito ','Written '))+d.n;
-  const registered=d=>(roster||[]).filter(s=>notasGrupo?.[s.code]?.componentes?.[d.key]?.registrado===true).length;
   const openExtra=()=>{
     const node=document.querySelector('[data-f111-exams-extras]');
     if(node){node.open=true;requestAnimationFrame(()=>node.scrollIntoView({block:'start',behavior:'smooth'}));}
@@ -2010,31 +1952,6 @@ function TeacherExamsWorkspaceF111({onNavigate,onWrittenFocus,activeSession,acti
     if(typeof onWrittenFocus!=='function'||!groupCode||!nivel)return false;
     return onWrittenFocus({grupo:groupCode,nivel,leccion:Number(lesson),
       cod_estudiante:String(student||'')})===true;
-  };
-  const readWrittenHistoryF111=async d=>{
-    const key=groupCode+'|'+nivel+'|'+d.lesson;
-    if(!groupCode||!['B1','B2','I1','I2'].includes(nivel)||loading||error) {
-      setWrittenHistory({key,busy:false,data:null,error:'Grupo y nivel no verificados.'});
-      return;
-    }
-    const seq=++writtenReadSeq.current;
-    setWrittenHistory({key,busy:true,error:'',data:null});
-    try {
-      const response=await postTeacher('examGetWrittenLateSnapshotF111',{
-        cod_grupo:groupCode,nivel,leccion:d.lesson
-      },30000);
-      if(seq!==writtenReadSeq.current)return;
-      if(response?.ok!==true||response.solo_lectura!==true||
-         response.production_writes!==0||
-         response.version!=='F111_WRITTEN_LATE_READ_ONLY_V2'||
-         response.grupo!==groupCode||response.nivel!==nivel||
-         Number(response.leccion)!==d.lesson)throw Error(
-          'El CORE no confirmó la consulta del escrito. No se crea ninguna activación.');
-      setWrittenHistory({key,busy:false,error:'',data:response});
-    }catch(e) {
-      if(seq===writtenReadSeq.current)setWrittenHistory({key,busy:false,data:null,
-        error:String(e?.message||'No se pudieron consultar los escritos.').slice(0,200)});
-    }
   };
   // La fecha del calendario nunca otorga permiso. Se consulta el endpoint
   // solo si el docente pulsa una acción, y se revalida al guardar o cerrar.
@@ -2185,6 +2102,106 @@ function TeacherExamsWorkspaceF111({onNavigate,onWrittenFocus,activeSession,acti
     return {title:tr('Sin examen habilitado en esta sesión','No exam enabled in this session'),
       detail:tr('La lección activa no corresponde a un examen ordinario ni a un Quiz digital habilitado.','This active lesson does not match an authorized ordinary exam or digital quiz.')};
   })();
+
+  // F111 HOTFIX 20261208: one gradebook for the authenticated group's current level.
+  const gradeScope=groupCode+'|'+nivel;
+  const panelReady=panelScopeF111===gradeScope&&!loading&&!error;
+  const [examRead,setExamRead]=React.useState({scope:'',oral:null,written:null});
+  const [gradeRefresh,setGradeRefresh]=React.useState(0);
+  React.useEffect(()=>{
+    let current=true;
+    if(!panelReady||!groupCode||!['B1','B2','I1','I2'].includes(nivel))return()=>{current=false;};
+    setExamRead({scope:gradeScope,oral:null,written:null});
+    // Reuse existing teacher-authorized readers; no evaluation, activation or grade writes.
+    const oral=postTeacher('oralListEvaluacionesDocente',{cod_grupo:groupCode},30000).then(r=>{
+      if(r?.ok!==true||!Array.isArray(r.rows)||r.rows.some(x=>String(x.cod_grupo)!==groupCode))throw Error('oral_read');
+      return r.rows.filter(x=>tvUpper(x.nivel)===tvUpper(nivel));
+    });
+    const written=postTeacher('examReviewInbox',{cod_grupo:groupCode,nivel,queue:'ALL',limit:200},30000).then(r=>{
+      if(r?.ok!==true||!Array.isArray(r.rows)||tvUpper(r.filters?.cod_grupo)!==tvUpper(groupCode)||tvUpper(r.filters?.nivel)!==tvUpper(nivel))throw Error('written_read');
+      const rows=r.rows.filter(x=>tvUpper(x.COD_GRUPO)===tvUpper(groupCode)&&tvUpper(x.NIVEL)===tvUpper(nivel));
+      return {rows,complete:Number(r.summary?.total_attempts)===r.rows.length&&rows.length===r.rows.length};
+    });
+    Promise.allSettled([oral,written]).then(([o,v])=>{
+      if(current)setExamRead({scope:gradeScope,oral:o.status==='fulfilled'?o.value:null,written:v.status==='fulfilled'?v.value:null});
+    });
+    return()=>{current=false;};
+  },[gradeScope,panelReady,gradeRefresh]);
+  const examsInOrder=TV_EXAM_DEFS_F111.slice().sort((a,b)=>a.lesson-b.lesson);
+  const examMax=d=>d.kind==='oral'?15:plan==='CON_INA'?5:15;
+  const numeric=v=>v!==''&&v!=null&&Number.isFinite(Number(v));
+  const numberLabel=v=>Number(v).toLocaleString(en?'en-US':'es-CR',{maximumFractionDigits:2});
+  const examDate=d=>{
+    const value=String(findLesson(d.lesson)?.fecha||'').slice(0,10);
+    return /^\d{4}-\d{2}-\d{2}$/.test(value)?value.split('-').reverse().join('/'):'—';
+  };
+  const writtenLesson=row=>{
+    const m=tvUpper(row.EXAM_ID).match(/^(B1|B2|I1|I2)_WRITTEN_L(18|32)_TEST([12])_[AB]$/);
+    if(!m||m[1]!==tvUpper(nivel)||Number(m[3])!==(m[2]==='18'?1:2))return 0;
+    const t=tvUpper(row.TEST_CODE);
+    return !t||t==='TEST'+m[3]?Number(m[2]):0;
+  };
+  const scopedRead=examRead.scope===gradeScope?examRead:{oral:null,written:null};
+  const writtenComplete=scopedRead.written?.complete===true&&scopedRead.written.rows.every(r=>['VOID','CANCELLED'].includes(tvUpper(r.ATTEMPT_STATUS))||writtenLesson(r)>0);
+  const oralComplete=Array.isArray(scopedRead.oral);
+  const canEvaluate=s=>!s.matricula_duplicada&&s.examen_habilitado!==false&&['CA','APR'].includes(tvUpper(s.estatus));
+  const goWritten=(d,s)=>{if(!openWrittenInbox(d.lesson,s?.code||''))setHistoryFeedback(tr('No se pudo abrir la revisión.','Could not open review.'));};
+  const cellFor=(s,d)=>{
+    const note=notasGrupo?.[s.code],c=note?.componentes?.[d.key];
+    const official=c?.registrado===true&&numeric(c.puntos)&&numeric(c.max)&&Number(c.max)>0;
+    const max=numeric(c?.max)&&Number(c.max)>0?Number(c.max):examMax(d);
+    const lesson=findLesson(d.lesson),date=String(lesson?.fecha||'').slice(0,10),status=tvUpper(lesson?.estado);
+    const due=!['SUSPENDIDA','CANCELADA','ANULADA'].includes(status)&&(closed(lesson)||(/^\d{4}-\d{2}-\d{2}$/.test(date)&&date<tvTodayIsoCostaRicaF98()));
+    const attendance=lesson?(asistenciaDetalle?.[tvLessonKeyF97(lesson)]?.[s.code]||asistenciaDetalle?.[String(d.lesson)]?.[s.code]):null;
+    const evidence=extraForExam(d).filter(r=>String(r.cod_estudiante)===String(s.code)&&r.source!=='F91');
+    const cycles=r57ForExam(d).filter(r=>String(r.COD_ESTUDIANTE)===String(s.code));
+    const authorized=cycles.filter(r=>tvUpper(r.ESTADO)==='AUTORIZADA_48H'&&String(r.REPOSICION_ID||'').trim());
+    const oralRows=d.kind==='oral'&&oralComplete?scopedRead.oral.filter(r=>String(r.cod_estudiante)===String(s.code)&&Number(r.leccion)===d.lesson):[];
+    const attempts=d.kind==='written'?(scopedRead.written?.rows||[]).filter(r=>String(r.CODIGO)===String(s.code)&&writtenLesson(r)===d.lesson&&!['VOID','CANCELLED'].includes(tvUpper(r.ATTEMPT_STATUS))):[];
+    const viewOral=()=>openStudentOralHistory(d,s.code);
+    const review=()=>goWritten(d,s);
+    const view=d.kind==='oral'?viewOral:review;
+    // An official zero for a verified missing exam is not a completed attempt.
+    const expiredZero=extraForExam(d).some(r=>String(r.cod_estudiante)===String(s.code)&&r.source==='F91'&&tvUpper(r.estado)==='VENCIDA_0');
+    const noRecordedAttempt=d.kind==='oral'?oralComplete&&legacyVerified&&!oralRows.length&&!evidence.length:writtenComplete&&!attempts.length;
+    if(official&&Number(c.puntos)===0&&noRecordedAttempt&&(expiredZero||attendance?.presente===false))
+      return {tone:'missing',value:numberLabel(c.puntos)+' / '+numberLabel(c.max),label:attendance?.presente===false?tr('Ausente','Absent'):tr('Sin examen','No exam'),action:d.kind==='written'?review:null};
+    if(official)return {tone:'done',value:numberLabel(c.puntos)+' / '+numberLabel(c.max),label:'',action:!s.matricula_duplicada?view:null};
+    if(s.matricula_duplicada)return {tone:'neutral',value:'—',label:tr('Por confirmar','To confirm')};
+    if(d.kind==='oral'&&(oralRows.length||evidence.length)){
+      const row=oralRows.length===1?oralRows[0]:null;
+      const state=tvUpper(row?.estado||evidence[0]?.estado);
+      const known=numeric(row?.nota_100)&&Number(row.nota_100)>=0&&Number(row.nota_100)<=100;
+      const ambiguous=oralRows.length>1||(known&&Number(row.nota_100)===0&&attendance?.presente!==true);
+      const pending=state==='BORRADOR';
+      const value=known&&!ambiguous?(numeric(c?.max)?numberLabel(Math.round(Number(row.nota_100)*max)/100)+' / '+numberLabel(max):numberLabel(row.nota_100)+' / 100'):'—';
+      const action=pending&&canEvaluate(s)&&/^\d{4}-\d{2}-\d{2}$/.test(date)&&evidence.some(r=>r.source==='ORAL_ORDINARIO'&&tvUpper(r.estado)==='BORRADOR')
+        ?()=>onNavigate&&onNavigate('examen_oral',{oral:{grupo:groupCode,nivel,leccion:d.lesson,fecha:date,aplicacion_tardia:'SI'}}):viewOral;
+      return {tone:'pending',value,label:ambiguous?tr('Por confirmar','To confirm'):pending?tr('Por cerrar','To close'):tr('Por registrar','To record'),action};
+    }
+    if(d.kind==='written'&&attempts.length){
+      const x=attempts.length===1?attempts[0]:null;
+      const started=x&&tvUpper(x.ATTEMPT_STATUS)==='STARTED';
+      const reviewed=x&&['CLOSED_NOT_PUSHED','PUSHED'].includes(tvUpper(x.bucket));
+      const score=x&&reviewed&&numeric(x.WEIGHTED_SCORE)?Number(x.WEIGHTED_SCORE):null;
+      return {tone:'pending',value:score!=null?numberLabel(score)+' / '+numberLabel(max):'—',
+        label:attempts.length>1?tr('Por confirmar','To confirm'):started?tr('En curso','In progress'):reviewed?tr('Por registrar','To record'):tr('Por revisar','To review'),action:review};
+    }
+    if(!canEvaluate(s))return {tone:'neutral',value:'—',label:''};
+    if(r57Verified&&authorized.length===1){
+      const action=d.kind==='oral'?()=>onNavigate&&onNavigate('examen_oral',{oral:{grupo:groupCode,nivel,leccion:d.lesson,reposicion_id:authorized[0].REPOSICION_ID}}):review;
+      return {tone:'pending',value:'—',label:tr('Reposición','Make-up'),action};
+    }
+    if(r57Verified&&authorized.length>1)return {tone:'pending',value:'—',label:tr('Por confirmar','To confirm')};
+    const complete=d.kind==='oral'?oralComplete&&legacyVerified&&r57Verified:writtenComplete&&r57Verified;
+    if(!due)return {tone:'neutral',value:'—',label:''};
+    if(!complete||!note)return {tone:'neutral',value:'—',label:tr('Sin verificar','Unverified')};
+    return {tone:'missing',value:'—',label:attendance?.presente===false?tr('Ausente','Absent'):tr('Sin registro','Not recorded'),action:d.kind==='written'?review:null};
+  };
+  const cellTones={done:['#E8F5EC','#166534'],pending:['#FFF4D8','#795000'],missing:['#FDEBEC','#B42318'],neutral:['#F5F7FA','#65748A']};
+  const gradeHead={padding:'10px 8px',borderBottom:'1px solid #DCE4F0',borderRight:'1px solid #E5EAF0',background:'#F5F7FA',verticalAlign:'top',textAlign:'center',minWidth:122};
+  const gradeBody={borderBottom:'1px solid #E5EAF0',borderRight:'1px solid #E5EAF0',padding:'8px',verticalAlign:'middle',textAlign:'center'};
+  const gradeButton={fontSize:10,padding:'5px 7px',whiteSpace:'nowrap'};
   return <div data-f111-exams-workspace="20261110" style={{display:'grid',gap:16,minWidth:0}}>
     <header style={{padding:'22px 24px',border:'1px solid #E8DFD2',borderRadius:18,background:'#FFF'}}>
       <div style={{fontSize:11,fontWeight:900,letterSpacing:'.13em',textTransform:'uppercase',color:'#8B1E3F'}}>
@@ -2193,17 +2210,13 @@ function TeacherExamsWorkspaceF111({onNavigate,onWrittenFocus,activeSession,acti
       <h1 style={{margin:'5px 0 3px',fontSize:29,fontWeight:800,color:'#001E47'}}>
         {tr('Mis exámenes','My exams')}
       </h1>
-      <p style={{margin:0,fontSize:13,color:'#615850'}}>
-        {tr('Elegí un grupo y seleccioná el examen. La autorización y las notas siempre se verifican en el servidor.',
-          'Choose a group and exam. Authorization and grades are always verified by the server.')}
-      </p>
     </header>
     <section aria-label={tr('Mis grupos','My groups')}>
       <h2 style={{fontSize:12,letterSpacing:'.12em',fontWeight:900,color:'#6B6259',margin:'0 0 10px'}}>
         {tr('1 · MIS GRUPOS','1 · MY GROUPS')}
       </h2>
       {grupos?.length>0?<MisGruposSwitcher grupos={grupos} activo={codGrupo}
-        onSelect={code=>{setExamKey('');cambiarGrupo(code);}} activeSession={activeSession}
+        onSelect={cambiarGrupo} activeSession={activeSession}
         modeOverride="all" lecciones={lecciones}/>
        :<div className="card" role="status" style={{padding:15}}>
          {loading?tr('Verificando grupos autorizados…','Checking authorized groups…'):
@@ -2227,20 +2240,19 @@ function TeacherExamsWorkspaceF111({onNavigate,onWrittenFocus,activeSession,acti
             borderRadius:10,padding:'8px 12px',fontWeight:900,fontSize:12}}>
             {en?window.AN_I18N?.level?.(nivel)||nivel:tvNivelLabel(meta)} · {tr('nivel actual','current level')}
           </span>
-          <button className="btn btn-ghost" type="button" onClick={recargarPanel}>
-            {tr('Actualizar grupo','Refresh group')}
+          <button className="btn btn-ghost" type="button" onClick={()=>{recargarPanel();setGradeRefresh(v=>v+1);}}>
+            {tr('Actualizar','Refresh')}
           </button>
         </div>
       </div>
-      {error&&<p role="alert" style={{color:'#8B1F1F',fontSize:12,margin:0}}>{error}</p>}
-      <section data-f111-today-action="true" aria-label={tr('Qué corresponde hacer hoy','What to do today')}
+      {error&&<p role="alert" style={{color:'#8B1F1F',fontSize:12,margin:0}}>{tr('No se pudo cargar el grupo.','Could not load the group.')}</p>}
+      {todayStatus.kind&&<section data-f111-today-action="true" aria-label={tr('Qué corresponde hacer hoy','What to do today')}
         style={{border:'1px solid '+pal.dark,borderLeft:'5px solid '+pal.dark,
           borderRadius:13,padding:'15px 17px',background:'#FFF',display:'grid',gap:8}}>
         <div style={{fontSize:10.5,fontWeight:900,letterSpacing:'.12em',color:pal.dark}}>
           {tr('QUÉ CORRESPONDE HACER HOY','WHAT TO DO TODAY')}
         </div>
         <strong style={{fontSize:17,color:'#001E47'}}>{todayStatus.title}</strong>
-        <p role="status" style={{margin:0,fontSize:12,color:'#615850'}}>{todayStatus.detail}</p>
         {todayStatus.kind==='oral'&&<button type="button" className="btn btn-primary"
           style={{justifySelf:'start'}} onClick={()=>{
             const lesson=findLesson(activeLesson);
@@ -2259,7 +2271,7 @@ function TeacherExamsWorkspaceF111({onNavigate,onWrittenFocus,activeSession,acti
               window.alert(tr('No se pudo abrir el control protegido. Actualizá y reintentá.',
                 'Protected controls could not open. Refresh and try again.'));
           }}>{tr('Gestionar Quiz '+todayStatus.number,'Manage Quiz '+todayStatus.number)}</button>}
-      </section>
+      </section>}
       {nivel==='B1'&&pcReal.status==='ready'&&pcReal.grupo===groupCode&&
        pcReal.nivel===nivel&&pcReal.availabilityVerified===true&&
        pcReal.deliveriesVerified===true&&
@@ -2292,339 +2304,66 @@ function TeacherExamsWorkspaceF111({onNavigate,onWrittenFocus,activeSession,acti
              }}>{tr('Gestionar aplicación y entregas','Manage quiz and submissions')}</button>
          </div>
        </section>}
-      {next&&<div role="status" style={{padding:'12px 14px',background:pal.light,
-        border:'1px solid '+pal.dark,borderRadius:12,color:pal.dark,fontWeight:800,fontSize:13}}>
-        {tr('Próxima evaluación según cronograma','Next assessment in the timetable')}: {next.title} · L{String(next.lesson).padStart(2,'0')}
-      </div>}
-      {loading?<div role="status" style={{padding:14}}>{tr('Consultando lecciones y notas…','Loading lessons and grades…')}</div>:<>
-        {[
-          {kind:'oral',title:tr('Exámenes orales','Oral exams'),items:TV_EXAM_DEFS_F111.filter(x=>x.kind==='oral')},
-          {kind:'written',title:tr('Exámenes escritos','Written exams'),items:TV_EXAM_DEFS_F111.filter(x=>x.kind==='written')}
-        ].map(group=><div key={group.kind} style={{display:'grid',gap:10}}>
-          <div style={{display:'flex',alignItems:'baseline',gap:9,flexWrap:'wrap'}}>
-            <h3 style={{fontSize:16,color:'#001E47',margin:0}}>{group.title}</h3>
-            <span style={{fontSize:12,color:'#6B6259'}}>
-              {group.kind==='oral'?'4 × 15%':(plan==='CON_INA'?'2 × 5%':'2 × 15%')}
-            </span>
+      {!panelReady?<div role="status" style={{padding:14}}>{loading?tr('Cargando notas…','Loading grades…'):tr('Notas no disponibles','Grades unavailable')}</div>:<>
+        <section id="f111-exam-students" data-f111-exam-gradebook="20261208" aria-label={tr('Notas del grupo','Group grades')} style={{minWidth:0}}>
+          <div style={{display:'flex',justifyContent:'space-between',alignItems:'center',gap:10,flexWrap:'wrap',marginBottom:10}}>
+            <h3 style={{margin:0,fontSize:17,color:'#001E47'}}>{tr('Notas de exámenes','Exam grades')} · {nivel}</h3>
+            <span style={{fontSize:11,color:'#64748B'}}>{roster.length} {tr('estudiantes','students')}</span>
           </div>
-          <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(220px,1fr))',gap:13}}>
-            {group.items.map(d=>{
-              const lesson=findLesson(d.lesson),active=sessionFor(d.lesson),finished=closed(lesson),
-                count=registered(d),total=roster.length,chosen=selected?.key===d.key,
-                nextUp=next?.lesson===d.lesson&&next?.title.includes(String(d.n));
-              const examCycles=r57ForExam(d).filter(r=>(roster||[]).some(s=>String(s.code)===String(r.COD_ESTUDIANTE)));
-              const cyclePerStudent=[...new Map(examCycles.map(r=>[String(r.COD_ESTUDIANTE),r]).reverse()).values()];
-              const makeupReady=cyclePerStudent.filter(r=>tvUpper(r.ESTADO)==='AUTORIZADA_48H').length;
-              const makeupPending=cyclePerStudent.filter(r=>['INVITADA','SOLICITADA'].includes(tvUpper(r.ESTADO))).length;
-              const extraRows=extraForExam(d).filter(r=>(roster||[]).some(s=>String(s.code)===String(r.cod_estudiante)));
-              const drafts=[...new Set(extraRows.filter(r=>r.source!=='F91'&&tvUpper(r.estado)==='BORRADOR')
-                .map(r=>String(r.cod_estudiante)))].length;
-              const historical=[...new Set(extraRows.filter(r=>r.source==='F91')
-                .map(r=>String(r.cod_estudiante)))].length;
-              const tone=active?pal.dark:finished?'#915B10':nextUp?'#16834A':'#6B6259';
-              const status=active?tr('Sesión activa','Active session'):finished?
-                tr('Lección cerrada','Lesson closed'):nextUp?tr('Próxima','Next'):tr('Programada','Scheduled');
-              return <article key={d.key} style={{padding:'15px 16px',borderRadius:15,
-                border:'1px solid '+(chosen?pal.dark:'#E8DFD2'),borderLeft:'4px solid '+pal.dark,
-                background:chosen?pal.light:'#FFF',display:'grid',gap:10,minWidth:0}}>
-                <div style={{display:'flex',justifyContent:'space-between',gap:8,alignItems:'flex-start'}}>
-                  <div><strong style={{fontSize:17,color:'#001E47'}}>{renderLabel(d)}</strong>
-                    <div style={{fontSize:11,color:'#615850'}}>{tr('Lección','Lesson')} {d.lesson} · U{d.units}</div></div>
-                  <span style={{fontSize:10,fontWeight:900,whiteSpace:'nowrap',color:active?'#FFF':tone,
-                    background:active?pal.dark:pal.light,padding:'4px 8px',borderRadius:999}}>
-                    {status}
-                  </span>
-                </div>
-                <div style={{fontSize:11,color:'#615850'}}>
-                  {lesson?.fecha?String(lesson.fecha).slice(0,10):tr('Fecha pendiente en el calendario','Date not provided by timetable')}
-                </div>
-                <div>
-                  <div style={{height:7,borderRadius:999,background:'#EEE8DC',overflow:'hidden'}}>
-                    <div style={{height:'100%',width:(total?Math.min(100,Math.round(count/total*100)):0)+'%',background:pal.dark}}/>
+          {historyFeedback&&<div role="alert" style={{color:'#8B1F1F',fontSize:12,marginBottom:8}}>{tr('No se pudo abrir la evaluación.','Could not open assessment.')}</div>}
+          {lateOralStatus.message&&<div role="status" style={{color:'#795000',fontSize:12,marginBottom:8}}>{tr('No se pudo abrir el examen.','Could not open exam.')}</div>}
+          <div style={{overflowX:'auto',maxWidth:'100%',border:'1px solid #DCE4F0',borderRadius:12}}>
+            <table style={{borderCollapse:'separate',borderSpacing:0,width:'100%',minWidth:1010,fontSize:12,color:'#183653'}}>
+              <thead><tr>
+                <th scope="col" style={{...gradeHead,textAlign:'left',position:'sticky',left:0,zIndex:3,minWidth:210}}>{tr('Estudiante','Student')}</th>
+                {examsInOrder.map(d=><th scope="col" key={d.key} style={gradeHead}>
+                  <div style={{fontWeight:900,fontSize:13}}>{renderLabel(d)}</div>
+                  <div style={{fontSize:10,color:'#64748B',margin:'3px 0'}}>{tr('Lec.','Lesson')} {d.lesson} · {examDate(d)}</div>
+                  <div style={{fontSize:11,fontWeight:800,color:pal.dark}}>{examMax(d)}%</div>
+                  <div style={{display:'flex',flexDirection:'column',gap:4,marginTop:7}}>
+                    {d.kind==='oral'?<>
+                      <button className="btn btn-primary" type="button" style={gradeButton} disabled={lateOralStatus.busy} onClick={()=>{if(sessionFor(d.lesson)){onNavigate&&onNavigate('examen_oral',{oral:{grupo:groupCode,nivel,leccion:d.lesson,fecha:String(findLesson(d.lesson)?.fecha||'').slice(0,10)}});}else void openLateOralF111(d);}}>{tr('Aplicar','Conduct')}</button>
+                      <button className="btn btn-ghost" type="button" style={gradeButton} onClick={()=>openModel(d,'A')}>{tr('Modelo','Model')}</button>
+                    </>:<>
+                      <button className="btn btn-primary" type="button" style={gradeButton} onClick={()=>goWritten(d)}>{tr('Revisar','Review')}</button>
+                      <div style={{display:'flex',gap:3,justifyContent:'center'}}>
+                        <button className="btn btn-ghost" type="button" style={gradeButton} onClick={()=>openModel(d,'A')}>A</button>
+                        <button className="btn btn-ghost" type="button" style={gradeButton} onClick={()=>openModel(d,'B')}>B</button>
+                      </div>
+                      {roster.some(s=>canEvaluate(s)&&notasGrupo?.[s.code]?.componentes?.[d.key]?.registrado!==true)&&<span key={gradeScope+'|'+d.lesson+'|'+String(en)} data-f111-written-card-slot="true" data-group={groupCode} data-level={nivel} data-lesson={d.lesson} data-lang={en?'en':'es'}/>}
+                    </>}
                   </div>
-                  <div style={{fontSize:11,color:'#4A413A',marginTop:5}}>
-                    <strong>{count}</strong> / {total} {tr('con componente oficial registrado','with a registered official grade component')}
-                  </div>
-                  {d.kind==='oral'&&finished&&total>0&&count===0&&
-                    <div role="status" style={{fontSize:11,color:'#8A4B10',marginTop:6,
-                      background:'#FFF7E6',padding:'7px 9px',borderRadius:8}}>
-                      Lección cerrada; el padrón consultado no confirma notas orales.
-                      No es una calificación cero. Revisá el expediente antes de regularizar.
-                    </div>}
-                  {legacyVerified&&(drafts>0||historical>0)&&
-                    <div style={{fontSize:10.5,color:pal.dark,marginTop:4,fontWeight:800}}>
-                      {drafts>0&&tr(drafts+' borrador(es)',''+drafts+' draft(s)')}
-                      {drafts>0&&historical>0?' · ':''}
-                      {historical>0&&tr(historical+' reposición(es) histórica(s)',historical+' historical make-up(s)')}
-                    </div>}
-                  {r57Verified&&(makeupReady>0||makeupPending>0)&&
-                    <div style={{fontSize:10.5,color:pal.dark,marginTop:4,fontWeight:800}}>
-                      {makeupReady>0&&tr(makeupReady+' reposición(es) autorizada(s)',makeupReady+' authorized make-up(s)')}
-                      {makeupReady>0&&makeupPending>0?' · ':''}
-                      {makeupPending>0&&tr(makeupPending+' solicitud(es)/invitación(es)',makeupPending+' request(s)/invitation(s)')}
-                    </div>}
-                </div>
-                <div style={{display:'flex',flexWrap:'wrap',gap:7,alignItems:'center'}}>
-                  <button type="button" onClick={()=>{
-                    if(chosen){setExamKey('');return;}
-                    setExamKey(d.key);setReminderFeedback('');
-                    requestAnimationFrame(()=>document.getElementById('f111-exam-students')
-                      ?.scrollIntoView({behavior:'smooth',block:'start'}));
-                  }}
-                    style={{background:pal.dark,color:'#FFF',border:0,borderRadius:9,padding:'10px 12px',
-                      fontWeight:800,fontSize:12,cursor:'pointer'}}>
-                    {tr('Ver estudiantes','See students')}
-                  </button>
-                  <button className="btn btn-ghost" type="button" onClick={()=>openModel(d,'A')}
-                    style={{fontSize:11}}>{d.kind==='oral'?tr('Ver modelo oral','View oral model'):
-                      tr('Ver escrito A','View written A')}</button>
-                  {d.kind==='oral'&&total>0&&count<total&&
-                    <button className="btn btn-ghost" type="button"
-                      disabled={lateOralStatus.busy}
-                      onClick={()=>openLateOralF111(d)}
-                      title="Aplicar examen oral"
-                      style={{fontSize:12,borderColor:'#ceab36',background:'#f2c83d',color:'#193858',fontWeight:900}}>
-                      {lateOralStatus.busy&&lateOralStatus.key===
-                        groupCode+'|'+nivel+'|'+d.lesson?
-                        'Verificando…':tr('Aplicar examen oral','Conduct oral exam')}
-                    </button>}
-                  {d.kind==='written'&&total>0&&count<total&&
-                    <span key={groupCode+'|'+nivel+'|'+d.lesson+'|'+String(en)}
-                      data-f111-written-card-slot="true" data-group={groupCode} data-level={nivel}
-                      data-lesson={d.lesson} data-lang={en?'en':'es'}/>}
-                  {d.kind==='written'&&<button className="btn btn-ghost" type="button"
-                    onClick={()=>openModel(d,'B')} title="Ver modelo B"
-                    style={{fontSize:11,borderColor:'#AA7530',color:'#805019'}}>
-                    {tr('Ver escrito B · solo consulta','View written B · review only')}
-                  </button>}
-                  {d.kind==='written'&&<button className="btn btn-ghost" type="button"
-                    onClick={()=>readWrittenHistoryF111(d)}
-                    disabled={writtenHistory.busy}
-                    style={{fontSize:11,borderColor:'#2B6A89',color:'#17415A'}}>
-                    {writtenHistory.busy&&writtenHistory.key===
-                       groupCode+'|'+nivel+'|'+d.lesson?
-                       'Consultando intentos…':'Estado real del escrito'}
-                  </button>}
-                  {active&&d.kind==='oral'&&todayStatus.kind!=='oral'&&<button className="btn btn-primary" type="button"
-                    onClick={()=>onNavigate&&onNavigate('examen_oral',{oral:{
-                      grupo:groupCode,nivel,leccion:d.lesson,fecha:String(lesson?.fecha||'').slice(0,10)}})}>
-                    {tr('Abrir oral activo','Open active oral')}
-                  </button>}
-                  {d.kind==='written'&&!(active&&todayStatus.kind==='written_read')&&
-                    <button className="btn btn-ghost" type="button"
-                    onClick={()=>{
-                      if(!openWrittenInbox(d.lesson))
-                        window.alert(tr('El revisor escrito no está disponible.','The written review inbox is unavailable.'));
-                    }}>{tr('Consultar entregas escritas','Check written submissions')}</button>}
-                </div>
-                {d.kind==='oral'&&lateOralStatus.key===
-                  groupCode+'|'+nivel+'|'+d.lesson&&lateOralStatus.message&&
-                  <div role="alert" style={{fontSize:11,color:'#8B1F1F',
-                    background:'#FFF7E6',borderRadius:8,padding:'8px 10px'}}>
-                    {lateOralStatus.message}
-                  </div>}
-                {d.kind==='written'&&writtenHistory.key===
-                  groupCode+'|'+nivel+'|'+d.lesson&&
-                  (writtenHistory.error||writtenHistory.data)&&
-                  <div role="status" style={{fontSize:11,background:'#F1F6FB',
-                    border:'1px solid #CDDDEB',borderRadius:9,padding:'10px 12px',
-                    color:writtenHistory.error?'#8B1F1F':'#17415A',
-                    display:'grid',gap:4}}>
-                    {writtenHistory.error?<span>{writtenHistory.error}</span>:
-                      <>
-                        <strong>Consulta real · escrito L{d.lesson} · solo lectura</strong>
-                        <span>{'Fecha original: '+writtenHistory.data.fecha_original+
-                          ' · clase '+writtenHistory.data.estado_leccion}</span>
-                        <span>{'Activaciones: '+writtenHistory.data.activaciones+
-                          ' · abiertas '+(writtenHistory.data.activaciones_por_estado?.OPEN||0)+
-                          ' · programadas '+(writtenHistory.data.activaciones_por_estado?.SCHEDULED||0)+
-                          ' · cerradas '+(writtenHistory.data.activaciones_por_estado?.CLOSED||0)}</span>
-                        <span>{'Intentos iniciados '+(writtenHistory.data.intentos_por_estado?.STARTED||0)+
-                          ' · enviados '+(writtenHistory.data.intentos_por_estado?.SUBMITTED||0)+
-                          ' · revisados '+(writtenHistory.data.intentos_por_estado?.REVIEWED||0)}</span>
-                        <span>{'Revisiones: '+(writtenHistory.data.revisiones||0)+
-                          ' · cerradas '+(writtenHistory.data.revisiones_por_estado?.CLOSED||0)+
-                          ' · asentadas en notas '+(writtenHistory.data.revisiones_en_notas||0)+
-                          ' · bloqueadas '+(writtenHistory.data.revisiones_bloqueadas||0)}</span>
-                        <span>{'Otras activaciones del mismo escrito: '+(writtenHistory.data.otras_activaciones||0)}</span>
-                        <small>Historial real · solo lectura. No autoriza una aplicación fuera de fecha ni sustituye la conciliación de notas y audio.</small>
-                      </>}
-                  </div>}
-              </article>;
-            })}
+                </th>)}
+                <th scope="col" style={{...gradeHead,minWidth:105}}>{tr('Acumulado','Total')}<div style={{fontSize:10,fontWeight:500,color:'#64748B'}}>/ 100%</div></th>
+              </tr></thead>
+              <tbody>
+                {[...roster].sort((a,b)=>String(a.name||a.code).localeCompare(String(b.name||b.code),'es')).map(s=>{
+                  const note=notasGrupo?.[s.code];
+                  return <tr key={s.code}>
+                    <th scope="row" style={{...gradeBody,textAlign:'left',position:'sticky',left:0,zIndex:1,background:'#FFF',minWidth:210,fontWeight:700}}>
+                      <div>{s.name||s.code}</div><div style={{fontSize:10,color:'#64748B',fontWeight:400,marginTop:3}}>{s.code}</div>
+                    </th>
+                    {examsInOrder.map(d=>{
+                      const cell=cellFor(s,d),tone=cellTones[cell.tone];
+                      const style={width:'100%',minHeight:46,border:0,borderRadius:7,padding:'7px 5px',background:tone[0],color:tone[1],fontFamily:'inherit',fontSize:12,fontWeight:800,textAlign:'center'};
+                      const content=<><div>{cell.value}</div>{cell.label&&<div style={{fontSize:9,fontWeight:650,marginTop:3}}>{cell.label}</div>}</>;
+                      return <td key={d.key} style={gradeBody}>{cell.action?<button type="button" disabled={d.kind==='oral'&&!!historyBusy} onClick={cell.action} style={{...style,cursor:'pointer'}} aria-label={renderLabel(d)+' · '+(s.name||s.code)+' · '+cell.value+' '+cell.label}>{content}</button>:<div style={style}>{content}</div>}</td>;
+                    })}
+                    <td style={{...gradeBody,fontWeight:900,color:pal.dark,whiteSpace:'nowrap',fontSize:15}}>{!s.matricula_duplicada&&note?.tiene_notas&&numeric(note.nota_total)?numberLabel(note.nota_total)+'%':'—'}</td>
+                  </tr>;
+                })}
+                {!roster.length&&<tr><td colSpan={8} style={{padding:16,textAlign:'center'}}>{tr('Sin estudiantes','No students')}</td></tr>}
+              </tbody>
+            </table>
           </div>
-        </div>)}
-        {!!selected&&<section id="f111-exam-students" style={{border:'1px solid #E8DFD2',borderRadius:14,overflow:'hidden'}}
-          aria-label={tr('Estudiantes del examen seleccionado','Students in selected exam')}>
-          <div style={{padding:'15px 17px',background:'#FBF8F2',display:'flex',
-            justifyContent:'space-between',flexWrap:'wrap',gap:10,alignItems:'center'}}>
-            <div><div style={{fontSize:10,color:'#6B6259',letterSpacing:'.12em',fontWeight:900}}>
-              {tr('3 · ESTUDIANTES DEL EXAMEN','3 · EXAM STUDENTS')}
-            </div><strong style={{fontSize:16}}>{renderLabel(selected)} · {tr('Lección','Lesson')} {selected.lesson}</strong>
-              <div style={{fontSize:11,color:'#665E55',marginTop:4}}>
-                {registered(selected)+' / '+roster.length+' '+tr('con nota oficial registrada','with official grade recorded')}
-                {' · '+(roster.length-registered(selected))+' '+tr('sin nota oficial','without official grade')}
-              </div>
-            </div>
-            <button className="btn btn-ghost" onClick={()=>setExamKey('')} type="button">
-              {tr('Cerrar lista','Collapse list')}
-            </button>
+          <div style={{display:'flex',gap:12,flexWrap:'wrap',fontSize:10,color:'#64748B',marginTop:8}}>
+            {[[cellTones.done,tr('Registrado','Recorded')],[cellTones.pending,tr('Por cerrar o revisar','To close or review')],[cellTones.missing,tr('Sin evaluación registrada','No assessment recorded')]].map(([tone,label])=><span key={label} style={{display:'inline-flex',alignItems:'center',gap:5}}><span style={{width:10,height:10,borderRadius:2,background:tone[0],border:'1px solid '+tone[1]}}/>{label}</span>)}
           </div>
-          {reminderFeedback&&<div role="status" style={{padding:'9px 15px',color:'#146C2E',
-            borderTop:'1px solid #EEE8DC',fontSize:12}}>{reminderFeedback}</div>}
-          {historyFeedback&&<div role="alert" style={{padding:'9px 15px',color:'#8B1F1F',
-            borderTop:'1px solid #EEE8DC',fontSize:12}}>{historyFeedback}</div>}
-          {roster.length===0?<p style={{padding:14}}>{tr('Sin estudiantes confirmados para el grupo.','No verified roster for this group.')}</p>:
-            <div style={{maxHeight:540,overflow:'auto',padding:'8px 10px',display:'grid',gap:8,alignContent:'start'}}>
-              {[...roster].sort((a,b)=>{
-                const aOfficial=notasGrupo?.[a.code]?.componentes?.[selected.key]?.registrado===true;
-                const bOfficial=notasGrupo?.[b.code]?.componentes?.[selected.key]?.registrado===true;
-                return Number(aOfficial)-Number(bOfficial)||
-                  String(a.name||a.code).localeCompare(String(b.name||b.code),'es');
-              }).map(s=>{
-                const c=notasGrupo?.[s.code]?.componentes?.[selected.key];
-                const official=c?.registrado===true;
-                const studentCycles=r57ForExam(selected).filter(r=>String(r.COD_ESTUDIANTE)===String(s.code));
-                const r57=studentCycles[0]||null;
-                const otherStatuses=extraForExam(selected).filter(r=>String(r.cod_estudiante)===String(s.code));
-                const hasLegacy=otherStatuses.some(r=>r.source==='F91');
-                const hasRegularDraft=otherStatuses.some(r=>r.source==='ORAL_ORDINARIO'&&tvUpper(r.estado)==='BORRADOR');
-                const examState=official?'CERRADO':!legacyVerified&&selected.kind==='oral'?'CONSULTANDO':hasRegularDraft?'BORRADOR':'PENDIENTE';
-                const gradeText=official?String(c.puntos)+' / '+String(c.max):'';
-                const [makeupText,makeupAuthorized]=r57StatusLabel(r57?.ESTADO);
-                const conflicting=studentCycles.filter(r=>tvUpper(r.ESTADO)==='AUTORIZADA_48H').length>1;
-                const canApply=!!r57Verified&&!official&&!conflicting&&makeupAuthorized&&
-                  !!String(r57?.REPOSICION_ID||'').trim();
-                const key=groupCode+'|'+nivel+'|'+selected.key+'|'+s.code;
-                const recordOpen=recordKey===key;
-                return <React.Fragment key={s.code}><div data-exam-student-card={examState} style={{display:'flex',justifyContent:'space-between',
-                  alignItems:'center',flexWrap:'wrap',gap:12,padding:'12px 14px',border:'1px solid '+(official?'#BDEBC8':hasRegularDraft?'#E7C35A':'#D8E1EF'),borderRadius:11,
-                  background:official?'#EAF8EF':hasRegularDraft?'#FFF9E8':'#FFF',fontSize:12}}>
-                  <div style={{minWidth:220,flex:'1 1 220px'}}>
-                    <div style={{display:'flex',alignItems:'center',flexWrap:'wrap',gap:8}}>
-                      <strong style={{fontSize:12.5,color:'#132238'}}>{s.name||s.code}</strong>
-                      <span style={{fontSize:9,fontWeight:900,padding:'3px 7px',borderRadius:999,
-                        background:official?'#CFF2D8':hasRegularDraft?'#FFE4A2':'#EEF2F7',
-                        color:official?'#166534':hasRegularDraft?'#795000':'#60708A'}}>
-                        {examState==='CERRADO'?tr('✓ Evaluado / cerrado','✓ Graded / closed'):
-                          examState==='BORRADOR'?tr('◷ Borrador guardado','◷ Draft saved'):
-                          examState==='CONSULTANDO'?tr('Consultando estado','Checking status'):
-                            tr('Pendiente','Pending')}
-                      </span>
-                    </div>
-                    <div style={{fontSize:10,color:'#60708A',marginTop:3}}>{'#'+s.code+' · '+s.estatus}</div>
-                    <div style={{marginTop:6,display:'inline-block',fontSize:11,fontWeight:850,
-                      color:official?'#166534':hasRegularDraft?'#795000':'#60708A',
-                      border:'1px solid '+(official?'#BDEBC8':'#D8E1EF'),borderRadius:7,padding:'4px 8px',
-                      background:official?'#E3F5E9':'#F7F9FC'}}>
-                      {official?tr('Aporte oficial','Official weighted grade')+': '+gradeText:
-                        hasRegularDraft?tr('Borrador pendiente de cierre','Draft awaiting closure'):
-                          examState==='CONSULTANDO'?tr('Consultando expediente','Checking assessment'):
-                            tr('Sin nota oficial registrada','No official grade recorded')}
-                    </div>
-                  </div>
-                  <div style={{display:'flex',alignItems:'center',gap:7,flexWrap:'wrap',justifyContent:'flex-end',flex:'1 1 270px'}}>
-                    {legacyVerified&&otherStatuses.map(r=><span key={r.source+'|'+r.id}
-                      style={{fontSize:10.5,fontWeight:800,color:'#63521F',
-                        padding:'4px 7px',borderRadius:8,background:'#FFF5DC'}}>
-                      {extraStatusLabel(r)}
-                    </span>)}
-                    {legacyVerified&&hasLegacy&&<button className="btn btn-ghost" type="button"
-                      style={{fontSize:10.5}} onClick={()=>setRecordKey(recordOpen?'':key)}>
-                      {tr('Ver historial F91','View F91 history')}
-                    </button>}
-                    {legacyVerified&&hasRegularDraft&&selected.kind==='oral'&&
-                      /^\d{4}-\d{2}-\d{2}$/.test(String(findLesson(selected.lesson)?.fecha||'').slice(0,10))&&
-                      <button className="btn btn-primary" type="button" onClick={()=>
-                        onNavigate&&onNavigate('examen_oral',{oral:{
-                          grupo:groupCode,nivel,leccion:selected.lesson,
-                          fecha:String(findLesson(selected.lesson)?.fecha||'').slice(0,10),aplicacion_tardia:'SI'}})}>
-                        {tr('Continuar borrador oral','Continue oral draft')}
-                      </button>}
-                    {r57Verified&&r57&&<span style={{fontSize:10.5,fontWeight:800,
-                      color:conflicting||official&&makeupAuthorized?'#8B1F1F':makeupAuthorized?pal.dark:'#6B6259',
-                      padding:'4px 7px',borderRadius:8,background:pal.light}}>
-                      {conflicting?tr('Conflicto de autorizaciones · revisión administrativa','Authorization conflict · admin review'):
-                        official&&makeupAuthorized?tr('Ya tiene nota oficial · no duplicar','Already officially graded · no duplicate'):
-                        makeupText}
-                    </span>}
-                    {canApply&&selected.kind==='oral'&&<button className="btn btn-primary" type="button"
-                      onClick={()=>onNavigate&&onNavigate('examen_oral',{oral:{
-                        grupo:groupCode,nivel,leccion:selected.lesson,
-                        reposicion_id:r57.REPOSICION_ID
-                      }})}>
-                      {tr('Abrir reposición oral','Open oral make-up')}
-                    </button>}
-                    {selected.kind==='written'&&<button className="btn btn-ghost" type="button"
-                      onClick={()=>{
-                        if(!openWrittenInbox(selected.lesson,s.code))
-                          window.alert(tr('La consulta escrita no está disponible.','Written inbox is unavailable.'));
-                      }} style={{fontSize:10.5}}>
-                      {tr('Consultar entregas de este estudiante','Check this student’s submissions')}
-                    </button>}
-                    {selected.kind==='oral'&&<button className="btn btn-ghost" type="button"
-                      disabled={!!historyBusy} onClick={()=>openStudentOralHistory(selected,s.code)}
-                      style={{fontSize:10.5}}>
-                      {historyBusy===groupCode+'|'+nivel+'|'+selected.lesson+'|'+s.code?
-                        tr('Verificando historial…','Checking history…'):
-                        tr('Ver detalle de evaluación','View assessment details')}
-                    </button>}
-                    {selected.kind==='oral'&&!official&&s.estatus==='CA'&&
-                      (reminderAllowed(selected)?
-                        <button type="button" className="btn btn-ghost"
-                          style={{fontSize:10.5}} onClick={()=>copyAcademicMessage(
-                            'Hola, '+(s.name||'')+'. Tenés pendiente el examen oral '+selected.n+
-                            ' de '+nivel+' (lección '+selected.lesson+'). Por favor, comunicate cuanto antes con tu docente para coordinar dentro del plazo establecido. Academia Norteamericana.',
-                            'Recordatorio copiado para '+(s.name||s.code)+'. Enviá el mensaje por tu canal habitual.'
-                          )}>{tr('Copiar recordatorio','Copy reminder')}</button>:
-                        reminderExpired(selected)?<button type="button" className="btn btn-ghost"
-                          style={{fontSize:10.5}} onClick={()=>copyAcademicMessage(
-                            'Hola, '+(s.name||'')+'. El plazo ordinario del examen oral '+selected.n+
-                            ' de '+nivel+' ya venció. Si necesitás reprogramación, debés solicitarla a Administración de Academia Norteamericana. La solicitud está sujeta a autorización.',
-                            'Indicaciones copiadas. No se ha creado ni autorizado una solicitud.'
-                          )}>{tr('Copiar pasos de reprogramación','Copy rescheduling steps')}</button>:null
-                      )}
-                    {selected.kind==='written'&&<button type="button" className="btn btn-ghost"
-                      onClick={()=>setRecordKey(recordOpen?'':key)}
-                      style={{fontSize:11}}>
-                      {recordOpen?tr('Cerrar ficha','Close record'):tr('Ficha de evaluación','Assessment record')}
-                    </button>}
-                  </div>
-                </div>
-                {recordOpen&&<div data-f111-student-assessment-record="true" role="region"
-                  aria-label={tr('Ficha de evaluación del estudiante','Student assessment record')}
-                  style={{padding:'11px 16px 15px',background:'#F8FAFD',borderTop:'1px solid #DCE4F0',
-                    fontSize:12,display:'grid',gap:6}}>
-                  <strong>{s.name||s.code} · {renderLabel(selected)} · {tr('lección','lesson')} {selected.lesson}</strong>
-                  <div>{official?
-                    tr('Nota oficial registrada: ','Registered official score: ')+c.puntos+' / '+c.max:
-                    tr('Sin componente oficial registrado; no equivale a nota cero ni ausencia.',
-                       'No registered grade component; not a zero or an absence.')}</div>
-                  <div><b>R57 · </b>{r57Lookup.status==='loading'?
-                    tr('Consultando…','Checking…'):r57Verified?
-                    (studentCycles.length?studentCycles.map(r=>tvUpper(r.ESTADO)||'SIN ESTADO').join(' · '):
-                      tr('Sin ciclo R57 registrado','No R57 cycle recorded')):
-                    tr('No se pudo verificar R57','R57 unavailable')}</div>
-                  <div><b>F91 / {tr('borradores','drafts')} · </b>{
-                    legacyLookup.status==='loading'?tr('Consultando…','Checking…'):
-                    legacyVerified?(otherStatuses.length?
-                      otherStatuses.map(r=>String(r.source||'')+': '+(tvUpper(r.estado)||'SIN ESTADO')).join(' · '):
-                      tr('Sin expediente adicional registrado','No additional record')):
-                    tr('No se pudo verificar historial','History unavailable')}</div>
-                  <small style={{color:'#6B6259'}}>
-                    {tr('Ficha de consulta de solo lectura. La autorización de una reposición, un PDF y el registro de notas permanecen exclusivamente en sus motores oficiales.',
-                      'Read-only record. Make-up authorization, PDF access and grade writes remain within their official engines.')}
-                  </small>
-                </div>}
-                </React.Fragment>;
-              })}
-            </div>}
-
-        </section>}
+        </section>
         <section style={{display:'grid',gap:10}}>
           <div style={{display:'flex',alignItems:'baseline',gap:8,flexWrap:'wrap'}}>
             <h3 style={{margin:0,fontSize:16,color:'#001E47'}}>Progress Check · {tr('Quizzes','Quizzes')}</h3>
-            <span style={{fontSize:11,color:'#6B6259'}}>{tr('8 por nivel · no alteran nota oficial','8 per level · no official-grade changes')}</span>
+            <span style={{fontSize:11,color:'#6B6259'}}>{tr('8 por nivel','8 per level')}</span>
           </div>
           <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(175px,1fr))',gap:8}}>
             {TV_EXAM_QUIZ_F111.map(([lesson,units],i)=>{
@@ -2703,10 +2442,6 @@ function TeacherExamsWorkspaceF111({onNavigate,onWrittenFocus,activeSession,acti
                   en este lector docente. Gestionar Quiz abre el control oficial del grupo.</small>
               </div>}
           </div>}
-          <p style={{margin:0,fontSize:11,color:'#6B6259'}}>
-            {tr('Quiz 2 (L08): el botón abre el control docente oficial del grupo. La activación y la revisión dependen de permisos y disponibilidad verificados por el servidor.',
-              'Quiz 2 (L08): the button opens the assigned group’s official teacher controls. Availability and review still depend on server authorization.')}
-          </p>
         </section>
       </>}
     </section>}
