@@ -2109,6 +2109,8 @@ function TeacherExamsWorkspaceF111({onNavigate,onWrittenFocus,activeSession,acti
   writtenScopeRef.current=gradeScope;
   React.useEffect(()=>{writtenAdmissionSeq.current++;setWrittenAdmission(null);},[gradeScope]);
   const [socialDraft,setSocialDraft]=React.useState(null);
+  const socialDialogRef=React.useRef(null);
+  const socialInputRef=React.useRef(null);
   const [socialBusy,setSocialBusy]=React.useState(false);
   const [socialNotice,setSocialNotice]=React.useState('');
   const [socialSaved,setSocialSaved]=React.useState({});
@@ -2117,6 +2119,14 @@ function TeacherExamsWorkspaceF111({onNavigate,onWrittenFocus,activeSession,acti
   socialScopeRef.current=gradeScope;
   React.useEffect(()=>{setSocialDraft(null);setSocialNotice('');setSocialSaved({});},[gradeScope]);
   React.useEffect(()=>{setSocialSaved({});},[notasGrupo]);
+  React.useEffect(()=>{
+    const dialog=socialDialogRef.current;
+    if(!dialog||socialDraft?.scope!==gradeScope)return;
+    if(!dialog.open)dialog.showModal();
+    socialInputRef.current?.focus();
+    socialInputRef.current?.select();
+    return()=>{if(dialog.open)dialog.close();};
+  },[socialDraft?.scope,socialDraft?.code,gradeScope]);
   React.useEffect(()=>{
     let current=true;
     if(!panelReady||!groupCode||!['B1','B2','I1','I2'].includes(nivel))return()=>{current=false;};
@@ -2248,15 +2258,22 @@ function TeacherExamsWorkspaceF111({onNavigate,onWrittenFocus,activeSession,acti
   const socialCanEdit=s=>panelReady&&canEvaluate(s)&&notasGrupo?.[s.code]?.social_edicion_version==='F111_SOCIAL_EDIT_1';
   const startSocial=s=>{
     if(socialWriteRef.current||!socialCanEdit(s))return;
-    const prior=socialOfficial(s);
+    const cached=socialSaved[String(s.code)];
+    const prior=cached?.scope===gradeScope?cached.puntos:socialOfficial(s);
     setSocialNotice('');
     setSocialDraft({scope:gradeScope,code:String(s.code),name:s.name||s.code,prior,value:prior===null?'':String(prior)});
   };
   const socialValue=socialDraft?.value==null?'':String(socialDraft.value).trim().replace(',','.');
   const socialValid=/^\d{1,2}(?:\.\d{1,2})?$/.test(socialValue)&&Number(socialValue)>=0&&Number(socialValue)<=10;
+  const closeSocial=()=>{
+    if(socialWriteRef.current)return;
+    if(socialDraft&&!socialNotice&&String(socialDraft.value).trim()!==(socialDraft.prior===null?'':String(socialDraft.prior))&&
+      !window.confirm(tr('¿Salir sin guardar los cambios?','Leave without saving changes?')))return;
+    setSocialDraft(null);setSocialNotice('');
+  };
   const saveSocial=async()=>{
     const d=socialDraft,student=roster.find(s=>String(s.code)===d?.code);
-    if(!d||d.scope!==gradeScope||!student||!socialCanEdit(student)||!socialValid||socialWriteRef.current)return;
+    if(!d||d.scope!==gradeScope||!student||!socialCanEdit(student)||!socialValid||socialWriteRef.current||socialNotice)return;
     socialWriteRef.current=true;setSocialBusy(true);setSocialNotice('');
     try{
       const reply=await postTeacher('registrarNotaComponenteOficial',{social_edicion_version:'F111_SOCIAL_EDIT_1',codigo:d.code,cod_grupo:groupCode,nivel,tipo_eval:'SOCIAL',puntos:Number(socialValue),puntos_previos:d.prior},30000);
@@ -2266,13 +2283,46 @@ function TeacherExamsWorkspaceF111({onNavigate,onWrittenFocus,activeSession,acti
         setSocialDraft(null);recargarPanel();
       }
     }catch(_){
-      if(socialScopeRef.current===d.scope){setSocialDraft(null);setSocialNotice(tr('No se confirmó el guardado. Actualizá las notas.','Save was not confirmed. Refresh grades.'));recargarPanel();}
+      if(socialScopeRef.current===d.scope){setSocialNotice(tr('No se confirmó el guardado. Cerrá esta ventana y volvé a abrir la nota actualizada antes de intentar otra vez.','Save was not confirmed. Close and reopen the refreshed grade before retrying.'));recargarPanel();}
     }finally{socialWriteRef.current=false;setSocialBusy(false);}
   };
   const gradeHead={padding:'10px 8px',borderBottom:'1px solid #DCE4F0',borderRight:'1px solid #E5EAF0',background:'#F5F7FA',verticalAlign:'top',textAlign:'center',minWidth:122};
   const gradeBody={borderBottom:'1px solid #E5EAF0',borderRight:'1px solid #E5EAF0',padding:'8px',verticalAlign:'middle',textAlign:'center'};
   const gradeButton={fontSize:10,padding:'5px 7px',whiteSpace:'nowrap'};
   return <div data-f111-exams-workspace="20261110" style={{display:'grid',gap:16,minWidth:0}}>
+    {socialDraft?.scope===gradeScope&&<dialog ref={socialDialogRef} data-f111-social-popup="20261208" aria-labelledby="f111-social-title" onCancel={e=>{e.preventDefault();closeSocial();}} style={{width:'min(440px, calc(100vw - 32px))',maxHeight:'calc(100dvh - 32px)',overflow:'auto',padding:0,border:'1px solid #DCE4F0',borderRadius:18,boxShadow:'0 22px 90px #001E4755',color:'#183653',background:'#fff'}}>
+      <style>{'dialog[data-f111-social-popup]::backdrop{background:rgba(0,22,51,.52)}'}</style>
+      <div style={{padding:24}}>
+        <div style={{display:'flex',alignItems:'flex-start',justifyContent:'space-between',gap:12}}>
+          <div>
+            <h2 id="f111-social-title" style={{margin:'0 0 6px',fontSize:23,color:'#001E47'}}>Social Skill</h2>
+            <strong style={{fontSize:15}}>{socialDraft.name}</strong>
+          </div>
+          <button className="btn btn-ghost" type="button" aria-label={tr('Cerrar','Close')} disabled={socialBusy} onClick={closeSocial} style={{fontSize:23,lineHeight:1,padding:8}}>×</button>
+        </div>
+        <div style={{marginTop:18,padding:'12px 14px',background:'#F5F7FA',borderRadius:10,fontSize:13}}>
+          {tr('Nota acumulada actual','Current accumulated grade')}: <strong>{socialDraft.prior===null?tr('Sin nota','Not recorded'):String(socialDraft.prior)+' / 10'}</strong>
+        </div>
+        <p style={{fontSize:13,lineHeight:1.5,margin:'14px 0 12px'}}>{tr('Ingresá el total acumulado hasta hoy, no solo los puntos de la última actividad. Podés actualizarlo durante el curso.','Enter the total accumulated to date, not just the points from the latest activity. You can update it during the course.')}</p>
+        <form onSubmit={e=>{e.preventDefault();void saveSocial();}}>
+          <label htmlFor="f111-social-total" style={{fontWeight:800,fontSize:13}}>{tr('Nuevo total acumulado','New accumulated total')}</label>
+          <div style={{display:'flex',alignItems:'center',justifyContent:'center',gap:12,margin:'12px 0'}}>
+            <input ref={socialInputRef} id="f111-social-total" aria-label={tr('Total Social Skill de 0 a 10','Social Skill total from 0 to 10')} type="text" inputMode="decimal" maxLength={5} value={socialDraft.value} disabled={socialBusy||!!socialNotice} onChange={e=>setSocialDraft(old=>old?{...old,value:e.target.value}:old)} style={{width:108,padding:'12px 8px',border:'1px solid #B9C6D7',borderRadius:10,fontSize:32,fontWeight:850,textAlign:'center'}}/>
+            <span style={{fontSize:22,color:'#64748B'}}>/ 10</span>
+          </div>
+          <div style={{display:'grid',gridTemplateColumns:'repeat(6,minmax(0,1fr))',gap:6}}>
+            {Array.from({length:11},(_,n)=><button key={n} type="button" aria-pressed={socialValid&&Number(socialValue)===n} disabled={socialBusy||!!socialNotice} onClick={()=>setSocialDraft(old=>old?{...old,value:String(n)}:old)} style={{border:'1px solid #CCD7E4',borderRadius:8,padding:'10px 0',fontWeight:800,fontSize:14,cursor:'pointer',background:socialValid&&Number(socialValue)===n?'#001E47':'#fff',color:socialValid&&Number(socialValue)===n?'#fff':'#183653'}}>{n}</button>)}
+          </div>
+          {socialValid&&socialDraft.prior!==null&&Number(socialValue)!==socialDraft.prior&&<div role="status" style={{marginTop:12,fontSize:13,color:'#64748B'}}>{tr('Cambio respecto a la nota actual:','Change from current grade:')} <strong>{Number(socialValue)>socialDraft.prior?'+':''}{Math.round((Number(socialValue)-socialDraft.prior)*100)/100}</strong></div>}
+          {!socialValid&&socialDraft.value!==''&&<p role="status" style={{fontSize:12,color:'#B42318'}}>{tr('Ingresá un número entre 0 y 10.','Enter a number between 0 and 10.')}</p>}
+          {socialNotice&&<p role="alert" style={{fontSize:13,color:'#B42318'}}>{socialNotice}</p>}
+          <div style={{display:'flex',justifyContent:'flex-end',gap:8,marginTop:20,flexWrap:'wrap'}}>
+            <button className="btn btn-ghost" type="button" disabled={socialBusy} onClick={closeSocial}>{tr('Cancelar','Cancel')}</button>
+            <button className="btn btn-primary" type="submit" disabled={!socialValid||socialBusy||!!socialNotice||!panelReady}>{socialBusy?tr('Guardando…','Saving…'):tr('Guardar total','Save total')}</button>
+          </div>
+        </form>
+      </div>
+    </dialog>}
     <header style={{padding:'22px 24px',border:'1px solid #E8DFD2',borderRadius:18,background:'#FFF'}}>
       <div style={{fontSize:11,fontWeight:900,letterSpacing:'.13em',textTransform:'uppercase',color:'#8B1E3F'}}>
         {tr('Evaluación y comunicación · Docente','Assessment & communication · Teacher')}
@@ -2389,14 +2439,7 @@ function TeacherExamsWorkspaceF111({onNavigate,onWrittenFocus,activeSession,acti
             {!writtenAdmission.busy&&writtenAdmission.status==='ERROR'&&<button className="btn btn-ghost" type="button" onClick={()=>void requestWrittenAdmission(writtenAdmission,'estado')}>{tr('Actualizar','Refresh')}</button>}
             <button className="btn btn-ghost" type="button" disabled={writtenAdmission.busy} onClick={()=>setWrittenAdmission(null)}>{tr('Salir','Done')}</button>
           </div>}
-          {socialNotice&&<div role="alert" style={{color:'#8B1F1F',fontSize:12,marginBottom:8}}>{socialNotice}</div>}
-          {socialDraft?.scope===gradeScope&&<div style={{display:'flex',alignItems:'center',flexWrap:'wrap',gap:9,padding:10,marginBottom:10,border:'1px solid #DCE4F0',borderRadius:9}}>
-            <strong style={{fontSize:12}}>{socialDraft.name} · Social Skill</strong>
-            <input aria-label="Social Skill" type="text" inputMode="decimal" maxLength={5} value={socialDraft.value} disabled={socialBusy} onChange={e=>setSocialDraft(old=>old?{...old,value:e.target.value}:old)} style={{width:76,padding:7,border:'1px solid #B9C6D7',borderRadius:6,fontSize:14}}/>
-            <span style={{fontSize:12}}>/ 10</span>
-            <button className="btn btn-primary" type="button" disabled={!socialValid||socialBusy} onClick={()=>void saveSocial()}>{socialBusy?tr('Guardando…','Saving…'):tr('Guardar','Save')}</button>
-            <button className="btn btn-ghost" type="button" disabled={socialBusy} onClick={()=>setSocialDraft(null)}>{tr('Cancelar','Cancel')}</button>
-          </div>}
+          {socialNotice&&!socialDraft&&<div role="alert" style={{color:'#8B1F1F',fontSize:12,marginBottom:8}}>{socialNotice}</div>}
           <div style={{overflowX:'auto',maxWidth:'100%',border:'1px solid #DCE4F0',borderRadius:12}}>
             <table style={{borderCollapse:'separate',borderSpacing:0,width:'100%',minWidth:1115,fontSize:12,color:'#183653'}}>
               <thead><tr>
