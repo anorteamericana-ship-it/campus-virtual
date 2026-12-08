@@ -1955,9 +1955,10 @@ function TeacherExamsWorkspaceF111({onNavigate,onWrittenFocus,activeSession,acti
   };
   // La fecha del calendario nunca otorga permiso. Se consulta el endpoint
   // solo si el docente pulsa una acción, y se revalida al guardar o cerrar.
-  const openLateOralF111=async d=>{
+  const openLateOralF111=async (d,student=null)=>{
     const original=String(findLesson(d.lesson)?.fecha||'').slice(0,10);
     const key=groupCode+'|'+nivel+'|'+d.lesson;
+    if(student&&(!roster.some(s=>String(s.code)===String(student.code))||!canEvaluate(student)))return;
     if(loading||error||!groupCode||!['B1','B2','I1','I2'].includes(nivel)||
        !/^\d{4}-\d{2}-\d{2}$/.test(original)) {
       setLateOralStatus({key,busy:false,
@@ -1981,16 +1982,10 @@ function TeacherExamsWorkspaceF111({onNavigate,onWrittenFocus,activeSession,acti
           'La Academia todavía no habilitó las aplicaciones orales atrasadas.':
           'El servidor no autorizó regularizar esta evaluación; consultá el expediente antes de continuar.');
       }
-      const approved=window.confirm('Se abrirá el oral ordinario del grupo '+
-        groupCode+' · '+nivel+' · lección '+d.lesson+
-        '. Fecha original: '+original+'. Aplicación actual: '+
-        String(response.fecha_aplicacion||'por verificar')+
-        '. Esto no reabre asistencia. Cada nota existente permanece protegida. ¿Continuar?');
-      if(!approved){setLateOralStatus({key,busy:false,message:'Apertura cancelada.'});return;}
       setLateOralStatus({key,busy:false,message:''});
       if(typeof onNavigate==='function')
         onNavigate('examen_oral',{oral:{grupo:groupCode,nivel,
-          leccion:d.lesson,fecha:original,aplicacion_tardia:'SI'}});
+          leccion:d.lesson,fecha:original,aplicacion_tardia:'SI',cod_estudiante:student?String(student.code):''}});
     }catch(e){
       if(seq===lateOralSeq.current)setLateOralStatus({key,busy:false,
         message:String(e?.message||'No se confirmó autorización del servidor.').slice(0,220)});
@@ -2184,8 +2179,8 @@ function TeacherExamsWorkspaceF111({onNavigate,onWrittenFocus,activeSession,acti
       const ambiguous=oralRows.length>1||(known&&Number(row.nota_100)===0&&attendance?.presente!==true);
       const pending=state==='BORRADOR';
       const value=known&&!ambiguous?(numeric(c?.max)?numberLabel(Math.round(Number(row.nota_100)*max)/100)+' / '+numberLabel(max):numberLabel(row.nota_100)+' / 100'):'—';
-      const action=pending&&canEvaluate(s)&&/^\d{4}-\d{2}-\d{2}$/.test(date)&&evidence.some(r=>r.source==='ORAL_ORDINARIO'&&tvUpper(r.estado)==='BORRADOR')
-        ?()=>onNavigate&&onNavigate('examen_oral',{oral:{grupo:groupCode,nivel,leccion:d.lesson,fecha:date,aplicacion_tardia:'SI'}}):viewOral;
+      const action=!ambiguous&&oralRows.length===1&&canEvaluate(s)&&/^\d{4}-\d{2}-\d{2}$/.test(date)&&['BORRADOR','CIERRE_PENDIENTE_NOTA'].includes(state)
+        ?()=>void openLateOralF111(d,s):viewOral;
       return {tone:'pending',value,label:ambiguous?tr('Por confirmar','To confirm'):pending?tr('Por cerrar','To close'):tr('Por registrar','To record'),action};
     }
     if(d.kind==='written'&&attempts.length){
@@ -2203,9 +2198,10 @@ function TeacherExamsWorkspaceF111({onNavigate,onWrittenFocus,activeSession,acti
     }
     if(r57Verified&&authorized.length>1)return {tone:'pending',value:'—',label:tr('Por confirmar','To confirm')};
     const complete=d.kind==='oral'?oralComplete&&legacyVerified&&r57Verified:writtenComplete&&r57Verified;
-    if(!due)return {tone:'neutral',value:'—',label:''};
+    const applyOral=d.kind==='oral'&&complete&&note&&/^\d{4}-\d{2}-\d{2}$/.test(date)?()=>void openLateOralF111(d,s):null;
+    if(!due)return {tone:'neutral',value:'—',label:applyOral?tr('Aplicar','Conduct'):'',action:applyOral};
     if(!complete||!note)return {tone:'neutral',value:'—',label:tr('Sin verificar','Unverified')};
-    return {tone:'missing',value:'—',label:attendance?.presente===false?tr('Ausente','Absent'):tr('Sin registro','Not recorded'),action:d.kind==='written'?review:null};
+    return {tone:'missing',value:'—',label:attendance?.presente===false?tr('Ausente','Absent'):tr('Sin registro','Not recorded'),action:d.kind==='written'?review:applyOral};
   };
   const cellTones={done:['#E8F5EC','#166534'],pending:['#FFF4D8','#795000'],missing:['#FDEBEC','#B42318'],neutral:['#F5F7FA','#65748A']};
   const socialOfficial=s=>{
@@ -2368,7 +2364,7 @@ function TeacherExamsWorkspaceF111({onNavigate,onWrittenFocus,activeSession,acti
                   <div style={{fontSize:11,fontWeight:800,color:pal.dark}}>{examMax(d)}%</div>
                   <div style={{display:'flex',flexDirection:'column',gap:4,marginTop:7}}>
                     {d.kind==='oral'?<>
-                      <button className="btn btn-primary" type="button" style={gradeButton} disabled={lateOralStatus.busy} onClick={()=>{if(sessionFor(d.lesson)){onNavigate&&onNavigate('examen_oral',{oral:{grupo:groupCode,nivel,leccion:d.lesson,fecha:String(findLesson(d.lesson)?.fecha||'').slice(0,10)}});}else void openLateOralF111(d);}}>{tr('Aplicar','Conduct')}</button>
+                      <button className="btn btn-primary" type="button" style={gradeButton} disabled={lateOralStatus.busy} onClick={()=>void openLateOralF111(d)}>{tr('Aplicar','Conduct')}</button>
                       <button className="btn btn-ghost" type="button" style={gradeButton} onClick={()=>openModel(d,'A')}>{tr('Modelo','Model')}</button>
                     </>:<>
                       <button className="btn btn-primary" type="button" style={gradeButton} onClick={()=>goWritten(d)}>{tr('Revisar','Review')}</button>
