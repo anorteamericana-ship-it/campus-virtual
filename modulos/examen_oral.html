@@ -986,6 +986,12 @@ async function loadPanel(){
     toast(msg);
   }
 }
+window.addEventListener('message',function(event){
+ if(event.origin!==window.location.origin||event.source!==window.parent||window.parent===window||event.data?.type!=='an:oral-request-return')return;
+ if(state.busy){toast('Esperá a que termine el guardado.');return;}
+ if(state.dirty&&!window.confirm('Hay cambios sin guardar. ¿Salir sin guardarlos?'))return;
+ window.parent.postMessage({type:'an:oral-return-to-exams'},window.location.origin);
+});
 let lastHeightF89=0,heightTimerF89=null;function reportHeightF89(){clearTimeout(heightTimerF89);heightTimerF89=setTimeout(()=>{const h=Math.max(document.body.scrollHeight,document.documentElement.scrollHeight);if(Math.abs(h-lastHeightF89)<4)return;lastHeightF89=h;try{window.parent.postMessage({type:'an:oral-height',height:h},window.location.origin);}catch(_){ }},60);}if(typeof ResizeObserver!=='undefined'){new ResizeObserver(reportHeightF89).observe(document.body);}window.addEventListener('load',reportHeightF89);window.addEventListener('resize',reportHeightF89);document.getElementById('btn-reload').onclick=resetEvaluationF90;document.getElementById('btn-draft').onclick=saveDraft;document.getElementById('btn-finalize-saved').onclick=f111FinalizarGuardadoR47;document.getElementById('r50-admin-approve').onclick=r50AprobarAdminF111;['comentarios','sugerencias','otras-global'].forEach(id=>document.getElementById(id).addEventListener('input',()=>{if(state.selected)oralMarcarCambiosR49();}));document.getElementById('btn-retry-saved').onclick=retrySavedOralF111;document.getElementById('btn-pdf').onclick=generatePdfAndCloseF90;document.getElementById('btn-pdf-close').onclick=closePdfPreviewF90;document.getElementById('btn-pdf-final').onclick=printPdfF90;buildRubric();
 oralF111QaBanner();
 if(ORAL_F111_ENV_BLOCKED){

@@ -1406,9 +1406,11 @@ function PerfilContenido({ usr, data, onNavigate }) {
 // ──────────────────────────────────────────────────────────────────────────
 // ExamenOralView — F89 contenido completo sin barras internas
 // ──────────────────────────────────────────────────────────────────────────
-function ExamenOralView({ context = null }) {
+function ExamenOralView({ context = null, onNavigate }) {
   const ctx = context && typeof context === 'object' ? context : {};
   const [frameHeight,setFrameHeight]=React.useState(1200);
+  const oralFrame=React.useRef(null);
+  const [frameReady,setFrameReady]=React.useState(false);
   const params = new URLSearchParams();
   if (ctx.grupo) params.set('grupo', ctx.grupo);
   if (ctx.nivel) params.set('nivel', ctx.nivel);
@@ -1418,12 +1420,17 @@ function ExamenOralView({ context = null }) {
   if (ctx.aplicacion_tardia==='SI'&&!ctx.reposicion_id)
     params.set('aplicacion_tardia','SI');
   if(ctx.aplicacion_tardia==='SI'&&!ctx.reposicion_id&&ctx.cod_estudiante)params.set('cod_estudiante',String(ctx.cod_estudiante));
-  params.set('v', 'F111ORALREG20261208');
+  params.set('v', 'F111ORALBACK20261208');
   const src = `modulos/examen_oral.html?${params.toString()}`;
   const titulo = ({9:'1.er Examen Oral',17:'2.º Examen Oral',25:'3.er Examen Oral',31:'4.º Examen Oral'})[Number(ctx.leccion || 0)] || 'Examen Oral';
+  React.useEffect(()=>setFrameReady(false),[src]);
   React.useEffect(() => {
     const handler = (event) => {
-      if (event.origin !== window.location.origin) return;
+      if (event.origin !== window.location.origin || event.source!==oralFrame.current?.contentWindow) return;
+      if(event.data?.type==='an:oral-return-to-exams'){
+        if(typeof onNavigate==='function')onNavigate('examenes',{grupo:ctx.grupo||''});
+        return;
+      }
       if(event.data?.type==='an:oral-height'){
         const h=Math.max(900,Math.min(12000,Number(event.data.height)||1200));
         setFrameHeight(h);
@@ -1435,9 +1442,12 @@ function ExamenOralView({ context = null }) {
     };
     window.addEventListener('message', handler);
     return () => window.removeEventListener('message', handler);
-  }, []);
+  }, [onNavigate,ctx.grupo]);
   return <div className="oral-shell-f89" style={{padding:0,overflow:'visible',width:'100%',minWidth:0}}>
-    <iframe src={src} scrolling="no" style={{width:'100%',height:frameHeight,border:0,display:'block',overflow:'hidden'}} title={titulo}/>
+    {typeof onNavigate==='function'&&<div style={{position:'sticky',top:0,zIndex:9,background:'#fff',padding:'10px 12px',borderBottom:'1px solid #DCE4F0',marginBottom:8}}>
+      <button className="btn btn-primary" type="button" disabled={!frameReady} onClick={()=>oralFrame.current?.contentWindow?.postMessage({type:'an:oral-request-return'},window.location.origin)} style={{fontSize:15,fontWeight:850,padding:'12px 18px'}}>← Volver a exámenes</button>
+    </div>}
+    <iframe ref={oralFrame} onLoad={()=>setFrameReady(true)} src={src} scrolling="no" style={{width:'100%',height:frameHeight,border:0,display:'block',overflow:'hidden'}} title={titulo}/>
   </div>;
 }
 

@@ -2053,8 +2053,7 @@ function TeacherExamsWorkspaceF111({onNavigate,onWrittenFocus,activeSession,acti
       setPcModelStatus({group:groupCode,lesson,busy:false,message:''});
     }catch(e){
       setPcModelStatus({group:groupCode,lesson,busy:false,
-        message:'Modelo no habilitado para este docente/grupo: '+
-          String(e?.message||'acceso no confirmado').slice(0,180)});
+        message:tr('No se pudo abrir el cuestionario digital.','Could not open the digital questionnaire.')});
     }
   };
   // Única acción destacada. Un cronograma o una consulta fallida jamás producen permiso.
@@ -2484,9 +2483,7 @@ function TeacherExamsWorkspaceF111({onNavigate,onWrittenFocus,activeSession,acti
                   {pcModelStatus.busy&&pcModelStatus.group===groupCode&&
                    pcModelStatus.lesson===lesson?
                     tr('Abriendo modelo…','Opening model…'):
-                    nivel==='B1'&&[8,13,16,21,24,28,30].includes(lesson)?
-                     tr('Ver cuestionario digital','View digital questionnaire'):
-                     tr('Ver modelo','View model')}
+                    tr('Ver cuestionario digital','View digital questionnaire')}
                 </button>
                 {pcModelStatus.group===groupCode&&pcModelStatus.lesson===lesson&&
                  pcModelStatus.message&&<div role="alert"
@@ -2505,9 +2502,7 @@ function TeacherExamsWorkspaceF111({onNavigate,onWrittenFocus,activeSession,acti
                      style={{fontSize:11,borderColor:pal.dark,color:pal.dark,fontWeight:850}}>
                      {tr('Gestionar Quiz '+(i+1),'Manage Quiz '+(i+1))}
                    </button>
-                   :<span role="status" style={{fontSize:11,color:'#6B6259'}}>
-                     {tr('Banco digital no habilitado para este nivel','Digital quiz bank not enabled for this level')}
-                   </span>}
+                   :null}
               </div>;
             })}
           </div>
