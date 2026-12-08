@@ -2103,6 +2103,12 @@ function TeacherExamsWorkspaceF111({onNavigate,onWrittenFocus,activeSession,acti
   const panelReady=panelScopeF111===gradeScope&&!loading&&!error;
   const [examRead,setExamRead]=React.useState({scope:'',oral:null,written:null});
   const [gradeRefresh,setGradeRefresh]=React.useState(0);
+  const [writtenAdmission,setWrittenAdmission]=React.useState(null);
+  const writtenAdmissionSeq=React.useRef(0);
+  const writtenAdmissionBusy=React.useRef(false);
+  const writtenScopeRef=React.useRef(gradeScope);
+  writtenScopeRef.current=gradeScope;
+  React.useEffect(()=>{writtenAdmissionSeq.current++;setWrittenAdmission(null);},[gradeScope]);
   const [socialDraft,setSocialDraft]=React.useState(null);
   const [socialBusy,setSocialBusy]=React.useState(false);
   const [socialNotice,setSocialNotice]=React.useState('');
@@ -2150,6 +2156,35 @@ function TeacherExamsWorkspaceF111({onNavigate,onWrittenFocus,activeSession,acti
   const oralComplete=Array.isArray(scopedRead.oral);
   const canEvaluate=s=>!s.matricula_duplicada&&s.examen_habilitado!==false&&['CA','APR'].includes(tvUpper(s.estatus));
   const goWritten=(d,s)=>{if(!openWrittenInbox(d.lesson,s?.code||''))setHistoryFeedback(tr('No se pudo abrir la revisión.','Could not open review.'));};
+  const writtenCanOpen=s=>panelReady&&canEvaluate(s)&&notasGrupo?.[s.code]?.escrito_regularizacion_version==='F111_ESCRITO_INDIVIDUAL_1';
+  const admissionMessage=k=>({
+    reposicion_existente_requiere_continuidad:tr('Ya tiene una reposición pendiente.','A make-up is already pending.'),
+    examen_ya_registrado:tr('Ya existe una evaluación registrada.','An assessment is already recorded.'),
+    nota_previa_requiere_revision:tr('Ya tiene una nota registrada.','A grade is already recorded.'),
+    otro_escrito_abierto:tr('Hay otro escrito abierto.','Another written exam is open.'),
+    matricula_no_evaluable:tr('No se puede evaluar esta matrícula.','This enrollment cannot be assessed.')
+  }[k]||tr('No se pudo confirmar la disponibilidad.','Availability could not be confirmed.'));
+  const requestWrittenAdmission=async(d,action)=>{
+    if(!d||d.scope!==gradeScope||writtenAdmissionBusy.current)return;
+    const member=roster.find(s=>String(s.code)===d.code);
+    if(!member||!writtenCanOpen(member)||![18,32].includes(d.lesson))return;
+    const seq=++writtenAdmissionSeq.current;
+    writtenAdmissionBusy.current=true;
+    setWrittenAdmission({...d,busy:true,message:''});
+    try{
+      const r=await postTeacher('examTeacherWrittenActivationF111',{cod_grupo:groupCode,nivel,leccion:d.lesson,cod_estudiante:d.code,regularizacion_version:'F111_ESCRITO_INDIVIDUAL_1',accion:action},30000);
+      if(r?.ok!==true||r.version!=='F111_ESCRITO_INDIVIDUAL_1'||String(r.cod_grupo)!==groupCode||tvUpper(r.nivel)!==tvUpper(nivel)||Number(r.leccion)!==d.lesson||String(r.cod_estudiante)!==d.code||r.opcion!=='A'||!['OPEN','CLOSED','DRAFT','BLOCKED'].includes(r.estado))throw Error(r?.error||'not_confirmed');
+      if(action==='abrir'&&r.estado!=='OPEN'||action==='cerrar'&&r.estado!=='CLOSED')throw Error('not_confirmed');
+      if(writtenScopeRef.current===d.scope&&writtenAdmissionSeq.current===seq)
+        setWrittenAdmission({...d,busy:false,status:r.estado,message:r.estado==='BLOCKED'?admissionMessage(r.motivo):''});
+    }catch(e){
+      if(writtenScopeRef.current===d.scope&&writtenAdmissionSeq.current===seq)setWrittenAdmission({...d,busy:false,status:'ERROR',message:admissionMessage(e?.message)});
+    }finally{writtenAdmissionBusy.current=false;}
+  };
+  const startWrittenAdmission=(d,s)=>{
+    if(!writtenCanOpen(s)||writtenAdmissionBusy.current)return;
+    void requestWrittenAdmission({scope:gradeScope,code:String(s.code),name:s.name||s.code,lesson:d.lesson,status:'',message:''},'estado');
+  };
   const cellFor=(s,d)=>{
     const note=notasGrupo?.[s.code],c=note?.componentes?.[d.key];
     const official=c?.registrado===true&&numeric(c.puntos)&&numeric(c.max)&&Number(c.max)>0;
@@ -2199,9 +2234,11 @@ function TeacherExamsWorkspaceF111({onNavigate,onWrittenFocus,activeSession,acti
     if(r57Verified&&authorized.length>1)return {tone:'pending',value:'—',label:tr('Por confirmar','To confirm')};
     const complete=d.kind==='oral'?oralComplete&&legacyVerified&&r57Verified:writtenComplete&&r57Verified;
     const applyOral=d.kind==='oral'&&complete&&note&&/^\d{4}-\d{2}-\d{2}$/.test(date)?()=>void openLateOralF111(d,s):null;
-    if(!due)return {tone:'neutral',value:'—',label:applyOral?tr('Aplicar','Conduct'):'',action:applyOral};
+    const applyWritten=d.kind==='written'&&complete&&note&&writtenCanOpen(s)?()=>startWrittenAdmission(d,s):null;
+    const apply=applyOral||applyWritten;
+    if(!due)return {tone:'neutral',value:'—',label:apply?tr('Aplicar','Conduct'):'',action:apply};
     if(!complete||!note)return {tone:'neutral',value:'—',label:tr('Sin verificar','Unverified')};
-    return {tone:'missing',value:'—',label:attendance?.presente===false?tr('Ausente','Absent'):tr('Sin registro','Not recorded'),action:d.kind==='written'?review:applyOral};
+    return {tone:'missing',value:'—',label:attendance?.presente===false?tr('Ausente','Absent'):tr('Sin registro','Not recorded'),action:d.kind==='written'?(applyWritten||review):applyOral};
   };
   const cellTones={done:['#E8F5EC','#166534'],pending:['#FFF4D8','#795000'],missing:['#FDEBEC','#B42318'],neutral:['#F5F7FA','#65748A']};
   const socialOfficial=s=>{
@@ -2346,6 +2383,13 @@ function TeacherExamsWorkspaceF111({onNavigate,onWrittenFocus,activeSession,acti
           </div>
           {historyFeedback&&<div role="alert" style={{color:'#8B1F1F',fontSize:12,marginBottom:8}}>{tr('No se pudo abrir la evaluación.','Could not open assessment.')}</div>}
           {lateOralStatus.message&&<div role="status" style={{color:'#795000',fontSize:12,marginBottom:8}}>{tr('No se pudo abrir el examen.','Could not open exam.')}</div>}
+          {writtenAdmission?.scope===gradeScope&&<div data-f111-written-admission="20261208" style={{display:'flex',alignItems:'center',flexWrap:'wrap',gap:9,padding:10,marginBottom:10,border:'1px solid #DCE4F0',borderRadius:9}}>
+            <strong style={{fontSize:12}}>{writtenAdmission.name} · {tr('Escrito','Written exam')} {writtenAdmission.lesson===18?1:2}</strong>
+            <span role="status" style={{fontSize:12,color:writtenAdmission.status==='OPEN'?'#166534':'#65748A'}}>{writtenAdmission.busy?tr('Verificando…','Checking…'):writtenAdmission.message||(writtenAdmission.status==='OPEN'?tr('Abierto','Open'):writtenAdmission.status==='CLOSED'?tr('Cerrado','Closed'):writtenAdmission.status==='DRAFT'?tr('Disponible','Available'):'')}</span>
+            {!writtenAdmission.busy&&['DRAFT','CLOSED','OPEN'].includes(writtenAdmission.status)&&<button className="btn btn-primary" type="button" onClick={()=>void requestWrittenAdmission(writtenAdmission,writtenAdmission.status==='OPEN'?'cerrar':'abrir')}>{writtenAdmission.status==='OPEN'?tr('Cerrar','Close'):tr('Abrir','Open')}</button>}
+            {!writtenAdmission.busy&&writtenAdmission.status==='ERROR'&&<button className="btn btn-ghost" type="button" onClick={()=>void requestWrittenAdmission(writtenAdmission,'estado')}>{tr('Actualizar','Refresh')}</button>}
+            <button className="btn btn-ghost" type="button" disabled={writtenAdmission.busy} onClick={()=>setWrittenAdmission(null)}>{tr('Salir','Done')}</button>
+          </div>}
           {socialNotice&&<div role="alert" style={{color:'#8B1F1F',fontSize:12,marginBottom:8}}>{socialNotice}</div>}
           {socialDraft?.scope===gradeScope&&<div style={{display:'flex',alignItems:'center',flexWrap:'wrap',gap:9,padding:10,marginBottom:10,border:'1px solid #DCE4F0',borderRadius:9}}>
             <strong style={{fontSize:12}}>{socialDraft.name} · Social Skill</strong>
