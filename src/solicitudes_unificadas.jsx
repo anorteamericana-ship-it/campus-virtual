@@ -77,7 +77,16 @@ function r57EscritoFaseUi(row){
   };
   return labels[row.fase]||['Estado pendiente de verificar','#805500','#FFF4D6'];
 }
+function r57ExactWrittenChoice(row,cycles,written,session){
+  const id=String(row?.REPOSICION_ID||'').trim(),group=String(row?.COD_GRUPO||'').trim(),level=String(row?.NIVEL||'').trim(),lesson=Number(row?.LECCION),code=String(session?.codigo||'').trim();
+  if(session?.rol!=='student'||!code||!/^R57-[A-Za-z0-9_-]{8,100}$/.test(id)||!group||!['B1','B2','I1','I2'].includes(level)||![18,32].includes(lesson)||row?.TIPO_EXAMEN!=='ESCRITO'||row?.ESTADO!=='AUTORIZADA_48H')return null;
+  const same=x=>String(x?.REPOSICION_ID||'')===id&&x.COD_GRUPO===group&&x.NIVEL===level&&Number(x.LECCION)===lesson&&x.TIPO_EXAMEN==='ESCRITO';
+  const c=(cycles||[]).filter(x=>x.REPOSICION_ID===id),w=(written||[]).filter(x=>x.REPOSICION_ID===id);
+  if(c.length!==1||w.length!==1||!same(c[0])||!same(w[0])||String(c[0].COD_ESTUDIANTE)!==code||c[0].ESTADO!=='AUTORIZADA_48H'||c[0].SOURCE!=='F111_R57_B5'||!['SIN_INTENTO','INICIADO'].includes(w[0].fase))return null;
+  return {id,group,level,lesson,phase:w[0].fase};
+}
 function ReposicionesR57Estudiante(){
+  const [openExact,setOpenExact]=React.useState(null);
   const [options,setOptions]=React.useState([]),[cycles,setCycles]=React.useState([]),
     [escritos,setEscritos]=React.useState(null),
     [enabled,setEnabled]=React.useState(false),[loading,setLoading]=React.useState(true),
@@ -127,6 +136,8 @@ function ReposicionesR57Estudiante(){
     finally{setBusy(false);}
   };
   if(loading||!enabled)return null;
+  const exactChoice=row=>r57ExactWrittenChoice(row,cycles,escritos,window.getSesion?.());
+  const exactButton=row=>{const choice=exactChoice(row);return choice?<button type="button" className="btn btn-primary" style={{marginTop:10}} onClick={()=>setOpenExact(choice)}>{choice.phase==='INICIADO'?'CONTINUAR EXAMEN':'REALIZAR EXAMEN'}</button>:null;};
   return <section className="card" data-r57-student-requests="true" style={{padding:18,marginBottom:15,border:'1px solid #D2DCE8'}}>
     <div style={{fontSize:10,fontWeight:900,letterSpacing:'.12em',color:'#7A1E2C'}}>REPOSICIONES · NUEVA MODALIDAD</div>
     <h3 style={{fontSize:20,margin:'5px 0 4px'}}>Solicitar reposición de examen</h3>
@@ -147,6 +158,7 @@ function ReposicionesR57Estudiante(){
           <span style={{fontSize:11,fontWeight:800,color:ink,background:bg,padding:'4px 8px',borderRadius:12}}>{label}</span>
         </div>
         {row.ESTADO==='AUTORIZADA_48H'&&<div style={{fontSize:11,color:'var(--ink-3)',marginTop:5}}>Realizá el examen según las indicaciones de tu docente.</div>}
+        {exactButton(row)}
         {row.PUEDE_SOLICITAR&&!selected.startsWith(key+'::')&&<button type="button" className="btn btn-primary"
           style={{marginTop:10}} onClick={()=>{setSelected(key+'::open');setMotivo('');}}>
           {['RECHAZADA','VENCIDA_SIN_PRESENTACION'].includes(row.ESTADO)?'SOLICITAR NUEVA REPOSICIÓN':'SOLICITAR REPOSICIÓN'}
@@ -165,6 +177,7 @@ function ReposicionesR57Estudiante(){
         </div>}
       </div>;
     })}</div>
+    {openExact&&<div style={{marginTop:14,border:'1px solid var(--line)',borderRadius:12,overflow:'hidden'}} data-r57-exact-panel="true"><div style={{display:'flex',justifyContent:'space-between',alignItems:'center',padding:10,flexWrap:'wrap',gap:8}}><b>Reposición escrita · {openExact.level} · L{openExact.lesson}</b><button type="button" className="btn btn-ghost" onClick={()=>{setOpenExact(null);load();}}>Volver a reposiciones</button></div><iframe key={openExact.id} title="Examen de reposición autorizado" src={'modulos/examenes.html?'+new URLSearchParams({view:'student',v:'F111R57EXACT20261209D',r57:openExact.id,rg:openExact.group,rn:openExact.level,rl:String(openExact.lesson)}).toString()} referrerPolicy="no-referrer" allow="autoplay; encrypted-media; fullscreen; picture-in-picture" style={{display:'block',width:'100%',height:'calc(100vh - 160px)',minHeight:640,border:0}}/></div>}
     {cycles.length>0&&<details style={{marginTop:12}}>
       <summary style={{fontSize:12,fontWeight:800,cursor:'pointer'}}>Ver historial de solicitudes ({cycles.length})</summary>
       <div style={{display:'flex',flexDirection:'column',gap:6,marginTop:8}}>
@@ -182,6 +195,7 @@ function ReposicionesR57Estudiante(){
             </strong>}
           </div>}
           {c.ESTADO==='AUTORIZADA_48H'&&<p style={{margin:'6px 0 0',color:'#8A5A00'}}>Realizá el examen según las indicaciones de tu docente.</p>}
+          {!options.some(o=>o.REPOSICION_ID===c.REPOSICION_ID)&&exactButton(c)}
           {c.ADMIN_NOTA&&c.ESTADO!=='AUTORIZADA_48H'&&<p style={{margin:'6px 0 0'}}>Observación de la Academia: {c.ADMIN_NOTA}</p>}
         </div>})}
       </div>

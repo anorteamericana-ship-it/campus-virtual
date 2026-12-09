@@ -5149,7 +5149,20 @@ function f111ExamPublicContractSafe(publicExam, activation) {
   return scan(publicExam);
 }
 
+function r57ReadExactRequest(search){
+  const p=new URLSearchParams(search||'');if(!p.has('r57'))return null;
+  const id=p.get('r57')||'',group=p.get('rg')||'',level=p.get('rn')||'',lesson=Number(p.get('rl'));
+  if(!/^R57-[A-Za-z0-9_-]{8,100}$/.test(id)||!group||!['B1','B2','I1','I2'].includes(level)||![18,32].includes(lesson))return {invalid:true};
+  return {id,group,level,lesson,test:lesson===18?'TEST1':'TEST2',examId:level+'_WRITTEN_L'+lesson+'_'+(lesson===18?'TEST1':'TEST2')+'_B'};
+}
+function r57ExactResponseSafe(r,q,code,actId){
+  const a=r?.activation,p=r?.public_exam;
+  if(!q||q.invalid||!code||!a||!p)return false;
+  const plan=String(a.PLAN||'');
+  return a.REPOSICION_ID===q.id&&String(a.CODIGO_AUTORIZADO)===String(code)&&a.COD_GRUPO===q.group&&a.NIVEL===q.level&&Number(a.LECCION)===q.lesson&&a.TEST_CODE===q.test&&a.TIPO==='REPOSICION'&&a.OPCION==='B'&&a.EXAM_ID===q.examId&&!!a.ACTIVATION_ID&&(!actId||a.ACTIVATION_ID===actId)&&['SIN_INA','CON_INA'].includes(plan)&&p.plan===plan&&Number(p.weight_percent)===(plan==='SIN_INA'?15:5)&&f111ExamPublicContractSafe(p,a);
+}
 function StudentLiveExamApp() {
+  const exact=React.useMemo(()=>r57ReadExactRequest(window.location.search),[]);
   const [live, setLive] = React.useState(null);
   const [loading, setLoading] = React.useState(true);
   const [error, setError] = React.useState('');
@@ -5160,7 +5173,10 @@ function StudentLiveExamApp() {
   const load = React.useCallback(() => {
     setLoading(true); setError('');
     const ses = getCampusParentSession() || {};
+    if(exact?.invalid){setError('La referencia de reposición no es válida. Volvé a Reposiciones.');setLoading(false);return;}
+    const exactPayload=exact?{reposicion_id:exact.id,cod_grupo:exact.group,nivel:exact.level}:{};
     examPostLive('examGetStudentLivePanel', {
+      ...exactPayload,
       cod_grupo_hint: ses.grupoActivo || ses.grupo || ses.cod_grupo || '',
       nivel_hint: ses.nivel_activo || ses.nivel || '',
       codigo_hint: ses.codigo || '',
@@ -5172,7 +5188,7 @@ function StudentLiveExamApp() {
           // Compatibilidad: si el backend F27/F43+ aún no está instalado, intenta
           // el endpoint viejo. Si también falla, mostramos un mensaje accionable.
           const errTxt = String((r && (r.error || r.mensaje)) || '').toLowerCase();
-          if (r && (errTxt.includes('desconocid') || errTxt.includes('no reconoc'))) {
+          if (!exact && r && (errTxt.includes('desconocid') || errTxt.includes('no reconoc'))) {
             return examPostLive('examGetStudentAssignment', { client_meta:{ source:'student_iframe_f52_fallback_backend_desfasado' } });
           }
           throw r || { error:'respuesta_invalida' };
@@ -5181,6 +5197,7 @@ function StudentLiveExamApp() {
       })
       .then(r => {
         if (!r || r.ok === false) throw r || { error:'respuesta_invalida' };
+        if(exact&&r.assigned===true&&(!r57ExactResponseSafe(r,exact,ses.codigo)||r.availability?.source!=='F111_R57_B6'||r.availability?.reposicion_id!==exact.id||String(r.student?.codigo)!==String(ses.codigo)))throw Error('r57_exact_mismatch');
         setLive(r);
         const a = r.current_attempt || null;
         setCurrentAttempt(a);
@@ -5191,7 +5208,7 @@ function StudentLiveExamApp() {
         setError('No se pudo cargar el examen. Actualizá o contactá a la Academia.');
       })
       .finally(() => setLoading(false));
-  }, []);
+  }, [exact]);
   React.useEffect(() => { load(); }, [load]);
   React.useEffect(() => {
     if (!(live && live.preparing)) return;
@@ -5204,8 +5221,11 @@ function StudentLiveExamApp() {
   const initialAnswers = parseExamAnswersJson(currentAttempt && (currentAttempt.ANSWERS_JSON || currentAttempt.answers_json));
 
   const startAttempt = async () => {
-    const r = await examPostLive('examStartAttempt', { activation_id: activation && activation.ACTIVATION_ID, client_meta:{ source:'student_iframe_f43_start' }, user_agent: navigator.userAgent });
+    const ses=getCampusParentSession()||{};
+    if(exact&&!r57ExactResponseSafe(live,exact,ses.codigo))return {ok:false,mensaje:'No se pudo confirmar esta reposición.'};
+    const r = await examPostLive('examStartAttempt', { ...(exact?{reposicion_id:exact.id,cod_grupo:exact.group,nivel:exact.level}:{}), activation_id: activation && activation.ACTIVATION_ID, client_meta:{ source:'student_iframe_f43_start' }, user_agent: navigator.userAgent });
     if (r && r.ok) {
+      if(exact&&!r57ExactResponseSafe(r,exact,ses.codigo,activation.ACTIVATION_ID))return {ok:false,mensaje:'No se pudo confirmar el inicio. Contactá a la Academia.'};
       setAttemptId(r.attempt_id || '');
       setPublicExam(r.public_exam || publicExam);
       setCurrentAttempt({ ATTEMPT_ID:r.attempt_id, STATUS:'STARTED', STARTED_AT:r.started_at || r.server_now || '', ANSWERS_JSON:'{}' });
