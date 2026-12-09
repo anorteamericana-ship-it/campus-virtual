@@ -71,7 +71,7 @@ const F96_LAZY = {
   academia_play: ['src/academia_play.jsx?v=F98.4Z6CS12_PLAY22'],
   exam_prep_lab: ['src/exam_prep_lab.jsx?v=EPLSUPERADMIN20261120A'],
   free_user_admin: ['src/free_user_admin.jsx?v=F98.4Z6CS7B_LITE'],
-  student_modules: ['src/panel_suspensiones.jsx?v=F99TEACHERPLAN20261008','src/solicitudes_pago.jsx?v=F98.4A','src/solicitudes_unificadas.jsx?v=F111R57B5PDF20261109C&repos=F111REPOCLARO20261209B','src/student_modules.jsx?v=F111PROFILECANONICAL20261020&four=F111FOURTABSEN20261104A&orallate=F11120261118&oralui=F111R61N19&quiz23=F111R63DIGITAL20261119&quiz48=F111R65B1DIGITAL20261119&oralreg=F111ORALREG20261208&oralqz=F111ORALQZRESTORE20261208&repos=F111REPOCLARO20261209B'],
+  student_modules: ['src/panel_suspensiones.jsx?v=F99TEACHERPLAN20261008','src/solicitudes_pago.jsx?v=F98.4A','src/solicitudes_unificadas.jsx?v=F111R57B5PDF20261109C&repos=F111REPOCLARO20261209B','src/student_modules.jsx?v=F111PROFILECANONICAL20261020&four=F111FOURTABSEN20261104A&orallate=F11120261118&oralui=F111R61N19&quiz23=F111R63DIGITAL20261119&quiz48=F111R65B1DIGITAL20261119&oralreg=F111ORALREG20261208&oralqz=F111ORALQZRESTORE20261208&repos=F111NIVELOPERATIVO20261209C'],
   syllabus_views: ['src/syllabus_views.jsx?v=F111WELCOMEMOBILE20261023'],
   teacher_views: ['src/vista_docente.jsx?v=F111ARCHIVESEP20261020&menus=F111MENUSENFINAL20261104A','src/teacher_views.jsx?v=F111R56CONAPERO20261106A&rl=F111ROSTER20261104CLEAN&menus=F111MENUSENFINAL20261104A&exui=F111EXUI05C20261111&attedit=F111ATTEDITV320261113&models=F111REALMODELS20261118&orallate=F11120261118&modelview=F111R57&students=F111R58L19&latecore=F111R59C19&oralanytime=F111R60N19&oralui=F111R61N19&quiz23=F111R63DIGITAL20261119&quiz48=F111R65B1DIGITAL20261119&pending=F111WRITTENPENDING20261125&cards=F111CARDOPEN20261125&clean=F111REVIEWCOMPACT20261125&gradebook=F111GRADEBOOK20261208&social=F111SOCIAL20261208&oralreg=F111ORALREG20261208&writtenreg=F111WRITTENREG20261208&oralqz=F111ORALQZRESTORE20261208&socialpop=F111SOCIALPOP20261208&caladjust=F111CALADJUST20261208','src/teacher_agenda_slots_cs19f.jsx?v=F98.4Z6CS21A146CAL&exui=F111EXUI011110'],
   english_lab_live: ['src/english_lab_live.jsx?v=F98.4Z6CS20H'],
@@ -103,10 +103,10 @@ const F96_LAZY = {
   ],
   student_evaluations: [
     'src/panel_suspensiones.jsx?v=F99TEACHERPLAN20261008','src/solicitudes_pago.jsx?v=F98.4A','src/solicitudes_unificadas.jsx?v=F111R57B5PDF20261109C&deep=F111STUDENTDEEPTABS20261104A&repos=F111REPOCLARO20261209B',
-    'src/student_modules.jsx?v=F111PROFILECANONICAL20261020&deep=F111STUDENTDEEPTABS20261104A&four=F111FOURTABSEN20261104A&oralreg=F111ORALREG20261208&oralqz=F111ORALQZRESTORE20261208&repos=F111REPOCLARO20261209B','src/student_experience.jsx?v=F111STUDENTTABSEN20261103&demo=F111STUDENTDEMO20261104&deep=F111STUDENTDEEPTABS20261104A&menus=F111MENUSENFINAL20261104A'
+    'src/student_modules.jsx?v=F111PROFILECANONICAL20261020&deep=F111STUDENTDEEPTABS20261104A&four=F111FOURTABSEN20261104A&oralreg=F111ORALREG20261208&oralqz=F111ORALQZRESTORE20261208&repos=F111NIVELOPERATIVO20261209C','src/student_experience.jsx?v=F111STUDENTTABSEN20261103&demo=F111STUDENTDEMO20261104&deep=F111STUDENTDEEPTABS20261104A&menus=F111MENUSENFINAL20261104A'
   ],
   student_documents: [
-    'src/syllabus_views.jsx?v=F111WELCOMEMOBILE20261023&deep=F111STUDENTDEEPTABS20261104A','src/student_modules.jsx?v=F111PROFILECANONICAL20261020&deep=F111STUDENTDEEPTABS20261104A&four=F111FOURTABSEN20261104A&oralreg=F111ORALREG20261208&oralqz=F111ORALQZRESTORE20261208&repos=F111REPOCLARO20261209B','src/student_experience.jsx?v=F111STUDENTTABSEN20261103&demo=F111STUDENTDEMO20261104&deep=F111STUDENTDEEPTABS20261104A&menus=F111MENUSENFINAL20261104A'
+    'src/syllabus_views.jsx?v=F111WELCOMEMOBILE20261023&deep=F111STUDENTDEEPTABS20261104A','src/student_modules.jsx?v=F111PROFILECANONICAL20261020&deep=F111STUDENTDEEPTABS20261104A&four=F111FOURTABSEN20261104A&oralreg=F111ORALREG20261208&oralqz=F111ORALQZRESTORE20261208&repos=F111NIVELOPERATIVO20261209C','src/student_experience.jsx?v=F111STUDENTTABSEN20261103&demo=F111STUDENTDEMO20261104&deep=F111STUDENTDEEPTABS20261104A&menus=F111MENUSENFINAL20261104A'
   ],
 };
 // F96.2-LAZY-E · expone el mapa para prueba controlada en navegador.
@@ -486,7 +486,8 @@ function appStudentEvaluationRowsF984N(defs,state,level,activeRepos){
     if(registered){label=`${f111StudentExamT('Nota')} ${Number(ev.nota||0)}/${Number(ev.max||15)}`;tone='#176B36';bg='#E7F4EA';}
     else if(rep){
       const st=String(rep.ESTADO||'').toUpperCase(),sol=String(rep.SOLICITUD_ESTADO||'').toUpperCase();
-      if(['JUSTIFICADA_GRATUITA','PAGADA_AUTORIZADA','AUTORIZADA','PROGRAMADA'].includes(st)){label=rep.FECHA_PROGRAMADA?`${f111StudentExamT('Fecha tentativa:')} ${f111StudentExamDate(rep.FECHA_PROGRAMADA)}`:f111StudentExamT('Autorizada · pendiente de coordinar');tone='#0C4F86';bg='#E7F1FA';}
+      if(st==='AUTORIZADA_48H'){label=f111StudentExamT('Disponible para realizar');tone='#176B36';bg='#E7F4EA';}
+      else if(['JUSTIFICADA_GRATUITA','PAGADA_AUTORIZADA','AUTORIZADA','PROGRAMADA'].includes(st)){label=rep.FECHA_PROGRAMADA?`${f111StudentExamT('Fecha tentativa:')} ${f111StudentExamDate(rep.FECHA_PROGRAMADA)}`:f111StudentExamT('Autorizada · pendiente de coordinar');tone='#0C4F86';bg='#E7F1FA';}
       else if(sol==='ENVIADA'||sol==='PAGO_REPORTADO'){label=f111StudentExamT('Solicitud en proceso');tone='#805500';bg='#FFF4D6';}
       else {label=f111StudentExamT('Reposición pendiente');tone='#805500';bg='#FFF4D6';}
     } else if(ev.fecha){label=`${f111StudentExamT('Programado:')} ${f111StudentExamDate(ev.fecha)}`;tone='#40516A';bg='#EEF2F7';}
@@ -499,19 +500,51 @@ function StudentEvaluationSectionF984N({kicker,title,rows,loading,error,onReload
     {loading?<div style={{padding:18,color:'var(--ink-3)'}}>{f111StudentExamT(loadingText)}</div>:error?<div style={{padding:18,color:'#991B1B'}}>{f111StudentExamT(error)}</div>:<div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(210px,1fr))',gap:10,padding:12}}>{rows.map(r=><div key={r.key} style={{border:'1px solid var(--line)',borderRadius:12,padding:13}}><div style={{fontSize:12.5,fontWeight:850}}>{f111StudentExamT(r.titulo)}</div><div style={{fontSize:10.5,color:'var(--ink-3)',marginTop:3}}>{f111StudentExamT('Lección')} {String(r.leccion).padStart(2,'0')}</div><span style={{display:'inline-flex',marginTop:9,padding:'5px 8px',borderRadius:999,background:r.bg,color:r.tone,fontSize:10,fontWeight:900}}>{r.label}</span></div>)}</div>}
   </div>;
 }
+// F111 R56: el nivel operativo pertenece al grupo; CA/APR son estados individuales.
+function appGroupOperationalF111(ficha, groupInfo) {
+  const norm=v=>String(v??'').trim().toUpperCase().replace(/\s+/g,'_');
+  const group=String(ficha?.estudiante?.GRUPO||ficha?.cod_grupo||'').trim();
+  const empty={level:'',group,states:{}};
+  if(!group||!groupInfo?.ok||norm(groupInfo.cod_grupo||groupInfo.code)!==norm(group)||!Array.isArray(groupInfo.todosLosNiveles))return empty;
+  const rows=groupInfo.todosLosNiveles, codes=['B1','B2','I1','I2'];
+  const states={};
+  for(const row of rows){const n=norm(row.nivel);if(!codes.includes(n))continue;if(states[n])return empty;states[n]=norm(row.comentario)||norm(row.estado_calculado);}
+  const manual=rows.filter(r=>norm(r.comentario)==='EN_CURSO');
+  const candidates=manual.length?manual:rows.some(r=>norm(r.comentario))?[]:rows.filter(r=>norm(r.estado_calculado)==='EN_CURSO');
+  if(candidates.length!==1)return {...empty,states};
+  const level=norm(candidates[0].nivel), member=ficha?.niveles?.[level];
+  if(!codes.includes(level)||norm(member?.grupo||member?.GRUPO)!==norm(group)||!['CA','APR','RI'].includes(norm(member?.estatus)))return {...empty,states};
+  return {level,group,states};
+}
+function useStudentOperationalF111(codigo,ficha){
+  const group=String(ficha?.estudiante?.GRUPO||ficha?.cod_grupo||'').trim();
+  const identity=String(ficha?.estudiante?.CODIGO||ficha?.estudiante?.codigo_interno||'').trim();
+  const key=identity&&identity===String(codigo||'').trim()&&group?identity+'|'+group:'';
+  const [snapshot,setSnapshot]=React.useState(null);
+  const [retry,setRetry]=React.useState(0);
+  React.useEffect(()=>{if(!key)return;let cancelled=false;setSnapshot(null);
+    appPostF91('getGrupoInfo',{cod_grupo:group},60000).then(info=>{if(!cancelled)setSnapshot({key,info});}).catch(()=>{if(!cancelled)setSnapshot({key,info:null});});
+    return()=>{cancelled=true;};
+  },[key,group,retry]);
+  return {...appGroupOperationalF111(key?ficha:null,snapshot?.key===key?snapshot.info:null),loading:!!key&&snapshot?.key!==key,reload:()=>setRetry(n=>n+1)};
+}
 function StudentEvaluationsOverviewF984N(){
   const ses=typeof getSesion==='function'?getSesion():{};
   const codigo=ses?.codigo||ses?.cedula||'';
-  const [state,setState]=React.useState({loading:true,error:'',evals:[],repos:[],nivelActivo:''});
+  const profile=useEstudiante(codigo);
+  const operational=useStudentOperationalF111(codigo,profile.data);
+  const [state,setState]=React.useState({loading:true,error:'',evals:[],repos:[],nivelActivo:'',codigo:''});
   const load=React.useCallback(()=>{
     if(!codigo){setState({loading:false,error:'Sin código de estudiante.',evals:[],repos:[],nivelActivo:''});return;}
     setState(s=>({...s,loading:true,error:''}));
     appPostF91('getMisNotasF921',{codigo},60000)
       .then(n=>{
-        const evals=n.evaluaciones||[];
+        if(!n?.ok||!Array.isArray(n.evaluaciones))throw Error('evaluaciones_no_verificadas');
+        const evals=n.evaluaciones;
         const repos=evals.filter(e=>e.reposicion_id).map(e=>({
           REPOSICION_ID:e.reposicion_id,
           NIVEL:e.nivel,
+          COD_GRUPO:e.grupo,
           LECCION:e.leccion,
           ESTADO:e.estado,
           SOLICITUD_ESTADO:e.solicitud_estado||'',
@@ -519,19 +552,27 @@ function StudentEvaluationsOverviewF984N(){
           FECHA_ORIGINAL:e.fecha_original||'',
           FECHA_LIMITE:e.fecha_limite||''
         }));
-        setState({loading:false,error:'',evals,repos,nivelActivo:n.nivel_activo||''});
+        setState({loading:false,error:'',evals,repos,nivelActivo:n.nivel_activo||'',codigo});
       })
       .catch(e=>setState({loading:false,error:appSafeUserErrorF91(e,'No pudimos cargar tus evaluaciones. Intentá nuevamente.','evaluaciones_estudiante'),evals:[],repos:[],nivelActivo:''}));
   },[codigo]);
   React.useEffect(()=>{load();},[load]);
-  const activeRepos=state.repos.filter(r=>!['APLICADA','VENCIDA_0','CANCELADA'].includes(String(r.ESTADO||'').toUpperCase()));
-  const levels=[...new Set(state.evals.map(e=>String(e.nivel||'').toUpperCase()).filter(Boolean))].sort((a,b)=>appLevelOrderF927(a)-appLevelOrderF927(b));
-  const level=String(state.nivelActivo||activeRepos[0]?.NIVEL||ses?.nivel_activo||ses?.nivel||levels[levels.length-1]||'').toUpperCase();
-  const oralRows=appStudentEvaluationRowsF984N(APP_ORAL_DEFS_F927,state,level,activeRepos);
-  const writtenRows=appStudentEvaluationRowsF984N(APP_WRITTEN_DEFS_F984N,state,level,activeRepos);
+  const activeRepos=(state.codigo===codigo?state.repos:[]).filter(r=>!['APLICADA','VENCIDA_0','CANCELADA'].includes(String(r.ESTADO||'').toUpperCase()));
+  const level=operational.level;
+  const sameGroup=e=>String(e.grupo||e.COD_GRUPO||'').trim().toUpperCase()===operational.group.toUpperCase();
+  const scoped={...state,evals:(state.codigo===codigo?state.evals:[]).filter(sameGroup)};
+  const repos=activeRepos.filter(sameGroup);
+  const pending=rows=>rows.filter(r=>(r.ev?.tipo_oficial||r.rep)&&r.ev?.registrada!==true&&String(r.ev?.estado||'').toUpperCase()!=='REGISTRADA');
+  const oralRows=level?pending(appStudentEvaluationRowsF984N(APP_ORAL_DEFS_F927,scoped,level,repos)):[];
+  const writtenRows=level?pending(appStudentEvaluationRowsF984N(APP_WRITTEN_DEFS_F984N,scoped,level,repos)):[];
+  const loading=state.loading||profile.loading||operational.loading;
+  const hasLevelData=!!level&&scoped.evals.some(e=>String(e.nivel||'').toUpperCase()===level);
+  const conflictingGroup=!!level&&state.codigo===codigo&&state.evals.some(e=>String(e.nivel||'').toUpperCase()===level&&!sameGroup(e));
+  const error=state.error||(!loading&&!level?'No pudimos confirmar el nivel actual de tu grupo. Consult\u00e1 nuevamente.':!loading&&(!hasLevelData||conflictingGroup)?'Todav\u00eda no pudimos consultar las evaluaciones de este nivel.':'');
+  const reloadAll=()=>{profile.reload();operational.reload();load();};
   return <>
-    <StudentEvaluationSectionF984N kicker="EVALUACIONES ORALES" title={`${f111StudentExamT('Exámenes orales')} · ${level||f111StudentExamT('nivel actual')}`} rows={oralRows} loading={state.loading} error={state.error} onReload={load} loadingText="Consultando evaluaciones orales…" />
-    <StudentEvaluationSectionF984N kicker="EVALUACIONES ESCRITAS" title={`${f111StudentExamT('Exámenes escritos')} · ${level||f111StudentExamT('nivel actual')}`} rows={writtenRows} loading={state.loading} error={state.error} onReload={load} loadingText="Consultando evaluaciones escritas…" />
+    <StudentEvaluationSectionF984N kicker="EVALUACIONES ORALES" title={`${f111StudentExamT('Exámenes orales')} · ${level||f111StudentExamT('nivel actual')}`} rows={oralRows} loading={loading} error={error} onReload={reloadAll} loadingText="Consultando evaluaciones orales…" />
+    <StudentEvaluationSectionF984N kicker="EVALUACIONES ESCRITAS" title={`${f111StudentExamT('Exámenes escritos')} · ${level||f111StudentExamT('nivel actual')}`} rows={writtenRows} loading={loading} error={error} onReload={reloadAll} loadingText="Consultando evaluaciones escritas…" />
   </>;
 }
 

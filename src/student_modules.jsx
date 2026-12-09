@@ -427,9 +427,8 @@ function _smAcademicContextF111_(evaluaciones,declared){
     if(groups.length!==1||!groups[0]||statuses.length!==1||!statuses[0]||keys.some(k=>!k)||new Set(keys).size!==keys.length){by[n]={valid:false};continue;}
     by[n]={valid:true,group:groups[0],status:statuses[0],rows};
   }
-  const active=codes.filter(n=>by[n]?.valid&&by[n].status==='CA');
   const claimed=norm(declared);
-  return {active:active.length===1&&(!claimed||claimed===active[0])?active[0]:'',levels:by};
+  return {active:codes.includes(claimed)?claimed:'',levels:by};
 }
 
 function _smCanonicalRows_(evaluaciones, reposRows, nivel) {
@@ -520,7 +519,7 @@ function NotasView({ onNavigate }) {
   const codigo = usr?.codigo || '';
   const [gradeSnapshot,setGradeSnapshot]=React.useState(null);
   const evaluaciones=gradeSnapshot?.codigo===codigo?gradeSnapshot.evaluaciones:null;
-  const serverLevel=gradeSnapshot?.codigo===codigo?gradeSnapshot.level:'';
+  const operational=useStudentOperationalF111(codigo,data);
   const [evalErr, setEvalErr] = React.useState('');
   const [evalRetry, setEvalRetry] = React.useState(0);
   const [reposSnapshot,setReposSnapshot]=React.useState(null);
@@ -551,26 +550,38 @@ function NotasView({ onNavigate }) {
     <GuardSesion usr={usr}>
       {loading && !data ? <SkeletonTable /> : error ? <ErrorState message={studentGradesT(error)} onRetry={reload} /> : evalErr ?
         <ErrorState message={studentGradesT(evalErr)} onRetry={()=>setEvalRetry(n=>n+1)} /> :
-        <NotasContenido key={codigo} data={data} serverLevel={serverLevel} evaluaciones={evaluaciones} evalErr={evalErr} reposRows={reposRows} reposErr={reposErr} onNavigate={onNavigate} />}
+        <NotasContenido key={codigo} data={data} operational={operational} evaluaciones={evaluaciones} evalErr={evalErr} reposRows={reposRows} reposErr={reposErr} onNavigate={onNavigate} />}
     </GuardSesion>
   </div>;
 }
 
-function NotasContenido({ data, serverLevel, evaluaciones, evalErr, reposRows, reposErr, onNavigate }) {
-  const academic=_smAcademicContextF111_(evaluaciones,serverLevel);
-  const niveles=Object.fromEntries(['B1','B2','I1','I2'].map(n=>{const a=academic.levels[n],old=data?.niveles?.[n];const same=!!(a?.valid&&old&&String(old.grupo||old.GRUPO||'').trim().toUpperCase()===a.group);return [n,a?.valid?{estatus:a.status,nota:same?notaDeNivelSM(data.niveles,n):null}:{}];}));
+function NotasContenido({ data, operational, evaluaciones, evalErr, reposRows, reposErr, onNavigate }) {
+  const activeCode=operational?.level||'';
+  const activeGroup=String(operational?.group||'').trim().toUpperCase();
+  const wrongActiveGroup=!!(activeCode&&Array.isArray(evaluaciones)&&evaluaciones.some(e=>String(e?.nivel||'').trim().toUpperCase()===activeCode&&String(e?.grupo||'').trim().toUpperCase()!==activeGroup));
+  const scopedGrades=wrongActiveGroup?evaluaciones.filter(e=>String(e?.nivel||'').trim().toUpperCase()!==activeCode):evaluaciones;
+  const academic=_smAcademicContextF111_(scopedGrades,activeCode);
   const nivelActivo=academic.active;
+  const niveles=Object.fromEntries(['B1','B2','I1','I2'].map(n=>{
+    const a=academic.levels[n],old=data?.niveles?.[n],oldGroup=String(old?.grupo||old?.GRUPO||'').trim().toUpperCase();
+    const same=!!(a?.valid&&oldGroup&&oldGroup===a.group);
+    const sameOper=!!(oldGroup&&oldGroup===String(operational?.group||'').trim().toUpperCase());
+    const operState=sameOper?operational?.states?.[n]:'';
+    const individual=same?String(old?.estatus||a.status).toUpperCase():a?.valid?a.status:'';
+    const est=n===nivelActivo&&sameOper?'CA':operState==='PROYECTADO'?'PE':individual;
+    return [n,{estatus:est,nota:same&&est!=='CA'&&est!=='PE'?notaDeNivelSM(data.niveles,n):null}];
+  }));
   const [selectedLevel,setSelectedLevel]=React.useState('');
   const [filter,setFilter]=React.useState('all');
   React.useEffect(()=>{setSelectedLevel(nivelActivo||'');},[nivelActivo]);
   const selected=selectedLevel||nivelActivo||'';
-  const rowsByLevel = _smCanonicalRows_(evaluaciones, reposRows, selected);
+  const rowsByLevel = _smCanonicalRows_(scopedGrades, reposRows, selected);
   const visibleRows = rowsByLevel.filter(e => filter === 'all' || e.tipo_normalizado === filter);
   const completedLevel = rowsByLevel.filter(e => e.registrada);
   const totalPuntos = Math.round(rowsByLevel.reduce((a,e)=>a+Number(e.nota||0),0)*100)/100;
   const totalMax=rowsByLevel.length&&rowsByLevel.every(e=>Number.isFinite(e.max)&&e.max>0)?rowsByLevel.reduce((a,e)=>a+e.max,0):0;
   const avgLevel = completedLevel.length ? (completedLevel.reduce((a,e)=>a+Number(e.pct||0),0)/completedLevel.length).toFixed(1) : null;
-  const gradeSummary=_smGradeSummaryF108_(selected,niveles,evaluaciones,reposRows);
+  const gradeSummary=_smGradeSummaryF108_(selected,niveles,scopedGrades,reposRows);
   const finalRaw=notaDeNivelSM(niveles,selected);
   const officialFinal=gradeSummary.closed&&finalRaw!==''&&finalRaw!=null&&Number.isFinite(Number(finalRaw))&&Number(finalRaw)>=0&&Number(finalRaw)<=100;
   const hasOfficialGrades=completedLevel.length>0||officialFinal;
@@ -584,11 +595,11 @@ function NotasContenido({ data, serverLevel, evaluaciones, evalErr, reposRows, r
 
   return <div style={{ display:'flex', flexDirection:'column', gap:18 }}>
     {activeRepos.length>0&&<section className="card" style={{padding:16}}><div className="card-title">Exámenes que requieren atención · {selected}</div>{activeRepos.map(e=><div key={e.key} style={{padding:'8px 0',display:'flex',justifyContent:'space-between',gap:8}}><strong>{e.titulo}</strong><button className="btn btn-primary" type="button" onClick={()=>onNavigate&&onNavigate('evaluaciones',{tab:'reposiciones'})}>{e.estado==='AUTORIZADA_48H'?'Ver examen':'Ver solicitud'}</button></div>)}</section>}
-    {!nivelActivo&&evaluaciones!==null&&<section className="card" style={{padding:14}}>No se pudo confirmar un único nivel actual. Seleccioná un nivel para consultar las notas verificadas.</section>}
+    {!nivelActivo&&!operational?.loading&&evaluaciones!==null&&<section className="card" style={{padding:14}}>No se pudo confirmar un único nivel actual. Seleccioná un nivel para consultar las notas verificadas. <button type="button" className="btn btn-ghost" onClick={operational?.reload}>Recargar</button></section>}
 
     <section className="card" style={{padding:18}}>
       <div className="card-title" style={{marginBottom:14}}>{studentGradesT('Resumen por nivel')}</div>
-      <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(180px,1fr))',gap:12}}>{['B1','B2','I1','I2'].map(n=>{const est=estatusDe(niveles,n)||'',resumen=_smGradeSummaryF108_(n,niveles,evaluaciones,reposRows),active=n===selected,color=NIVEL_COLOR_SM[n]||'var(--an-navy)';return <button key={n} type="button" onClick={()=>setSelectedLevel(n)} style={{border:`2px solid ${active?color:'var(--line)'}`,background:active?`color-mix(in srgb, ${color} 8%, white)`:'#fff',borderRadius:18,padding:16,textAlign:'left',cursor:'pointer',fontFamily:'inherit'}}><div style={{display:'flex',justifyContent:'space-between',alignItems:'center'}}><span style={{fontSize:10.5,fontWeight:900,letterSpacing:'.13em',textTransform:'uppercase',color:'var(--ink-3)'}}>{studentGradesLevel(n)}</span>{active&&<span style={{fontSize:10,fontWeight:900,color}}>{n===nivelActivo?studentGradesT('ACTUAL'):studentGradesT('VISTA')}</span>}</div><div style={{fontFamily:'var(--f-serif)',fontSize:28,lineHeight:1,color,marginTop:8}}>{n}</div><div style={{fontSize:12,color:'var(--ink-2)',marginTop:4}}>{resumen.label}</div><div style={{marginTop:8}}><Chip tone={_smChipToneByStatus_(est)} dot>{studentGradesT(ESTATUS_LABEL_SM[est]||est||'Por verificar')}</Chip></div></button>})}</div>
+      <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(180px,1fr))',gap:12}}>{['B1','B2','I1','I2'].map(n=>{const est=estatusDe(niveles,n)||'',resumen=_smGradeSummaryF108_(n,niveles,scopedGrades,reposRows),active=n===selected,color=NIVEL_COLOR_SM[n]||'var(--an-navy)';return <button key={n} type="button" onClick={()=>setSelectedLevel(n)} style={{border:`2px solid ${active?color:'var(--line)'}`,background:active?`color-mix(in srgb, ${color} 8%, white)`:'#fff',borderRadius:18,padding:16,textAlign:'left',cursor:'pointer',fontFamily:'inherit'}}><div style={{display:'flex',justifyContent:'space-between',alignItems:'center'}}><span style={{fontSize:10.5,fontWeight:900,letterSpacing:'.13em',textTransform:'uppercase',color:'var(--ink-3)'}}>{studentGradesLevel(n)}</span>{active&&<span style={{fontSize:10,fontWeight:900,color}}>{n===nivelActivo?studentGradesT('ACTUAL'):studentGradesT('VISTA')}</span>}</div><div style={{fontFamily:'var(--f-serif)',fontSize:28,lineHeight:1,color,marginTop:8}}>{n}</div><div style={{fontSize:12,color:'var(--ink-2)',marginTop:4}}>{resumen.label}</div><div style={{marginTop:8}}><Chip tone={_smChipToneByStatus_(est)} dot>{studentGradesT(ESTATUS_LABEL_SM[est]||est||'Por verificar')}</Chip></div></button>})}</div>
     </section>
 
     <div className="grid-4"><Stat label={studentGradesT('Nivel consultado')} num={selected||'—'} sub={selected?studentGradesLevel(selected):'Seleccioná un nivel'} pct={0} color={NIVEL_COLOR_SM[selected]}/><Stat label={studentGradesT('Puntos registrados')} num={totalPuntosLabel} suffix={hasOfficialGrades?'/100':''} sub={officialFinal?studentGradesT('Nota oficial del nivel'):hasOfficialGrades?studentGradesT('Acumulado provisional'):studentGradesT('Sin calificaciones registradas')} subTone={estatusNivel==='APR'?'ok':''} pct={hasOfficialGrades?totalPuntos:0} color="var(--an-granate)"/><Stat label={studentGradesT('Evaluaciones registradas')} num={rowsByLevel.length?completedLevel.length+'/'+rowsByLevel.length:'—'} sub={rowsByLevel.length?(rowsByLevel.length-completedLevel.length)+' '+studentGradesT('pendientes o programadas'):'Sin datos verificados'} pct={rowsByLevel.length?(completedLevel.length/rowsByLevel.length)*100:0} color="var(--an-navy)"/><Stat label={studentGradesT('Promedio de evaluaciones')} num={avgLevel||'—'} suffix={avgLevel?'%':''} sub={completedLevel.length?`${completedLevel.length} ${studentGradesT('calificadas')}`:studentGradesT('Sin datos aún')} pct={Number(avgLevel||0)} color="var(--an-gold)"/></div>
