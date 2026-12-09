@@ -173,7 +173,7 @@ function ReposicionesR57Estudiante(){
           const [eLabel,eInk,eBg]=r57EscritoFaseUi(escrito);
           return <div key={c.REPOSICION_ID} style={{padding:9,borderRadius:8,border:'1px solid var(--line)',fontSize:11.5}}>
           {c.NIVEL} · Lección {c.LECCION} · <b style={{color:ink}}>{label}</b>
-          
+
           {c.TIPO_EXAMEN==='ESCRITO'&&escrito&&<div data-r57-written-status="true" style={{marginTop:7}}>
             <span style={{display:'inline-block',padding:'4px 8px',borderRadius:9,
               background:eBg,color:eInk,fontWeight:850}}>{eLabel}</span>

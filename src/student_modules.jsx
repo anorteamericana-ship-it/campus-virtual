@@ -445,7 +445,10 @@ function _smCanonicalRows_(evaluaciones, reposRows, nivel) {
   return defs.filter(def=>raw.some(e=>String(e.tipo_oficial).toUpperCase()===def.key)).map(def => {
     const found = raw.find(e => String(e.tipo_oficial).toUpperCase()===def.key) || null;
     const registered = _smEvalRegistrada_(found);
-    const rep = registered ? null : (repos.find(r => Number(r.LECCION || 0) === Number(def.leccion || -1)) || null);
+    const candidates=registered?[]:repos.filter(r=>Number(r.LECCION||0)===Number(def.leccion||-1));
+    const modern=candidates.filter(r=>String(r.SOURCE||'').toUpperCase()==='F111_R57_B5');
+    const chosen=modern.length?modern:candidates;
+    const rep=chosen.length===1?chosen[0]:null;
     const fechaBase = found?.fecha_clase || found?.fecha || '';
     let estado = String(found?.estado || '').toUpperCase();
     if (!registered && rep) {
@@ -520,7 +523,8 @@ function NotasView({ onNavigate }) {
   const serverLevel=gradeSnapshot?.codigo===codigo?gradeSnapshot.level:'';
   const [evalErr, setEvalErr] = React.useState('');
   const [evalRetry, setEvalRetry] = React.useState(0);
-  const [reposRows, setReposRows] = React.useState([]);
+  const [reposSnapshot,setReposSnapshot]=React.useState(null);
+  const reposRows=reposSnapshot?.codigo===codigo?reposSnapshot.rows:[];
   const [reposErr, setReposErr] = React.useState('');
 
   React.useEffect(() => {
@@ -535,10 +539,10 @@ function NotasView({ onNavigate }) {
   React.useEffect(() => {
     if (!codigo) return;
     let cancelled = false;
-    setReposErr('');
+    setReposErr('');setReposSnapshot(null);
     postStudentModules('reposMiEstadoF92', { codigo })
-      .then(r => { if (!cancelled) setReposRows(r?.ok && Array.isArray(r.rows) ? r.rows : []); })
-      .catch(() => { if (!cancelled) { setReposRows([]); setReposErr('Sin conexión'); } });
+      .then(r => { if(!r?.ok||!Array.isArray(r.rows))throw Error('repos_no_verificadas');if (!cancelled) setReposSnapshot({codigo,rows:r.rows}); })
+      .catch(() => { if (!cancelled) { setReposSnapshot(null); setReposErr('Sin conexión'); } });
     return () => { cancelled = true; };
   }, [codigo]);
 
@@ -567,8 +571,10 @@ function NotasContenido({ data, serverLevel, evaluaciones, evalErr, reposRows, r
   const totalMax=rowsByLevel.length&&rowsByLevel.every(e=>Number.isFinite(e.max)&&e.max>0)?rowsByLevel.reduce((a,e)=>a+e.max,0):0;
   const avgLevel = completedLevel.length ? (completedLevel.reduce((a,e)=>a+Number(e.pct||0),0)/completedLevel.length).toFixed(1) : null;
   const gradeSummary=_smGradeSummaryF108_(selected,niveles,evaluaciones,reposRows);
-  const hasOfficialGrades=completedLevel.length>0 || gradeSummary.closed;
-  const totalPuntosLabel=hasOfficialGrades ? String(gradeSummary.closed&&notaDeNivelSM(niveles,selected)!=null?notaDeNivelSM(niveles,selected):totalPuntos) : '—';
+  const finalRaw=notaDeNivelSM(niveles,selected);
+  const officialFinal=gradeSummary.closed&&finalRaw!==''&&finalRaw!=null&&Number.isFinite(Number(finalRaw))&&Number(finalRaw)>=0&&Number(finalRaw)<=100;
+  const hasOfficialGrades=completedLevel.length>0||officialFinal;
+  const totalPuntosLabel=officialFinal?String(Number(finalRaw)):completedLevel.length?String(totalPuntos):'—';
   const notaNivel = notaDeNivelSM(niveles, selected);
   const estatusNivel=estatusDe(niveles,selected)||'';
   const activeRepos=selected&&academic.levels[selected]?.valid&&!reposErr?rowsByLevel.filter(e=>!e.registrada&&e.reposicion_id&&['INVITADA','SOLICITADA','AUTORIZADA_48H','PENDIENTE_JUSTIFICACION','PENDIENTE_PAGO'].includes(e.estado)):[];
@@ -585,13 +591,13 @@ function NotasContenido({ data, serverLevel, evaluaciones, evalErr, reposRows, r
       <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(180px,1fr))',gap:12}}>{['B1','B2','I1','I2'].map(n=>{const est=estatusDe(niveles,n)||'',resumen=_smGradeSummaryF108_(n,niveles,evaluaciones,reposRows),active=n===selected,color=NIVEL_COLOR_SM[n]||'var(--an-navy)';return <button key={n} type="button" onClick={()=>setSelectedLevel(n)} style={{border:`2px solid ${active?color:'var(--line)'}`,background:active?`color-mix(in srgb, ${color} 8%, white)`:'#fff',borderRadius:18,padding:16,textAlign:'left',cursor:'pointer',fontFamily:'inherit'}}><div style={{display:'flex',justifyContent:'space-between',alignItems:'center'}}><span style={{fontSize:10.5,fontWeight:900,letterSpacing:'.13em',textTransform:'uppercase',color:'var(--ink-3)'}}>{studentGradesLevel(n)}</span>{active&&<span style={{fontSize:10,fontWeight:900,color}}>{n===nivelActivo?studentGradesT('ACTUAL'):studentGradesT('VISTA')}</span>}</div><div style={{fontFamily:'var(--f-serif)',fontSize:28,lineHeight:1,color,marginTop:8}}>{n}</div><div style={{fontSize:12,color:'var(--ink-2)',marginTop:4}}>{resumen.label}</div><div style={{marginTop:8}}><Chip tone={_smChipToneByStatus_(est)} dot>{studentGradesT(ESTATUS_LABEL_SM[est]||est||'Por verificar')}</Chip></div></button>})}</div>
     </section>
 
-    <div className="grid-4"><Stat label={studentGradesT('Nivel consultado')} num={selected||'—'} sub={selected?studentGradesLevel(selected):'Seleccioná un nivel'} pct={0} color={NIVEL_COLOR_SM[selected]}/><Stat label={studentGradesT('Puntos registrados')} num={totalPuntosLabel} suffix={hasOfficialGrades?'/100':''} sub={hasOfficialGrades?(estatusNivel==='CA'?studentGradesT('Acumulado provisional'):studentGradesT('Nota oficial del nivel')):studentGradesT('Sin calificaciones registradas')} subTone={estatusNivel==='APR'?'ok':''} pct={hasOfficialGrades?totalPuntos:0} color="var(--an-granate)"/><Stat label={studentGradesT('Evaluaciones registradas')} num={rowsByLevel.length?completedLevel.length+'/'+rowsByLevel.length:'—'} sub={rowsByLevel.length?(rowsByLevel.length-completedLevel.length)+' '+studentGradesT('pendientes o programadas'):'Sin datos verificados'} pct={rowsByLevel.length?(completedLevel.length/rowsByLevel.length)*100:0} color="var(--an-navy)"/><Stat label={studentGradesT('Promedio de evaluaciones')} num={avgLevel||'—'} suffix={avgLevel?'%':''} sub={completedLevel.length?`${completedLevel.length} ${studentGradesT('calificadas')}`:studentGradesT('Sin datos aún')} pct={Number(avgLevel||0)} color="var(--an-gold)"/></div>
+    <div className="grid-4"><Stat label={studentGradesT('Nivel consultado')} num={selected||'—'} sub={selected?studentGradesLevel(selected):'Seleccioná un nivel'} pct={0} color={NIVEL_COLOR_SM[selected]}/><Stat label={studentGradesT('Puntos registrados')} num={totalPuntosLabel} suffix={hasOfficialGrades?'/100':''} sub={officialFinal?studentGradesT('Nota oficial del nivel'):hasOfficialGrades?studentGradesT('Acumulado provisional'):studentGradesT('Sin calificaciones registradas')} subTone={estatusNivel==='APR'?'ok':''} pct={hasOfficialGrades?totalPuntos:0} color="var(--an-granate)"/><Stat label={studentGradesT('Evaluaciones registradas')} num={rowsByLevel.length?completedLevel.length+'/'+rowsByLevel.length:'—'} sub={rowsByLevel.length?(rowsByLevel.length-completedLevel.length)+' '+studentGradesT('pendientes o programadas'):'Sin datos verificados'} pct={rowsByLevel.length?(completedLevel.length/rowsByLevel.length)*100:0} color="var(--an-navy)"/><Stat label={studentGradesT('Promedio de evaluaciones')} num={avgLevel||'—'} suffix={avgLevel?'%':''} sub={completedLevel.length?`${completedLevel.length} ${studentGradesT('calificadas')}`:studentGradesT('Sin datos aún')} pct={Number(avgLevel||0)} color="var(--an-gold)"/></div>
 
     <section className="card" style={{padding:0,overflow:'hidden'}}>
       <div style={{padding:'16px 18px 12px',borderBottom:'1px solid var(--line)',display:'flex',justifyContent:'space-between',gap:12,alignItems:'center',flexWrap:'wrap'}}><div className="card-title">{studentGradesT('Detalle de evaluaciones')}</div><div className="tabs" style={{margin:0}}>{[['all','Todo'],['oral','Orales'],['esc','Escritos'],['prog','Progress Check']].map(([k,l])=><button key={k} className={`tab ${filter===k?'active':''}`} onClick={()=>setFilter(k)}>{studentGradesT(l)}</button>)}</div></div>
       <div style={{overflowX:'auto'}}><table className="table-soft" style={{minWidth:940}}><thead><tr><th style={{width:72}}>{studentGradesT('Lec.')}</th><th>{studentGradesT('Evaluación')}</th><th style={{width:190}}>{studentGradesT('Fecha')}</th><th style={{width:160}}>{studentGradesT('Estado')}</th><th style={{textAlign:'right',width:120}}>{studentGradesT('Puntaje')}</th><th style={{textAlign:'right',width:80}}>%</th><th style={{textAlign:'center',width:80}}>{studentGradesT('Nota')}</th></tr></thead><tbody>
         {evaluaciones===null?<tr><td colSpan={7} style={{padding:24,textAlign:'center'}}>{studentGradesT('Cargando…')}</td></tr>:visibleRows.map(row=>{const pct=Number(row.pct||0),grade=gradeLetter(pct),tone=_smStatusTone_(row),scoreView=_smRowScoreF108_(row);const statusUpper=String(row.estado||'').toUpperCase(),rowBg=(statusUpper==='SIN_NOTA'||statusUpper==='VENCIDA_0')?'color-mix(in srgb, var(--danger) 3%, white)':statusUpper==='PROGRAMADA'?'#F8FAFE':'#fff';return <tr key={row.key} style={{background:rowBg}}><td style={{fontFamily:'var(--f-mono)',color:'var(--ink-3)'}}>{row.leccion?`L${String(row.leccion).padStart(2,'0')}`:'—'}</td><td><div style={{fontWeight:750}}>{row.titulo}</div><div style={{fontSize:11,color:'var(--ink-3)',marginTop:3}}>{studentGradesLevel(selected)}{row.es_reposicion?' · '+studentGradesT('Reposición'):''}</div></td><td style={{fontSize:12,color:'var(--ink-2)'}}>{_smEvalDateText_(row)}</td><td><span style={{display:'inline-flex',padding:'5px 9px',borderRadius:999,background:tone.bg,color:tone.color,fontSize:10,fontWeight:900}}>{studentGradesT(_smStatusLabel_(row))}</span></td><td style={{textAlign:'right',fontFamily:'var(--f-mono)',fontWeight:750}}>{scoreView.score}</td><td style={{textAlign:'right',fontWeight:750}}>{scoreView.percent}</td><td style={{textAlign:'center'}}><span style={{display:'inline-flex',alignItems:'center',justifyContent:'center',minWidth:38,height:38,borderRadius:10,background:row.registrada?`color-mix(in srgb, ${gradeColor(grade)} 14%, white)`:statusUpper==='VENCIDA_0'?'#FDECEA':'#EEF2F7',color:row.registrada?gradeColor(grade):statusUpper==='VENCIDA_0'?'#991B1B':'#40516A',fontWeight:800}}>{row.registrada?grade:scoreView.badge}</span></td></tr>})}
-      </tbody><tfoot><tr style={{background:'#F7F3EC',borderTop:'2px solid var(--an-navy)'}}><td colSpan={4} style={{fontWeight:900,color:'var(--an-navy)',textAlign:'right'}}>{studentGradesT('SUMA TOTAL DEL NIVEL')}</td><td style={{textAlign:'right',fontFamily:'var(--f-mono)',fontSize:16,fontWeight:900,color:'var(--an-navy)'}}>{hasOfficialGrades?`${totalPuntos}/${totalMax}`:'—'}</td><td style={{textAlign:'right',fontWeight:900,color:'var(--an-navy)'}}>{hasOfficialGrades?`${Math.round(totalMax?totalPuntos/totalMax*100:0)}%`:'—'}</td><td style={{textAlign:'center',fontWeight:900,color:estatusNivel==='APR'?'var(--ok)':estatusNivel==='REP'?'var(--danger)':'var(--ink-3)'}}>{studentGradesT(_smFooterStatusF108_(estatusNivel))}</td></tr></tfoot></table></div>
+      </tbody><tfoot><tr style={{background:'#F7F3EC',borderTop:'2px solid var(--an-navy)'}}><td colSpan={4} style={{fontWeight:900,color:'var(--an-navy)',textAlign:'right'}}>{studentGradesT('SUMA TOTAL DEL NIVEL')}</td><td style={{textAlign:'right',fontFamily:'var(--f-mono)',fontSize:16,fontWeight:900,color:'var(--an-navy)'}}>{completedLevel.length&&totalMax?`${totalPuntos}/${totalMax}`:'—'}</td><td style={{textAlign:'right',fontWeight:900,color:'var(--an-navy)'}}>{completedLevel.length&&totalMax?`${Math.round(totalPuntos/totalMax*100)}%`:'—'}</td><td style={{textAlign:'center',fontWeight:900,color:estatusNivel==='APR'?'var(--ok)':estatusNivel==='REP'?'var(--danger)':'var(--ink-3)'}}>{studentGradesT(_smFooterStatusF108_(estatusNivel))}</td></tr></tfoot></table></div>
       {(evalErr||reposErr)&&<div style={{padding:'10px 18px',fontSize:11,color:'var(--danger)',borderTop:'1px solid var(--line)'}}>{studentGradesT('Algunos datos no pudieron actualizarse. Recargá la vista.')}</div>}
     </section>
   </div>;
