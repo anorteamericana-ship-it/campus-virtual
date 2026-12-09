@@ -71,7 +71,7 @@ const F96_LAZY = {
   academia_play: ['src/academia_play.jsx?v=F98.4Z6CS12_PLAY22'],
   exam_prep_lab: ['src/exam_prep_lab.jsx?v=EPLSUPERADMIN20261120A'],
   free_user_admin: ['src/free_user_admin.jsx?v=F98.4Z6CS7B_LITE'],
-  student_modules: ['src/panel_suspensiones.jsx?v=F99TEACHERPLAN20261008','src/solicitudes_pago.jsx?v=F98.4A','src/solicitudes_unificadas.jsx?v=F111R57B5PDF20261109C','src/student_modules.jsx?v=F111PROFILECANONICAL20261020&four=F111FOURTABSEN20261104A&orallate=F11120261118&oralui=F111R61N19&quiz23=F111R63DIGITAL20261119&quiz48=F111R65B1DIGITAL20261119&oralreg=F111ORALREG20261208&oralqz=F111ORALQZRESTORE20261208'],
+  student_modules: ['src/panel_suspensiones.jsx?v=F99TEACHERPLAN20261008','src/solicitudes_pago.jsx?v=F98.4A','src/solicitudes_unificadas.jsx?v=F111R57B5PDF20261109C&repos=F111REPOCLARO20261209','src/student_modules.jsx?v=F111PROFILECANONICAL20261020&four=F111FOURTABSEN20261104A&orallate=F11120261118&oralui=F111R61N19&quiz23=F111R63DIGITAL20261119&quiz48=F111R65B1DIGITAL20261119&oralreg=F111ORALREG20261208&oralqz=F111ORALQZRESTORE20261208&repos=F111REPOCLARO20261209'],
   syllabus_views: ['src/syllabus_views.jsx?v=F111WELCOMEMOBILE20261023'],
   teacher_views: ['src/vista_docente.jsx?v=F111ARCHIVESEP20261020&menus=F111MENUSENFINAL20261104A','src/teacher_views.jsx?v=F111R56CONAPERO20261106A&rl=F111ROSTER20261104CLEAN&menus=F111MENUSENFINAL20261104A&exui=F111EXUI05C20261111&attedit=F111ATTEDITV320261113&models=F111REALMODELS20261118&orallate=F11120261118&modelview=F111R57&students=F111R58L19&latecore=F111R59C19&oralanytime=F111R60N19&oralui=F111R61N19&quiz23=F111R63DIGITAL20261119&quiz48=F111R65B1DIGITAL20261119&pending=F111WRITTENPENDING20261125&cards=F111CARDOPEN20261125&clean=F111REVIEWCOMPACT20261125&gradebook=F111GRADEBOOK20261208&social=F111SOCIAL20261208&oralreg=F111ORALREG20261208&writtenreg=F111WRITTENREG20261208&oralqz=F111ORALQZRESTORE20261208&socialpop=F111SOCIALPOP20261208&caladjust=F111CALADJUST20261208','src/teacher_agenda_slots_cs19f.jsx?v=F98.4Z6CS21A146CAL&exui=F111EXUI011110'],
   english_lab_live: ['src/english_lab_live.jsx?v=F98.4Z6CS20H'],
@@ -96,17 +96,17 @@ const F96_LAZY = {
   permisos: ['src/permisos_roles.jsx?v=F96.5G'],
   reportes: ['src/reportes_admin.jsx?v=F96.5G'],
   inscripcion_admin: ['src/inscripcion_admin.jsx?v=F96.5G'],
-  solicitudes: ['src/panel_suspensiones.jsx?v=F99TEACHERPLAN20261008','src/solicitudes_pago.jsx?v=F98.4A','src/solicitudes_unificadas.jsx?v=F111R57B5PDF20261109C'],
+  solicitudes: ['src/panel_suspensiones.jsx?v=F99TEACHERPLAN20261008','src/solicitudes_pago.jsx?v=F98.4A','src/solicitudes_unificadas.jsx?v=F111R57B5PDF20261109C&repos=F111REPOCLARO20261209'],
   student_course: [
     'src/vista_docente.jsx?v=F111ARCHIVESEP20261020&menus=F111MENUSENFINAL20261104A','src/cronograma_todos.jsx?v=F98.4Z6CK','src/cronograma_grupo.jsx?v=F111ATTEND20261021&calendar=F111STUDENTCALEN20261104A&crday=F111CRDAY20261104A',
     'src/syllabus_views.jsx?v=F111WELCOMEMOBILE20261023&deep=F111STUDENTDEEPTABS20261104A','src/student_experience.jsx?v=F111STUDENTTABSEN20261103&demo=F111STUDENTDEMO20261104&deep=F111STUDENTDEEPTABS20261104A&menus=F111MENUSENFINAL20261104A'
   ],
   student_evaluations: [
-    'src/panel_suspensiones.jsx?v=F99TEACHERPLAN20261008','src/solicitudes_pago.jsx?v=F98.4A','src/solicitudes_unificadas.jsx?v=F111R57B5PDF20261109C&deep=F111STUDENTDEEPTABS20261104A',
-    'src/student_modules.jsx?v=F111PROFILECANONICAL20261020&deep=F111STUDENTDEEPTABS20261104A&four=F111FOURTABSEN20261104A&oralreg=F111ORALREG20261208&oralqz=F111ORALQZRESTORE20261208','src/student_experience.jsx?v=F111STUDENTTABSEN20261103&demo=F111STUDENTDEMO20261104&deep=F111STUDENTDEEPTABS20261104A&menus=F111MENUSENFINAL20261104A'
+    'src/panel_suspensiones.jsx?v=F99TEACHERPLAN20261008','src/solicitudes_pago.jsx?v=F98.4A','src/solicitudes_unificadas.jsx?v=F111R57B5PDF20261109C&deep=F111STUDENTDEEPTABS20261104A&repos=F111REPOCLARO20261209',
+    'src/student_modules.jsx?v=F111PROFILECANONICAL20261020&deep=F111STUDENTDEEPTABS20261104A&four=F111FOURTABSEN20261104A&oralreg=F111ORALREG20261208&oralqz=F111ORALQZRESTORE20261208&repos=F111REPOCLARO20261209','src/student_experience.jsx?v=F111STUDENTTABSEN20261103&demo=F111STUDENTDEMO20261104&deep=F111STUDENTDEEPTABS20261104A&menus=F111MENUSENFINAL20261104A'
   ],
   student_documents: [
-    'src/syllabus_views.jsx?v=F111WELCOMEMOBILE20261023&deep=F111STUDENTDEEPTABS20261104A','src/student_modules.jsx?v=F111PROFILECANONICAL20261020&deep=F111STUDENTDEEPTABS20261104A&four=F111FOURTABSEN20261104A&oralreg=F111ORALREG20261208&oralqz=F111ORALQZRESTORE20261208','src/student_experience.jsx?v=F111STUDENTTABSEN20261103&demo=F111STUDENTDEMO20261104&deep=F111STUDENTDEEPTABS20261104A&menus=F111MENUSENFINAL20261104A'
+    'src/syllabus_views.jsx?v=F111WELCOMEMOBILE20261023&deep=F111STUDENTDEEPTABS20261104A','src/student_modules.jsx?v=F111PROFILECANONICAL20261020&deep=F111STUDENTDEEPTABS20261104A&four=F111FOURTABSEN20261104A&oralreg=F111ORALREG20261208&oralqz=F111ORALQZRESTORE20261208&repos=F111REPOCLARO20261209','src/student_experience.jsx?v=F111STUDENTTABSEN20261103&demo=F111STUDENTDEMO20261104&deep=F111STUDENTDEEPTABS20261104A&menus=F111MENUSENFINAL20261104A'
   ],
 };
 // F96.2-LAZY-E · expone el mapa para prueba controlada en navegador.
@@ -611,7 +611,7 @@ function ExamenesTeacherPanel({ activeState, pendingOral, onNavigate, activeSess
         {extraOpen&&<>
           {activeExamCard}
           <LazyRoute title="Reposiciones R57 del docente" component="ReposicionesR57Docente"
-            files={['src/solicitudes_unificadas.jsx?v=F111R57B5PDF20261109C']}
+            files={['src/solicitudes_unificadas.jsx?v=F111R57B5PDF20261109C&repos=F111REPOCLARO20261209']}
             onNavigate={onNavigate}/>
           <ReposicionesPanelF91 role="teacher" onNavigate={onNavigate}/>
         </>}

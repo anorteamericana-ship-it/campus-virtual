@@ -129,9 +129,9 @@ function ReposicionesR57Estudiante(){
   if(loading||!enabled)return null;
   return <section className="card" data-r57-student-requests="true" style={{padding:18,marginBottom:15,border:'1px solid #D2DCE8'}}>
     <div style={{fontSize:10,fontWeight:900,letterSpacing:'.12em',color:'#7A1E2C'}}>REPOSICIONES · NUEVA MODALIDAD</div>
-    <h3 style={{fontSize:20,margin:'5px 0 4px'}}>Solicitudes individuales de examen</h3>
+    <h3 style={{fontSize:20,margin:'5px 0 4px'}}>Solicitar autorización para un examen</h3>
     <p style={{color:'var(--ink-3)',fontSize:12.5,margin:'0 0 12px'}}>
-      Si transcurrieron 48 horas desde la apertura original sin examen realizado, podés solicitar autorización a la Academia. Cada autorización aprobada tiene su propio plazo de 48 horas. Los pagos se gestionan fuera del Campus.
+      Elegí el examen pendiente, enviá tu motivo y esperá la aprobación de la Academia. Una vez aprobado, tenés 48 horas para realizarlo. Los pagos se gestionan fuera del Campus.
     </p>
     {message&&<div role="status" style={{padding:10,background:'#EAF8EF',color:'#166534',borderRadius:8,marginBottom:9,fontSize:12}}>{message}</div>}
     {error&&<div role="alert" style={{padding:10,background:'#FDECEA',color:'#991B1B',borderRadius:8,marginBottom:9,fontSize:12}}>{error}</div>}
@@ -159,7 +159,7 @@ function ReposicionesR57Estudiante(){
           <div style={{display:'flex',gap:7,justifyContent:'flex-end',marginTop:8}}>
             <button type="button" className="btn btn-ghost" disabled={busy} onClick={()=>setSelected('')}>Cancelar</button>
             <button type="button" className="btn btn-primary" disabled={busy||motivo.trim().length<5} onClick={()=>send(row)}>
-              {busy?'ENVIANDO…':'ENVIAR A LA ACADEMIA'}
+              {busy?'ENVIANDO…':'CONFIRMAR Y ENVIAR SOLICITUD'}
             </button>
           </div>
         </div>}
@@ -399,7 +399,7 @@ function ReposicionesR57Admin(){
           {r.FECHA_LIMITE&&<span style={{marginLeft:8}}>Hasta {r57DateTime(r.FECHA_LIMITE)}</span>}
           {r.SOLICITUD_MOTIVO&&<div style={{marginTop:4}}>Motivo: {r.SOLICITUD_MOTIVO}</div>}
           {r.ADMIN_NOTA&&<div style={{marginTop:4}}>Decisión: {r.ADMIN_NOTA}</div>}
-          {isSuper&&r.TIPO_EXAMEN==='ESCRITO'&&
+          {isSuper&&r.TIPO_EXAMEN==='ESCRITO'&&!['INVITADA','SOLICITADA','RECHAZADA','CANCELADA'].includes(String(r.ESTADO).toUpperCase())&&
             <ReposicionesR57RecuperacionAdmin reposicionId={r.REPOSICION_ID}/>}
         </div>})}
       </div>
@@ -520,9 +520,31 @@ function ReposicionesR57Docente({onNavigate}){
   </section>;
 }
 
+function f111LegacyRepoPresentation(row, grades, now=Date.now()){
+  const norm=v=>String(v??'').trim().toUpperCase();
+  const level=norm(row?.NIVEL),group=norm(row?.COD_GRUPO),lesson=Number(row?.LECCION);
+  const state=norm(row?.ESTADO),sent=norm(row?.SOLICITUD_ESTADO);
+  const result=(kind,label,extra={})=>({kind,label,...extra});
+  if(norm(row?.SOURCE)==='F111_R57_B5')return result('r57','R57');
+  if(!Array.isArray(grades)||!level||!group||![9,17,18,25,31,32].includes(lesson))return result('unknown','Estado por verificar');
+  const matches=grades.filter(g=>norm(g.nivel||g.unidad)===level&&norm(g.grupo||g.COD_GRUPO)===group&&Number(g.leccion)===lesson);
+  if(matches.length!==1)return result('unknown','Estado por verificar');
+  const grade=matches[0];
+  if(grade.registrada===true&&grade.nota!==''&&grade.nota!=null&&Number.isFinite(Number(grade.nota)))return result('history','Nota oficial registrada',{score:Number(grade.nota),max:grade.max});
+  if(grade.registrada!==false)return result('unknown','Estado por verificar');
+  if(['APLICADA','VENCIDA_0','CANCELADA','RECHAZADA'].includes(state))return result('history',state==='VENCIDA_0'?'Plazo anterior vencido; nota no confirmada':'Expediente anterior');
+  const dateEnd=v=>{const s=String(v||'').trim();if(/^\d{4}-\d{2}-\d{2}$/.test(s))return Date.parse(s+'T23:59:59-06:00');if(/^\d{4}-\d{2}-\d{2}T.*(?:Z|[+-]\d{2}:\d{2})$/.test(s))return Date.parse(s);return NaN;};
+  const due=dateEnd(row.SOLICITUD_LIMITE_AT||row.SOLICITUD_LIMITE),end=dateEnd(row.FECHA_LIMITE);
+  if(['ENVIADA','PAGO_REPORTADO'].includes(sent)||['JUSTIFICADA_GRATUITA','PAGADA_AUTORIZADA','AUTORIZADA','PROGRAMADA','ENTREGADA_POR_REVISAR'].includes(state))return result('review','En revision o coordinacion con la Academia');
+  if(!Number.isFinite(due)||!Number.isFinite(end)||due>end)return result('unknown','Fechas por verificar');
+  if(now>due||now>end)return result('history','Plazo anterior vencido');
+  if(['PENDIENTE_JUSTIFICACION','PENDIENTE_PAGO'].includes(state))return result('action','Solicitud anterior vigente');
+  return result('unknown','Estado por verificar');
+}
+
 function ReposicionStudentCardF92({ onNavigate, compact=false }){
   const [rows,setRows]=React.useState([]),[loading,setLoading]=React.useState(true),[error,setError]=React.useState('');
-  const load=React.useCallback(()=>{setLoading(true);setError('');f92Post('reposMiEstadoF92').then(r=>setRows(r.rows||[])).catch(e=>setError(f92SafeUserError(e,'Intentá nuevamente en unos segundos.','reposMiEstadoF92:card'))).finally(()=>setLoading(false));},[]);
+  const load=React.useCallback(()=>{setLoading(true);setError('');Promise.all([f92Post('reposMiEstadoF92'),f92Post('getMisNotasF921')]).then(([r,g])=>{if(!Array.isArray(r.rows)||!Array.isArray(g.evaluaciones))throw Error('repos_no_verificadas');setRows(r.rows.filter(x=>f111LegacyRepoPresentation(x,g.evaluaciones).kind==='action'));}).catch(e=>setError(f92SafeUserError(e,'Intentá nuevamente en unos segundos.','reposMiEstadoF92:card'))).finally(()=>setLoading(false));},[]);
   React.useEffect(()=>{load();},[load]);
   const pending=rows.filter(r=>String(r.SOURCE||'')!=='F111_R57_B5'&&!['APLICADA','VENCIDA_0','CANCELADA'].includes(String(r.ESTADO||'').toUpperCase()));
   if(loading)return compact?null:<div className="card" style={{padding:16}}>{studentRequestsT('Consultando evaluaciones pendientes…')}</div>;
@@ -555,23 +577,28 @@ function SolicitudesEstudianteView({ onNavigate, embedded=false }){
   const [rows,setRows]=React.useState([]),[loading,setLoading]=React.useState(true),[error,setError]=React.useState(''),[selected,setSelected]=React.useState(null),[motivo,setMotivo]=React.useState(''),[ref,setRef]=React.useState(''),[file,setFile]=React.useState(null),[busy,setBusy]=React.useState(false),[ok,setOk]=React.useState('');
   const load=React.useCallback(()=>{setLoading(true);setError('');f92Post('reposMiEstadoF92').then(r=>setRows(r.rows||[])).catch(e=>setError(f92SafeUserError(e,'No se pudieron cargar las reposiciones.','reposMiEstadoF92:view'))).finally(()=>setLoading(false));},[]);
   React.useEffect(()=>{load();},[load]);
-  const legacyRows=rows.filter(r=>String(r.SOURCE||'')!=='F111_R57_B5');
+  const [officialGrades,setOfficialGrades]=React.useState(null);
+  React.useEffect(()=>{let live=true;f92Post('getMisNotasF921').then(g=>{if(live)setOfficialGrades(Array.isArray(g.evaluaciones)?g.evaluaciones:null);}).catch(()=>{if(live)setOfficialGrades(null);});return()=>{live=false;};},[]);
+  const allLegacy=rows.filter(r=>String(r.SOURCE||'')!=='F111_R57_B5');
+  const legacyRows=allLegacy.filter(r=>f111LegacyRepoPresentation(r,officialGrades).kind==='action');
+  const historical=allLegacy.filter(r=>f111LegacyRepoPresentation(r,officialGrades).kind!=='action');
   const send=async()=>{if(!selected||!file)return;setBusy(true);setError('');setOk('');try{const b64=await f92FileToBase64(file);const pago=String(selected.ESTADO).toUpperCase()==='PENDIENTE_PAGO';const r=await f92Post('reposEnviarSolicitudF92',{reposicion_id:selected.REPOSICION_ID,tipo_solicitud:pago?'PAGO':'JUSTIFICACION',motivo,referencia_pago:ref,archivo_base64:b64,archivo_mime:file.type,archivo_nombre:file.name});setOk(r.mensaje||'Solicitud enviada.');setSelected(null);setMotivo('');setRef('');setFile(null);await load();}catch(e){setError(f92SafeUserError(e,'No se pudo enviar la solicitud. Intentá nuevamente.','reposEnviarSolicitudF92'));}finally{setBusy(false);}};
   return <div data-screen-label="Estudiante · Reposiciones" style={{maxWidth:1060,margin:'0 auto',padding:embedded?'0':'28px 30px 60px'}}>
     {!embedded && <div style={{marginBottom:20}}><div style={{fontSize:10,fontWeight:900,letterSpacing:'.15em',color:'var(--an-granate)'}}>{studentRequestsT('EVALUACIONES')}</div><h1 style={{fontFamily:'var(--f-serif)',fontSize:34,margin:'4px 0 5px'}}>{studentRequestsT('Reposiciones de examen')}</h1><p style={{margin:0,color:'var(--ink-3)',fontSize:13}}>{studentRequestsT('Consultá requisitos, plazos, evidencia enviada y resolución de cada reposición.')}</p></div>}
     <ReposicionesR57Estudiante />
     <div className="card" style={{padding:'13px 16px',marginBottom:16,fontSize:12.5,color:'var(--ink-2)',lineHeight:1.55}}>
-      {studentRequestsT('Las reposiciones se habilitan únicamente cuando existe una ausencia o evaluación pendiente registrada por el sistema. Según la resolución administrativa, pueden requerir justificación o comprobante de pago. Los estados mostrados provienen del backend; no hay solicitudes generales de matrícula o cuotas en esta pantalla.')}
+      {studentRequestsT('Las solicitudes nuevas se tramitan arriba. El historial anterior no representa necesariamente un examen pendiente.')}
     </div>
     {ok&&<div style={{padding:12,borderRadius:10,background:'#EAF8EF',color:'#166534',marginBottom:12}}>{ok}</div>}
     {error&&<div style={{padding:12,borderRadius:10,background:'#FDECEA',color:'#991B1B',marginBottom:12}}>{studentRequestsT(error)}</div>}
-    {loading?<div className="card">{studentRequestsT('Cargando solicitudes…')}</div>:!legacyRows.length?<div className="card" style={{textAlign:'center',padding:34}}>{studentRequestsT('No tenés reposiciones registradas.')}</div>:<div style={{display:'flex',flexDirection:'column',gap:10}}>{legacyRows.map(r=>{const [label,fg,bg]=f92RepoStatus(r.ESTADO),state=String(r.ESTADO||'').toUpperCase(),sent=String(r.SOLICITUD_ESTADO||'').toUpperCase(),canJust=state==='PENDIENTE_JUSTIFICACION'&&sent!=='ENVIADA',canPay=state==='PENDIENTE_PAGO'&&sent!=='PAGO_REPORTADO',inProcess=(state==='PENDIENTE_JUSTIFICACION'&&sent==='ENVIADA')||(state==='PENDIENTE_PAGO'&&sent==='PAGO_REPORTADO');return <div className="card" key={r.REPOSICION_ID} style={{padding:16}}>
-      <div style={{display:'flex',justifyContent:'space-between',gap:12,flexWrap:'wrap'}}><div><b>{studentRequestsT(r.TIPO_EXAMEN==='ORAL'?'Examen oral':'Examen escrito')} · {studentRequestsT('Lección')} {String(r.LECCION).padStart(2,'0')}</b><div style={{fontSize:11.5,color:'var(--ink-3)',marginTop:4}}>{studentRequestsT('Solicitud:')} {studentRequestsDate(r.SOLICITUD_LIMITE)} · {studentRequestsT('Reposición:')} {studentRequestsDate(r.FECHA_LIMITE)}</div></div><span style={{padding:'4px 9px',borderRadius:999,background:bg,color:fg,fontSize:10,fontWeight:900}}>{studentRequestsT(label)}</span></div>
+    {loading?<div className="card">{studentRequestsT('Cargando solicitudes…')}</div>:!legacyRows.length?<div className="card" style={{textAlign:'center',padding:34}}>{studentRequestsT('No hay solicitudes anteriores disponibles para enviar.')}</div>:<div style={{display:'flex',flexDirection:'column',gap:10}}>{legacyRows.map(r=>{const [label,fg,bg]=f92RepoStatus(r.ESTADO),state=String(r.ESTADO||'').toUpperCase(),sent=String(r.SOLICITUD_ESTADO||'').toUpperCase(),canJust=state==='PENDIENTE_JUSTIFICACION'&&sent!=='ENVIADA',canPay=state==='PENDIENTE_PAGO'&&sent!=='PAGO_REPORTADO',inProcess=(state==='PENDIENTE_JUSTIFICACION'&&sent==='ENVIADA')||(state==='PENDIENTE_PAGO'&&sent==='PAGO_REPORTADO');return <div className="card" key={r.REPOSICION_ID} style={{padding:16}}>
+      <div style={{display:'flex',justifyContent:'space-between',gap:12,flexWrap:'wrap'}}><div><b>{studentRequestsT(r.TIPO_EXAMEN==='ORAL'?'Examen oral':'Examen escrito')} · {r.NIVEL} · {studentRequestsT('Lección')} {String(r.LECCION).padStart(2,'0')}</b><div style={{fontSize:11.5,color:'var(--ink-3)',marginTop:4}}>{studentRequestsT('Solicitud:')} {studentRequestsDate(r.SOLICITUD_LIMITE)} · {studentRequestsT('Reposición:')} {studentRequestsDate(r.FECHA_LIMITE)}</div></div><span style={{padding:'4px 9px',borderRadius:999,background:bg,color:fg,fontSize:10,fontWeight:900}}>{studentRequestsT(label)}</span></div>
       {inProcess&&<div style={{display:'inline-flex',alignItems:'center',gap:8,marginTop:10,padding:'9px 12px',borderRadius:10,background:'#EAF8EF',color:'#166534',fontSize:12,fontWeight:850}}><span style={{width:8,height:8,borderRadius:'50%',background:'#2E7D32'}} />{state==='PENDIENTE_PAGO'?studentRequestsT('Comprobante en validación'):studentRequestsT('Solicitud en proceso')}</div>}
       {canJust&&<button className="btn btn-primary" style={{marginTop:10}} onClick={()=>{setSelected(r);setMotivo(r.SOLICITUD_MOTIVO||'');setRef('');setFile(null);}}>{studentRequestsT('ENVIAR SOLICITUD')}</button>}
       {canPay&&<button className="btn btn-primary" style={{marginTop:10}} onClick={()=>{setSelected(r);setMotivo('');setRef(r.PAGO_REFERENCIA||'');setFile(null);}}>{studentRequestsT('ADJUNTAR COMPROBANTE DE PAGO')}</button>}
       {['JUSTIFICADA_GRATUITA','PAGADA_AUTORIZADA','PROGRAMADA'].includes(state)&&<div style={{display:'inline-flex',alignItems:'center',gap:8,marginTop:10,padding:'9px 12px',borderRadius:10,background:'#E7F1FA',color:'#0C4F86',fontSize:12,fontWeight:850}}><span style={{width:8,height:8,borderRadius:'50%',background:'#0C4F86'}} />{studentRequestsT('Reposición autorizada · pendiente de coordinación')}</div>}
     </div>})}</div>}
+    {historical.length>0&&<details className="card" style={{padding:14,marginTop:14}}><summary style={{cursor:'pointer',fontWeight:800}}>{studentRequestsT('Historial anterior')} ({historical.length})</summary>{historical.map(r=>{const p=f111LegacyRepoPresentation(r,officialGrades);return <div key={r.REPOSICION_ID} style={{padding:'9px 0',borderBottom:'1px solid var(--line)',fontSize:12}}><strong>{studentRequestsT(r.TIPO_EXAMEN==='ORAL'?'Examen oral':'Examen escrito')} · {r.NIVEL} · {studentRequestsT('Lección')} {r.LECCION}</strong><div>{r.COD_GRUPO} · {studentRequestsT(p.label)}{p.score!=null?' · '+p.score+'/'+p.max:''}</div></div>;})}</details>}
     {selected&&<div style={{position:'fixed',inset:0,zIndex:1500,background:'rgba(8,20,42,.62)',display:'flex',alignItems:'center',justifyContent:'center',padding:20}}><div style={{width:'min(620px,96vw)',background:'#fff',borderRadius:16,padding:22,boxShadow:'0 24px 70px rgba(0,0,0,.3)'}}>
       <div style={{fontSize:10,fontWeight:900,letterSpacing:'.14em',color:'var(--an-granate)'}}>{studentRequestsT('SOLICITUD DE EXAMEN')}</div><h2 style={{margin:'5px 0 4px',fontFamily:'var(--f-serif)'}}>{String(selected.ESTADO).toUpperCase()==='PENDIENTE_PAGO'?studentRequestsT('Reportar pago de ₡10.000'):studentRequestsT('Solicitar reposición')}</h2><p style={{fontSize:12,color:'var(--ink-3)',marginTop:0}}>{studentRequestsT('Adjuntá una imagen o PDF legible. Máximo 8 MB.')}</p>
       {String(selected.ESTADO).toUpperCase()==='PENDIENTE_PAGO'?<label style={{display:'block',fontSize:12,fontWeight:800}}>{studentRequestsT('Número de comprobante')}<input value={ref} onChange={e=>setRef(e.target.value)} style={{width:'100%',marginTop:5,padding:10,border:'1px solid var(--line)',borderRadius:9}} /></label>:<label style={{display:'block',fontSize:12,fontWeight:800}}>{studentRequestsT('Explicación')}<textarea value={motivo} onChange={e=>setMotivo(e.target.value)} rows="4" style={{width:'100%',marginTop:5,padding:10,border:'1px solid var(--line)',borderRadius:9,resize:'vertical'}} /></label>}

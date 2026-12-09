@@ -420,7 +420,7 @@ function _smCanonicalRows_(evaluaciones, reposRows, nivel) {
   const raw = (Array.isArray(evaluaciones) ? evaluaciones : []).filter(e => _smNivelEval_(e) === nivel);
   const repos = (Array.isArray(reposRows) ? reposRows : []).filter(r =>
     String(r.NIVEL || '').toUpperCase() === nivel &&
-    !['CANCELADA','APLICADA','VENCIDA_0'].includes(String(r.ESTADO || '').toUpperCase()) &&
+    (String(r.SOURCE||'').toUpperCase()==='F111_R57_B5'?['INVITADA','SOLICITADA','AUTORIZADA_48H'].includes(String(r.ESTADO||'').toUpperCase()):typeof f111LegacyRepoPresentation==='function'&&['action','review'].includes(f111LegacyRepoPresentation(r,evaluaciones).kind)) &&
     !_smRepoTieneNotaOficial_(r, evaluaciones)
   );
   return EVAL_SCHEMA_SM.map(def => {
@@ -477,7 +477,7 @@ function _smGradeSummaryF108_(nivel,niveles,evaluaciones,reposRows) {
 }
 function _smRowScoreF108_(row) {
   const estado=String(row?.estado||'').toUpperCase();
-  const official=!!row?.registrada || estado==='VENCIDA_0';
+  const official=!!row?.registrada;
   return {official,
     score:official?String(Number(row?.nota||0))+'/'+String(Number(row?.max||15)):'—',
     percent:official?String(Math.round(Number(row?.pct||0)))+'%':'—',
@@ -550,10 +550,7 @@ function NotasContenido({ data, evaluaciones, evalErr, reposRows, reposErr, onNa
   const totalPuntosLabel=hasOfficialGrades ? String(gradeSummary.closed&&notaDeNivelSM(niveles,selected)!=null?notaDeNivelSM(niveles,selected):totalPuntos) : '—';
   const notaNivel = notaDeNivelSM(niveles, selected);
   const estatusNivel = estatusDe(niveles, selected) || (selected === nivelActivo ? 'CA' : 'PE');
-  const activeRepos = evaluaciones === null ? [] : (Array.isArray(reposRows) ? reposRows : []).filter(r =>
-    !['APLICADA','VENCIDA_0','CANCELADA'].includes(String(r.ESTADO || '').toUpperCase()) &&
-    !_smRepoTieneNotaOficial_(r, evaluaciones)
-  );
+  const activeRepos = evaluaciones === null ? [] : (Array.isArray(reposRows) ? reposRows : []).filter(r => String(r.NIVEL||'').toUpperCase()===selected && typeof f111LegacyRepoPresentation==='function' && f111LegacyRepoPresentation(r,evaluaciones).kind==='action');
   const pendingAlert = activeRepos[0] || null;
 
   const gradeLetter = (pct) => pct >= 95?'A+':pct >= 90?'A':pct >= 85?'A-':pct >= 80?'B+':pct >= 75?'B':pct >= 70?'B-':pct >= 65?'C':'D';
@@ -564,7 +561,7 @@ function NotasContenido({ data, evaluaciones, evalErr, reposRows, reposErr, onNa
       <div style={{display:'flex',justifyContent:'space-between',gap:14,alignItems:'flex-start',flexWrap:'wrap'}}>
         <div><div style={{fontSize:10.5,fontWeight:900,letterSpacing:'.14em',textTransform:'uppercase',color:tone.kicker}}>{studentGradesT('Aviso académico importante')}</div>
           <div style={{fontFamily:'var(--f-serif)',fontSize:30,lineHeight:1.02,color:tone.title,marginTop:4}}>{studentGradesT('Tenés una reposición pendiente')}</div>
-          <div style={{fontSize:13,color:'var(--ink-2)',marginTop:8,maxWidth:860,lineHeight:1.6}}><strong>{_smReposExamLabel_(pendingAlert)}</strong><br/>
+          <div style={{fontSize:13,color:'var(--ink-2)',marginTop:8,maxWidth:860,lineHeight:1.6}}><strong>{pendingAlert.NIVEL} · {_smReposExamLabel_(pendingAlert)}</strong><br/>
             {studentGradesT('Fecha original:')} {_smFechaLarga_(pendingAlert.FECHA_ORIGINAL)} · {studentGradesT('Solicitud hasta:')} {_smFechaLarga_(pendingAlert.SOLICITUD_LIMITE_AT||pendingAlert.SOLICITUD_LIMITE)} · {studentGradesT('Aplicación máxima:')} {_smFechaLarga_(pendingAlert.FECHA_LIMITE)}.<br/>{studentGradesT(_smReposMensaje_(pendingAlert))}
             <div style={{marginTop:10,padding:'10px 12px',borderRadius:12,background:'rgba(255,255,255,.72)',border:'1px solid rgba(138,90,0,.18)',color:'var(--ink-2)'}}>{studentGradesT('La reposición')} <strong>{studentGradesT('no bloquea tu acceso al curso')}</strong>. {studentGradesT('Si vence sin aplicarse, este componente queda en 0; el nivel se aprueba con un acumulado final de 70 o más.')}</div>
           </div></div>
