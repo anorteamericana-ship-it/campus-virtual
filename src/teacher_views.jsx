@@ -2109,6 +2109,8 @@ function TeacherExamsWorkspaceF111({onNavigate,onWrittenFocus,activeSession,acti
   writtenScopeRef.current=gradeScope;
   React.useEffect(()=>{writtenAdmissionSeq.current++;setWrittenAdmission(null);},[gradeScope]);
   const [socialDraft,setSocialDraft]=React.useState(null);
+  const socialDialogRef=React.useRef(null);
+  const socialInputRef=React.useRef(null);
   const [socialBusy,setSocialBusy]=React.useState(false);
   const [socialNotice,setSocialNotice]=React.useState('');
   const [socialSaved,setSocialSaved]=React.useState({});
@@ -2117,6 +2119,14 @@ function TeacherExamsWorkspaceF111({onNavigate,onWrittenFocus,activeSession,acti
   socialScopeRef.current=gradeScope;
   React.useEffect(()=>{setSocialDraft(null);setSocialNotice('');setSocialSaved({});},[gradeScope]);
   React.useEffect(()=>{setSocialSaved({});},[notasGrupo]);
+  React.useEffect(()=>{
+    const dialog=socialDialogRef.current;
+    if(!dialog||socialDraft?.scope!==gradeScope)return;
+    if(!dialog.open)dialog.showModal();
+    socialInputRef.current?.focus();
+    socialInputRef.current?.select();
+    return()=>{if(dialog.open)dialog.close();};
+  },[socialDraft?.scope,socialDraft?.code,gradeScope]);
   React.useEffect(()=>{
     let current=true;
     if(!panelReady||!groupCode||!['B1','B2','I1','I2'].includes(nivel))return()=>{current=false;};
@@ -2248,15 +2258,22 @@ function TeacherExamsWorkspaceF111({onNavigate,onWrittenFocus,activeSession,acti
   const socialCanEdit=s=>panelReady&&canEvaluate(s)&&notasGrupo?.[s.code]?.social_edicion_version==='F111_SOCIAL_EDIT_1';
   const startSocial=s=>{
     if(socialWriteRef.current||!socialCanEdit(s))return;
-    const prior=socialOfficial(s);
+    const cached=socialSaved[String(s.code)];
+    const prior=cached?.scope===gradeScope?cached.puntos:socialOfficial(s);
     setSocialNotice('');
     setSocialDraft({scope:gradeScope,code:String(s.code),name:s.name||s.code,prior,value:prior===null?'':String(prior)});
   };
   const socialValue=socialDraft?.value==null?'':String(socialDraft.value).trim().replace(',','.');
   const socialValid=/^\d{1,2}(?:\.\d{1,2})?$/.test(socialValue)&&Number(socialValue)>=0&&Number(socialValue)<=10;
+  const closeSocial=()=>{
+    if(socialWriteRef.current)return;
+    if(socialDraft&&!socialNotice&&String(socialDraft.value).trim()!==(socialDraft.prior===null?'':String(socialDraft.prior))&&
+      !window.confirm(tr('¿Salir sin guardar los cambios?','Leave without saving changes?')))return;
+    setSocialDraft(null);setSocialNotice('');
+  };
   const saveSocial=async()=>{
     const d=socialDraft,student=roster.find(s=>String(s.code)===d?.code);
-    if(!d||d.scope!==gradeScope||!student||!socialCanEdit(student)||!socialValid||socialWriteRef.current)return;
+    if(!d||d.scope!==gradeScope||!student||!socialCanEdit(student)||!socialValid||socialWriteRef.current||socialNotice)return;
     socialWriteRef.current=true;setSocialBusy(true);setSocialNotice('');
     try{
       const reply=await postTeacher('registrarNotaComponenteOficial',{social_edicion_version:'F111_SOCIAL_EDIT_1',codigo:d.code,cod_grupo:groupCode,nivel,tipo_eval:'SOCIAL',puntos:Number(socialValue),puntos_previos:d.prior},30000);
@@ -2266,13 +2283,46 @@ function TeacherExamsWorkspaceF111({onNavigate,onWrittenFocus,activeSession,acti
         setSocialDraft(null);recargarPanel();
       }
     }catch(_){
-      if(socialScopeRef.current===d.scope){setSocialDraft(null);setSocialNotice(tr('No se confirmó el guardado. Actualizá las notas.','Save was not confirmed. Refresh grades.'));recargarPanel();}
+      if(socialScopeRef.current===d.scope){setSocialNotice(tr('No se confirmó el guardado. Cerrá esta ventana y volvé a abrir la nota actualizada antes de intentar otra vez.','Save was not confirmed. Close and reopen the refreshed grade before retrying.'));recargarPanel();}
     }finally{socialWriteRef.current=false;setSocialBusy(false);}
   };
   const gradeHead={padding:'10px 8px',borderBottom:'1px solid #DCE4F0',borderRight:'1px solid #E5EAF0',background:'#F5F7FA',verticalAlign:'top',textAlign:'center',minWidth:122};
   const gradeBody={borderBottom:'1px solid #E5EAF0',borderRight:'1px solid #E5EAF0',padding:'8px',verticalAlign:'middle',textAlign:'center'};
   const gradeButton={fontSize:10,padding:'5px 7px',whiteSpace:'nowrap'};
   return <div data-f111-exams-workspace="20261110" style={{display:'grid',gap:16,minWidth:0}}>
+    {socialDraft?.scope===gradeScope&&<dialog ref={socialDialogRef} data-f111-social-popup="20261208" aria-labelledby="f111-social-title" onCancel={e=>{e.preventDefault();closeSocial();}} style={{width:'min(440px, calc(100vw - 32px))',maxHeight:'calc(100dvh - 32px)',overflow:'auto',padding:0,border:'1px solid #DCE4F0',borderRadius:18,boxShadow:'0 22px 90px #001E4755',color:'#183653',background:'#fff'}}>
+      <style>{'dialog[data-f111-social-popup]::backdrop{background:rgba(0,22,51,.52)}'}</style>
+      <div style={{padding:24}}>
+        <div style={{display:'flex',alignItems:'flex-start',justifyContent:'space-between',gap:12}}>
+          <div>
+            <h2 id="f111-social-title" style={{margin:'0 0 6px',fontSize:23,color:'#001E47'}}>Social Skill</h2>
+            <strong style={{fontSize:15}}>{socialDraft.name}</strong>
+          </div>
+          <button className="btn btn-ghost" type="button" aria-label={tr('Cerrar','Close')} disabled={socialBusy} onClick={closeSocial} style={{fontSize:23,lineHeight:1,padding:8}}>×</button>
+        </div>
+        <div style={{marginTop:18,padding:'12px 14px',background:'#F5F7FA',borderRadius:10,fontSize:13}}>
+          {tr('Nota acumulada actual','Current accumulated grade')}: <strong>{socialDraft.prior===null?tr('Sin nota','Not recorded'):String(socialDraft.prior)+' / 10'}</strong>
+        </div>
+        <p style={{fontSize:13,lineHeight:1.5,margin:'14px 0 12px'}}>{tr('Ingresá el total acumulado hasta hoy, no solo los puntos de la última actividad. Podés actualizarlo durante el curso.','Enter the total accumulated to date, not just the points from the latest activity. You can update it during the course.')}</p>
+        <form onSubmit={e=>{e.preventDefault();void saveSocial();}}>
+          <label htmlFor="f111-social-total" style={{fontWeight:800,fontSize:13}}>{tr('Nuevo total acumulado','New accumulated total')}</label>
+          <div style={{display:'flex',alignItems:'center',justifyContent:'center',gap:12,margin:'12px 0'}}>
+            <input ref={socialInputRef} id="f111-social-total" aria-label={tr('Total Social Skill de 0 a 10','Social Skill total from 0 to 10')} type="text" inputMode="decimal" maxLength={5} value={socialDraft.value} disabled={socialBusy||!!socialNotice} onChange={e=>setSocialDraft(old=>old?{...old,value:e.target.value}:old)} style={{width:108,padding:'12px 8px',border:'1px solid #B9C6D7',borderRadius:10,fontSize:32,fontWeight:850,textAlign:'center'}}/>
+            <span style={{fontSize:22,color:'#64748B'}}>/ 10</span>
+          </div>
+          <div style={{display:'grid',gridTemplateColumns:'repeat(6,minmax(0,1fr))',gap:6}}>
+            {Array.from({length:11},(_,n)=><button key={n} type="button" aria-pressed={socialValid&&Number(socialValue)===n} disabled={socialBusy||!!socialNotice} onClick={()=>setSocialDraft(old=>old?{...old,value:String(n)}:old)} style={{border:'1px solid #CCD7E4',borderRadius:8,padding:'10px 0',fontWeight:800,fontSize:14,cursor:'pointer',background:socialValid&&Number(socialValue)===n?'#001E47':'#fff',color:socialValid&&Number(socialValue)===n?'#fff':'#183653'}}>{n}</button>)}
+          </div>
+          {socialValid&&socialDraft.prior!==null&&Number(socialValue)!==socialDraft.prior&&<div role="status" style={{marginTop:12,fontSize:13,color:'#64748B'}}>{tr('Cambio respecto a la nota actual:','Change from current grade:')} <strong>{Number(socialValue)>socialDraft.prior?'+':''}{Math.round((Number(socialValue)-socialDraft.prior)*100)/100}</strong></div>}
+          {!socialValid&&socialDraft.value!==''&&<p role="status" style={{fontSize:12,color:'#B42318'}}>{tr('Ingresá un número entre 0 y 10.','Enter a number between 0 and 10.')}</p>}
+          {socialNotice&&<p role="alert" style={{fontSize:13,color:'#B42318'}}>{socialNotice}</p>}
+          <div style={{display:'flex',justifyContent:'flex-end',gap:8,marginTop:20,flexWrap:'wrap'}}>
+            <button className="btn btn-ghost" type="button" disabled={socialBusy} onClick={closeSocial}>{tr('Cancelar','Cancel')}</button>
+            <button className="btn btn-primary" type="submit" disabled={!socialValid||socialBusy||!!socialNotice||!panelReady}>{socialBusy?tr('Guardando…','Saving…'):tr('Guardar total','Save total')}</button>
+          </div>
+        </form>
+      </div>
+    </dialog>}
     <header style={{padding:'22px 24px',border:'1px solid #E8DFD2',borderRadius:18,background:'#FFF'}}>
       <div style={{fontSize:11,fontWeight:900,letterSpacing:'.13em',textTransform:'uppercase',color:'#8B1E3F'}}>
         {tr('Evaluación y comunicación · Docente','Assessment & communication · Teacher')}
@@ -2389,14 +2439,7 @@ function TeacherExamsWorkspaceF111({onNavigate,onWrittenFocus,activeSession,acti
             {!writtenAdmission.busy&&writtenAdmission.status==='ERROR'&&<button className="btn btn-ghost" type="button" onClick={()=>void requestWrittenAdmission(writtenAdmission,'estado')}>{tr('Actualizar','Refresh')}</button>}
             <button className="btn btn-ghost" type="button" disabled={writtenAdmission.busy} onClick={()=>setWrittenAdmission(null)}>{tr('Salir','Done')}</button>
           </div>}
-          {socialNotice&&<div role="alert" style={{color:'#8B1F1F',fontSize:12,marginBottom:8}}>{socialNotice}</div>}
-          {socialDraft?.scope===gradeScope&&<div style={{display:'flex',alignItems:'center',flexWrap:'wrap',gap:9,padding:10,marginBottom:10,border:'1px solid #DCE4F0',borderRadius:9}}>
-            <strong style={{fontSize:12}}>{socialDraft.name} · Social Skill</strong>
-            <input aria-label="Social Skill" type="text" inputMode="decimal" maxLength={5} value={socialDraft.value} disabled={socialBusy} onChange={e=>setSocialDraft(old=>old?{...old,value:e.target.value}:old)} style={{width:76,padding:7,border:'1px solid #B9C6D7',borderRadius:6,fontSize:14}}/>
-            <span style={{fontSize:12}}>/ 10</span>
-            <button className="btn btn-primary" type="button" disabled={!socialValid||socialBusy} onClick={()=>void saveSocial()}>{socialBusy?tr('Guardando…','Saving…'):tr('Guardar','Save')}</button>
-            <button className="btn btn-ghost" type="button" disabled={socialBusy} onClick={()=>setSocialDraft(null)}>{tr('Cancelar','Cancel')}</button>
-          </div>}
+          {socialNotice&&!socialDraft&&<div role="alert" style={{color:'#8B1F1F',fontSize:12,marginBottom:8}}>{socialNotice}</div>}
           <div style={{overflowX:'auto',maxWidth:'100%',border:'1px solid #DCE4F0',borderRadius:12}}>
             <table style={{borderCollapse:'separate',borderSpacing:0,width:'100%',minWidth:1115,fontSize:12,color:'#183653'}}>
               <thead><tr>
@@ -2626,7 +2669,7 @@ function tvPlanSafeF52(e) {
     Number(e.leccion)>=1 && Number(e.leccion)<=(tvPlanRailF52(e)==='ican'?16:32);
 }
 function tvPlanMinF52(s){const m=String(s||'').match(/^(\d{1,2}):(\d{2})$/);return m?Number(m[1])*60+Number(m[2]):null;}
-function tvPlanValidateF52(base,plan,feriados) {
+function tvPlanValidateF52(base,plan,feriados,allowHistorical=false) {
   if(!base.length || base.length!==plan.length)return {ok:false,error:'El calendario está incompleto.'};
   const original=new Map(base.map(e=>[tvPlanKeyF52(e),e]));
   const count={curso:new Set(),ican:new Set()};
@@ -2634,7 +2677,7 @@ function tvPlanValidateF52(base,plan,feriados) {
     const k=tvPlanKeyF52(e),src=original.get(k),riel=tvPlanRailF52(e);
     if(!src||count[riel].has(Number(e.leccion)))return {ok:false,error:'Número de lección duplicado o ajeno al grupo.'};
     count[riel].add(Number(e.leccion));
-    if(!/^\d{4}-\d{2}-\d{2}$/.test(String(e.fecha))||feriados.includes(e.fecha))
+    if(!/^\d{4}-\d{2}-\d{2}$/.test(String(e.fecha))||(feriados.includes(e.fecha)&&(!allowHistorical||e.fecha!==src.fecha)))
       return {ok:false,error:'Fecha inválida o feriado: '+e.fecha};
     if(e.fecha!==src.fecha && (!tvPlanSafeF52(src)||!tvPlanFuturaF52(e.fecha)))
       return {ok:false,error:'No se puede mover la lección '+e.leccion+' porque está cerrada, calculada o en el pasado.'};
@@ -2684,7 +2727,7 @@ function tvPlanAdvanceF52(draft, base, rail, fecha) {
 }
 // Planificación previa: suspender UNA fecha sin eliminar el registro académico.
 // Mantiene los IDs/32 lecciones/16 I CAN; desplaza la secuencia y libera la fecha.
-function tvPlanSuspenderF52(draft, base, target, feriados=[]) {
+function tvPlanSuspenderF52(draft, base, target, feriados=[],allowHistorical=false) {
   if(!target)return {ok:false,error:'Seleccioná la sesión que querés suspender.'};
   const riel=tvPlanRailF52(target),key=tvPlanKeyF52(target),
     original=base.find(e=>tvPlanKeyF52(e)===key),
@@ -2720,7 +2763,7 @@ function tvPlanSuspenderF52(draft, base, target, feriados=[]) {
   for(let i=0;i<tail.length;i++)cambios[tvPlanKeyF52(tail[i])]=
     i===tail.length-1?nuevoFinal:tail[i+1].fecha;
   const proposed=draft.map(e=>({...e,fecha:cambios[tvPlanKeyF52(e)]||e.fecha}));
-  const val=tvPlanValidateF52(base,proposed,feriados);
+  const val=tvPlanValidateF52(base,proposed,feriados,allowHistorical);
   if(!val.ok)return val;
   return {ok:true,cambios,riel,leccion:target.leccion,fechaLiberada:target.fecha,
     nuevoFinal,afectadas:tail.length};
@@ -2806,6 +2849,12 @@ function CronogramaDocenteSeguroF82({ onNavigate, activeSession, activeSessionRe
   const [planMode,setPlanMode]=React.useState(false);
   const [planFeedback,setPlanFeedback]=React.useState('');
   const [planState,setPlanState]=React.useState('CARGANDO');
+  const [planKind,setPlanKind]=React.useState('INICIAL');
+  const [adjustReady,setAdjustReady]=React.useState(false);
+  const [planOperation,setPlanOperation]=React.useState('choose');
+  const [planAction,setPlanAction]=React.useState(null);
+  const [planActionDate,setPlanActionDate]=React.useState('');
+  const [planActionRail,setPlanActionRail]=React.useState('curso');
   const [planError,setPlanError]=React.useState('');
   const [planBase,setPlanBase]=React.useState([]);
   const [planDates,setPlanDates]=React.useState({});
@@ -2817,11 +2866,17 @@ function CronogramaDocenteSeguroF82({ onNavigate, activeSession, activeSessionRe
   const feriadosPlan=['2026-12-01','2026-12-25','2027-01-01'];
   React.useEffect(()=>{
     setPlanMode(false);setSuspenderTarget(null);setPlanFeedback('');setPlanBase([]);setPlanDates({});setPlanConfirm(false);setPlanError('');
+    setAdjustReady(false);setPlanKind('INICIAL');setPlanAction(null);setPlanActionDate('');setPlanOperation('choose');
     let live=true;
     if(!codGrupo){setPlanState('SIN_PROPUESTA');return()=>{live=false;};}
     setPlanState('CARGANDO');
     postTeacher('getPlanCronogramaInicial',{cod_grupo:codGrupo,nivel:tvNivelId(meta)},30000)
-      .then(x=>{if(!live)return;if(x?.ok)setPlanState(x.estado||'SIN_PROPUESTA');else{setPlanState('ERROR');setPlanError('No se pudo verificar el estado de aprobación del grupo.');}})
+      .then(x=>{if(!live)return;if(x?.ok){
+        setPlanState(x.estado||'SIN_PROPUESTA');
+        const adjustment=x.motor_ajuste_version==='F111_CAL_AJUSTE_1'&&x.modo==='AJUSTE';
+        setPlanKind(adjustment?'AJUSTE':'INICIAL');
+        setAdjustReady(adjustment&&x.ajuste_habilitado===true);
+      }else{setPlanState('ERROR');setPlanError('No se pudo verificar el estado de aprobación del grupo.');}})
       .catch(()=>{if(live){setPlanState('ERROR');setPlanError('No se pudo conectar con las propuestas académicas.');}});
     return()=>{live=false;};
   },[codGrupo,groupKey]);
@@ -2885,15 +2940,16 @@ function CronogramaDocenteSeguroF82({ onNavigate, activeSession, activeSessionRe
       ? {...e,fecha:planDates[k]}:e;
   }),[events,planMode,codGrupo,planDates]);
   const draftGrupo=React.useMemo(()=>planBase.map(e=>({...e,fecha:planDates[tvPlanKeyF52(e)]||e.fecha})),[planBase,planDates]);
-  const planValidation=React.useMemo(()=>tvPlanValidateF52(planBase,draftGrupo,feriadosPlan),[planBase,draftGrupo]);
+  const planValidation=React.useMemo(()=>tvPlanValidateF52(planBase,draftGrupo,feriadosPlan,planKind==='AJUSTE'),[planBase,draftGrupo,planKind]);
   const suspensionPreview=React.useMemo(()=>suspenderTarget?
-    tvPlanSuspenderF52(draftGrupo,planBase,suspenderTarget,feriadosPlan):null,
-    [suspenderTarget,draftGrupo,planBase]);
+    tvPlanSuspenderF52(draftGrupo,planBase,suspenderTarget,feriadosPlan,planKind==='AJUSTE'):null,
+    [suspenderTarget,draftGrupo,planBase,planKind]);
   const planChanged=planBase.length?draftGrupo.filter(e=>{
     const orig=planBase.find(b=>tvPlanKeyF52(b)===tvPlanKeyF52(e));return orig&&orig.fecha!==e.fecha;
   }):[];
-  const comenzarPlan=()=>{
-    if(planState!=='SIN_PROPUESTA'&&planState!=='RECHAZADO'){setPlanError('La planificación inicial no está habilitada para este grupo.');return;}
+  const comenzarPlan=(operation='choose')=>{
+    const initial=planKind==='INICIAL'&&(planState==='SIN_PROPUESTA'||planState==='RECHAZADO');
+    if(loadingAgenda||planWorking||(!initial&&!adjustReady)){setPlanError('La edición del calendario no está habilitada para este grupo.');return;}
     const unique=new Map();
     for(const e of baseCalendario){if(!unique.has(tvPlanKeyF52(e)))unique.set(tvPlanKeyF52(e),e);}
     const rows=[...unique.values()].sort((a,b)=>tvPlanRailF52(a).localeCompare(tvPlanRailF52(b))||Number(a.leccion)-Number(b.leccion));
@@ -2901,12 +2957,14 @@ function CronogramaDocenteSeguroF82({ onNavigate, activeSession, activeSessionRe
       (tvUpper(grupoPlan?.programa)==='INA'&&rows.filter(x=>tvPlanRailF52(x)==='ican').length!==16)){
       setPlanError('No están disponibles las 32 lecciones y las 16 sesiones I CAN del nivel. No es seguro planificar.');return;
     }
-    setPlanBase(rows);setPlanDates({});setPlanMotivo('Planificación inicial coordinada con estudiantes.');
-    setPlanError('');setPlanFeedback('');setSuspenderTarget(null);setPlanMode(true);
+    setPlanBase(rows);setPlanDates({});setPlanMotivo(planKind==='AJUSTE'?'':'Planificación inicial coordinada con estudiantes.');
+    setPlanError('');setPlanFeedback('');setSuspenderTarget(null);setPlanMode(true);setPlanOperation(operation);
+    setPlanActionDate('');setPlanActionRail(grupoPlan?.permisos_riel?.curso===false?'ican':'curso');
+    setPlanAction(operation==='add'?{kind:'add'}:null);
   };
   const modificarPlan=(cambios)=>{
     const next={...planDates,...cambios};
-    const test=tvPlanValidateF52(planBase,planBase.map(e=>({...e,fecha:next[tvPlanKeyF52(e)]||e.fecha})),feriadosPlan);
+    const test=tvPlanValidateF52(planBase,planBase.map(e=>({...e,fecha:next[tvPlanKeyF52(e)]||e.fecha})),feriadosPlan,planKind==='AJUSTE');
     if(!test.ok){setPlanError(test.error);return false;}
     setPlanError('');setPlanFeedback('');setPlanDates(next);return true;
   };
@@ -2920,21 +2978,47 @@ function CronogramaDocenteSeguroF82({ onNavigate, activeSession, activeSessionRe
     modificarPlan({[tvPlanKeyF52(e)]:fecha});
   };
   const insertarPlanDia=(fecha,riel)=>{
-    if(!planMode||!tvPlanFuturaF52(fecha))return;
+    if(!planMode||!tvPlanFuturaF52(fecha)){setPlanError('Elegí una fecha futura.');return false;}
+    if(grupoPlan?.permisos_riel?.[riel]===false){setPlanError('No tenés permiso para ese tipo de actividad.');return false;}
     // Cada botón del día especifica su propio riel; no existe selección global.
     const propuesta=tvPlanAdvanceF52(draftGrupo,planBase,riel,fecha);
-    if(!propuesta.ok){setPlanError(propuesta.error);setPlanFeedback('');return;}
+    if(!propuesta.ok){setPlanError(propuesta.error);setPlanFeedback('');return false;}
     if(modificarPlan(propuesta.cambios)){
       const etiqueta=riel==='ican'?'I CAN':'Lección';
       setPlanFeedback(etiqueta+' '+String(propuesta.numero).padStart(2,'0')+' → '+fecha+
         '. Se adelantaron '+propuesta.afectadas+' fechas de '+(riel==='ican'?'I CAN':'lecciones')+
         '; la otra secuencia permanece intacta.');
+      return true;
+    }
+    return false;
+  };
+  const seleccionarAjuste=(e)=>{
+    if(!planMode||String(e.cod_grupo||'')!==String(codGrupo||''))return;
+    const original=planBase.find(x=>tvPlanKeyF52(x)===tvPlanKeyF52(e));
+    if(!tvPlanSafeF52(original)||!tvPlanFuturaF52(e.fecha)||e.meta?.permisos_riel?.[tvPlanRailF52(e)]===false){
+      setPlanError('Esta actividad ya fue impartida, no es futura o no pertenece a tu riel.');return;
+    }
+    if(planOperation==='suspend'){abrirSuspensionPlan(e);return;}
+    setPlanError('');setPlanActionDate(e.fecha);
+    setPlanAction({kind:planOperation==='move'?'move':'choose',event:e});
+  };
+  const confirmarFechaAjuste=()=>{
+    if(!planAction||!planMode)return;
+    if(planAction.kind==='add'){
+      if(insertarPlanDia(planActionDate,planActionRail))setPlanAction(null);
+      return;
+    }
+    const e=planAction.event;
+    if(!e||!tvPlanFuturaF52(planActionDate)||planActionDate===e.fecha){setPlanError('Seleccioná una fecha futura diferente.');return;}
+    if(modificarPlan({[tvPlanKeyF52(e)]:planActionDate})){
+      setPlanFeedback('Actividad '+e.leccion+' reprogramada para '+planActionDate+'. Revisá la secuencia antes de enviar.');
+      setPlanAction(null);
     }
   };
   const abrirSuspensionPlan=(e)=>{
     if(!planMode||String(e.cod_grupo||'')!==String(codGrupo||''))return;
     const orig=planBase.find(x=>tvPlanKeyF52(x)===tvPlanKeyF52(e));
-    if(!tvPlanSafeF52(orig)||!tvPlanFuturaF52(e.fecha)){
+    if(!tvPlanSafeF52(orig)||!tvPlanFuturaF52(e.fecha)||e.meta?.permisos_riel?.[tvPlanRailF52(e)]===false){
       setPlanError('Esta sesión ya fue impartida o no puede modificarse por planificación inicial.');
       return;
     }
@@ -2942,7 +3026,7 @@ function CronogramaDocenteSeguroF82({ onNavigate, activeSession, activeSessionRe
   };
   const confirmarSuspensionPlan=()=>{
     if(!planMode||!suspenderTarget)return;
-    const resultado=tvPlanSuspenderF52(draftGrupo,planBase,suspenderTarget,feriadosPlan);
+    const resultado=tvPlanSuspenderF52(draftGrupo,planBase,suspenderTarget,feriadosPlan,planKind==='AJUSTE');
     if(!resultado.ok){setPlanError(resultado.error);return;}
     if(!modificarPlan(resultado.cambios))return;
     const nombre=resultado.riel==='ican'?'I CAN':'Lección';
@@ -2961,11 +3045,11 @@ function CronogramaDocenteSeguroF82({ onNavigate, activeSession, activeSessionRe
       const base=planBase.map(e=>({riel:tvPlanRailF52(e),leccion:Number(e.leccion),fecha:e.fecha}));
       const plan=draftGrupo.map(e=>({riel:tvPlanRailF52(e),leccion:Number(e.leccion),fecha:e.fecha}));
       const r=await postTeacher('enviarPlanCronogramaInicial',{
-        cod_grupo:codGrupo,nivel:nivelPlan,base,plan,motivo:planMotivo.trim()
+        cod_grupo:codGrupo,nivel:nivelPlan,base,plan,motivo:planMotivo.trim(),modo:planKind
       },45000);
       if(!r?.ok){setPlanError(teacherSessionSafeUserError(r?.error||r?.mensaje,
         'No se pudo enviar el plan. Revisá el calendario y volvé a intentar.','plan_enviar'));return;}
-      setPlanState('PENDIENTE');setPlanConfirm(false);setPlanMode(false);setSuspenderTarget(null);setPlanFeedback('');setPlanBase([]);setPlanDates({});
+      setPlanState('PENDIENTE');setAdjustReady(false);setPlanConfirm(false);setPlanMode(false);setSuspenderTarget(null);setPlanAction(null);setPlanFeedback('');setPlanBase([]);setPlanDates({});
       setPlanError('Cronograma enviado a Administración. Quedó bloqueado hasta su revisión.');
     }catch(_){setPlanError('La conexión falló al enviar el informe. Actualizá antes de volver a enviarlo para evitar duplicados.');}
     finally{setPlanWorking(false);}
@@ -2978,27 +3062,35 @@ function CronogramaDocenteSeguroF82({ onNavigate, activeSession, activeSessionRe
     {!onlyIcan&&<div style={{background:planMode?'#E8F3FF':'#F8FAFC',border:'1px solid #D7E2EC',padding:'10px 13px',borderRadius:10,margin:'5px 0 11px'}}>
       <div style={{display:'flex',gap:9,alignItems:'center',flexWrap:'wrap'}}>
         <span style={{fontWeight:900,fontSize:12,color:'#153B63'}}>
-          {planMode?'Planificación inicial · edición de fechas':
-            planState==='APROBADO'?'Cronograma aprobado · planificación cerrada':
+          {planMode?(planKind==='AJUSTE'?'Ajuste del cronograma vigente · vista previa':'Planificación inicial · edición de fechas'):
+            planState==='APROBADO'?(adjustReady?'Cronograma aprobado · permite solicitar ajustes':'Cronograma aprobado · planificación cerrada'):
             planState==='PENDIENTE'?'Cronograma enviado · pendiente de Administración':
             planState==='CARGANDO'?'Verificando estado de planificación…':
             planState==='RECHAZADO'?'Plan devuelto para corrección':
             'Planificación inicial del grupo'}
         </span>
-        {!planMode&&(planState==='SIN_PROPUESTA'||planState==='RECHAZADO')&&
-          <button type="button" onClick={comenzarPlan} style={{background:'#073B7A',color:'white',border:0,borderRadius:8,padding:'8px 12px',fontWeight:900,cursor:'pointer'}}>
+        {!planMode&&planKind==='INICIAL'&&(planState==='SIN_PROPUESTA'||planState==='RECHAZADO')&&
+          <button type="button" onClick={()=>comenzarPlan()} style={{background:'#073B7A',color:'white',border:0,borderRadius:8,padding:'8px 12px',fontWeight:900,cursor:'pointer'}}>
             Organizar cronograma
           </button>}
+        {!planMode&&adjustReady&&<div data-f111-calendar-adjustment="20261208" style={{display:'flex',gap:6,flexWrap:'wrap'}}>
+          <button type="button" className="btn btn-primary" disabled={loadingAgenda||planWorking} onClick={()=>comenzarPlan('add')}>+ Agregar clase</button>
+          <button type="button" className="btn btn-ghost" disabled={loadingAgenda||planWorking} onClick={()=>comenzarPlan('move')}>Reprogramar lección</button>
+          <button type="button" className="btn btn-ghost" disabled={loadingAgenda||planWorking} onClick={()=>comenzarPlan('suspend')}>Suspender y recalcular</button>
+        </div>}
         {planMode&&<div style={{display:'flex',gap:6,flexWrap:'wrap'}}>
-          <button type="button" className="btn btn-ghost" onClick={()=>{setPlanDates({});setSuspenderTarget(null);setPlanError('');setPlanFeedback('');}}>Restablecer</button>
-          <button type="button" className="btn btn-ghost" onClick={()=>{setPlanMode(false);setSuspenderTarget(null);setPlanFeedback('');setPlanError('');}}>Salir sin enviar</button>
+          {planKind==='AJUSTE'&&<><button type="button" className="btn btn-primary" onClick={()=>{setPlanActionDate('');setPlanError('');setPlanAction({kind:'add'});}}>+ Agregar clase</button>
+          <button type="button" className={planOperation==='move'?'btn btn-primary':'btn btn-ghost'} onClick={()=>{setPlanOperation('move');setPlanFeedback('Seleccioná la lección futura que querés reprogramar.');}}>Reprogramar lección</button>
+          <button type="button" className={planOperation==='suspend'?'btn btn-primary':'btn btn-ghost'} onClick={()=>{setPlanOperation('suspend');setPlanFeedback('Seleccioná la fecha futura que querés suspender.');}}>Suspender y recalcular</button></>}
+          <button type="button" className="btn btn-ghost" onClick={()=>{setPlanDates({});setSuspenderTarget(null);setPlanAction(null);setPlanError('');setPlanFeedback('');}}>Restablecer</button>
+          <button type="button" className="btn btn-ghost" onClick={()=>{setPlanMode(false);setSuspenderTarget(null);setPlanAction(null);setPlanFeedback('');setPlanError('');}}>Salir sin enviar</button>
           <button type="button" className="btn btn-primary" disabled={planWorking||!planValidation.ok||!planChanged.length}
             onClick={()=>setPlanConfirm(true)}>Enviar informe ({planChanged.length})</button>
         </div>}
       </div>
 
       <div style={{fontSize:11,color:'#5C6F83',marginTop:7,lineHeight:1.45}}>
-        {planMode?'Tocá una lección o I CAN existente para suspender su fecha y recalcular. En los días libres usá + Lección o + I CAN. Solo una actividad por día; los cambios se envían juntos a Administración.':
+        {planMode?(planKind==='AJUSTE'?'Agregá una fecha libre para adelantar la secuencia, o seleccioná una actividad futura para reprogramarla o suspenderla. Revisá el resultado y enviá un único ajuste a Administración. Las clases ya registradas no se modifican.':'Tocá una lección o I CAN existente para suspender su fecha y recalcular. En los días libres usá + Lección o + I CAN. Solo una actividad por día; los cambios se envían juntos a Administración.'):
         'El profesor prepara un solo plan por grupo. Administración verifica y aprueba; los cambios posteriores se tramitan como suspensión o reprogramación.'}
       </div>
       {planFeedback&&planMode&&<div role="status" style={{fontSize:11,fontWeight:800,color:'#255D43',marginTop:7}}>{planFeedback}</div>}
@@ -3014,7 +3106,25 @@ function CronogramaDocenteSeguroF82({ onNavigate, activeSession, activeSessionRe
       {[[1,'1 mes'],[2,'2 meses'],[periodMonthCount,'Cuatrimestre']].map(([n,l])=><button key={`${n}-${l}`} className={monthCount===n?'btn btn-primary':'btn btn-ghost'} onClick={()=>setMonthCount(n)}>{l}</button>)}
       <button className="btn btn-ghost" onClick={recargarPanel}>Actualizar</button>
     </div></div>
-    {(loading||loadingAgenda)?<LoadingState title={onlyIcan?'Cargando Club I CAN…':'Cargando cronograma…'} subtitle="Consultando el calendario real de tus grupos"/>:error?<ErrorState message={error} onRetry={recargarPanel}/>:!events.length?<ErrorState message={onlyIcan?'No hay sesiones de Club I CAN asignadas a tus grupos actuales.':'No hay actividades visibles en el cronograma docente.'} onRetry={recargarPanel}/>:<div style={{display:'grid',gridTemplateColumns:monthCount===1?'1fr':'repeat(2,minmax(0,1fr))',gap:12}}>{months.map((m,i)=><TeacherAgendaMonthF82 key={i} month={m} events={draftCalendario} planMode={planMode} onDragStart={dragPlanStart} onDragEnd={()=>{planDrag.current=null;}} onDropDay={dropPlanDia} onEmptyDay={insertarPlanDia} onSelect={e=>{if(planMode){abrirSuspensionPlan(e);return;}if(e.cod_grupo!==codGrupo)cambiarGrupo(e.cod_grupo);setSelected(e);}} onQuickSuspend={e=>{setQuickFeedback('');setQuickSuspend(e);}}/>)}</div>}
+    {(loading||loadingAgenda)?<LoadingState title={onlyIcan?'Cargando Club I CAN…':'Cargando cronograma…'} subtitle="Consultando el calendario real de tus grupos"/>:error?<ErrorState message={error} onRetry={recargarPanel}/>:!events.length?<ErrorState message={onlyIcan?'No hay sesiones de Club I CAN asignadas a tus grupos actuales.':'No hay actividades visibles en el cronograma docente.'} onRetry={recargarPanel}/>:<div style={{display:'grid',gridTemplateColumns:monthCount===1?'1fr':'repeat(2,minmax(0,1fr))',gap:12}}>{months.map((m,i)=><TeacherAgendaMonthF82 key={i} month={m} events={draftCalendario} planMode={planMode} onDragStart={dragPlanStart} onDragEnd={()=>{planDrag.current=null;}} onDropDay={dropPlanDia} onEmptyDay={insertarPlanDia} onSelect={e=>{if(planMode){if(planKind==='AJUSTE')seleccionarAjuste(e);else abrirSuspensionPlan(e);return;}if(e.cod_grupo!==codGrupo)cambiarGrupo(e.cod_grupo);setSelected(e);}} onQuickSuspend={e=>{setQuickFeedback('');setQuickSuspend(e);}}/>)}</div>}
+    {planAction&&planMode&&<div role="presentation" onMouseDown={e=>{if(e.target===e.currentTarget&&!planWorking)setPlanAction(null);}} style={{position:'fixed',inset:0,zIndex:2500,background:'rgba(8,25,50,.63)',display:'grid',placeItems:'center',padding:12}}>
+      <div role="dialog" aria-modal="true" aria-labelledby="f111-calendar-action-title" style={{width:'100%',maxWidth:500,background:'white',borderRadius:14,padding:20,boxShadow:'0 12px 42px rgba(0,0,0,.23)'}}>
+        <h3 id="f111-calendar-action-title" style={{margin:'0 0 10px',fontSize:19,color:'#153B63'}}>{planAction.kind==='add'?'Agregar clase':planAction.kind==='move'?'Reprogramar lección':'Modificar actividad'}</h3>
+        <p style={{fontSize:13,lineHeight:1.5}}><b>{codGrupo} · {nivelPlan}</b>{planAction.event?' · '+(tvPlanRailF52(planAction.event)==='ican'?'I CAN ':'Lección ')+planAction.event.leccion+' · '+planAction.event.fecha:''}</p>
+        {planAction.kind==='choose'?<div style={{display:'flex',flexWrap:'wrap',gap:8}}>
+          <button className="btn btn-primary" onClick={()=>setPlanAction(old=>({...old,kind:'move'}))}>Reprogramar lección</button>
+          <button className="btn btn-ghost" onClick={()=>{const event=planAction.event;setPlanAction(null);abrirSuspensionPlan(event);}}>Suspender y recalcular</button>
+        </div>:<>
+          <p style={{fontSize:12,color:'#4A5C70',lineHeight:1.5}}>{planAction.kind==='add'?'El nuevo día ocupa la siguiente actividad del mismo riel. Se adelantan las demás fechas sin aumentar las 32 lecciones ni las 16 sesiones I CAN.':'Cambia una sola fecha, sin romper el orden de las lecciones ni crear choques.'}</p>
+          {planAction.kind==='add'&&<label style={{display:'grid',gap:5,marginBottom:12,fontSize:12,fontWeight:800}}>Tipo de actividad<select value={planActionRail} onChange={e=>setPlanActionRail(e.target.value)} style={{padding:9,border:'1px solid #B9C8D8',borderRadius:8}}><option value="curso" disabled={grupoPlan?.permisos_riel?.curso===false}>Clase ordinaria</option>{draftGrupo.some(tvIsIcanEventF96)&&<option value="ican" disabled={grupoPlan?.permisos_riel?.ican===false}>I CAN</option>}</select></label>}
+          <label style={{display:'grid',gap:5,marginBottom:12,fontSize:12,fontWeight:800}}>Nueva fecha<input type="date" value={planActionDate} onChange={e=>{setPlanActionDate(e.target.value);setPlanError('');}} style={{padding:9,border:'1px solid #B9C8D8',borderRadius:8}}/></label>
+          <p style={{fontSize:11,color:'#805000'}}>Esto modifica la vista previa; no cambia el calendario real hasta su aprobación administrativa.</p>
+          <button type="button" className="btn btn-primary" disabled={!tvPlanFuturaF52(planActionDate)||planWorking} onClick={confirmarFechaAjuste}>{planAction.kind==='add'?'Agregar y adelantar':'Aplicar a la vista previa'}</button>
+        </>}
+        {planError&&<p role="alert" style={{fontSize:12,color:'#A33D23'}}>{planError}</p>}
+        <div style={{display:'flex',justifyContent:'flex-end',marginTop:10}}><button type="button" className="btn btn-ghost" onClick={()=>{setPlanAction(null);setPlanError('');}}>Cancelar</button></div>
+      </div>
+    </div>}
     {suspenderTarget&&planMode&&<div role="presentation"
       onMouseDown={e=>{if(e.target===e.currentTarget)setSuspenderTarget(null);}}
       style={{position:'fixed',inset:0,zIndex:2500,background:'rgba(8,25,50,.63)',display:'grid',placeItems:'center',padding:12}}>
@@ -3052,8 +3162,12 @@ function CronogramaDocenteSeguroF82({ onNavigate, activeSession, activeSessionRe
     {planConfirm&&planMode&&<div role="presentation" onMouseDown={e=>{if(e.target===e.currentTarget&&!planWorking)setPlanConfirm(false);}}
       style={{position:'fixed',inset:0,zIndex:2400,background:'rgba(10,24,43,.60)',display:'grid',placeItems:'center',padding:12}}>
       <div role="dialog" aria-modal="true" aria-label="Informe del cronograma" style={{width:'100%',maxWidth:580,maxHeight:'90vh',overflow:'auto',background:'white',padding:20,borderRadius:14}}>
-        <h3 style={{fontSize:19,margin:'0 0 10px'}}>Enviar cronograma a Administración</h3>
+        <h3 style={{fontSize:19,margin:'0 0 10px'}}>{planKind==='AJUSTE'?'Enviar ajuste a Administración':'Enviar cronograma a Administración'}</h3>
         <p style={{fontSize:12,color:'#465365'}}>Grupo <b>{codGrupo}</b> · {nivelPlan} · {planChanged.length} fechas modificadas. Se preservan las 32 lecciones y 16 sesiones I CAN del programa INA, cuando corresponde.</p>
+        {planKind==='AJUSTE'&&<div style={{display:'grid',gap:5,padding:10,background:'#EFF7F1',borderRadius:8,fontSize:12,marginBottom:8}}>
+          <b>Última clase ordinaria: {planBase.find(e=>tvPlanRailF52(e)==='curso'&&Number(e.leccion)===32)?.fecha} → {draftGrupo.find(e=>tvPlanRailF52(e)==='curso'&&Number(e.leccion)===32)?.fecha}</b>
+          {draftGrupo.some(tvIsIcanEventF96)&&<span>Último I CAN: {planBase.find(e=>tvPlanRailF52(e)==='ican'&&Number(e.leccion)===16)?.fecha} → {draftGrupo.find(e=>tvPlanRailF52(e)==='ican'&&Number(e.leccion)===16)?.fecha}</span>}
+        </div>}
         {!planValidation.ok?<div role="alert" style={{color:'#A33D23'}}>{planValidation.error}</div>:null}
         <div style={{maxHeight:200,overflow:'auto',border:'1px solid #DAE3ED',borderRadius:7}}>
           {planChanged.map(e=>{const orig=planBase.find(b=>tvPlanKeyF52(b)===tvPlanKeyF52(e));return <div key={tvPlanKeyF52(e)} style={{padding:'7px 10px',borderBottom:'1px solid #E5EAF1',fontSize:11}}>
