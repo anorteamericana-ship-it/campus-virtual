@@ -36,9 +36,9 @@ pass(script.includes("cierreDocenteOriginal?'r50CerrarOralConciliado'"),'cierre 
 pass(script.includes("state.r50ApprovedFor=''"),'carga nuevo grupo borra permiso anterior');
 pass(script.includes("state.reviewConflicts[String(student.codigo)]=true"),'nota sin autorización permanece protegida');
 pass(script.includes("const res=await api('oralGeneratePdf',ident)"),'PDF usa motor existente');
-pass(script.includes("const individualDownload=document.getElementById('f111-pdf-download')"),'descarga reutiliza documento');
-pass(script.includes('if(individualDownload)individualDownload.click()'),'descarga automática tras confirmar PDF oficial');
-pass(script.includes("estado==='BORRADOR'?'Nota oficial confirmada, PDF archivado y descarga iniciada."),'primer cierre descarga solamente al completar nota y PDF');
+pass(script.includes('function downloadArchivedOralF111(res,ev)'),'descarga reutiliza documento');
+pass(script.includes("if(estado!=='BORRADOR')downloadArchivedOralF111(res,res.evaluacion)"),'descarga solo a petición tras PDF oficial');
+pass(script.includes("estado==='BORRADOR'?'Nota oficial registrada y PDF archivado.")&&!script.includes('individualDownload.click()'),'primer cierre archiva sin descargar');
 pass(script.includes('r50RefreshAdminF111();r50RefreshTeacherF111();const cerrado='),'actualiza control en cada ficha');
 pass(script.includes("'B1-LM69-C2-0526'"),'solo grupo auditado R50');
 pass(script.includes("String(state.panel?.nivel)==='B2'"),'solo nivel B2');

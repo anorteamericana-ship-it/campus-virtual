@@ -9,7 +9,9 @@ includes("finalizeSaved.textContent=status==='PDF_GENERADO'||status==='CERRADO'?
 includes("const j=await api('oralSaveDraft',payload)",'persistencia individual');
 includes("cierreDocenteOriginal?'r50CerrarOralConciliado':'oralFinalizarBorradorHistoricoR47'",'confirmación servidor: ruta ordinaria o R52 guardada');
 includes("const res=await api('oralGeneratePdf',ident)",'PDF institucional existente');
-includes('if(individualDownload)individualDownload.click()', 'descarga solamente tras PDF principal y respaldo');
+includes("if(estado!=='BORRADOR')downloadArchivedOralF111(res,res.evaluacion)", 'descarga explícita, no obligatoria al cerrar');
+assert.ok(!html.includes('id="pdf-modal"'),'sin modal PDF adicional');
+assert.ok(!script.includes('individualDownload.click()'),'sin descarga automática obligatoria');
 includes("if(state.dirty)return toast('Guardá primero", 'obliga guardar cambios antes de cierre');
 includes("state.reviewConflicts[String(student.codigo)]=true",'no duplicar nota');
 includes("if(st==='BORRADOR')return['draft','◷ Borrador guardado']", 'borrador nunca presentado como nota oficial');
@@ -25,4 +27,5 @@ assert.ok(html.includes('.student.draft{background:#fff6dc'),'borradores en amar
 const actions=html.match(/aria-label="Dos acciones del examen">([\s\S]*?)<\/div>/)?.[1];
 assert.ok(actions,'barra acciones');
 assert.ok(actions.includes('id="btn-draft"')&&actions.includes('id="btn-finalize-saved"'));
-console.log('F111_TWO_BUTTONS_E1_PASS checks=22 academic_writes=0');
+console.log('F111_TWO_BUTTONS_E1_PASS: descarga opcional, academic_writes=0');
+require('./qa_f111_oral_single_close_pdf.cjs');
