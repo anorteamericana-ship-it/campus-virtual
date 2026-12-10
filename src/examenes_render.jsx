@@ -170,12 +170,13 @@ function Section({ sec, exam, answers, onAnswer, ro, mode, showKey, review, onOp
 // ── Media de listening: iframe de YouTube o fallback ──────────────────────
 function F111OriginalListeningPlayer({exam}){
   const id=exam.exam_id||exam.id,provided=exam.original_listening||null;
-  const [local,setLocal]=React.useState(null),[busy,setBusy]=React.useState(false),[err,setErr]=React.useState(''),[url,setUrl]=React.useState('');
-  const data=provided||(local?.exam_id===id?local:null);
-  React.useEffect(()=>{if(!data||data.exam_id!==id)return;let u='';try{const bytes=Uint8Array.from(atob(data.base64),c=>c.charCodeAt(0));u=URL.createObjectURL(new Blob([bytes],{type:'audio/mpeg'}));setUrl(u);}catch(_){setErr('No se pudo preparar el audio.');}return()=>{if(u)URL.revokeObjectURL(u);setUrl('');};},[data,id]);
-  const load=async()=>{if(busy)return;setBusy(true);setErr('');try{setLocal(await f111FetchOriginalListening(id,null));}catch(_){setErr('El audio original no está disponible para esta sesión.');}finally{setBusy(false);}};
+  const [local,setLocal]=React.useState(null),[busy,setBusy]=React.useState(false),[err,setErr]=React.useState(''),[url,setUrl]=React.useState(''),[retry,setRetry]=React.useState(0);
   const student=String(getCampusParentSession()?.rol||'').toLowerCase()==='student';
-  return <div style={{padding:12,maxWidth:600}}><strong>Audio original · Secciones A y B</strong><p style={{fontSize:12}}>Escuchá la pista completa y seguí las indicaciones de cada sección.</p>{url?<audio controls controlsList="nodownload" preload="metadata" src={url} style={{width:'100%'}}/>:!student?<button type="button" className="btn-primary" disabled={busy} onClick={load}>{busy?'Cargando audio…':'Cargar audio original'}</button>:<span>Audio original no disponible.</span>}{err&&<p role="alert">{err}</p>}</div>;
+  const data=provided||(local?.exam_id===id?local:null);
+  React.useEffect(()=>{if(student||provided||local?.exam_id===id)return;let active=true;setBusy(true);setErr('');f111FetchOriginalListening(id,null).then(x=>{if(active)setLocal(x);}).catch(()=>{if(active)setErr('No se pudo cargar el audio original.');}).finally(()=>{if(active)setBusy(false);});return()=>{active=false;};},[id,provided,retry,student]);
+  React.useEffect(()=>{if(!data||data.exam_id!==id)return;let u='';try{const bytes=Uint8Array.from(atob(data.base64),c=>c.charCodeAt(0));u=URL.createObjectURL(new Blob([bytes],{type:'audio/mpeg'}));setUrl(u);setErr('');}catch(_){setErr('No se pudo preparar el audio.');}return()=>{if(u)URL.revokeObjectURL(u);setUrl('');};},[data,id,retry]);
+  const reload=()=>{setErr('');setUrl('');if(!provided)setLocal(null);setRetry(v=>v+1);};
+  return <div style={{padding:12,maxWidth:600}}><strong>Audio original · Secciones A y B</strong><p style={{fontSize:12}}>Escuchá la pista completa y seguí las indicaciones de cada sección.</p>{url&&!err?<audio controls controlsList="nodownload" preload="metadata" src={url} onError={()=>setErr('No se pudo reproducir el audio original.')} style={{width:'100%'}}/>:err?<><p role="alert">{err}</p><button type="button" className="btn-primary" onClick={reload}>Reintentar audio</button></>:<span role="status">{student&&!provided?'Audio original no disponible.':'Cargando audio original…'}</span>}</div>;
 }
 function ListeningMedia({ exam, sec, showKey, onOpenScript }) {
   const id = exam.videos ? exam.videos['listening_' + sec.listening] : null;

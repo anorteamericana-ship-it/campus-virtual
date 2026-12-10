@@ -80,7 +80,7 @@ function acceptBank(reply){
  $('pill').textContent=live?'CUESTIONARIO DIGITAL':review?'REVISIÓN DOCENTE':'VISTA PREVIA SIN ENTREGA';
 }
 const answers=Object.create(null);
-let active=0,finished=false,busy=false,uncertain=false,dirty=false,saveTimer=null,token='',audioUrl='',audioLoading=false;
+let active=0,finished=false,busy=false,uncertain=false,dirty=false,saveTimer=null,token='',audioUrl='',audioLoading=false,audioError=false;
 const context={cod_grupo:group,nivel:level,leccion:lesson};
 function sessionToken(){try{if(window.parent!==window&&typeof window.parent.getSessionToken==='function')return String(window.parent.getSessionToken()||'')}catch(_){}
  try{return String(JSON.parse(sessionStorage.getItem('an_usuario')||'{}').token||'')}catch(_){return ''}}
@@ -178,7 +178,7 @@ function makeQuestion(s,q){
 }
 async function loadAudio(){
  if(audioLoading||audioUrl||(!live&&!teacher)||!token)return;
- audioLoading=true;
+ audioLoading=true;audioError=false;if(active===0&&sections.length)render();
  try{
   const r=await api('qzProgressAudio');
   if(r.quiz_id!==quizId||r.mime!=='audio/mpeg'||typeof r.audio_base64!=='string')throw Error('Pista no corresponde al Quiz');
@@ -190,8 +190,8 @@ async function loadAudio(){
   audioUrl=URL.createObjectURL(new Blob([bytes],{type:'audio/mpeg'}));
   progress();
   if(active===0)render();
- }catch(e){message('Listening original no disponible: '+String(e.message||e)+'. La entrega queda bloqueada hasta recuperar la pista.');progress()}
- finally{audioLoading=false}
+ }catch(e){audioError=true;message('Listening original no disponible. Reintentá la carga.');progress()}
+ finally{audioLoading=false;if(active===0&&sections.length)render()}
 }
 function render(){
  const p=$('questions'),s=sections[active];p.replaceChildren();
@@ -199,11 +199,10 @@ function render(){
  if(s.reading){const reading=create('div',s.reading);reading.className='reading';p.append(reading)}
  if(active===0){
   const audio=create('div');audio.className='media';audio.append(create('strong','♪ Listening original · Quiz '+data.quiz));
-  if(audioUrl){const player=create('audio');player.controls=true;player.preload='metadata';player.src=audioUrl;audio.append(player)}
+  if(audioUrl){const player=create('audio');player.controls=true;player.preload='metadata';player.src=audioUrl;player.onerror=()=>{if(audioUrl)URL.revokeObjectURL(audioUrl);audioUrl='';audioError=true;progress();render();};audio.append(player)}
   else{
-   const button=create('button','Cargar audio autenticado');button.type='button';button.disabled=!token||(!live&&!teacher);
-   button.onclick=()=>void loadAudio();audio.append(button);
-   audio.append(create('p',preview&&!teacher?'En vista previa sin sesión no se descarga audio protegido.':'Requiere sesión autorizada.','help'));
+   if(audioError){const button=create('button','Reintentar audio');button.type='button';button.disabled=!token||(!live&&!teacher)||audioLoading;button.onclick=()=>void loadAudio();audio.append(button);}
+   else audio.append(create('p',token&&(live||teacher)?'Cargando audio original…':'El audio requiere una sesión autorizada.','help'));
   }p.append(audio);
  }
  s.items.forEach(q=>p.append(makeQuestion(s,q)));
@@ -266,7 +265,7 @@ async function start(){
  }
  if(preview){$('save').hidden=true;$('submit').hidden=true;
   message('Vista previa docente / editorial · No crea intentos ni notas. '+(!token?'Audio protegido requiere iniciar sesión.':''));
-  render();return;}
+  render();if(teacher&&token)void loadAudio();return;}
  if(!live){finished=true;message('Abrí la evaluación desde Evaluaciones en el Campus.');render();return;}
  try{
   if(!token||!group)throw Error('Sesión estudiantil y grupo requeridos.');
