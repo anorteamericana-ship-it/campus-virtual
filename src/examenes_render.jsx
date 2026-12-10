@@ -15,6 +15,7 @@ function exNorm(s) {
 // verdict: 'ok' (auto correcta) | 'bad' (auto incorrecta) | 'review' (requiere
 // revisión docente) | 'empty' (sin responder)
 function evalQuestion(section, q, val) {
+  if(section.type==='error-correction'&&val&&typeof val==='object'&&!Array.isArray(val))return {verdict:'review',key:exKeyText(section,q)};
   const has = val != null && String(val).trim() !== '';
   if (q.manualRequired || q.correct === undefined || q.correct === null) return { verdict:'review', key:exKeyText(section,q) };
   if (!has) return { verdict:'empty', key: exKeyText(section, q) };
@@ -90,6 +91,7 @@ function ExamShell({ exam, answers={}, onAnswer, mode='student', showKey=false,
                      shell='premium', density='comfy', review, meta={}, plan='ambos', onOpenScript, onOpenVideo }) {
   const tema = NIVEL_TEMA[exam.nivel];
   const ro = mode !== 'student';
+  const en=mode==='student'&&exam.item_schema_version==='F111_WRITTEN_V2';
   const rootStyle = { '--lvl':tema.color, '--lvl-ink':tema.ink, '--lvl-soft':tema.soft };
   return (
     <div className={`ex-shell exh-${shell} dens-${density} mode-${mode}${showKey?' show-key':''}`} style={rootStyle}>
@@ -104,7 +106,7 @@ function ExamShell({ exam, answers={}, onAnswer, mode='student', showKey=false,
           <div className="exh-kicker">{tema.nombre.toUpperCase()}</div>
           <h1 className="exh-title">{exam.titulo}</h1>
           <div className="exh-sub">{exam.subtitulo}</div>
-          <div className="exh-official">Documento oficial de evaluación · Campus Virtual</div>
+          <div className="exh-official">{en?"Official assessment document - Virtual Campus":"Documento oficial de evaluación · Campus Virtual"}</div>
           {mode!=='review' && exam.ponderacion_por_plan && (
             <div className="exh-pond">{window.ponderacionTexto(exam.ponderacion_por_plan, plan)}</div>
           )}
@@ -114,15 +116,15 @@ function ExamShell({ exam, answers={}, onAnswer, mode='student', showKey=false,
         <div className="exh-side">
           <span className="exh-lvlbadge">{tema.code}</span>
           <span className="exh-points">{exam.puntos_totales} pts</span>
-          <span className={`exh-opt opt-${meta.opcion||'A'}`}>Opción {meta.opcion||'A'}</span>
+          <span className={`exh-opt opt-${meta.opcion||'A'}`}>{en?"Version":"Opción"} {meta.opcion||'A'}</span>
         </div>
       </header>
 
       {/* META BAR */}
       <div className="exm">
-        <div className="exm-f"><span className="exm-l">Estudiante</span><span className="exm-v">{meta.nombre || '—'}</span></div>
-        <div className="exm-f"><span className="exm-l">Fecha</span><span className="exm-v">{meta.fecha || '—'}</span></div>
-        <div className="exm-f"><span className="exm-l">Grupo</span><span className="exm-v">{meta.grupo || '—'}</span></div>
+        <div className="exm-f"><span className="exm-l">{en?"Student":"Estudiante"}</span><span className="exm-v">{meta.nombre || '—'}</span></div>
+        <div className="exm-f"><span className="exm-l">{en?"Date":"Fecha"}</span><span className="exm-v">{meta.fecha || '—'}</span></div>
+        <div className="exm-f"><span className="exm-l">{en?"Group":"Grupo"}</span><span className="exm-v">{meta.grupo || '—'}</span></div>
         <div className="exm-spacer" />
         <div className="exm-total">{meta.scoreLabel || `— / ${exam.puntos_totales}`}</div>
       </div>
@@ -149,7 +151,7 @@ function Section({ sec, exam, answers, onAnswer, ro, mode, showKey, review, onOp
         <div className="exs-info">
           <div className="exs-instr">{sec.instruction}</div>
           <div className="exs-meta">
-            <span className="exs-pts">{sec.points} {sec.points===1?'punto':'puntos'}</span>
+            <span className="exs-pts">{sec.points} {mode==='student'&&exam.item_schema_version==='F111_WRITTEN_V2'?(sec.points===1?'point':'points'):(sec.points===1?'punto':'puntos')}</span>
             {sec.per && <span className="exs-per">· {sec.per}</span>}
             {sec.needsReview && showKey && <span className="exs-rev">requiere revisión</span>}
           </div>
@@ -162,7 +164,7 @@ function Section({ sec, exam, answers, onAnswer, ro, mode, showKey, review, onOp
         <ListeningMedia exam={exam} sec={sec} showKey={showKey} onOpenScript={onOpenScript} />
       )}
 
-      <SectionBody sec={exam.dialogBlankLegacy?{...sec,dialogBlankLegacy:true}:sec} answers={answers} onAnswer={onAnswer} ro={ro} mode={mode} showKey={showKey} review={review} />
+      <SectionBody sec={exam.item_schema_version==='F111_WRITTEN_V2'?{...sec,item_schema_version:exam.item_schema_version}:exam.dialogBlankLegacy?{...sec,dialogBlankLegacy:true}:sec} answers={answers} onAnswer={onAnswer} ro={ro} mode={mode} showKey={showKey} review={review} />
     </section>
   );
 }
@@ -176,7 +178,7 @@ function F111OriginalListeningPlayer({exam}){
   React.useEffect(()=>{if(student||provided||local?.exam_id===id)return;let active=true;setBusy(true);setErr('');f111FetchOriginalListening(id,null).then(x=>{if(active)setLocal(x);}).catch(()=>{if(active)setErr('No se pudo cargar el audio original.');}).finally(()=>{if(active)setBusy(false);});return()=>{active=false;};},[id,provided,retry,student]);
   React.useEffect(()=>{if(!data||data.exam_id!==id)return;let u='';try{const bytes=Uint8Array.from(atob(data.base64),c=>c.charCodeAt(0));u=URL.createObjectURL(new Blob([bytes],{type:'audio/mpeg'}));setUrl(u);setErr('');}catch(_){setErr('No se pudo preparar el audio.');}return()=>{if(u)URL.revokeObjectURL(u);setUrl('');};},[data,id,retry]);
   const reload=()=>{setErr('');setUrl('');if(!provided)setLocal(null);setRetry(v=>v+1);};
-  return <div style={{padding:12,maxWidth:600}}><strong>Audio original · Secciones A y B</strong><p style={{fontSize:12}}>Escuchá la pista completa y seguí las indicaciones de cada sección.</p>{url&&!err?<audio controls controlsList="nodownload" preload="metadata" src={url} onError={()=>setErr('No se pudo reproducir el audio original.')} style={{width:'100%'}}/>:err?<><p role="alert">{err}</p><button type="button" className="btn-primary" onClick={reload}>Reintentar audio</button></>:<span role="status">{student&&!provided?'Audio original no disponible.':'Cargando audio original…'}</span>}</div>;
+  return <div style={{padding:12,maxWidth:600}}><strong>{exam.item_schema_version==="F111_WRITTEN_V2"?"Original audio - Sections A and B":"Audio original · Secciones A y B"}</strong><p style={{fontSize:12}}>{exam.item_schema_version==="F111_WRITTEN_V2"?"Listen to the whole track and follow the instructions for each section.":"Escuchá la pista completa y seguí las indicaciones de cada sección."}</p>{url&&!err?<audio controls controlsList="nodownload" preload="metadata" src={url} onError={()=>setErr('No se pudo reproducir el audio original.')} style={{width:'100%'}}/>:err?<><p role="alert">{err}</p><button type="button" className="btn-primary" onClick={reload}>Reintentar audio</button></>:<span role="status">{student&&!provided?'Audio original no disponible.':'Cargando audio original…'}</span>}</div>;
 }
 function ListeningMedia({ exam, sec, showKey, onOpenScript }) {
   const id = exam.videos ? exam.videos['listening_' + sec.listening] : null;
@@ -199,6 +201,14 @@ function ListeningMedia({ exam, sec, showKey, onOpenScript }) {
 
 // ── Cuerpo por tipo ──────────────────────────────────────────────────────
 function SectionBody({ sec, answers, onAnswer, ro, mode, showKey, review }) {
+  const p={sec,answers,onAnswer,ro,mode,showKey,review};
+  if(f111WrittenV2(sec)){
+    if(sec.dialogue_lines)return <F111V2Dialogue {...p}/>;
+    if(sec.type==='error-correction')return <div>{sec.questions.map(q=><F111V2Error key={q.id} q={q} {...p}/>)}</div>;
+    if(sec.type==='matching')return <F111V2Matching {...p}/>;
+    if(sec.type==='arrange')return <F111V2Arrange {...p}/>;
+    if(sec.v2_word_bank)return <F111V2WordBank {...p}/>;
+  }
   switch (sec.type) {
     case 'listening-mc':
     case 'mc-inline':
@@ -242,7 +252,7 @@ function ReviewBar({ id, section, q, val, review }) {
   const mark=review.marks[id],state=reviewDisplayState(ev,mark);
   const cur=mark==null?(ev.verdict==='review'?null:ev.verdict==='ok'?1:0):Number(mark);
   const label=state==='ok'?'Correcta':state==='bad'?(ev.verdict==='empty'&&mark==null?'Sin respuesta':'Incorrecta'):state==='partial'?'Parcial':'Revisar';
-  const raw=Array.isArray(val)?val.join(' / '):String(val??'');
+  const raw=Array.isArray(val)?val.join(' / '):val&&typeof val==='object'&&'word_index' in val?'Word '+(Number.isInteger(val.word_index)?val.word_index+1:'?')+': '+String(val.correction||''):String(val??'');
   const shown=q.opts?.find(o=>String(o[0])===raw)?.[1]||raw;
   const evidenceText=review.evidence?.[id]?.key_text;
   const expected=evidenceText||(ev.key==null||ev.key===''?'Sin clave':String(ev.key));
@@ -472,10 +482,10 @@ function ReadingTF({ sec, answers, onAnswer, ro, mode, showKey, review }) {
   const paragraphs = Array.isArray(sec.passage) ? sec.passage : (Array.isArray(sec.paragraphs) ? sec.paragraphs : []);
   return (
     <div>
-      <article className="expass">
+      {f111WrittenV2(sec)?<F111V2Reading sec={sec} title={passageTitle} paragraphs={paragraphs}/>:<article className="expass">
         <h3 className="expass-title">{passageTitle}</h3>
         {paragraphs.map((p, i) => <p key={i}>{p}</p>)}
-      </article>
+      </article>}
       <div className="exq-rows">
         {sec.questions.map(q => {
           const val = answers[q.id];
@@ -522,7 +532,7 @@ function VerbFill({ sec, q, answers, onAnswer, ro, mode, showKey, review }) {
 
 // ── Dialog verb (A/B response) ────────────────────────────────────────────
 // Each numbered item retains its point and id. Multiple slots store an ordered array.
-function dialogBlankCount(q){return [q.a,q.b].reduce((n,text)=>n+(String(text||'').match(/____/g)||[]).length,0);}
+function dialogBlankCount(q){if(Number.isInteger(q.blank_count)&&q.blank_count>0)return q.blank_count;return [q.a,q.b].reduce((n,text)=>n+(String(text||'').match(/____/g)||[]).length,0);}
 function dialogBlankValues(raw,count){
   if(Array.isArray(raw))return Array.from({length:count},(_,i)=>String(raw[i]??''));
   const text=String(raw??'');
@@ -688,3 +698,49 @@ function exInCls(section, q, val, showKey, review) {
 Object.assign(window, {
   ExamShell, evalQuestion, examQuestions, getMatchVal, exNorm, exKeyText,
 });
+
+
+/* F111_WRITTEN_V2: new items, not a migration of old attempts. */
+function f111WrittenV2(sec){return sec?.item_schema_version==='F111_WRITTEN_V2';}
+function F111V2Dialogue({sec,answers,onAnswer,ro,mode,review}){
+  const byId=Object.fromEntries(sec.questions.map(q=>[q.id,q]));
+  return <div className="f111-dialogue">{sec.dialogue_lines.map((line,i)=><div key={i} className="f111-dialogue-line">{line.map((part,j)=>{
+    if(typeof part==='string')return <React.Fragment key={j}>{part}</React.Fragment>;
+    const q=byId[part.id],values=dialogBlankValues(answers[q.id],q.blank_count);
+    return <span className="f111-gap" key={j} data-question-id={q.id}>{part.part===0&&<small>({q.id.slice(1)})</small>}<input aria-label={q.id+' blank '+(part.part+1)} value={values[part.part]||''} disabled={ro} onChange={e=>{const next=values.slice();next[part.part]=e.target.value;onAnswer?.(q.id,q.blank_count===1?next[0]:next);}}/></span>;
+  })}</div>)}{mode==='review'&&sec.questions.map(q=><ReviewBar key={q.id} id={q.id} section={sec} q={q} val={answers[q.id]} review={review}/>)}</div>;
+}
+function F111V2Error({sec,q,answers,onAnswer,ro,mode,showKey,review}){
+  const raw=answers[q.id],v=raw&&typeof raw==='object'&&!Array.isArray(raw)?raw:{word_index:null,correction:''};
+  const change=next=>onAnswer?.(q.id,{word_index:v.word_index??null,correction:v.correction||'',...next});
+  return <div className="f111-item" data-question-id={q.id}><b>{q.id.slice(1)}. </b><div className="f111-token-line">{q.tokens.map((t,i)=>Number.isInteger(t.word_index)?<button key={i} type="button" className={'f111-token'+(v.word_index===t.word_index?' f111-token-selected':'')+(showKey&&q.incorrect_index===t.word_index?' f111-token-key':'')} aria-pressed={v.word_index===t.word_index} aria-label={'Word '+(t.word_index+1)+': '+t.text} disabled={ro} onClick={()=>change({word_index:v.word_index===t.word_index?null:t.word_index})}>{t.text}</button>:<React.Fragment key={i}>{t.text}</React.Fragment>)}</div><label className="f111-correction">Correct word(s)<input value={v.correction||''} disabled={ro} onChange={e=>change({correction:e.target.value})}/></label>{mode==='review'&&<ReviewBar id={q.id} section={sec} q={q} val={raw} review={review}/>}</div>;
+}
+function F111V2Matching({sec,answers,onAnswer,ro,mode,showKey,review}){
+  const [focus,setFocus]=React.useState(null),bucket=answers[sec.letter]||{};
+  const set=(n,v)=>onAnswer?.(sec.letter,{...bucket,[n]:bucket[n]===v?'':v});
+  const used=(v,n)=>sec.left.some(r=>r.n!==n&&bucket[r.n]===v);
+  const label=v=>sec.right.find(r=>r.l===v)?.text||v;
+  const mark=row=><ReviewBar id={sec.letter+row.n} section={sec} q={{id:sec.letter+row.n,correct:sec.answers?.[row.n]}} val={bucket[row.n]} review={review}/>;
+  if(sec.v2_phrase_bank)return <div className="f111-bank">{sec.left.map(row=><div key={row.n} className="f111-dialogue-line" data-question-id={sec.letter+row.n}><b>{row.n}. </b>{row.text}<div>B: <button type="button" className="f111-slot" aria-pressed={focus===row.n} disabled={ro} onClick={()=>setFocus(row.n)}>{bucket[row.n]?label(bucket[row.n]):'Select a sentence'}</button>{!ro&&bucket[row.n]&&<button type="button" onClick={()=>set(row.n,bucket[row.n])}>Clear</button>}</div>{mode==='review'&&mark(row)}</div>)}<div className="f111-bank-options">{sec.right.map(r=><button key={r.l} type="button" disabled={ro||focus==null||used(r.l,focus)} onClick={()=>set(focus,r.l)}>{r.text}</button>)}</div></div>;
+  return <div className="f111-match"><div>{sec.left.map(row=><div className="f111-match-row" key={row.n} data-question-id={sec.letter+row.n}><div>{row.n}. {row.text}</div><div className="f111-letter-options">{sec.right.map(r=><button key={r.l} type="button" disabled={ro||used(r.l,row.n)} aria-pressed={bucket[row.n]===r.l} onClick={()=>set(row.n,r.l)}>{r.l}</button>)}</div>{showKey&&sec.answers?.[row.n]&&<small>{sec.answers[row.n]}</small>}{mode==='review'&&mark(row)}</div>)}</div><div className="f111-match-options">{sec.right.map(r=><div key={r.l}><b>{r.l}.</b> {r.text}</div>)}</div></div>;
+}
+function F111V2WordBank({sec,answers,onAnswer,ro,mode,review}){
+  const [focus,setFocus]=React.useState(null),values=sec.box||[];
+  const used=w=>sec.blanks.filter(b=>b.id!==focus&&answers[b.id]===w).length>=values.filter(x=>x===w).length;
+  return <div className="f111-bank"><div className="f111-bank-text">{sec.template.map((node,i)=>typeof node==='string'?<React.Fragment key={i}>{node}</React.Fragment>:<span key={i} className="f111-gap" data-question-id={node.b}><small>({node.b.slice(1)})</small><button type="button" className="f111-slot" aria-pressed={focus===node.b} disabled={ro} onClick={()=>setFocus(node.b)}>{answers[node.b]||'____'}</button>{!ro&&answers[node.b]&&<button type="button" aria-label={'Clear '+node.b} onClick={()=>onAnswer?.(node.b,'')}>Clear</button>}</span>)}</div><div className="f111-bank-options">{values.map((w,i)=><button key={i} type="button" disabled={ro||!focus||used(w)} onClick={()=>onAnswer?.(focus,w)}>{w}</button>)}</div>{mode==='review'&&sec.blanks.map(q=><ReviewBar key={q.id} id={q.id} section={sec} q={q} val={answers[q.id]} review={review}/>)}</div>;
+}
+function f111V2Tiles(prompt){return String(prompt||'').split(/\s*\/\s*/).map(s=>s.trim()).filter(Boolean);}
+function f111V2TileOrder(tiles,value,punctuation){
+  let target=String(value||'').trim();if(punctuation&&target.endsWith(punctuation))target=target.slice(0,-punctuation.length).trim();
+  const solve=(text,used)=>{if(!text)return used;for(let i=0;i<tiles.length;i++){if(used.includes(i))continue;const t=tiles[i];if(text!==t&&!text.startsWith(t+' '))continue;const next=solve(text.slice(t.length).trim(),[...used,i]);if(next)return next;}return null;};return solve(target,[]);
+}
+function F111V2Arrange({sec,answers,onAnswer,ro,mode,review}){
+  return <div>{sec.questions.map(q=>{const tiles=f111V2Tiles(q.prompt),raw=answers[q.id]||'',punctuation=q.final_punctuation||'',order=f111V2TileOrder(tiles,raw,punctuation);
+    const write=next=>onAnswer?.(q.id,next.map(i=>tiles[i]).join(' ')+(next.length===tiles.length?punctuation:''));
+    return <div className="f111-item" key={q.id} data-question-id={q.id}><b>{q.id.slice(1)}.</b>{order===null?<div>{raw}{!ro&&<button type="button" onClick={()=>write([])}>Reset</button>}</div>:<><div className="f111-tiles-answer">{order.map(i=><button key={i} type="button" disabled={ro} onClick={()=>write(order.filter(j=>i!==j))}>{tiles[i]}</button>)}{punctuation&&<span>{punctuation}</span>}</div><div className="f111-bank-options">{tiles.map((t,i)=><button key={i} type="button" disabled={ro||order.includes(i)} onClick={()=>write([...order,i])}>{t}</button>)}</div></>}{mode==='review'&&<ReviewBar id={q.id} section={sec} q={q} val={raw} review={review}/>}</div>;
+  })}</div>;
+}
+function F111V2Reading({sec,title,paragraphs}){
+  const [size,setSize]=React.useState(19);
+  return <article className="f111-reading" style={{fontSize:size}}><div className="f111-reading-tools"><button type="button" disabled={size<=17} onClick={()=>setSize(s=>s-1)}>A-</button><button type="button" disabled={size>=25} onClick={()=>setSize(s=>s+1)}>A+</button></div><h3>{title}</h3>{sec.reading_photo&&<img src={sec.reading_photo} alt="" loading="lazy"/>}{paragraphs.map((p,i)=><p key={i}>{p}</p>)}</article>;
+}

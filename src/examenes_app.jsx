@@ -295,7 +295,7 @@ function StudentLiveStatusCard({ title, badge='Examen no disponible', children, 
 const F111_EX04_FORBIDDEN_PUBLIC_KEYS = new Set([
   'correct','accepted','answer','answers','answerkey','answerkeys','key',
   'audioscript','transcript','solution','solutions','markscheme',
-  'privatekey','secret','gradingkey','teacherkey','correctanswer'
+  'privatekey','secret','gradingkey','teacherkey','correctanswer','u','htmlkey','incorrectindex','privatepositions','expectedwordindex'
 ]);
 function f111ExamPublicContractSafe(publicExam, activation) {
   if (!publicExam || typeof publicExam !== 'object' || Array.isArray(publicExam)) return false;
@@ -304,6 +304,8 @@ function f111ExamPublicContractSafe(publicExam, activation) {
   if (!id || !payloadId || payloadId !== id) return false;
   if (publicExam.id && publicExam.exam_id && String(publicExam.id).trim().toUpperCase() !== String(publicExam.exam_id).trim().toUpperCase()) return false;
   if (publicExam.payload_scope !== 'student_public_no_keys' || publicExam.public_payload_version !== 'V10H') return false;
+  const contentVersion=publicExam.item_schema_version||'', pinnedVersion=activation?.CONTENT_VERSION||'';
+  if((contentVersion||pinnedVersion)&&(contentVersion!=='F111_WRITTEN_V2'||pinnedVersion!==contentVersion))return false;
   if (!Array.isArray(publicExam.sections) || !publicExam.sections.length) return false;
   const visited = new WeakSet();
   const scan = value => {

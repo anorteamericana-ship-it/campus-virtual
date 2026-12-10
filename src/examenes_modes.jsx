@@ -307,7 +307,9 @@ function StudentMode({ shell, density, nivel='I2', test='TEST1', opcion, plan, e
       const value = getMatchVal(answers, q.n, section.letter);
       return value == null || String(value).trim() === '';
     }
-    if(section.type==='dialog-verb'&&!exam.dialogBlankLegacy)return !dialogBlankComplete(answers[q.id],q);
+    if(exam.item_schema_version==='F111_WRITTEN_V2'&&section.type==='arrange'){const tiles=f111V2Tiles(q.prompt),order=f111V2TileOrder(tiles,answers[q.id],q.final_punctuation||'');return !order||order.length!==tiles.length;}
+    if(exam.item_schema_version==='F111_WRITTEN_V2'&&section.type==='error-correction'){const v=answers[q.id];return !v||!Number.isInteger(v.word_index)||v.word_index<0||typeof v.correction!=='string'||!v.correction.trim();}
+    if(section.type==='dialog-verb'&&(!exam.dialogBlankLegacy||exam.item_schema_version==='F111_WRITTEN_V2'))return !dialogBlankComplete(answers[q.id],q);
     return answers[q.id] == null || String(answers[q.id]).trim() === '';
   }), [all, answers]);
   const missingIds = useMemo(() => missingQuestions.map(({ q, kind, section }) =>
@@ -661,7 +663,7 @@ function TeacherWrittenBackendReviewF940({ row, onBack, onDone }) {
 
   useEffect(() => { load(); }, [load]);
 
-  const exam = attempt ? (privateReview?.exam || (window.EXAMS || {})[attempt.EXAM_ID] || null) : null;
+  const exam = attempt ? (privateReview?.exam || null) : null; // never substitute a newer public model for a historical review
   const hasPrivateModel=!!privateReview;
   const answers = useMemo(() => {
     if (!attempt) return {};
