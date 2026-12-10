@@ -319,7 +319,7 @@ function ParaFill({ sec, answers, onAnswer, ro, mode, showKey, review }) {
   return (
     <div>
       {sec.box && <div className="exbox-words">{sec.box.map(w => <span key={w}>{w}</span>)}</div>}
-      <div className="expara">
+      <div className={sec.v2_dialogue_layout?"expara f111-dialogue-layout":"expara"}>
         {sec.template.map((node, i) => {
           if (typeof node === 'string') return <span key={i}>{node}</span>;
           const b = byId[node.b]; const val = answers[b.id] || '';
@@ -345,7 +345,7 @@ function ParaChoice({ sec, answers, onAnswer, ro, mode, showKey, review }) {
   const byId = {}; sec.blanks.forEach(b => byId[b.id] = b);
   return (
     <div>
-      <div className="expara">
+      <div className={sec.v2_dialogue_layout?"expara f111-dialogue-layout":"expara"}>
         {sec.template.map((node, i) => {
           if (typeof node === 'string') return <span key={i}>{node}</span>;
           const b = byId[node.b]; const val = answers[b.id] || '';
@@ -726,9 +726,9 @@ function F111V2Matching({sec,answers,onAnswer,ro,mode,showKey,review}){
   return <div className="f111-match"><div>{sec.left.map(row=><div className="f111-match-row" key={row.n} data-question-id={sec.letter+row.n}><div>{row.n}. {row.text}</div><div className="f111-letter-options">{sec.right.map(r=><button key={r.l} type="button" disabled={ro||used(r.l,row.n)} aria-pressed={bucket[row.n]===r.l} onClick={()=>set(row.n,r.l)}>{r.l}</button>)}</div>{showKey&&sec.answers?.[row.n]&&<small>{sec.answers[row.n]}</small>}{mode==='review'&&mark(row)}</div>)}</div><div className="f111-match-options">{sec.right.map(r=><div key={r.l}><b>{r.l}.</b> {r.text}</div>)}</div></div>;
 }
 function F111V2WordBank({sec,answers,onAnswer,ro,mode,review}){
-  const [focus,setFocus]=React.useState(null),values=sec.box||[];
+  const [focus,setFocus]=React.useState(null),values=sec.box||[],slots=React.useRef({});
   const used=w=>sec.blanks.filter(b=>b.id!==focus&&answers[b.id]===w).length>=values.filter(x=>x===w).length;
-  return <div className="f111-bank"><div className="f111-bank-text">{sec.template.map((node,i)=>typeof node==='string'?<React.Fragment key={i}>{node}</React.Fragment>:<span key={i} className="f111-gap" data-question-id={node.b}><small>({node.b.slice(1)})</small><button type="button" className="f111-slot" aria-pressed={focus===node.b} disabled={ro} onClick={()=>setFocus(node.b)}>{answers[node.b]||'____'}</button>{!ro&&answers[node.b]&&<button type="button" aria-label={'Clear '+node.b} onClick={()=>onAnswer?.(node.b,'')}>Clear</button>}</span>)}</div><div className="f111-bank-options">{values.map((w,i)=><button key={i} type="button" disabled={ro||!focus||used(w)} onClick={()=>onAnswer?.(focus,w)}>{w}</button>)}</div>{mode==='review'&&sec.blanks.map(q=><ReviewBar key={q.id} id={q.id} section={sec} q={q} val={answers[q.id]} review={review}/>)}</div>;
+  return <div className="f111-bank"><div className={"f111-bank-text"+(sec.v2_dialogue_layout?" f111-dialogue-layout":"")}>{sec.template.map((node,i)=>typeof node==='string'?<React.Fragment key={i}>{node}</React.Fragment>:<span key={i} className="f111-gap" data-question-id={node.b}><small>({node.b.slice(1)})</small><button type="button" className="f111-slot" ref={el=>{slots.current[node.b]=el;}} aria-pressed={focus===node.b} disabled={ro} onClick={()=>setFocus(node.b)}>{answers[node.b]||'____'}</button>{!ro&&answers[node.b]&&<button type="button" aria-label={'Clear '+node.b} onClick={()=>onAnswer?.(node.b,'')}>Clear</button>}</span>)}</div><div className="f111-bank-options">{values.map((w,i)=><button key={i} type="button" disabled={ro||!focus||used(w)} onClick={()=>{onAnswer?.(focus,w);const blanks=sec.blanks;const i=blanks.findIndex(b=>b.id===focus);const next=[...blanks.slice(i+1),...blanks.slice(0,i)].find(b=>!answers[b.id]);setFocus(next?.id||null);if(next)slots.current[next.id]?.focus();}}>{w}</button>)}</div>{mode==='review'&&sec.blanks.map(q=><ReviewBar key={q.id} id={q.id} section={sec} q={q} val={answers[q.id]} review={review}/>)}</div>;
 }
 function f111V2Tiles(prompt){return String(prompt||'').split(/\s*\/\s*/).map(s=>s.trim()).filter(Boolean);}
 function f111V2TileOrder(tiles,value,punctuation){
@@ -743,5 +743,5 @@ function F111V2Arrange({sec,answers,onAnswer,ro,mode,review}){
 }
 function F111V2Reading({sec,title,paragraphs}){
   const [size,setSize]=React.useState(19);
-  return <article className="f111-reading" style={{fontSize:size}}><div className="f111-reading-tools"><button type="button" disabled={size<=17} onClick={()=>setSize(s=>s-1)}>A-</button><button type="button" disabled={size>=25} onClick={()=>setSize(s=>s+1)}>A+</button></div><h3>{title}</h3>{sec.reading_photo&&<img src={sec.reading_photo} alt="" loading="lazy"/>}{paragraphs.map((p,i)=><p key={i}>{p}</p>)}</article>;
+  return <article className="f111-reading" style={{fontSize:size}}><div className="f111-reading-tools"><button type="button" disabled={size<=17} onClick={()=>setSize(s=>s-1)}>A-</button><button type="button" disabled={size>=25} onClick={()=>setSize(s=>s+1)}>A+</button></div><h3>{title}</h3>{sec.reading_photo&&<img src={sec.reading_photo} alt={sec.reading_photo_alt||("Illustration for "+title)} loading="lazy"/>}{paragraphs.map((p,i)=><p key={i}>{p}</p>)}</article>;
 }

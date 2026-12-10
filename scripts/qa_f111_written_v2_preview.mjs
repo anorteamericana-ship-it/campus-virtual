@@ -32,7 +32,7 @@ for(const [id,m] of Object.entries(models)){
   if(s.type==='reading-tf')readings++;
  }
 }
-test(JSON.stringify([dialogs,errors,matching,phrases,words,arrange,readings])===JSON.stringify([6,56,12,2,8,6,12]),'counts');
+test(JSON.stringify([dialogs,errors,matching,phrases,words,arrange,readings])===JSON.stringify([10,56,12,2,8,6,12]),'counts');
 test(bundle===header+names.map(n=>'// ===== '+n+' =====\n\n'+read('src/'+n)+'\n').join(''),'bundle 6/6');
 const Babel=require(path.join(root,'vendor','babel.js'));
 Babel.transform(bundle,{presets:['react'],sourceType:'script'});checks++;
@@ -89,6 +89,20 @@ try{
    const size=(await send('Page.getLayoutMetrics')).cssContentSize;
    const shot=await send('Page.captureScreenshot',{format:'png',captureBeyondViewport:true,clip:{x:0,y:0,width,height:Math.ceil(size.height),scale:1}});
    const filename=id+'_'+width+'.png';fs.writeFileSync(path.join(out,filename),Buffer.from(shot.data,'base64'));
+   const targets=process.env.F111_QA_SECTION_TARGETS?JSON.parse(process.env.F111_QA_SECTION_TARGETS):{};
+   for(const letter of (targets[id]||[])){
+     const index=m.sections.findIndex(s=>s.letter===letter);assert.ok(index>=0,'target section');
+     const rect=await evaluate('(()=>{const e=document.querySelectorAll(".exs")['+index+'];const r=e.getBoundingClientRect();return {x:r.x+scrollX,y:r.y+scrollY,width:r.width,height:r.height};})()');
+     assert.ok(rect.width>0&&rect.height>0,'section visible');
+     const sectionShot=await send('Page.captureScreenshot',{format:'png',captureBeyondViewport:true,clip:{x:Math.max(0,Math.floor(rect.x)),y:Math.max(0,Math.floor(rect.y)),width:Math.ceil(rect.width),height:Math.ceil(rect.height),scale:1}});
+     fs.writeFileSync(path.join(out,id+'_'+letter+'_'+width+'.png'),Buffer.from(sectionShot.data,'base64'));
+     console.log('SECTION',id,letter,width);
+   }
+   if(process.env.F111_QA_FOCUS==='YES'&&id==='B1_WRITTEN_L18_TEST1_A'){
+     const focus=await evaluate('(()=>{const slot=document.querySelector("[data-question-id=F1] .f111-slot");slot.click();return true;})()');assert.ok(focus);await wait(100);
+     await evaluate('(()=>{const section=document.querySelector("[data-question-id=F1]").closest(".f111-bank");const choice=[...section.querySelectorAll(".f111-bank-options button")].find(b=>!b.disabled);choice.click();return true;})()');await wait(100);
+     const advanced=await evaluate('document.activeElement.closest("[data-question-id]")?.dataset.questionId==="F2"&&!!window.qaAnswers.F1');assert.ok(advanced,'word bank keyboard focus advances');console.log('WORD_BANK_FOCUS',width,'PASS');
+   }
    results.push({id,width,sections:dom.sections,overflow:dom.overflow,filename});
    console.log('CAPTURE',id,width,'overflow='+dom.overflow);
  }
