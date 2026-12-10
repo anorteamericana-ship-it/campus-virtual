@@ -209,7 +209,7 @@ async function examPostLive(fn, payload = {}) {
   if (!url) return { ok:false, error:'apps_script_url_no_disponible', mensaje:'No se encontró la URL del backend del campus.' };
   const token = examParentToken();
   const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
-  const timeoutMs = 25000;
+  const timeoutMs = fn==='examGetPublicExamPayload'&&payload.include_original_listening===true?90000:25000;
   const timeoutId = setTimeout(() => {
     try { if (controller) controller.abort(); } catch (_) {}
   }, timeoutMs);
@@ -348,8 +348,27 @@ async function f111FetchOriginalListening(id,activation){
   try{await new Promise((resolve,reject)=>{const player=new Audio(),timer=setTimeout(()=>finish(Error('audio_timeout')),12000);function finish(e){clearTimeout(timer);player.onloadedmetadata=null;player.onerror=null;player.removeAttribute('src');player.load();e?reject(e):resolve();}player.onloadedmetadata=()=>Number.isFinite(player.duration)&&player.duration>0?finish():finish(Error('audio_duracion_invalida'));player.onerror=()=>finish(Error('audio_decode'));player.preload='metadata';player.src=url;});}finally{URL.revokeObjectURL(url);}
   return meta;
 }
+async function r57OpenDirect(r,exact,code,auto,readAudio,start,readPanel){
+  if(!r||r.ok===false||r.assigned!==true)return {panel:r,model:null};
+  if(!r57ExactResponseSafe(r,exact,code)||r.availability?.source!=='F111_R57_B6'||r.availability?.reposicion_id!==exact.id||String(r.student?.codigo)!==String(code))throw Error('r57_exact_mismatch');
+  const a=r.current_attempt||null,status=String(a?.STATUS||'').toUpperCase();
+  if(a&&!['STARTED','SUBMITTED','REVIEWED'].includes(status))throw Error('r57_attempt_status');
+  let model=r.public_exam;
+  if(!['SUBMITTED','REVIEWED'].includes(status)){const original=await readAudio(r.activation.EXAM_ID,r.activation);model={...model,videos:{},original_listening:original};}
+  if(!auto||a)return {panel:r,model};
+  const began=await start(r.activation);
+  if(began?.ok!==true)throw Error(String(began?.error||'r57_inicio_no_confirmado'));
+  if(!r57ExactResponseSafe(began,exact,code,r.activation.ACTIVATION_ID)||!began.attempt_id||!began.started_at)throw Error('r57_inicio_no_conciliado');
+  // Re-read the authoritative attempt even after a concurrent start; never reset answers or time.
+  const confirmed=await readPanel();
+  if(!r57ExactResponseSafe(confirmed,exact,code,r.activation.ACTIVATION_ID)||confirmed.availability?.source!=='F111_R57_B6'||confirmed.availability?.reposicion_id!==exact.id||String(confirmed.student?.codigo)!==String(code)||confirmed.current_attempt?.ATTEMPT_ID!==began.attempt_id||!['STARTED','SUBMITTED','REVIEWED'].includes(String(confirmed.current_attempt?.STATUS||'').toUpperCase())||!confirmed.current_attempt?.STARTED_AT)throw Error('r57_intento_no_confirmado');
+  return {panel:confirmed,model:{...confirmed.public_exam,videos:{},original_listening:model.original_listening}};
+}
+function r57SafeDiagnostic(error){const s=String(error?.message||error?.error||error||'');return /^[a-z0-9_]{1,90}$/i.test(s)?s:'r57_error_no_clasificado';}
 function StudentLiveExamApp() {
   const exact=React.useMemo(()=>r57ReadExactRequest(window.location.search),[]);
+  const direct=React.useMemo(()=>new URLSearchParams(window.location.search).get('inicio')==='1',[]);
+  const opening=React.useRef(false);
   const [live, setLive] = React.useState(null);
   const [loading, setLoading] = React.useState(true);
   const [error, setError] = React.useState('');
@@ -358,18 +377,19 @@ function StudentLiveExamApp() {
   const [currentAttempt, setCurrentAttempt] = React.useState(null);
 
   const load = React.useCallback(() => {
-    setLoading(true); setError('');setPublicExam(null);
+    if(opening.current)return;opening.current=true;
+    setLoading(true); setError('');setPublicExam(null);setLive(null);setAttemptId('');setCurrentAttempt(null);
     const ses = getCampusParentSession() || {};
-    if(exact?.invalid){setError('La referencia de reposición no es válida. Volvé a Reposiciones.');setLoading(false);return;}
+    if(exact?.invalid){opening.current=false;setError('La referencia de reposición no es válida. Volvé a Reposiciones.');setLoading(false);return;}
     const exactPayload=exact?{reposicion_id:exact.id,cod_grupo:exact.group,nivel:exact.level}:{};
-    examPostLive('examGetStudentLivePanel', {
+    const readPanel=()=>examPostLive('examGetStudentLivePanel', {
       ...exactPayload,
       cod_grupo_hint: ses.grupoActivo || ses.grupo || ses.cod_grupo || '',
       nivel_hint: ses.nivel_activo || ses.nivel || '',
       codigo_hint: ses.codigo || '',
       client_meta:{ source:'student_iframe_f95_runtime_group_resolution' }
-    })
-      .then(r => {
+    });
+    readPanel().then(r => {
         if (!r || r.ok === false) {
           // CALGRUPO_F52_20260617_EXAMENES_BACKEND_DESFASADO_MSG
           // Compatibilidad: si el backend F27/F43+ aún no está instalado, intenta
@@ -384,7 +404,11 @@ function StudentLiveExamApp() {
       })
       .then(async r => {
         if (!r || r.ok === false) throw r || { error:'respuesta_invalida' };
-        if(exact&&r.assigned===true&&(!r57ExactResponseSafe(r,exact,ses.codigo)||r.availability?.source!=='F111_R57_B6'||r.availability?.reposicion_id!==exact.id||String(r.student?.codigo)!==String(ses.codigo)))throw Error('r57_exact_mismatch');
+        if(exact){
+          const result=await r57OpenDirect(r,exact,ses.codigo,direct,f111FetchOriginalListening,a=>examPostLive('examStartAttempt',{...exactPayload,activation_id:a.ACTIVATION_ID,client_meta:{source:'r57_oneclick_explicit'},user_agent:navigator.userAgent}),readPanel);
+          const p=result.panel,a=p?.current_attempt||null;setLive(p);setCurrentAttempt(a);setAttemptId(a?.ATTEMPT_ID||'');setPublicExam(result.model);
+          if(p?.assigned!==true&&!p?.preparing)console.warn('[R57 acceso]',r57SafeDiagnostic(p?.error));return;
+        }
         setLive(r);
         const a = r.current_attempt || null;
         setCurrentAttempt(a);
@@ -397,10 +421,11 @@ function StudentLiveExamApp() {
         setPublicExam(model);
       })
       .catch(e => {
+        if(exact)console.warn('[R57 acceso]',r57SafeDiagnostic(e));
         setError('No se pudo cargar el examen. Actualizá o contactá a la Academia.');
       })
-      .finally(() => setLoading(false));
-  }, [exact]);
+      .finally(() => {opening.current=false;setLoading(false);});
+  }, [exact,direct]);
   React.useEffect(() => { load(); }, [load]);
   React.useEffect(() => {
     if (!(live && live.preparing)) return;
@@ -445,7 +470,7 @@ function StudentLiveExamApp() {
     return await examPostLive('examHeartbeatAttempt', { attempt_id: attemptId, client_meta:{ source:'student_iframe_f43_heartbeat' } });
   };
 
-  if (loading) return <StudentLiveLoading />;
+  if (loading) return exact?<div role="status" style={{padding:30,textAlign:'center',fontWeight:700}}>Abriendo tu examen…</div>:<StudentLiveLoading />;
   if (error) return <StudentLiveStatusCard title="No se pudo abrir exámenes" badge="Error de conexión" tone="red" onRefresh={load}>{error}</StudentLiveStatusCard>;
   if (live && live.enabled === false) return <StudentLiveStatusCard title="Exámenes aún deshabilitados" badge="Configuración pendiente" tone="blue" onRefresh={load}>Examen no disponible.</StudentLiveStatusCard>;
   if (live && live.preparing) return <StudentLiveStatusCard title="Preparando tu examen" badge="Reintento automático" tone="blue" onRefresh={load}>Cargando examen.</StudentLiveStatusCard>;

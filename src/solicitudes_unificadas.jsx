@@ -137,7 +137,7 @@ function ReposicionesR57Estudiante(){
   };
   if(loading||!enabled)return null;
   const exactChoice=row=>r57ExactWrittenChoice(row,cycles,escritos,window.getSesion?.());
-  const exactButton=row=>{const choice=exactChoice(row);return choice?<button type="button" className="btn btn-primary" style={{marginTop:10}} onClick={()=>setOpenExact(choice)}>{choice.phase==='INICIADO'?'CONTINUAR EXAMEN':'REALIZAR EXAMEN'}</button>:null;};
+  const exactButton=row=>{const choice=exactChoice(row);return choice?<button type="button" className="btn btn-primary" style={{marginTop:10}} onClick={()=>setOpenExact(choice)} title={choice.phase==='INICIADO'?'Continuar el intento vigente':'Al abrir el examen inicia el tiempo de 90 minutos'}>{choice.phase==='INICIADO'?'CONTINUAR EXAMEN':'REALIZAR EXAMEN'}</button>:null;};
   return <section className="card" data-r57-student-requests="true" style={{padding:18,marginBottom:15,border:'1px solid #D2DCE8'}}>
     <div style={{fontSize:10,fontWeight:900,letterSpacing:'.12em',color:'#7A1E2C'}}>REPOSICIONES · NUEVA MODALIDAD</div>
     <h3 style={{fontSize:20,margin:'5px 0 4px'}}>Solicitar reposición de examen</h3>
@@ -177,7 +177,7 @@ function ReposicionesR57Estudiante(){
         </div>}
       </div>;
     })}</div>
-    {openExact&&<div style={{marginTop:14,border:'1px solid var(--line)',borderRadius:12,overflow:'hidden'}} data-r57-exact-panel="true"><div style={{display:'flex',justifyContent:'space-between',alignItems:'center',padding:10,flexWrap:'wrap',gap:8}}><b>Reposición escrita · {openExact.level} · L{openExact.lesson}</b><button type="button" className="btn btn-ghost" onClick={()=>{setOpenExact(null);load();}}>Volver a reposiciones</button></div><iframe key={openExact.id} title="Examen de reposición autorizado" src={'modulos/examenes.html?'+new URLSearchParams({view:'student',v:'F111ORIGINALAUDIOB20261209E',r57:openExact.id,rg:openExact.group,rn:openExact.level,rl:String(openExact.lesson)}).toString()} referrerPolicy="no-referrer" allow="autoplay; encrypted-media; fullscreen; picture-in-picture" style={{display:'block',width:'100%',height:'calc(100vh - 160px)',minHeight:640,border:0}}/></div>}
+    {openExact&&ReactDOM.createPortal(<div role="dialog" aria-modal="true" aria-label="Examen de reposición" data-r57-exact-panel="true" style={{position:"fixed",inset:0,zIndex:65000,background:"#fff",display:"flex",flexDirection:"column"}}><div style={{display:"flex",justifyContent:"space-between",alignItems:"center",padding:10,gap:8}}><b>Reposición escrita · {openExact.level} · L{openExact.lesson}</b><button type="button" className="btn btn-ghost" onClick={()=>{if(window.confirm("Salir no detiene el tiempo del examen si ya inició. ¿Deseás salir?")){setOpenExact(null);load();}}}>Salir del examen</button></div><iframe key={openExact.id} title="Examen de reposición autorizado" src={"modulos/examenes.html?"+new URLSearchParams({view:"student",v:"F111R57ONECLICK20261209H",r57:openExact.id,rg:openExact.group,rn:openExact.level,rl:String(openExact.lesson),inicio:"1"}).toString()} referrerPolicy="no-referrer" allow="autoplay; encrypted-media; fullscreen; picture-in-picture" style={{display:"block",width:"100%",flex:1,minHeight:0,border:0}}/></div>,document.body)}
     {cycles.length>0&&<details style={{marginTop:12}}>
       <summary style={{fontSize:12,fontWeight:800,cursor:'pointer'}}>Ver historial de solicitudes ({cycles.length})</summary>
       <div style={{display:'flex',flexDirection:'column',gap:6,marginTop:8}}>
