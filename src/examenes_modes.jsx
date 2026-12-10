@@ -98,6 +98,7 @@ function StudentMode({ shell, density, nivel='I2', test='TEST1', opcion, plan, e
   // prefiere el payload público recibido desde Apps Script; si no existe,
   // se usa el banco local solo como respaldo visual controlado.
   const model=examOverride||getExam(nivel,test,opcion);
+  const english=model?.item_schema_version==='F111_WRITTEN_V2';
   const exam=useMemo(()=>model&&backend&&model.dialog_blank_schema!=='ordered_v2'?{...model,dialogBlankLegacy:true}:model,[model,!!backend]);
   const tema = NIVEL_TEMA[nivel] || NIVEL_TEMA['I2'];
   const initialAttemptStatus = String((backend && backend.initialStatus) || '').toUpperCase();
@@ -346,6 +347,7 @@ function StudentMode({ shell, density, nivel='I2', test='TEST1', opcion, plan, e
           setSaveMsg(examStudentSafeUserError(r && (r.mensaje || r.error), 'No se pudo iniciar el intento. Intentá nuevamente.', 'start'));
           return;
         }
+        if(model?.item_schema_version==='F111_WRITTEN_V2'&&r.resumed){if(!r.initialAnswers||typeof r.initialAnswers!=='object')return;answersRef.current=r.initialAnswers;setAnswers(r.initialAnswers);}
         lastSavedJsonRef.current = JSON.stringify(answersRef.current || {});
         dirtyRef.current = false;
         setDirty(false);
@@ -404,20 +406,20 @@ function StudentMode({ shell, density, nivel='I2', test='TEST1', opcion, plan, e
       <div className="stbar">
         <div className="stbar-prog">
           <div className="stbar-track"><div className="stbar-fill" style={{ width:pct+'%', background:tema.color }} /></div>
-          <span>{answered} de {all.length} respondidas · {pct}%</span>
-          {limitSec > 0 && <span style={{ marginLeft:10, color:lowTime ? '#7A1E2C' : '#001E47', fontWeight:800 }}>Tiempo: {examFormatClock(timeLeftSec == null ? limitSec : timeLeftSec)}</span>}
-          {dirty && <span style={{ marginLeft:10, color:'#7A4A00' }}>Cambios sin guardar</span>}
+          <span>{answered} {english?'of':'de'} {all.length} {english?'answered':'respondidas'} · {pct}%</span>
+          {limitSec > 0 && <span style={{ marginLeft:10, color:lowTime ? '#7A1E2C' : '#001E47', fontWeight:800 }}>{english?'Time':'Tiempo'}: {examFormatClock(timeLeftSec == null ? limitSec : timeLeftSec)}</span>}
+          {dirty && <span style={{ marginLeft:10, color:'#7A4A00' }}>{english?'Unsaved changes':'Cambios sin guardar'}</span>}
           {saveMsg && <span style={{ marginLeft:10, color: saveMsg.includes('correct') ? '#1F6B25' : '#7A1E2C' }}>{saveMsg}</span>}
           {missingWarningShown && missingIds.length > 0 && (
-            <span className="stbar-missing"><b>Sin responder:</b> <code>{missingIds.join(', ')}</code></span>
+            <span className="stbar-missing"><b>{english?'Unanswered:':'Sin responder:'}</b> <code>{missingIds.join(', ')}</code></span>
           )}
         </div>
         <div className="stbar-actions">
           <button className="btn-ghost" onClick={handleSave} disabled={timeExpired || saving || sending || !(backend && backend.attemptId)}>
-            {saving ? 'Guardando…' : 'Guardar avance'}
+            {saving ? (english?'Saving...':'Guardando…') : (english?'Save progress':'Guardar avance')}
           </button>
           <button className="btn-primary" onClick={handleSubmit} disabled={sending || saving || !(backend && backend.attemptId)}>
-            {sending ? 'Enviando…' : (missingWarningShown && missingIds.length ? 'Enviar de todos modos' : 'Enviar examen')}
+            {sending ? (english?'Submitting...':'Enviando…') : (missingWarningShown && missingIds.length ? (english?'Submit anyway':'Enviar de todos modos') : (english?'Submit exam':'Enviar examen'))}
           </button>
         </div>
       </div>
@@ -426,6 +428,7 @@ function StudentMode({ shell, density, nivel='I2', test='TEST1', opcion, plan, e
 }
 
 function AssignmentCard({ exam, tema, opcion, plan, assignment, backend, onStart, starting }) {
+  const english=exam?.item_schema_version==='F111_WRITTEN_V2';
   const cron = assignment && (assignment.CRONOGRAMA || assignment.availability) || null;
   const liveLabel = cron && cron.dia ? `${cron.dia}${cron.turno ? ' · ' + cron.turno : ''}` : 'apertura vigente';
   return (
@@ -446,7 +449,7 @@ function AssignmentCard({ exam, tema, opcion, plan, assignment, backend, onStart
       <div className="ascard-note">
         Duración: 90 minutos. Un solo envío.
       </div>
-      <button className="btn-primary ascard-go" onClick={onStart} disabled={!!starting}>{starting ? 'Preparando intento…' : 'Iniciar examen'}</button>
+      <button className="btn-primary ascard-go" onClick={onStart} disabled={!!starting}>{starting ? (english?'Preparing attempt...':'Preparando intento…') : (english?'Start exam':'Iniciar examen')}</button>
     </div>
   );
 }
@@ -466,12 +469,13 @@ function PendingCard({ tema, opcion }) {
 }
 
 function SentCard({ exam, tema, opcion, plan, attemptId, answers = {}, meta = {}, reposicionSyncPending = false }) {
+  const english=exam?.item_schema_version==='F111_WRITTEN_V2';
   return (
     <>
       <div className="ascard sentcard" style={{ '--lvl':tema.color, '--lvl-soft':tema.soft, '--lvl-ink':tema.ink }}>
         <div className="sent-check" style={{ background:tema.color }}>✓</div>
-        <h2 className="ascard-title">Examen enviado</h2>
-        <p className="sent-msg">Entrega recibida.</p>
+        <h2 className="ascard-title">{english?'Exam submitted':'Examen enviado'}</h2>
+        <p className="sent-msg">{english?'Submission received.':'Entrega recibida.'}</p>
         {reposicionSyncPending && <div role="status" data-r57-sync-pending="true" style={{margin:'12px 0',padding:'12px 14px',background:'#FFF4D6',border:'1px solid #D3A752',borderRadius:10,color:'#573A0A',fontSize:13}}>
           <b>Entrega confirmada. Actualización de reposición pendiente.</b> Tu examen quedó enviado, pero el estado de la reposición aún se está sincronizando. No volvás a contestarlo. Si el aviso continúa, contactá a la administración e indicá el número de intento mostrado abajo.
         </div>}
@@ -485,7 +489,7 @@ function SentCard({ exam, tema, opcion, plan, attemptId, answers = {}, meta = {}
         </div>
       </div>
       <div className="sent-summary">
-        <div className="sent-summary-head"><b>Respuestas enviadas</b></div>
+        <div className="sent-summary-head"><b>{english?'Submitted answers':'Respuestas enviadas'}</b></div>
         <ExamShell exam={exam} answers={answers} mode="preview" showKey={false}
           shell="premium" density="compact" plan={plan}
           meta={{ nombre:meta.nombre || 'Estudiante', fecha:meta.fecha || '', grupo:meta.grupo || '', opcion, scoreLabel:'Enviado' }} />

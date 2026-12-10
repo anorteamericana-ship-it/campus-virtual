@@ -91,7 +91,7 @@ function ExamShell({ exam, answers={}, onAnswer, mode='student', showKey=false,
                      shell='premium', density='comfy', review, meta={}, plan='ambos', onOpenScript, onOpenVideo }) {
   const tema = NIVEL_TEMA[exam.nivel];
   const ro = mode !== 'student';
-  const en=mode==='student'&&exam.item_schema_version==='F111_WRITTEN_V2';
+  const en=!showKey&&exam.item_schema_version==='F111_WRITTEN_V2';
   const rootStyle = { '--lvl':tema.color, '--lvl-ink':tema.ink, '--lvl-soft':tema.soft };
   return (
     <div className={`ex-shell exh-${shell} dens-${density} mode-${mode}${showKey?' show-key':''}`} style={rootStyle}>
@@ -101,11 +101,11 @@ function ExamShell({ exam, answers={}, onAnswer, mode='student', showKey=false,
         <div className="exh-main">
           <div className="exh-brand">
             <img className="exh-logo" src="../assets/logo_circular.jpg" alt="Academia Norteamericana" />
-            <span className="exh-org">Academia Norteamericana <i>· Programa Inglés Conversacional</i></span>
+            <span className="exh-org">Academia Norteamericana <i>{en?" - Conversational English Program":"· Programa Inglés Conversacional"}</i></span>
           </div>
-          <div className="exh-kicker">{tema.nombre.toUpperCase()}</div>
-          <h1 className="exh-title">{exam.titulo}</h1>
-          <div className="exh-sub">{exam.subtitulo}</div>
+          <div className="exh-kicker">{en?({B1:"Basic I",B2:"Basic II",I1:"Intermediate I",I2:"Intermediate II"}[exam.nivel]):tema.nombre.toUpperCase()}</div>
+          <h1 className="exh-title">{en?("Written Exam - Test "+(String(exam.id).includes("TEST2")?2:1)):exam.titulo}</h1>
+          <div className="exh-sub">{en?("Units "+(String(exam.id).includes("TEST2")?"9-16":"1-8")):exam.subtitulo}</div>
           <div className="exh-official">{en?"Official assessment document - Virtual Campus":"Documento oficial de evaluación · Campus Virtual"}</div>
           {mode!=='review' && exam.ponderacion_por_plan && (
             <div className="exh-pond">{window.ponderacionTexto(exam.ponderacion_por_plan, plan)}</div>
@@ -137,7 +137,7 @@ function ExamShell({ exam, answers={}, onAnswer, mode='student', showKey=false,
                    onOpenScript={onOpenScript} onOpenVideo={onOpenVideo} />
         ))}
       </div>
-      <footer className="ex-footer"><span>Academia Norteamericana · Programa Inglés Conversacional</span><span>Documento institucional · Campus Virtual</span></footer>
+      <footer className="ex-footer"><span>Academia Norteamericana {en?"- Conversational English Program":"· Programa Inglés Conversacional"}</span><span>{en?"Official document - Virtual Campus":"Documento institucional · Campus Virtual"}</span></footer>
     </div>
   );
 }
@@ -151,8 +151,8 @@ function Section({ sec, exam, answers, onAnswer, ro, mode, showKey, review, onOp
         <div className="exs-info">
           <div className="exs-instr">{sec.instruction}</div>
           <div className="exs-meta">
-            <span className="exs-pts">{sec.points} {mode==='student'&&exam.item_schema_version==='F111_WRITTEN_V2'?(sec.points===1?'point':'points'):(sec.points===1?'punto':'puntos')}</span>
-            {sec.per && <span className="exs-per">· {sec.per}</span>}
+            <span className="exs-pts">{sec.points} {!showKey&&exam.item_schema_version==='F111_WRITTEN_V2'?(sec.points===1?'point':'points'):(sec.points===1?'punto':'puntos')}</span>
+            {sec.per && <span className="exs-per">· {!showKey&&exam.item_schema_version==="F111_WRITTEN_V2"?"1 point each":sec.per}</span>}
             {sec.needsReview && showKey && <span className="exs-rev">requiere revisión</span>}
           </div>
         </div>
@@ -185,10 +185,10 @@ function ListeningMedia({ exam, sec, showKey, onOpenScript }) {
   return (
     <div className="exs-listen">
       <div className="exl-row">
-        <span className="exl-tag">Listening · Sección {sec.listening}</span>
+        <span className="exl-tag">Listening {exam.item_schema_version==="F111_WRITTEN_V2"?"- Section":"· Sección"} {sec.listening}</span>
         {showKey && exam.audioScript && exam.audioScript[sec.listening] && <button className="exl-script" onClick={()=>onOpenScript && onOpenScript(sec.listening)}>Ver guion (docente)</button>}
       </div>
-      {f111OriginalListeningSpec(exam.exam_id||exam.id) ? (sec.listening==='A'?<F111OriginalListeningPlayer key={exam.exam_id||exam.id} exam={exam}/>:<p style={{padding:10,fontSize:12}}>Continuá con la sección B de la pista original ubicada arriba.</p>) : id
+      {f111OriginalListeningSpec(exam.exam_id||exam.id) ? (sec.listening==='A'?<F111OriginalListeningPlayer key={exam.exam_id||exam.id} exam={exam}/>:<p style={{padding:10,fontSize:12}}>{exam.item_schema_version==="F111_WRITTEN_V2"?"Continue with section B of the original track above.":"Continuá con la sección B de la pista original ubicada arriba."}</p>) : id
         ? <div className="exl-video">
             <iframe src={`https://www.youtube.com/embed/${id}`} title={`Listening Sección ${sec.listening}`}
                     frameBorder="0" allow="accelerometer; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
@@ -353,7 +353,7 @@ function ParaChoice({ sec, answers, onAnswer, ro, mode, showKey, review }) {
           return (
             <span key={i} className="exfill-wrap" data-question-id={b.id}>
               <select className={cls} value={val} disabled={ro} onChange={e=>onAnswer && onAnswer(b.id, e.target.value)}>
-                <option value="">— elegir —</option>
+                <option value="">{f111WrittenV2(sec)?"Select":"— elegir —"}</option>
                 {b.opts.map(([v,label]) => <option key={v} value={v}>{label}</option>)}
               </select>
               <span className="exfill-n">{b.id.replace(/^[A-Z]/,'')}</span>
@@ -436,7 +436,7 @@ function TableFill({ sec, answers, onAnswer, ro, mode, showKey, review }) {
                     {row.fixed
                       ? <span className="extable-fixed">{row.fixed}</span>
                       : <input className={'extable-in ' + exInCls(sec, q, val, showKey, review)} value={val} disabled={ro}
-                               placeholder="respuesta…" onChange={e=>onAnswer && onAnswer(row.id, e.target.value)} />}
+                               placeholder={f111WrittenV2(sec)?"Your answer":"respuesta…"} onChange={e=>onAnswer && onAnswer(row.id, e.target.value)} />}
                     {showKey && !row.fixed && <span className="exkey exkey-inline">{exKeyText(sec,q)}</span>}
                   </td>
                   {mode==='review' && !row.fixed && <td className="extable-rev"><ReviewBar id={row.id} section={sec} q={q} val={val} review={review} /></td>}
@@ -463,7 +463,7 @@ function ShortWrite({ sec, answers, onAnswer, ro, mode, showKey, review }) {
             <div className="exshort-body">
               {q.prompt && <div className="exshort-prompt" dangerouslySetInnerHTML={{ __html:q.prompt }} />}
               <input className={'exshort-in ' + exInCls(sec, q, val, showKey, review)} value={val} disabled={ro}
-                     placeholder={q.placeholder || 'Escribe la respuesta…'} onChange={e=>onAnswer && onAnswer(q.id, e.target.value)} />
+                     placeholder={f111WrittenV2(sec)?'Write your answer.':q.placeholder || 'Escribe la respuesta…'} onChange={e=>onAnswer && onAnswer(q.id, e.target.value)} />
               {showKey && <span className="exkey exkey-inline">{exKeyText(sec,q)}</span>}
               {mode==='review' && <ReviewBar id={q.id} section={sec} q={q} val={val} review={review} />}
             </div>
@@ -588,7 +588,7 @@ function DialogVerb({ sec, q, answers, onAnswer, ro, mode, showKey, review }) {
 
     </div>
     <div className="exrow-rev"><ReviewBar id={q.id} section={sec} q={q} val={val} review={review}/></div></div>;
-  const ph = q.hint ? `(${q.hint})` : 'forma verbal';
+  const ph = q.hint ? `(${q.hint})` : (f111WrittenV2(sec)?'Verb form':'forma verbal');
   const count=dialogBlankCount(q),raw=answers[q.id],values=dialogBlankValues(raw,count);
   const offsetA=dialogBlankCount({a:q.a});
   const renderLine = (text,offset) => {
@@ -631,10 +631,10 @@ function Transform({ sec, answers, onAnswer, ro, mode, showKey, review }) {
     <div>
       {sec.example && (
         <div className="extrans-ex">
-          <span className="extrans-exlbl">Ejemplo</span>
+          <span className="extrans-exlbl">{f111WrittenV2(sec)?"Example":"Ejemplo"}</span>
           <span className="extrans-exprompt">{sec.example.prompt}</span>
           <span className="extrans-exarrow">→</span>
-          <span className="extrans-exans">{sec.example.answer}</span>
+          <span className="extrans-exans">{f111WrittenV2(sec)?sec.example.fixed_response:sec.example.answer}</span>
         </div>
       )}
       <div className="exq-rows">

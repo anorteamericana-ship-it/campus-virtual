@@ -446,9 +446,17 @@ function StudentLiveExamApp() {
     const r = await examPostLive('examStartAttempt', { ...(exact?{reposicion_id:exact.id,cod_grupo:exact.group,nivel:exact.level}:{}), activation_id: activation && activation.ACTIVATION_ID, client_meta:{ source:'student_iframe_f43_start' }, user_agent: navigator.userAgent });
     if (r && r.ok) {
       if(exact&&!r57ExactResponseSafe(r,exact,ses.codigo,activation.ACTIVATION_ID))return {ok:false,mensaje:'No se pudo confirmar el inicio. Contactá a la Academia.'};
+      if(activation?.CONTENT_VERSION&&(!r.activation||r.activation.ACTIVATION_ID!==activation.ACTIVATION_ID||!f111ExamPublicContractSafe(r.public_exam,r.activation)||r.activation.CONTENT_VERSION!==activation.CONTENT_VERSION))return {ok:false,mensaje:'The exam version could not be verified. Contact the Academy.'};
+      let recovered=null;
+      if(activation?.CONTENT_VERSION&&r.resumed){
+        const readback=await examPostLive('examGetAttempt',{attempt_id:r.attempt_id});
+        recovered=readback?.attempt;
+        if(!readback?.ok||!recovered||recovered.ATTEMPT_ID!==r.attempt_id||recovered.ACTIVATION_ID!==activation.ACTIVATION_ID||recovered.CONTENT_VERSION!==activation.CONTENT_VERSION||String(recovered.STATUS).toUpperCase()!=='STARTED')return {ok:false,mensaje:'Saved answers could not be recovered. Refresh before continuing.'};
+        r.initialAnswers=parseExamAnswersJson(recovered.ANSWERS_JSON);
+      }
       setAttemptId(r.attempt_id || '');
       setPublicExam(prev=>r.public_exam?{...r.public_exam,...(prev?.original_listening&&prev.original_listening.exam_id===r.public_exam.exam_id?{videos:{},original_listening:prev.original_listening}:{})}:prev);
-      setCurrentAttempt({ ATTEMPT_ID:r.attempt_id, STATUS:'STARTED', STARTED_AT:r.started_at || r.server_now || '', ANSWERS_JSON:'{}' });
+      setCurrentAttempt(recovered||{ ATTEMPT_ID:r.attempt_id, CONTENT_VERSION:activation?.CONTENT_VERSION||'', STATUS:'STARTED', STARTED_AT:r.started_at || r.server_now || '', ANSWERS_JSON:'{}' });
     }
     return r;
   };
@@ -480,7 +488,7 @@ function StudentLiveExamApp() {
     const msg = live && (live.mensaje || (live.availability && live.availability.mensaje));
     return <StudentLiveStatusCard title="No hay examen disponible" onRefresh={load}>{msg || 'El escrito aparecerá cuando tu docente lo habilite para tu grupo y nivel.'}</StudentLiveStatusCard>;
   }
-  if (!f111ExamPublicContractSafe(publicExam, activation)) {
+  if (!f111ExamPublicContractSafe(publicExam, activation) || (currentAttempt && String(currentAttempt.CONTENT_VERSION||'')!==String(activation.CONTENT_VERSION||''))) {
     return <StudentLiveStatusCard title="Contenido de examen no disponible" badge="Protección de examen" tone="red" onRefresh={load}>
       Contactá a la Academia.
     </StudentLiveStatusCard>;

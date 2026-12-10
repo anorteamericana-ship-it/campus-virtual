@@ -80,7 +80,7 @@ try{
  for(let i=0;i<100&&!await evaluate('!!window.qaReady').catch(()=>false);i++)await wait(100);
  assert.ok(await evaluate('!!window.qaReady'),'fixture ready');
  const results=[];
- for(const [id,m] of Object.entries(models))for(const width of [1280,390]){
+ for(const [id,m] of Object.entries(models).filter(([id])=>!process.env.F111_QA_MODELS||process.env.F111_QA_MODELS.split(',').includes(id)))for(const width of [1280,390]){
    await send('Emulation.setDeviceMetricsOverride',{width,height:900,deviceScaleFactor:1,mobile:false});
    await evaluate('window.qaSetModel('+JSON.stringify(id)+'); true');
    await wait(180);
