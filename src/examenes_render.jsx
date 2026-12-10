@@ -244,7 +244,8 @@ function ReviewBar({ id, section, q, val, review }) {
   const label=state==='ok'?'Correcta':state==='bad'?(ev.verdict==='empty'&&mark==null?'Sin respuesta':'Incorrecta'):state==='partial'?'Parcial':'Revisar';
   const raw=Array.isArray(val)?val.join(' / '):String(val??'');
   const shown=q.opts?.find(o=>String(o[0])===raw)?.[1]||raw;
-  const expected=ev.key==null||ev.key===''?'Sin clave':String(ev.key);
+  const evidenceText=review.evidence?.[id]?.key_text;
+  const expected=evidenceText||(ev.key==null||ev.key===''?'Sin clave':String(ev.key));
   const open=review.openComment===id;
   return <div className={`exrev exrev-state-${state}`} data-review-id={id} data-review-state={state} tabIndex={-1}>
     <div className="exrev-top"><span className="exrev-id">{id}</span><span className={`exrev-v rev-state-${state}`}>{label}</span><span className="exrev-earned">{cur==null?'\u2014':cur}/1 pt</span></div>

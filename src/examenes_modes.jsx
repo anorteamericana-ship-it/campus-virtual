@@ -634,7 +634,8 @@ function TeacherWrittenBackendReviewF940({ row, onBack, onDone }) {
     }
     setAttempt(attRes.attempt);
     const protectedReview=attRes.review_private;
-    setPrivateReview(protectedReview&&protectedReview.exam&&protectedReview.exam.id===attRes.attempt.EXAM_ID&&protectedReview.total===50?protectedReview:null);
+    const verified=protectedReview&&protectedReview.exam&&protectedReview.exam.id===attRes.attempt.EXAM_ID&&protectedReview.total===50&&Object.keys(protectedReview.rows||{}).length===50;
+    setPrivateReview(verified?protectedReview:null);
 
     let revRes = null;
     if (row && row.REVIEW_ID) {
@@ -661,6 +662,7 @@ function TeacherWrittenBackendReviewF940({ row, onBack, onDone }) {
   useEffect(() => { load(); }, [load]);
 
   const exam = attempt ? (privateReview?.exam || (window.EXAMS || {})[attempt.EXAM_ID] || null) : null;
+  const hasPrivateModel=!!privateReview;
   const answers = useMemo(() => {
     if (!attempt) return {};
     return parseJsonMaybe(attempt.ANSWERS_JSON) || {};
@@ -682,7 +684,7 @@ function TeacherWrittenBackendReviewF940({ row, onBack, onDone }) {
   const partialCount=effectiveRows.filter(x=>x.state==='partial').length;
   const jumpTo=(id)=>{const el=Array.from(mainRef.current?.querySelectorAll('[data-review-id]')||[]).find(x=>x.dataset.reviewId===id);if(el){el.scrollIntoView({block:'center',behavior:'smooth'});el.focus({preventScroll:true});}};
 
-  const canClose=all.length>0&&unresolved.length===0&&(!attempt||attempt.ACTIVATION_ID!=='ACT-DOCENTE-20261125-175752-FE84494C'||!!privateReview);
+  const canClose=hasPrivateModel&&all.length===50&&unresolved.length===0&&!!reviewData?.REVIEW_ID;
   const finalPoints = autoRows.reduce((sum, x) => {
     const mark = marks[x.id];
     return sum + (mark == null ? (x.ev.verdict === 'ok' ? 1 : 0) : Number(mark));
@@ -704,9 +706,9 @@ function TeacherWrittenBackendReviewF940({ row, onBack, onDone }) {
     return () => { active=false; };
   }, [attemptId,pushed]);
 
-  const setMark = (id, value) => { if (!closed) setMarks(m => Object.assign({}, m, { [id]:value })); };
-  const setComment = (id, value) => { if (!closed) setComments(c => Object.assign({}, c, { [id]:value })); };
-  const reviewApi = { evidence:privateReview?.rows, marks, setMark, comments, setComment, openComment, setOpenComment:(id)=>{ if (!closed) setOpenComment(id); }, locked:closed };
+  const setMark = (id, value) => { if (!closed&&!busy) setMarks(m => Object.assign({}, m, { [id]:value })); };
+  const setComment = (id, value) => { if (!closed&&!busy) setComments(c => Object.assign({}, c, { [id]:value })); };
+  const reviewApi = { evidence:privateReview?.rows, marks, setMark, comments, setComment, openComment, setOpenComment:(id)=>{ if (!closed) setOpenComment(id); }, locked:closed||!!busy };
 
   const payload = () => ({
     review_id: reviewData && reviewData.REVIEW_ID,
@@ -716,6 +718,14 @@ function TeacherWrittenBackendReviewF940({ row, onBack, onDone }) {
     manual_adjustments: { marks, comments, source:'teacher_written_review_f98_4_m' }
   });
 
+  const saveDraft=async()=>{
+    if(!reviewData?.REVIEW_ID||closed||busy)return false;
+    setBusy('save');setErr('');setMsg('');
+    try{const r=await postExamBackend('examSaveReviewDraft',payload(),45000);if(r?.ok!==true){setErr('No se pudo guardar la revisión. Conservá esta pantalla y reintentá.');return false;}
+      setMsg('Revisión guardada. Podés continuarla más tarde.');return true;
+    }catch(_){setErr('No se confirmó el guardado de la revisión.');return false;}finally{setBusy('');}
+  };
+  const saveAndBack=async()=>{if(closed||!reviewData?.REVIEW_ID){onBack?.();return;}if(await saveDraft())onBack?.();};
   const refreshReview = async () => {
     const r = await postExamBackend('examGetReview', { review_id:reviewData && reviewData.REVIEW_ID, attempt_id:attemptId });
     if (r && r.ok && r.review) { setReviewData(r.review); hydrateReview(r.review); }
@@ -810,7 +820,7 @@ function TeacherWrittenBackendReviewF940({ row, onBack, onDone }) {
     <div className="tchrev tchrev-live" style={{ '--lvl':tema.color, '--lvl-soft':tema.soft, '--lvl-ink':tema.ink }}>
       <ScriptModal section={scriptSec} exam={exam} onClose={()=>setScriptSec(null)} />
       <aside className="rev-side">
-        <button type="button" className="rev-back" onClick={onBack}>← Entregas del grupo</button>
+        <button type="button" className="rev-back" disabled={!!busy} onClick={saveAndBack}>← Entregas del grupo</button>
         <div className="rev-stud">
           <h3>{attempt.NOMBRE || row.NOMBRE || 'Estudiante'}</h3>
           <div className="rev-meta"><span>Código</span>{attempt.CODIGO || '-'}</div>
@@ -839,7 +849,7 @@ function TeacherWrittenBackendReviewF940({ row, onBack, onDone }) {
           <span>Retroalimentación (obligatoria)</span>
           <textarea
             className="rev-fb"
-            disabled={closed}
+            disabled={closed||!!busy}
             required
             aria-required="true"
             placeholder="Indicá qué hizo bien y qué debe corregir antes de enviar la nota…"
@@ -850,6 +860,8 @@ function TeacherWrittenBackendReviewF940({ row, onBack, onDone }) {
 
         {msg && <div className="rev-live-ok">✓ {msg}</div>}
         {err && <div className="rev-live-err">⚠ {err}</div>}
+        {!hasPrivateModel&&!closed&&<div role="alert" className="rev-live-err">No se confirmó el modelo privado de corrección. No se puede enviar una nota sin verificar las claves.</div>}
+        {!closed&&<button type="button" className="btn-sm" disabled={!!busy||!reviewData?.REVIEW_ID} onClick={saveDraft}>{busy==='save'?'Guardando…':'Guardar revisión y continuar después'}</button>}
         {!closed && <button type="button" className="btn-close" disabled={!!busy||!canClose} onClick={closeAndPush}>{busy === 'close' ? 'Enviando nota…' : 'Enviar Nota'}</button>}
         {closed && !pushed && <button type="button" className="btn-close" disabled={!!busy} onClick={pushToNotas}>{busy === 'push' ? 'Enviando nota…' : 'Enviar Nota'}</button>}
         {closed && pushed && <div className="rev-closed">✓ Revisión cerrada y nota registrada en <b>Mis Notas</b>.</div>}
@@ -1483,7 +1495,7 @@ function attemptStatusClass(st) {
   return String(st || 'STARTED').toLowerCase();
 }
 
-function BackendOperationsPanel() {
+function BackendOperationsPanel({academicOnly=false}={}) {
   const [open, setOpen] = useState(false);
   const [attempts, setAttempts] = useState([]);
   const [reviews, setReviews] = useState([]);
@@ -1852,9 +1864,9 @@ function BackendOperationsPanel() {
     <div className="opsbox">
       <button className="opsbox-h" onClick={()=>setOpen(v=>!v)}>
         <div>
-          <div className="opsbox-k">OPERACIÓN BACKEND · F51</div>
-          <div className="opsbox-t">Bandeja + bitácora + diagnóstico + checklist + cierre + índice maestro</div>
-          <div className="opsbox-s">Une intentos, revisiones, Mis Notas, auditoría, señales, diagnóstico, cierre técnico e inventario visual GitHub.</div>
+          <div className="opsbox-k">{academicOnly?"GESTIÓN ACADÉMICA":"OPERACIÓN BACKEND · F51"}</div>
+          <div className="opsbox-t">{academicOnly?"Intentos, entregas y revisión":"Bandeja + bitácora + diagnóstico + checklist + cierre + índice maestro"}</div>
+          <div className="opsbox-s">{academicOnly?"Consultá los resultados y revisá las entregas pendientes.":"Une intentos, revisiones, Mis Notas, auditoría, señales, diagnóstico, cierre técnico e inventario visual GitHub."}</div>
         </div>
         <span className="opsbox-state">Monitoreo seguro</span>
         <span className="pmodel-chev">{open ? '▴' : '▾'}</span>
@@ -1873,7 +1885,7 @@ function BackendOperationsPanel() {
             <b>Regla de seguridad:</b> esta sección no publica exámenes ni crea intentos estudiantiles. Mis Notas solo se toca si la revisión está cerrada y marcás la sincronización explícitamente.
           </div>
 
-          <div className="ops-master">
+          {!academicOnly && <><div className="ops-master">
             <div className="ops-card-h"><b>Índice F51 · mapa maestro del campus</b><span>{masterIndex ? masterIndex.decision : 'sin cargar'}</span></div>
             <div className="ops-actions compact">
               <button className="ad-meta-btn" disabled={loading} onClick={loadCampusMasterIndex}>Cargar índice F51</button>
@@ -2056,6 +2068,7 @@ function BackendOperationsPanel() {
           </div>
 
 
+          </>}
           <div className="ops-inbox">
             <div className="ops-card-h"><b>Bandeja F45 · revisión docente/admin</b><span>{inboxRows.length} visibles</span></div>
             <div className="ops-filterline">
@@ -2185,7 +2198,7 @@ function BackendOperationsPanel() {
             <div className="ops-warning small">Esta bitácora es lectura operativa. No corrige datos; solo deja evidencia para la revisión manual final.</div>
           </div>
 
-          <div className="public-payload-box">
+          {!academicOnly && <><div className="public-payload-box">
             <div className="public-payload-head">
               <b>Payload público estudiante · V10G</b>
               <span>Prueba sanitizada sin correct, accepted, audioScript, scripts ni keys</span>
@@ -2203,6 +2216,7 @@ function BackendOperationsPanel() {
             )}
           </div>
 
+          </>}
           {msg && <div className="ex-okmsg">✓ {msg}</div>}
           {err && <div className="ex-errmsg">⚠ {err}</div>}
 
@@ -2531,7 +2545,7 @@ function f111QuizCatalogEntry(level,number){
   const lesson=slot[1],page=level!=='B1'?'qz_levels_digital.html':number===1?'qz_b1_pc01_digital.html':number<=3?'qz_b1_pc02_pc03_digital.html':'qz_b1_pc04_pc08_digital.html';
   return {level,number,lesson,units:slot[2],page,id:'IC5_'+level+'_WQ'+String(number).padStart(2,'0')};
 }
-function f111QuizPreviewPath(entry,group){const q=new URLSearchParams({teacher_preview:'1',preview:'1',grupo:group,nivel:entry.level,leccion:String(entry.lesson),v:'F111QZCATALOGAUTO20261209F'});return entry.page+'?'+q.toString();}
+function f111QuizPreviewPath(entry,group){const q=new URLSearchParams({teacher_preview:'1',preview:'1',grupo:group,nivel:entry.level,leccion:String(entry.lesson),v:'F111CENTERLEAN20261209J'});return entry.page+'?'+q.toString();}
 function f111QuizMetaValid(meta,entry){return meta?.ok===true&&meta.quiz_id===entry.id&&meta.nivel===entry.level&&Number(meta.leccion)===entry.lesson&&Number(meta.peso_oficial)===0&&meta.vista_previa===true;}
 function f111QuizBankValid(bank,entry,group){return bank?.ok===true&&bank.solo_docente===true&&bank.quiz_id===entry.id&&bank.nivel===entry.level&&bank.grupo===group&&Number(bank.leccion)===entry.lesson&&Number(bank.peso_oficial)===0&&Array.isArray(bank.banco?.sections)&&bank.banco.sections.length>0;}
 async function f111QuizCatalogRead(fn,entry,group){
@@ -2539,31 +2553,47 @@ async function f111QuizCatalogRead(fn,entry,group){
   const host=window.parent,s=host?.getSesion?.(),token=host?.getSessionToken?.(),url=host?.F111_QZ_API_URL;
   if(String(s?.rol||'').toLowerCase()!=='superadmin'||!token||!url)throw Error('Sesión superadmin requerida');
   const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),45000);
-  try{const r=await fetch(url+'?fn='+encodeURIComponent(fn),{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({fn,token,cod_grupo:group,nivel:entry.level,leccion:entry.lesson}),signal:controller.signal,cache:'no-store'});const data=await r.json();if(!r.ok||data?.ok!==true)throw Error('No verificado por el servidor');return data;}finally{clearTimeout(timer);}
+  try{const r=await fetch(url+'?fn='+encodeURIComponent(fn),{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({fn,token,cod_grupo:group,nivel:entry.level,leccion:entry.lesson}),signal:controller.signal,cache:'no-store'});const data=await r.json();if(!r.ok||data?.ok!==true){const e=Error('No verificado por el servidor');e.quizCode=String(data?.error||'');throw e;}return data;}finally{clearTimeout(timer);}
+}
+// F111: academic catalogue; automatically resolve real groups only when a protected viewer needs one.
+function f111QuizCatalogGroups(rows,level){
+  const rank={ACTIVO:0,COMPLETADO:1,PROYECTADO:2};const seen=new Set();
+  return (Array.isArray(rows)?rows:[]).filter(g=>String(g?.nivelId||'').toUpperCase()===level&&/^[A-Z0-9][A-Z0-9-]{5,45}$/.test(String(g?.code||'').toUpperCase())).sort((a,b)=>(rank[String(a.estadoCategoria||'').toUpperCase()]??9)-(rank[String(b.estadoCategoria||'').toUpperCase()]??9)||String(b.fechaInicioNivel||'').localeCompare(String(a.fechaInicioNivel||''))||String(a.code).localeCompare(String(b.code))).map(g=>String(g.code).toUpperCase()).filter(g=>{if(seen.has(g))return false;seen.add(g);return true;});
+}
+function f111QuizCatalogState(entry,status){if(status?.state==='ready')return 'Disponible';if(status?.state==='partial')return 'Audio por confirmar';if(status?.state==='blocked')return 'Requiere atención';if(status?.state==='checking')return 'Consultando…';return entry.level==='B1'?'Vista digital':'Pendiente de habilitar';}
+async function f111QuizResolveCatalog(entry,candidates,read){
+  const local=entry.level==='B1',direct=local&&entry.number<=2;
+  if(direct)return {state:'ready',group:'',open:true,detail:'Cuestionario digital con pista integrada; comprobá la reproducción en el visor.'};
+  if(!candidates.length)return {state:local?'partial':'blocked',group:'',open:local,detail:local?'Podés consultar las preguntas; la pista protegida necesita un grupo del nivel.':'No se encontró un grupo real del nivel para consultar este modelo protegido.'};
+  for(const group of candidates.slice(0,3)){
+    if(local){try{const meta=await read('qzProgressGet',entry,group);if(f111QuizMetaValid(meta,entry))return {state:meta.listening?.grabacion_disponible===true?'ready':'partial',group,open:true,detail:meta.listening?.grabacion_disponible===true?'Preguntas y pista disponibles para consulta.':'Podés consultar las preguntas; la pista debe comprobarse.'};}catch(_){}continue;}
+    let bank;try{bank=await read('qzProgressQuestionBank',entry,group);}catch(e){if(e?.quizCode==='qz_prod_fuera_de_alcance'||e?.quizCode==='qz_qa_entorno_requerido')return {state:'blocked',group:'',open:false,detail:'El servicio de quizzes aún no habilita la consulta de este nivel.'};continue;}
+    if(!f111QuizBankValid(bank,entry,group))continue;
+    let audio=false;try{const meta=await read('qzProgressGet',entry,group);audio=f111QuizMetaValid(meta,entry)&&meta.listening?.grabacion_disponible===true;}catch(_){}
+    return {state:audio?'ready':'partial',group,open:true,detail:audio?'Modelo interactivo y pista disponibles para consulta.':'El cuestionario está disponible. La pista debe comprobarse dentro del visor.'};
+  }
+  return local?{state:'partial',group:candidates[0],open:true,detail:'Podés consultar las preguntas. El servidor no confirmó la pista con los grupos disponibles.'}:{state:'blocked',group:'',open:false,detail:'El servicio no confirmó el acceso al cuestionario de este nivel.'};
 }
 function F111QuizCatalogD1(){
-  const [selection,setSelection]=React.useState({level:'B1',number:1}),[groups,setGroups]=React.useState({}),[checks,setChecks]=React.useState({}),[busy,setBusy]=React.useState(false),[modal,setModal]=React.useState(null),[message,setMessage]=React.useState('');
-  const entry=f111QuizCatalogEntry(selection.level,selection.number),group=String(groups[selection.level]||'').trim().toUpperCase(),key=entry.id+'|'+group,selected=checks[key],validGroup=/^[A-Z0-9][A-Z0-9-]{5,45}$/.test(group);
-  const status=(e)=>checks[e.id+'|'+String(groups[e.level]||'').trim().toUpperCase()];
-  const verify=async(e,g)=>{const k=e.id+'|'+g;setChecks(prev=>({...prev,[k]:{state:'checking'}}));try{const meta=await f111QuizCatalogRead('qzProgressGet',e,g);if(!f111QuizMetaValid(meta,e))throw Error('Identidad o vista previa no confirmada');if(e.level!=='B1'){const bank=await f111QuizCatalogRead('qzProgressQuestionBank',e,g);if(!f111QuizBankValid(bank,e,g))throw Error('Banco interactivo no confirmado');}const audio=meta.listening?.grabacion_disponible===true;const result={state:audio?'ready':'pending',detail:audio?'Banco y disponibilidad de pista confirmados por el servidor. Reproducción pendiente de comprobar.':'La pista original no está confirmada por el servidor.'};setChecks(prev=>({...prev,[k]:result}));return result;}catch(_){const result={state:'pending',detail:'El servidor no confirmó el modelo o el acceso con este grupo.'};setChecks(prev=>({...prev,[k]:result}));return result;}};
-  const checkLevel=async()=>{if(!validGroup||busy)return;setBusy(true);setMessage('Verificando ocho quizzes del nivel…');try{for(const [n] of F111_PC_SCHEDULE_D1)await verify(f111QuizCatalogEntry(entry.level,n),group);}finally{setBusy(false);setMessage('Verificación del nivel finalizada.');}};
-  const open=async()=>{if(!validGroup||busy)return;setBusy(true);setMessage('Comprobando acceso a la vista interactiva…');try{const result=await verify(entry,group);if(result.state!=='ready'){setMessage(result.detail);return;}setModal({entry,group});setMessage('');}finally{setBusy(false);}};
+  const [selection,setSelection]=React.useState({level:'B1',number:1}),[checks,setChecks]=React.useState({}),[busy,setBusy]=React.useState(false),[modal,setModal]=React.useState(null),[message,setMessage]=React.useState('');
+  const groupsRef=React.useRef(null),inFlight=React.useRef(false),mounted=React.useRef(true);
+  React.useEffect(()=>{mounted.current=true;return()=>{mounted.current=false;};},[]);
+  const entry=f111QuizCatalogEntry(selection.level,selection.number),selected=checks[entry.id];
+  const status=e=>checks[e.id];
+  const getGroups=async()=>{if(!groupsRef.current){groupsRef.current=postExamBackend('getGruposActivos',{alcance:'COMPLETO'},30000).then(r=>{if(!r?.ok||!Array.isArray(r.grupos))throw Error('No fue posible consultar grupos');return r.grupos;}).catch(e=>{groupsRef.current=null;throw e;});}return groupsRef.current;};
+  const verify=async(e)=>{if(mounted.current)setChecks(prev=>({...prev,[e.id]:{state:'checking'}}));let candidates=[];if(!(e.level==='B1'&&e.number<=2)){try{candidates=f111QuizCatalogGroups(await getGroups(),e.level);}catch(_){}}const result=await f111QuizResolveCatalog(e,candidates,f111QuizCatalogRead);if(mounted.current)setChecks(prev=>({...prev,[e.id]:result}));return result;};
+  const open=async()=>{if(inFlight.current)return;inFlight.current=true;setBusy(true);setMessage('Abriendo quiz…');try{const result=await verify(entry);if(!mounted.current)return;if(result.open){setModal({entry,group:result.group});setMessage('');}else setMessage(result.detail);}finally{inFlight.current=false;if(mounted.current)setBusy(false);}};
+  const checkLevel=async()=>{if(inFlight.current)return;inFlight.current=true;setBusy(true);setMessage('Consultando disponibilidad del nivel…');try{const list=F111_PC_SCHEDULE_D1.map(([n])=>f111QuizCatalogEntry(entry.level,n));for(let i=0;i<list.length;i+=2){if(!mounted.current)break;await Promise.all(list.slice(i,i+2).map(verify));}if(mounted.current)setMessage('Consulta del nivel completada.');}finally{inFlight.current=false;if(mounted.current)setBusy(false);}};
   const close=()=>setModal(null);React.useEffect(()=>{if(!modal)return;const doc=window.parent.document;const handler=e=>{if(e.key==='Escape')setModal(null);};doc.addEventListener('keydown',handler);return()=>doc.removeEventListener('keydown',handler);},[modal]);
-  const all=F111_D1_LEVELS.flatMap(l=>F111_PC_SCHEDULE_D1.map(([n])=>f111QuizCatalogEntry(l,n))),ready=all.filter(e=>status(e)?.state==='ready').length,pending=all.filter(e=>status(e)?.state==='pending').length;
-  return <div className="d1-workspace"><section className="d1-matrix-card" aria-label="Catálogo de quizzes interactivos"><div className="d1-section-heading"><div><h2>Quizzes interactivos</h2><p>4 niveles · 8 Progress Checks · 32 modelos · 0 % de nota oficial</p><p>{ready}/32 verificados en esta sesión · {pending} con incidencia · {32-ready-pending} por comprobar</p></div><span className="d1-subtle-pill">Sin tiempo límite</span></div><p className="d1-swipe-hint">Deslizá para ver los ocho quizzes →</p><div className="d1-matrix-scroll" tabIndex="0"><div className="d1-matrix" style={{gridTemplateColumns:'minmax(130px,1.4fr) repeat(8,minmax(105px,1fr))',minWidth:990}}><div className="d1-matrix-corner">NIVEL / LIBRO</div>{F111_PC_SCHEDULE_D1.map(([n])=><div className="d1-matrix-label" key={n}>QUIZ {String(n).padStart(2,'0')}</div>)}{F111_D1_LEVELS.map(l=><React.Fragment key={l}><div className="d1-level-cell"><span className={'d1-level-badge d1-'+l}>{l}</span><span><b>{NIVEL_TEMA[l].nombre}</b><small>{NIVEL_TEMA[l].libro}</small></span></div>{F111_PC_SCHEDULE_D1.map(([n,lesson,units])=>{const e=f111QuizCatalogEntry(l,n),s=status(e),active=entry.id===e.id;return <button key={n} type="button" aria-pressed={active} disabled={busy} className={'d1-matrix-choice'+(active?' selected':'')} onClick={()=>{setSelection({level:l,number:n});setMessage('');}}><b>Lección {lesson}</b><small>U{units}</small><small style={{color:s?.state==='ready'?'#187341':s?.state==='pending'?'#9b3b31':'#52677c'}}>{s?.state==='ready'?'Verificado':s?.state==='pending'?'No confirmado':s?.state==='checking'?'Verificando…':'Modelo digital'}</small>{active&&<span className="d1-choice-current">Seleccionado</span>}</button>})}</React.Fragment>)}</div></div><div className="d1-matrix-footer"><span>Modelo digital: visor existente, pendiente comprobación de sesión</span><span>Verificado: banco y pista reportados por servidor</span></div></section>
-  <aside className="d1-inspector" style={{borderTopColor:NIVEL_TEMA[entry.level].color}}><div className="d1-inspector-top"><span className={'d1-level-badge d1-'+entry.level}>{entry.level}</span><span className="d1-soft-state">{selected?.state==='ready'?'Verificado':selected?.state==='pending'?'No confirmado':'Por comprobar'}</span></div><div className="d1-kicker">QUIZ SELECCIONADO</div><h2>Progress Check {String(entry.number).padStart(2,'0')}</h2><p>{NIVEL_TEMA[entry.level].nombre} · {NIVEL_TEMA[entry.level].libro}</p><dl className="d1-detail-grid"><div><dt>Lección</dt><dd>{entry.lesson}</dd></div><div><dt>Unidades</dt><dd>{entry.units}</dd></div><div><dt>Valor académico</dt><dd>0 %</dd></div><div><dt>Formato</dt><dd>Interactivo</dd></div></dl><label style={{display:'block',fontSize:12,fontWeight:700}}>Código de grupo real del nivel<input value={groups[entry.level]||''} maxLength={45} autoComplete="off" disabled={busy} onChange={e=>setGroups(x=>({...x,[entry.level]:e.target.value}))} placeholder="Código de grupo" style={{display:'block',width:'100%',padding:10,border:'1px solid #aebfd5',borderRadius:8,marginTop:6}}/></label><p className="d1-help">El servidor exige un grupo autorizado. Consultar no abre intentos ni guarda respuestas.</p><div className="d1-action-stack"><button className="d1-primary" type="button" disabled={!validGroup||busy} onClick={open}>Ver como estudiante</button><button className="d1-secondary" type="button" disabled={!validGroup||busy} onClick={checkLevel}>Verificar los 8 de este nivel</button></div><p role="status" className="d1-help">{message||selected?.detail||'Seleccioná un quiz y su grupo para comprobar la disponibilidad.'}</p></aside>
-  {modal&&ReactDOM.createPortal(<div role="dialog" aria-modal="true" aria-label="Vista previa de quiz" style={{position:'fixed',inset:0,zIndex:65000,background:'#001e47aa',display:'flex',justifyContent:'center',alignItems:'center',padding:14}} onClick={e=>{if(e.target===e.currentTarget)close();}}><section style={{width:'min(1250px,100%)',height:'94vh',background:'#fff',display:'flex',flexDirection:'column',borderRadius:12,overflow:'hidden'}}><header style={{display:'flex',alignItems:'center',justifyContent:'space-between',gap:12,padding:14,background:'#073b7a',color:'#fff'}}><b>Quiz {modal.entry.number} · {modal.entry.level} · Vista previa sin entregas</b><button type="button" onClick={close} style={{background:'#fff',color:'#073b7a',border:0,borderRadius:8,padding:'9px 15px',cursor:'pointer'}}>Cerrar</button></header><iframe title="Quiz interactivo" src={new URL(f111QuizPreviewPath(modal.entry,modal.group),location.href).href} style={{width:'100%',flex:1,minHeight:0,border:0}}/></section></div>,window.parent.document.body)}</div>;
+  return <div className="d1-workspace"><section className="d1-matrix-card" aria-label="Catálogo de quizzes interactivos"><div className="d1-section-heading"><div><h2>Quizzes interactivos</h2><p>8 modelos de Básico I · 24 de niveles superiores pendientes de habilitación completa</p></div></div><div className="d1-matrix-scroll" tabIndex="0"><div className="d1-matrix" style={{gridTemplateColumns:'minmax(112px,1.3fr) repeat(8,minmax(80px,1fr))',minWidth:800}}><div className="d1-matrix-corner">NIVEL</div>{F111_PC_SCHEDULE_D1.map(([n])=><div className="d1-matrix-label" key={n}>QUIZ {String(n).padStart(2,'0')}</div>)}{F111_D1_LEVELS.map(l=><React.Fragment key={l}><div className="d1-level-cell"><span className={'d1-level-badge d1-'+l}>{l}</span><span><b>{NIVEL_TEMA[l].nombre}</b></span></div>{F111_PC_SCHEDULE_D1.map(([n,lesson,units])=>{const e=f111QuizCatalogEntry(l,n),s=status(e),active=entry.id===e.id;return <button key={n} type="button" aria-pressed={active} disabled={busy} className={'d1-matrix-choice'+(active?' selected':'')} onClick={()=>{setSelection({level:l,number:n});setMessage('');}}><b>L{lesson}</b><small>U{units}</small><small style={{color:s?.state==='ready'?'#187341':s?.state==='blocked'?'#9b3b31':s?.state==='partial'?'#9a6700':'#52677c'}}>{f111QuizCatalogState(e,s)}</small></button>})}</React.Fragment>)}</div></div><div className="d1-matrix-footer"><span>Elegí un quiz para abrirlo. La consulta no inicia evaluaciones.</span></div></section>
+  <aside className="d1-inspector" style={{borderTopColor:NIVEL_TEMA[entry.level].color}}><div className="d1-inspector-top"><span className={'d1-level-badge d1-'+entry.level}>{entry.level}</span><span className="d1-soft-state">{f111QuizCatalogState(entry,selected)}</span></div><h2>Quiz {String(entry.number).padStart(2,'0')}</h2><p>{NIVEL_TEMA[entry.level].nombre} · {NIVEL_TEMA[entry.level].libro}</p><dl className="d1-detail-grid"><div><dt>Lección</dt><dd>{entry.lesson}</dd></div><div><dt>Unidades</dt><dd>{entry.units}</dd></div></dl><div className="d1-action-stack"><button className="d1-primary" type="button" disabled={busy} onClick={open}>Ver como estudiante</button><button className="d1-secondary" type="button" disabled={busy} onClick={checkLevel}>Consultar disponibilidad del nivel</button></div>{(message||selected?.detail)&&<p role="status" className="d1-help">{message||selected?.detail}</p>}</aside>
+  {modal&&ReactDOM.createPortal(<div role="dialog" aria-modal="true" aria-label="Vista previa de quiz" style={{position:'fixed',inset:0,zIndex:65000,background:'#001e47aa',display:'flex',justifyContent:'center',alignItems:'center',padding:14}} onClick={e=>{if(e.target===e.currentTarget)close();}}><section style={{width:'min(1250px,100%)',height:'94vh',background:'#fff',display:'flex',flexDirection:'column',borderRadius:12,overflow:'hidden'}}><header style={{display:'flex',alignItems:'center',justifyContent:'space-between',gap:12,padding:14,background:'#073b7a',color:'#fff'}}><b>Quiz {modal.entry.number} · {modal.entry.level} · Vista previa</b><button type="button" onClick={close} style={{background:'#fff',color:'#073b7a',border:0,borderRadius:8,padding:'9px 15px',cursor:'pointer'}}>Cerrar</button></header><iframe title="Quiz interactivo" src={new URL(f111QuizPreviewPath(modal.entry,modal.group),location.href).href} style={{width:'100%',flex:1,minHeight:0,border:0}}/></section></div>,window.parent.document.body)}</div>;
 }
 function F111SuperadminCenterMode({ shell, density, onPreview }) {
   const [tab, setTab] = useState('written');
   const [selectedId, setSelectedId] = useState('B1_WRITTEN_L18_TEST1_A');
   const [selectedLevel, setSelectedLevel] = useState('B1');
-  const [selectedPc, setSelectedPc] = useState(1);
   const [selectedOral, setSelectedOral] = useState(9);
-  const [technicalOpen, setTechnicalOpen] = useState(false);
-  const [metadataOpen, setMetadataOpen] = useState(false);
-  const session = getExamParentSession() || {};
-  const isSuperadmin = String(session.rol || '').trim().toLowerCase() === 'superadmin';
   const selected = CATALOGO.find(e => e.id === selectedId) || CATALOGO[0];
   const selectedExam = selected ? getExam(selected.nivel, selected.leccion === 18 ? 'TEST1' : 'TEST2', selected.opcion) : null;
   const selectedSections = selectedExam && Array.isArray(selectedExam.sections) ? selectedExam.sections : [];
@@ -2579,17 +2609,15 @@ function F111SuperadminCenterMode({ shell, density, onPreview }) {
   return (
     <div className="adwrap d1-master">
       <header className="d1-header">
-        <div className="d1-kicker">ADMINISTRACIÓN · EVALUACIONES</div>
-        <h1>Centro de exámenes</h1>
-        <p>Programa Inglés Conversacional · INA Resolución 2519-02 · Interchange 5th Edition</p>
+          <h1>Centro de exámenes</h1>
+        <p>Inglés Conversacional · Interchange 5th Edition</p>
       </header>
       <nav className="d1-tabs" aria-label="Modalidades del sistema maestro">
-        {[['written','Escritos',16],['oral','Orales',16],['progress','Quizzes',32]].map(([id,label,count])=>(
-          <button key={id} type="button" role="tab" aria-selected={tab===id} className={'d1-tab'+(tab===id?' active':'')} onClick={()=>setTab(id)} aria-label={label}>{label} <span className="d1-tab-count">· {count}</span></button>
+        {[['written','Escritos',16],['oral','Orales',16],['progress','Quizzes',32],['management','Gestión','']].map(([id,label,count])=>(
+          <button key={id} type="button" role="tab" aria-selected={tab===id} className={'d1-tab'+(tab===id?' active':'')} onClick={()=>setTab(id)} aria-label={label}>{label} {count!==''&&<span className="d1-tab-count">· {count}</span>}</button>
         ))}
       </nav>
 
-      <F111UpcomingActivationsD1 />
 
       {tab==='written' && <div className="d1-workspace">
         <section className="d1-matrix-card" aria-label="Matriz de exámenes escritos">
@@ -2632,16 +2660,14 @@ function F111SuperadminCenterMode({ shell, density, onPreview }) {
             <div><dt>Unidades</dt><dd>{selected.units}</dd></div>
             <div><dt>Secciones</dt><dd>{selectedSections.length || '—'}</dd></div>
             <div><dt>Puntaje</dt><dd>{selected.puntos_totales || '—'} puntos</dd></div>
-            <div><dt>Duración operativa</dt><dd>Según activación*</dd></div>
+            <div><dt>Duración operativa</dt><dd>Según activación</dd></div>
             <div><dt>Valor académico</dt><dd>5 % INA · 15 % sin INA</dd></div>
           </dl>
-          <p className="d1-help">*El tiempo operativo lo define la activación del backend. {selectedSections.filter(s=>s.needsReview).length} secciones marcadas para revisión docente.</p>
           <div className="d1-action-stack">
             <button className="d1-primary" type="button" onClick={()=>preview(false)}>Ver como estudiante</button>
             <button className="d1-secondary" type="button" onClick={()=>preview(true)}>Ver con respuestas (personal autorizado)</button>
-            <button className="d1-quiet" type="button" onClick={()=>window.print()}>Imprimir / guardar PDF</button>
+            <small>Las respuestas son de uso exclusivo del personal autorizado.</small>
           </div>
-          <div className="d1-key-note">Las claves deben permanecer ocultas al iniciar una vista previa. No proyectés una vista con respuestas.</div>
         </aside>}
       </div>}
 
@@ -2654,17 +2680,7 @@ function F111SuperadminCenterMode({ shell, density, onPreview }) {
 
       {tab==='progress' && <F111QuizCatalogD1 />}
 
-      <details className="d1-ops"><summary>Operaciones de activación existentes</summary><ActivationBackendPanel onPreview={onPreview} /></details>
-      {isSuperadmin && <section className="d1-tech">
-        <button type="button" className="d1-quiet" onClick={()=>setTechnicalOpen(x=>!x)} aria-expanded={technicalOpen}>Diagnóstico técnico · superadmin {technicalOpen?'▴':'▾'}</button>
-        {technicalOpen && <div className="d1-tech-content">
-          <button type="button" className="d1-quiet" onClick={()=>setMetadataOpen(true)}>Metadatos del examen seleccionado</button>
-          <PonderacionModelo />
-          <BackendOperationsPanel />
-          <BackendContractSpecPanel />
-        </div>}
-      </section>}
-      {isSuperadmin && metadataOpen && selected && <MetaModal e={selected} onClose={()=>setMetadataOpen(false)} />}
+{tab==='management' && <section className="d1-catalog-section"><div className="d1-section-heading"><div><h2>Gestión de evaluaciones</h2><p>Activaciones y revisión de entregas.</p></div></div><details className="d1-ops"><summary>Activaciones de exámenes escritos</summary><ActivationBackendPanel onPreview={onPreview} /></details><details className="d1-ops"><summary>Revisión, resultados y auditoría</summary><BackendOperationsPanel academicOnly /></details></section>}
     </div>
   );
 }
