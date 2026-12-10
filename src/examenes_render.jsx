@@ -168,6 +168,15 @@ function Section({ sec, exam, answers, onAnswer, ro, mode, showKey, review, onOp
 }
 
 // ── Media de listening: iframe de YouTube o fallback ──────────────────────
+function F111OriginalListeningPlayer({exam}){
+  const id=exam.exam_id||exam.id,provided=exam.original_listening||null;
+  const [local,setLocal]=React.useState(null),[busy,setBusy]=React.useState(false),[err,setErr]=React.useState(''),[url,setUrl]=React.useState('');
+  const data=provided||(local?.exam_id===id?local:null);
+  React.useEffect(()=>{if(!data||data.exam_id!==id)return;let u='';try{const bytes=Uint8Array.from(atob(data.base64),c=>c.charCodeAt(0));u=URL.createObjectURL(new Blob([bytes],{type:'audio/mpeg'}));setUrl(u);}catch(_){setErr('No se pudo preparar el audio.');}return()=>{if(u)URL.revokeObjectURL(u);setUrl('');};},[data,id]);
+  const load=async()=>{if(busy)return;setBusy(true);setErr('');try{setLocal(await f111FetchOriginalListening(id,null));}catch(_){setErr('El audio original no está disponible para esta sesión.');}finally{setBusy(false);}};
+  const student=String(getCampusParentSession()?.rol||'').toLowerCase()==='student';
+  return <div style={{padding:12,maxWidth:600}}><strong>Audio original · Secciones A y B</strong><p style={{fontSize:12}}>Escuchá la pista completa y seguí las indicaciones de cada sección.</p>{url?<audio controls controlsList="nodownload" preload="metadata" src={url} style={{width:'100%'}}/>:!student?<button type="button" className="btn-primary" disabled={busy} onClick={load}>{busy?'Cargando audio…':'Cargar audio original'}</button>:<span>Audio original no disponible.</span>}{err&&<p role="alert">{err}</p>}</div>;
+}
 function ListeningMedia({ exam, sec, showKey, onOpenScript }) {
   const id = exam.videos ? exam.videos['listening_' + sec.listening] : null;
   return (
@@ -176,7 +185,7 @@ function ListeningMedia({ exam, sec, showKey, onOpenScript }) {
         <span className="exl-tag">Listening · Sección {sec.listening}</span>
         {showKey && exam.audioScript && exam.audioScript[sec.listening] && <button className="exl-script" onClick={()=>onOpenScript && onOpenScript(sec.listening)}>Ver guion (docente)</button>}
       </div>
-      {id
+      {f111OriginalListeningSpec(exam.exam_id||exam.id) ? (sec.listening==='A'?<F111OriginalListeningPlayer key={exam.exam_id||exam.id} exam={exam}/>:<p style={{padding:10,fontSize:12}}>Continuá con la sección B de la pista original ubicada arriba.</p>) : id
         ? <div className="exl-video">
             <iframe src={`https://www.youtube.com/embed/${id}`} title={`Listening Sección ${sec.listening}`}
                     frameBorder="0" allow="accelerometer; clipboard-write; encrypted-media; gyroscope; picture-in-picture"

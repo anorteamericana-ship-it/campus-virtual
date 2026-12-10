@@ -331,6 +331,23 @@ function r57ExactResponseSafe(r,q,code,actId){
   const plan=String(a.PLAN||'');
   return a.REPOSICION_ID===q.id&&String(a.CODIGO_AUTORIZADO)===String(code)&&a.COD_GRUPO===q.group&&a.NIVEL===q.level&&Number(a.LECCION)===q.lesson&&a.TEST_CODE===q.test&&a.TIPO==='REPOSICION'&&a.OPCION==='B'&&a.EXAM_ID===q.examId&&!!a.ACTIVATION_ID&&(!actId||a.ACTIVATION_ID===actId)&&['SIN_INA','CON_INA'].includes(plan)&&p.plan===plan&&Number(p.weight_percent)===(plan==='SIN_INA'?15:5)&&f111ExamPublicContractSafe(p,a);
 }
+const F111_ORIGINAL_LISTENING_B = {"B1_WRITTEN_L18_TEST1_B":{"name":"ic5_intro_t1_8b_track10.mp3","size":1789449,"sha256":"dc48c3a1beda152e3e24788e114493362cc9471fe50925451f25755dbad91207"},"B1_WRITTEN_L32_TEST2_B":{"name":"ic5_intro_t9_16b_track12.mp3","size":1805725,"sha256":"6459903dcb4a832375e62a8e9d342134cca7355c7e6390cea832ea4edef7b440"},"B2_WRITTEN_L18_TEST1_B":{"name":"ic5_l1_t1_8b_track10.mp3","size":1897469,"sha256":"b3558d1a5eb66b728044a2f7c8831a4230b80e4acb3e36c82d29020e780a867c"},"B2_WRITTEN_L32_TEST2_B":{"name":"ic5_l1_t9_16b_track12.mp3","size":1901851,"sha256":"86605d829079401113ba0c5a0fb1ce659bb89cfd8e7223871172b0448b782e66"},"I1_WRITTEN_L18_TEST1_B":{"name":"ic5_l2_t1_8b_track10.mp3","size":1968473,"sha256":"88cc8cb51a4767c315af195dbd9bdbdf75eb140ae74807450d4fff3f47e56014"},"I1_WRITTEN_L32_TEST2_B":{"name":"ic5_l2_t9_16b_track12.mp3","size":2093998,"sha256":"387e2d6ed11597554054a9dc0992c08462c1e5627d8e2275bb899b8af432d0ec"},"I2_WRITTEN_L18_TEST1_B":{"name":"ic5_l3_t1_8b_track10.mp3","size":2328122,"sha256":"3802e8ffd4e5a7bbe75219d14763b796ae90d206b4afd489ed6742ceb54e9455"},"I2_WRITTEN_L32_TEST2_B":{"name":"ic5_l3_t9_16b_track12.mp3","size":2437672,"sha256":"6593f67460e12624af61ebed15118f4365b99b03cb5cbbd344115a6385487d5d"}};
+function f111OriginalListeningSpec(examId){return F111_ORIGINAL_LISTENING_B[String(examId||'').toUpperCase()]||null;}
+function f111OriginalListeningBytes(result,id,activationId=''){
+  const a=result?.original_listening,s=f111OriginalListeningSpec(id);
+  if(!s||result?.ok!==true||result.exam_id!==id||(activationId&&result.activation_id!==activationId)||a?.ok!==true||a.exam_id!==id||a.mime!=='audio/mpeg'||a.nombre!==s.name||a.size!==s.size||a.sha256!==s.sha256||typeof a.base64!=='string'||a.base64.length!==4*Math.ceil(s.size/3))throw Error('audio_no_conciliado');
+  const raw=atob(a.base64);if(raw.length!==s.size)throw Error('audio_tamano_invalido');
+  return {bytes:Uint8Array.from(raw,c=>c.charCodeAt(0)),meta:a};
+}
+async function f111FetchOriginalListening(id,activation){
+  const spec=f111OriginalListeningSpec(id);if(!spec)throw Error('audio_no_configurado');
+  const r=await examPostLive('examGetPublicExamPayload',{exam_id:id,include_original_listening:true,...(activation?{activation_id:activation.ACTIVATION_ID,reposicion_id:activation.REPOSICION_ID||'',cod_grupo:activation.COD_GRUPO,nivel:activation.NIVEL}: {})});
+  const {bytes,meta}=f111OriginalListeningBytes(r,id,activation?.ACTIVATION_ID||'');
+  const hash=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),b=>b.toString(16).padStart(2,'0')).join('');if(hash!==spec.sha256)throw Error('audio_hash_invalido');
+  const url=URL.createObjectURL(new Blob([bytes],{type:'audio/mpeg'}));
+  try{await new Promise((resolve,reject)=>{const player=new Audio(),timer=setTimeout(()=>finish(Error('audio_timeout')),12000);function finish(e){clearTimeout(timer);player.onloadedmetadata=null;player.onerror=null;player.removeAttribute('src');player.load();e?reject(e):resolve();}player.onloadedmetadata=()=>Number.isFinite(player.duration)&&player.duration>0?finish():finish(Error('audio_duracion_invalida'));player.onerror=()=>finish(Error('audio_decode'));player.preload='metadata';player.src=url;});}finally{URL.revokeObjectURL(url);}
+  return meta;
+}
 function StudentLiveExamApp() {
   const exact=React.useMemo(()=>r57ReadExactRequest(window.location.search),[]);
   const [live, setLive] = React.useState(null);
@@ -341,7 +358,7 @@ function StudentLiveExamApp() {
   const [currentAttempt, setCurrentAttempt] = React.useState(null);
 
   const load = React.useCallback(() => {
-    setLoading(true); setError('');
+    setLoading(true); setError('');setPublicExam(null);
     const ses = getCampusParentSession() || {};
     if(exact?.invalid){setError('La referencia de reposición no es válida. Volvé a Reposiciones.');setLoading(false);return;}
     const exactPayload=exact?{reposicion_id:exact.id,cod_grupo:exact.group,nivel:exact.level}:{};
@@ -365,14 +382,19 @@ function StudentLiveExamApp() {
         }
         return r;
       })
-      .then(r => {
+      .then(async r => {
         if (!r || r.ok === false) throw r || { error:'respuesta_invalida' };
         if(exact&&r.assigned===true&&(!r57ExactResponseSafe(r,exact,ses.codigo)||r.availability?.source!=='F111_R57_B6'||r.availability?.reposicion_id!==exact.id||String(r.student?.codigo)!==String(ses.codigo)))throw Error('r57_exact_mismatch');
         setLive(r);
         const a = r.current_attempt || null;
         setCurrentAttempt(a);
         setAttemptId(a && a.ATTEMPT_ID || '');
-        setPublicExam(r.public_exam || null);
+        let model=r.public_exam||null;
+        if(r.assigned===true&&f111OriginalListeningSpec(r.activation?.EXAM_ID)&&!['SUBMITTED','REVIEWED'].includes(String(a?.STATUS||'').toUpperCase())){
+          if(!f111ExamPublicContractSafe(model,r.activation))throw Error('audio_exam_contract');
+          const original=await f111FetchOriginalListening(r.activation.EXAM_ID,r.activation);model={...model,videos:{},original_listening:original};
+        }
+        setPublicExam(model);
       })
       .catch(e => {
         setError('No se pudo cargar el examen. Actualizá o contactá a la Academia.');
@@ -393,11 +415,12 @@ function StudentLiveExamApp() {
   const startAttempt = async () => {
     const ses=getCampusParentSession()||{};
     if(exact&&!r57ExactResponseSafe(live,exact,ses.codigo))return {ok:false,mensaje:'No se pudo confirmar esta reposición.'};
+    if(f111OriginalListeningSpec(activation?.EXAM_ID)&&publicExam?.original_listening?.exam_id!==activation.EXAM_ID)return {ok:false,mensaje:'El audio original no está disponible. No se inició el examen.'};
     const r = await examPostLive('examStartAttempt', { ...(exact?{reposicion_id:exact.id,cod_grupo:exact.group,nivel:exact.level}:{}), activation_id: activation && activation.ACTIVATION_ID, client_meta:{ source:'student_iframe_f43_start' }, user_agent: navigator.userAgent });
     if (r && r.ok) {
       if(exact&&!r57ExactResponseSafe(r,exact,ses.codigo,activation.ACTIVATION_ID))return {ok:false,mensaje:'No se pudo confirmar el inicio. Contactá a la Academia.'};
       setAttemptId(r.attempt_id || '');
-      setPublicExam(r.public_exam || publicExam);
+      setPublicExam(prev=>r.public_exam?{...r.public_exam,...(prev?.original_listening&&prev.original_listening.exam_id===r.public_exam.exam_id?{videos:{},original_listening:prev.original_listening}:{})}:prev);
       setCurrentAttempt({ ATTEMPT_ID:r.attempt_id, STATUS:'STARTED', STARTED_AT:r.started_at || r.server_now || '', ANSWERS_JSON:'{}' });
     }
     return r;
@@ -481,14 +504,13 @@ function TeacherPreviewLiveApp() {
         <span className="pv-tag">{showKey?'CLAVE DOCENTE':'VISTA ESTUDIANTE'}</span>
         <span>{exam.id}</span>
         <span className="pv-dim">{cfg.opcion==='B'
-          ?'· audio de esta opción NO certificado · modelo sin audio'
+          ?'· audio original MP3 · sujeto a disponibilidad'
           :'· la reproducción de audio requiere fuente válida · guion solo en modo docente'}</span>
       </div>
       {cfg.opcion==='B'&&<div role="status" style={{margin:'10px 14px',padding:'11px 13px',
         background:'#FFF7E6',border:'1px solid #CDAA6D',borderRadius:10,
         fontSize:12,color:'#77500E',fontWeight:800}}>
-        Opción B: el listening no está certificado. Se oculta el reproductor incorrecto
-        en este modelo. No autoricés su aplicación a estudiantes todavía.
+        Opción B: utilizá únicamente el audio original. Comprobá que el reproductor cargue antes de aplicar el examen.
       </div>}
       <ExamShell exam={safeModel} answers={{}} mode="preview" showKey={showKey} shell="premium" density="comfy" plan={cfg.plan}
         onOpenScript={setScriptSec}
