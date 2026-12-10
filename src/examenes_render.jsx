@@ -108,7 +108,7 @@ function ExamShell({ exam, answers={}, onAnswer, mode='student', showKey=false,
           <div className="exh-sub">{en?("Units "+(String(exam.id).includes("TEST2")?"9-16":"1-8")):exam.subtitulo}</div>
           <div className="exh-official">{en?"Official assessment document - Virtual Campus":"Documento oficial de evaluación · Campus Virtual"}</div>
           {mode!=='review' && exam.ponderacion_por_plan && (
-            <div className="exh-pond">{window.ponderacionTexto(exam.ponderacion_por_plan, plan)}</div>
+            <div className="exh-pond">{en?((exam.weight_percent?String(exam.weight_percent)+"%":plan==="con_ina"?String(exam.ponderacion_por_plan.con_ina)+"%":plan==="sin_ina"?String(exam.ponderacion_por_plan.sin_ina)+"%":String(exam.ponderacion_por_plan.con_ina)+"% / "+String(exam.ponderacion_por_plan.sin_ina)+"%")+" of course grade"):window.ponderacionTexto(exam.ponderacion_por_plan, plan)}</div>
           )}
           {/* Atribución del material: mínima y SOLO en admin/preview/profesor. */}
           {showKey && <div className="exh-attr">{exam.atribucion}</div>}
@@ -172,13 +172,14 @@ function Section({ sec, exam, answers, onAnswer, ro, mode, showKey, review, onOp
 // ── Media de listening: iframe de YouTube o fallback ──────────────────────
 function F111OriginalListeningPlayer({exam}){
   const id=exam.exam_id||exam.id,provided=exam.original_listening||null;
+  const en=exam.item_schema_version==="F111_WRITTEN_V2";
   const [local,setLocal]=React.useState(null),[busy,setBusy]=React.useState(false),[err,setErr]=React.useState(''),[url,setUrl]=React.useState(''),[retry,setRetry]=React.useState(0);
   const student=String(getCampusParentSession()?.rol||'').toLowerCase()==='student';
   const data=provided||(local?.exam_id===id?local:null);
-  React.useEffect(()=>{if(student||provided||local?.exam_id===id)return;let active=true;setBusy(true);setErr('');f111FetchOriginalListening(id,null).then(x=>{if(active)setLocal(x);}).catch(()=>{if(active)setErr('No se pudo cargar el audio original.');}).finally(()=>{if(active)setBusy(false);});return()=>{active=false;};},[id,provided,retry,student]);
-  React.useEffect(()=>{if(!data||data.exam_id!==id)return;let u='';try{const bytes=Uint8Array.from(atob(data.base64),c=>c.charCodeAt(0));u=URL.createObjectURL(new Blob([bytes],{type:'audio/mpeg'}));setUrl(u);setErr('');}catch(_){setErr('No se pudo preparar el audio.');}return()=>{if(u)URL.revokeObjectURL(u);setUrl('');};},[data,id,retry]);
+  React.useEffect(()=>{if(student||provided||local?.exam_id===id)return;let active=true;setBusy(true);setErr('');f111FetchOriginalListening(id,null).then(x=>{if(active)setLocal(x);}).catch(()=>{if(active)setErr((en?"Could not load the original audio.":'No se pudo cargar el audio original.'));}).finally(()=>{if(active)setBusy(false);});return()=>{active=false;};},[id,provided,retry,student]);
+  React.useEffect(()=>{if(!data||data.exam_id!==id)return;let u='';try{const bytes=Uint8Array.from(atob(data.base64),c=>c.charCodeAt(0));u=URL.createObjectURL(new Blob([bytes],{type:'audio/mpeg'}));setUrl(u);setErr('');}catch(_){setErr((en?"Could not prepare the audio.":'No se pudo preparar el audio.'));}return()=>{if(u)URL.revokeObjectURL(u);setUrl('');};},[data,id,retry]);
   const reload=()=>{setErr('');setUrl('');if(!provided)setLocal(null);setRetry(v=>v+1);};
-  return <div style={{padding:12,maxWidth:600}}><strong>{exam.item_schema_version==="F111_WRITTEN_V2"?"Original audio - Sections A and B":"Audio original · Secciones A y B"}</strong><p style={{fontSize:12}}>{exam.item_schema_version==="F111_WRITTEN_V2"?"Listen to the whole track and follow the instructions for each section.":"Escuchá la pista completa y seguí las indicaciones de cada sección."}</p>{url&&!err?<audio controls controlsList="nodownload" preload="metadata" src={url} onError={()=>setErr('No se pudo reproducir el audio original.')} style={{width:'100%'}}/>:err?<><p role="alert">{err}</p><button type="button" className="btn-primary" onClick={reload}>Reintentar audio</button></>:<span role="status">{student&&!provided?'Audio original no disponible.':'Cargando audio original…'}</span>}</div>;
+  return <div style={{padding:12,maxWidth:600}}><strong>{exam.item_schema_version==="F111_WRITTEN_V2"?"Original audio - Sections A and B":"Audio original · Secciones A y B"}</strong><p style={{fontSize:12}}>{exam.item_schema_version==="F111_WRITTEN_V2"?"Listen to the whole track and follow the instructions for each section.":"Escuchá la pista completa y seguí las indicaciones de cada sección."}</p>{url&&!err?<audio controls controlsList="nodownload" preload="metadata" src={url} onError={()=>setErr((en?"Could not play the original audio.":'No se pudo reproducir el audio original.'))} style={{width:'100%'}}/>:err?<><p role="alert">{err}</p><button type="button" className="btn-primary" onClick={reload}>{en?"Retry audio":"Reintentar audio"}</button></>:<span role="status">{student&&!provided?(en?"Original audio unavailable.":'Audio original no disponible.'):'Cargando audio original…'}</span>}</div>;
 }
 function ListeningMedia({ exam, sec, showKey, onOpenScript }) {
   const id = exam.videos ? exam.videos['listening_' + sec.listening] : null;
@@ -194,7 +195,7 @@ function ListeningMedia({ exam, sec, showKey, onOpenScript }) {
                     frameBorder="0" allow="accelerometer; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
                     allowFullScreen></iframe>
           </div>
-        : <span className="exl-pending">♪ Audio pendiente de publicar</span>}
+        : <span className="exl-pending">♪ {exam.item_schema_version==="F111_WRITTEN_V2"?"Audio not available":"Audio pendiente de publicar"}</span>}
     </div>
   );
 }
@@ -549,7 +550,7 @@ function DialogVerbLegacy({ sec, q, answers, onAnswer, ro, mode, showKey, review
 
     </div>
     <div className="exrow-rev"><ReviewBar id={q.id} section={sec} q={q} val={val} review={review}/></div></div>;
-  const ph = q.hint ? `(${q.hint})` : 'forma verbal…';
+  const ph = q.hint ? `(${q.hint})` : (f111WrittenV2(sec)?'Verb form':'forma verbal…');
   // Renderiza una línea que puede contener uno o varios ____ (la respuesta es
   // única, q.id); el blank puede estar en la línea A o en la B.
   const renderLine = (text) => {
@@ -646,7 +647,7 @@ function Transform({ sec, answers, onAnswer, ro, mode, showKey, review }) {
               <div className="extrans-body">
                 <div className="extrans-prompt">{q.prompt}</div>
                 <input className={`extrans-in ${exInCls(sec,q,val,showKey, review)}`} value={val} disabled={ro}
-                       placeholder="Escribe la oración en voz pasiva…" onChange={e=>onAnswer && onAnswer(q.id, e.target.value)} />
+                       placeholder={f111WrittenV2(sec)?"Write the passive sentence.":"Escribe la oración en voz pasiva…"} onChange={e=>onAnswer && onAnswer(q.id, e.target.value)} />
                 {showKey && <span className="exkey exkey-inline">{exKeyText(sec,q)}</span>}
                 {mode==='review' && <ReviewBar id={q.id} section={sec} q={q} val={val} review={review} />}
               </div>
@@ -671,7 +672,7 @@ function Arrange({ sec, answers, onAnswer, ro, mode, showKey, review }) {
             <div className="exarr-body">
               <div className="exarr-prompt">{q.prompt}</div>
               <input className={`exarr-in ${exInCls(sec,q,val,showKey, review)}`} value={val} disabled={ro}
-                     placeholder="Ordena las palabras y escribe la oración…"
+                     placeholder={f111WrittenV2(sec)?"Put the words in order and write the sentence.":"Ordena las palabras y escribe la oración…"}
                      onChange={e=>onAnswer && onAnswer(q.id, e.target.value)} />
               {showKey && <span className="exkey exkey-inline">{exKeyText(sec,q)}</span>}
               {mode==='review' && <ReviewBar id={q.id} section={sec} q={q} val={val} review={review} />}

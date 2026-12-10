@@ -321,6 +321,17 @@ function f111ExamPublicContractSafe(publicExam, activation) {
   return scan(publicExam);
 }
 
+// V2 re-read uses the student-authorized route, never examGetAttempt.
+async function f111WrittenV2RecoverStarted(post, activation, expectedAttemptId, ses){
+  if(!activation||activation.CONTENT_VERSION!=='F111_WRITTEN_V2'||!expectedAttemptId||!ses?.codigo)return null;
+  let panel;try{panel=await post('examGetStudentLivePanel',{activation_id:activation.ACTIVATION_ID,cod_grupo_hint:activation.COD_GRUPO,nivel_hint:activation.NIVEL,codigo_hint:ses.codigo,client_meta:{source:'f111_written_v2_resume_readback'}});}catch(_){return null;}
+  const a=panel?.activation,t=panel?.current_attempt;
+  if(!panel?.ok||panel.assigned!==true||!a||!t||!f111ExamPublicContractSafe(panel.public_exam,a)||a.ACTIVATION_ID!==activation.ACTIVATION_ID||a.CONTENT_VERSION!==activation.CONTENT_VERSION||t.ATTEMPT_ID!==expectedAttemptId||t.ACTIVATION_ID!==a.ACTIVATION_ID||t.CONTENT_VERSION!==a.CONTENT_VERSION||t.EXAM_ID!==a.EXAM_ID||t.COD_GRUPO!==a.COD_GRUPO||t.NIVEL!==a.NIVEL||String(t.CODIGO)!==String(ses.codigo)||String(t.STATUS).toUpperCase()!=='STARTED')return null;
+  let answers;try{answers=typeof t.ANSWERS_JSON==='string'?JSON.parse(t.ANSWERS_JSON):t.ANSWERS_JSON;}catch(_){return null;}
+  if(!answers||typeof answers!=='object'||Array.isArray(answers))return null;
+  return {attempt:t,answers};
+}
+
 function r57ReadExactRequest(search){
   const p=new URLSearchParams(search||'');if(!p.has('r57'))return null;
   const id=p.get('r57')||'',group=p.get('rg')||'',level=p.get('rn')||'',lesson=Number(p.get('rl'));
@@ -449,10 +460,10 @@ function StudentLiveExamApp() {
       if(activation?.CONTENT_VERSION&&(!r.activation||r.activation.ACTIVATION_ID!==activation.ACTIVATION_ID||!f111ExamPublicContractSafe(r.public_exam,r.activation)||r.activation.CONTENT_VERSION!==activation.CONTENT_VERSION))return {ok:false,mensaje:'The exam version could not be verified. Contact the Academy.'};
       let recovered=null;
       if(activation?.CONTENT_VERSION&&r.resumed){
-        const readback=await examPostLive('examGetAttempt',{attempt_id:r.attempt_id});
-        recovered=readback?.attempt;
-        if(!readback?.ok||!recovered||recovered.ATTEMPT_ID!==r.attempt_id||recovered.ACTIVATION_ID!==activation.ACTIVATION_ID||recovered.CONTENT_VERSION!==activation.CONTENT_VERSION||String(recovered.STATUS).toUpperCase()!=='STARTED')return {ok:false,mensaje:'Saved answers could not be recovered. Refresh before continuing.'};
-        r.initialAnswers=parseExamAnswersJson(recovered.ANSWERS_JSON);
+        const verified=await f111WrittenV2RecoverStarted(examPostLive,activation,r.attempt_id,ses);
+        if(!verified)return {ok:false,mensaje:'Saved answers could not be recovered. Refresh before continuing.'};
+        recovered=verified.attempt;
+        r.initialAnswers=verified.answers;
       }
       setAttemptId(r.attempt_id || '');
       setPublicExam(prev=>r.public_exam?{...r.public_exam,...(prev?.original_listening&&prev.original_listening.exam_id===r.public_exam.exam_id?{videos:{},original_listening:prev.original_listening}:{})}:prev);
