@@ -1697,7 +1697,8 @@ function ReviewBar({ id, section, q, val, review }) {
   const label=state==='ok'?'Correcta':state==='bad'?(ev.verdict==='empty'&&mark==null?'Sin respuesta':'Incorrecta'):state==='partial'?'Parcial':'Revisar';
   const raw=Array.isArray(val)?val.join(' / '):String(val??'');
   const shown=q.opts?.find(o=>String(o[0])===raw)?.[1]||raw;
-  const expected=ev.key==null||ev.key===''?'Sin clave':String(ev.key);
+  const evidenceText=review.evidence?.[id]?.key_text;
+  const expected=evidenceText||(ev.key==null||ev.key===''?'Sin clave':String(ev.key));
   const open=review.openComment===id;
   return <div className={`exrev exrev-state-${state}`} data-review-id={id} data-review-state={state} tabIndex={-1}>
     <div className="exrev-top"><span className="exrev-id">{id}</span><span className={`exrev-v rev-state-${state}`}>{label}</span><span className="exrev-earned">{cur==null?'\u2014':cur}/1 pt</span></div>
@@ -2779,7 +2780,8 @@ function TeacherWrittenBackendReviewF940({ row, onBack, onDone }) {
     }
     setAttempt(attRes.attempt);
     const protectedReview=attRes.review_private;
-    setPrivateReview(protectedReview&&protectedReview.exam&&protectedReview.exam.id===attRes.attempt.EXAM_ID&&protectedReview.total===50?protectedReview:null);
+    const verified=protectedReview&&protectedReview.exam&&protectedReview.exam.id===attRes.attempt.EXAM_ID&&protectedReview.total===50&&Object.keys(protectedReview.rows||{}).length===50;
+    setPrivateReview(verified?protectedReview:null);
 
     let revRes = null;
     if (row && row.REVIEW_ID) {
@@ -2806,6 +2808,7 @@ function TeacherWrittenBackendReviewF940({ row, onBack, onDone }) {
   useEffect(() => { load(); }, [load]);
 
   const exam = attempt ? (privateReview?.exam || (window.EXAMS || {})[attempt.EXAM_ID] || null) : null;
+  const hasPrivateModel=!!privateReview;
   const answers = useMemo(() => {
     if (!attempt) return {};
     return parseJsonMaybe(attempt.ANSWERS_JSON) || {};
@@ -2827,7 +2830,7 @@ function TeacherWrittenBackendReviewF940({ row, onBack, onDone }) {
   const partialCount=effectiveRows.filter(x=>x.state==='partial').length;
   const jumpTo=(id)=>{const el=Array.from(mainRef.current?.querySelectorAll('[data-review-id]')||[]).find(x=>x.dataset.reviewId===id);if(el){el.scrollIntoView({block:'center',behavior:'smooth'});el.focus({preventScroll:true});}};
 
-  const canClose=all.length>0&&unresolved.length===0&&(!attempt||attempt.ACTIVATION_ID!=='ACT-DOCENTE-20261125-175752-FE84494C'||!!privateReview);
+  const canClose=hasPrivateModel&&all.length===50&&unresolved.length===0&&!!reviewData?.REVIEW_ID;
   const finalPoints = autoRows.reduce((sum, x) => {
     const mark = marks[x.id];
     return sum + (mark == null ? (x.ev.verdict === 'ok' ? 1 : 0) : Number(mark));
@@ -2849,9 +2852,9 @@ function TeacherWrittenBackendReviewF940({ row, onBack, onDone }) {
     return () => { active=false; };
   }, [attemptId,pushed]);
 
-  const setMark = (id, value) => { if (!closed) setMarks(m => Object.assign({}, m, { [id]:value })); };
-  const setComment = (id, value) => { if (!closed) setComments(c => Object.assign({}, c, { [id]:value })); };
-  const reviewApi = { evidence:privateReview?.rows, marks, setMark, comments, setComment, openComment, setOpenComment:(id)=>{ if (!closed) setOpenComment(id); }, locked:closed };
+  const setMark = (id, value) => { if (!closed&&!busy) setMarks(m => Object.assign({}, m, { [id]:value })); };
+  const setComment = (id, value) => { if (!closed&&!busy) setComments(c => Object.assign({}, c, { [id]:value })); };
+  const reviewApi = { evidence:privateReview?.rows, marks, setMark, comments, setComment, openComment, setOpenComment:(id)=>{ if (!closed) setOpenComment(id); }, locked:closed||!!busy };
 
   const payload = () => ({
     review_id: reviewData && reviewData.REVIEW_ID,
@@ -2861,6 +2864,14 @@ function TeacherWrittenBackendReviewF940({ row, onBack, onDone }) {
     manual_adjustments: { marks, comments, source:'teacher_written_review_f98_4_m' }
   });
 
+  const saveDraft=async()=>{
+    if(!reviewData?.REVIEW_ID||closed||busy)return false;
+    setBusy('save');setErr('');setMsg('');
+    try{const r=await postExamBackend('examSaveReviewDraft',payload(),45000);if(r?.ok!==true){setErr('No se pudo guardar la revisión. Conservá esta pantalla y reintentá.');return false;}
+      setMsg('Revisión guardada. Podés continuarla más tarde.');return true;
+    }catch(_){setErr('No se confirmó el guardado de la revisión.');return false;}finally{setBusy('');}
+  };
+  const saveAndBack=async()=>{if(closed||!reviewData?.REVIEW_ID){onBack?.();return;}if(await saveDraft())onBack?.();};
   const refreshReview = async () => {
     const r = await postExamBackend('examGetReview', { review_id:reviewData && reviewData.REVIEW_ID, attempt_id:attemptId });
     if (r && r.ok && r.review) { setReviewData(r.review); hydrateReview(r.review); }
@@ -2955,7 +2966,7 @@ function TeacherWrittenBackendReviewF940({ row, onBack, onDone }) {
     <div className="tchrev tchrev-live" style={{ '--lvl':tema.color, '--lvl-soft':tema.soft, '--lvl-ink':tema.ink }}>
       <ScriptModal section={scriptSec} exam={exam} onClose={()=>setScriptSec(null)} />
       <aside className="rev-side">
-        <button type="button" className="rev-back" onClick={onBack}>← Entregas del grupo</button>
+        <button type="button" className="rev-back" disabled={!!busy} onClick={saveAndBack}>← Entregas del grupo</button>
         <div className="rev-stud">
           <h3>{attempt.NOMBRE || row.NOMBRE || 'Estudiante'}</h3>
           <div className="rev-meta"><span>Código</span>{attempt.CODIGO || '-'}</div>
@@ -2984,7 +2995,7 @@ function TeacherWrittenBackendReviewF940({ row, onBack, onDone }) {
           <span>Retroalimentación (obligatoria)</span>
           <textarea
             className="rev-fb"
-            disabled={closed}
+            disabled={closed||!!busy}
             required
             aria-required="true"
             placeholder="Indicá qué hizo bien y qué debe corregir antes de enviar la nota…"
@@ -2995,6 +3006,8 @@ function TeacherWrittenBackendReviewF940({ row, onBack, onDone }) {
 
         {msg && <div className="rev-live-ok">✓ {msg}</div>}
         {err && <div className="rev-live-err">⚠ {err}</div>}
+        {!hasPrivateModel&&!closed&&<div role="alert" className="rev-live-err">No se confirmó el modelo privado de corrección. No se puede enviar una nota sin verificar las claves.</div>}
+        {!closed&&<button type="button" className="btn-sm" disabled={!!busy||!reviewData?.REVIEW_ID} onClick={saveDraft}>{busy==='save'?'Guardando…':'Guardar revisión y continuar después'}</button>}
         {!closed && <button type="button" className="btn-close" disabled={!!busy||!canClose} onClick={closeAndPush}>{busy === 'close' ? 'Enviando nota…' : 'Enviar Nota'}</button>}
         {closed && !pushed && <button type="button" className="btn-close" disabled={!!busy} onClick={pushToNotas}>{busy === 'push' ? 'Enviando nota…' : 'Enviar Nota'}</button>}
         {closed && pushed && <div className="rev-closed">✓ Revisión cerrada y nota registrada en <b>Mis Notas</b>.</div>}
