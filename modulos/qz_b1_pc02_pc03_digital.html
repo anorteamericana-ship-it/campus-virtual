@@ -330,7 +330,7 @@ async function initialize(){
    show();setMessage('Respuesta archivada · Solo lectura · Quiz '+pcNumber);
   });show();return;
  }
- if(!live){saveBtn.hidden=true;show();
+ if(!live){saveBtn.hidden=true;if(teacherPreview)document.getElementById('finish').hidden=true;show();
   if(teacherPreview&&lesson===13){token=sessionToken();if(token&&group)void loadVoice();}
   return;}
  if(loading||ready)return;loading=true;token=sessionToken();

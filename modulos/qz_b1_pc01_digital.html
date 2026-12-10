@@ -206,7 +206,7 @@ if(reviewMode){
 page.append(card)});
 Array.from(byId('tabs').children).forEach(function(x,i){x.setAttribute('aria-selected',String(i===active))});
 byId('prev').disabled=active===0;byId('next').hidden=active===sections.length-1;
-byId('submit').hidden=active!==sections.length-1||sent;byId('save').disabled=sent;status();
+byId('submit').hidden=teacherPreviewMode||active!==sections.length-1||sent;byId('save').hidden=teacherPreviewMode;byId('save').disabled=sent;status();
 }
 
 byId('prev').onclick=function(){if(active>0){active--;render();window.scrollTo(0,0)}};
