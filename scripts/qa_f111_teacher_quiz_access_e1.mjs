@@ -40,7 +40,7 @@ assert.ok(catalog.includes("'qzProgressTeacherSetAvailability'"),'apertura con c
 assert.ok(catalog.includes("comentario_progress_check:comment.value.trim()"),'comentario diagnóstico aparte de asistencia');
 for(const op of ['registrarNotaComponenteOficial','docenteCerrarClaseConAsistenciaF87','qzProgressSaveDraft','qzProgressSubmit'])
  assert.ok(!catalog.includes(op),'control docente no escribe calificaciones/asistencia/entregas: '+op);
-assert.ok(quiz.includes('b1_pc01_listening_track01.mp3'),'audio original intacto');
+assert.ok(quiz.includes('qzProgressAudio')&&!quiz.includes('b1_pc01_listening_track01.mp3'),'protected audio route');
 assert.ok(audio.byteLength>100000,'audio real retenido');
 console.log('PASS EXUI-05A: PC01–PC08 contextual, grupo autorizado, sin duplicados ni activación fija');
 
