@@ -180,7 +180,7 @@ async function loadAudio(){
  if(audioLoading||audioUrl||(!live&&!teacher)||!token)return;
  audioLoading=true;audioError=false;if(active===0&&sections.length)render();
  try{
-  const r=await api('qzProgressAudio');
+  const r=await api('qzProgressAudio',teacher?{teacher_preview:true}:{});
   if(r.quiz_id!==quizId||r.mime!=='audio/mpeg'||typeof r.audio_base64!=='string')throw Error('Pista no corresponde al Quiz');
   const bytes=Uint8Array.from(atob(r.audio_base64),c=>c.charCodeAt(0));
   if(bytes.length<1024||bytes.length>4*1024*1024)throw Error('Pista de audio incompleta');
