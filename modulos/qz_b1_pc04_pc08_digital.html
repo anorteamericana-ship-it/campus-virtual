@@ -232,7 +232,7 @@ function show(){
  });
  document.getElementById('prev').disabled=active===0;
  document.getElementById('next').hidden=active===sections.length-1;
- document.getElementById('finish').hidden=active!==sections.length-1||finished;
+ document.getElementById('finish').hidden=teacherPreview||active!==sections.length-1||finished;
  refresh();
 }
 function refresh(){const completed=counts();state.textContent=completed+' de '+TOTAL+' respuestas · '+Math.round(completed/TOTAL*100)+' %';
@@ -242,6 +242,7 @@ document.getElementById('prev').onclick=()=>{if(active>0){active--;show()}};
 document.getElementById('next').onclick=()=>{if(active<sections.length-1){active++;show()}};
 
 document.getElementById('finish').onclick=async()=>{
+ if(teacherPreview)return;
  if(!live){
   if(!window.confirm('Finalizar cuestionario?'))return;
   finished=true;show();setMessage('Cuestionario finalizado.');return;

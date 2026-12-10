@@ -2533,7 +2533,7 @@ function f111QuizCatalogEntry(level,number){
   const lesson=slot[1],page=level!=='B1'?'qz_levels_digital.html':number===1?'qz_b1_pc01_digital.html':number<=3?'qz_b1_pc02_pc03_digital.html':'qz_b1_pc04_pc08_digital.html';
   return {level,number,lesson,units:slot[2],page,id:'IC5_'+level+'_WQ'+String(number).padStart(2,'0')};
 }
-function f111QuizPreviewPath(entry,group){const q=new URLSearchParams({teacher_preview:'1',preview:'1',grupo:group,nivel:entry.level,leccion:String(entry.lesson),v:'F111QZCATALOGAUTO20261209F'});return entry.page+'?'+q.toString();}
+function f111QuizPreviewPath(entry,group){const q=new URLSearchParams({teacher_preview:'1',preview:'1',grupo:group,nivel:entry.level,leccion:String(entry.lesson),v:'F111CENTERLEAN20261209J'});return entry.page+'?'+q.toString();}
 function f111QuizMetaValid(meta,entry){return meta?.ok===true&&meta.quiz_id===entry.id&&meta.nivel===entry.level&&Number(meta.leccion)===entry.lesson&&Number(meta.peso_oficial)===0&&meta.vista_previa===true;}
 function f111QuizBankValid(bank,entry,group){return bank?.ok===true&&bank.solo_docente===true&&bank.quiz_id===entry.id&&bank.nivel===entry.level&&bank.grupo===group&&Number(bank.leccion)===entry.lesson&&Number(bank.peso_oficial)===0&&Array.isArray(bank.banco?.sections)&&bank.banco.sections.length>0;}
 async function f111QuizCatalogRead(fn,entry,group){
