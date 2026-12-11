@@ -65,6 +65,16 @@ function previewB1Protected(lesson,authorizedGroup){
 // F111 D5: revisión digital compartida para B1 PC02–PC08.
 // Solo profesor autenticado y grupo que ya pasó qzProgressTeacherB1Groups.
 // Nunca altera notas oficiales, asistencia ni contenidos del PDF Cambridge.
+function f111QzReviewStoredVersion(row){
+ if(!row||typeof row!=='object')return null;
+ if(Object.prototype.hasOwnProperty.call(row,'quiz_schema_version'))return row.quiz_schema_version;
+ try{const raw=JSON.parse(String(row.RESPUESTAS_JSON||'{}'));if(!raw||typeof raw!=='object'||Array.isArray(raw)||Object.keys(raw).some(k=>!/^[A-Z](?:[0-9]{0,2}|[0-9]{1,2}[ab])$/.test(k)))return null;return 'LEGACY';}catch(_){return null;}
+}
+function f111QzMountVersionedReviewCandidate(detail,row,context){
+ if(f111QzReviewStoredVersion(row)!=='B1_V3_SLOTS_1'||context.nivel!=='B1'||Number(context.leccion)===13||String(row.COD_GRUPO||'')!==String(context.cod_grupo||'')||row.NIVEL!==context.nivel||Number(row.LECCION)!==Number(context.leccion))return false;
+ if(location.protocol!=='http:'||location.hostname!=='127.0.0.1'||window.F111_QZ32_ORIGINAL_QA!==true||!window.F111_QZ_QA_API_URL)return false;
+ const frame=make('iframe');frame.title='Revisi?n diagn?stica versionada QA';frame.style.cssText='width:100%;height:650px;border:0';const u=new URL('modulos/quiz_progress_docente.html',new URL('./',location.href));u.searchParams.set('grupo',context.cod_grupo);u.searchParams.set('nivel',context.nivel);u.searchParams.set('leccion',String(context.leccion));u.searchParams.set('estudiante',String(row.COD_ESTUDIANTE||''));frame.src=u.href;detail.append(frame);return true;
+}
 function openB1TeacherReview(lesson,group){
  const number=LESSONS.findIndex(x=>x[0]===lesson)+1;
  if(number<2||number>8||!group||document.querySelector('[data-f111-b1-review]'))return;
@@ -115,7 +125,7 @@ function openB1TeacherReview(lesson,group){
    }
  }
  async function refresh(){
-   const data=await postQuiz('qzProgressTeacherList',context);
+   const data=await postQuiz('qzProgressTeacherList',{...context,incluir_items_revision:true});
    if(data.quiz_id!==quizId||Number(data.leccion)!==lesson||!Array.isArray(data.intentos))
      throw Error('El servidor respondió con otro cuestionario.');
    const seen=new Set();
@@ -132,6 +142,7 @@ function openB1TeacherReview(lesson,group){
    clearKey();uncertain=false;detail.replaceChildren();
    const id=code(row);
    detail.append(make('h3','Estudiante '+id));
+   if(f111QzReviewStoredVersion(row)!=='LEGACY'&&!(number===3&&f111QzReviewStoredVersion(row)==='PC03_V3_POSITION')){if(f111QzMountVersionedReviewCandidate(detail,row,context))return;detail.append(make('p','El expediente requiere el candidato docente V3 aislado. No se interpretar? ni calificar? con la interfaz anterior.'));return;}
    detail.append(make('p','Respuestas archivadas · sin edición del intento · peso oficial 0%','f111-tqr-info'));
    const answers=make('div',null,'f111-tqr-answers');
    let obj={};try{obj=JSON.parse(String(row.RESPUESTAS_JSON||'{}'))||{}}catch(_){}
@@ -147,7 +158,7 @@ function openB1TeacherReview(lesson,group){
      url.searchParams.set('leccion',String(lesson));url.searchParams.set('v','F111QZBOOT20261203');
      frame.src=url.href;
      frame.onload=()=>frame.contentWindow?.postMessage({
-       type:'F111_PC23_TEACHER_REVIEW',leccion:lesson,grupo,respuestas:obj
+       type:'F111_PC23_TEACHER_REVIEW',leccion:lesson,grupo,respuestas:obj,quiz_schema_version:f111QzReviewStoredVersion(row)
      },location.origin);
      answers.append(frame);
    }else if(!items.length)answers.append(make('p','No hay respuestas archivadas.'));
@@ -209,7 +220,7 @@ function openB1TeacherReview(lesson,group){
      feedback.textContent='Guardando y comprobando el expediente…';
      try{
        const r=await postQuiz('qzProgressTeacherReview',{...context,cod_estudiante:id,
-         nota:value,comentario_progress_check:note});
+         nota:value,quiz_schema_version:f111QzReviewStoredVersion(row),comentario_progress_check:note});
        if(r.estado!=='REVISADO'||Number(r.nota)!==value||r.peso_oficial!==0)
          throw Error('Sin confirmación de la revisión.');
        await refresh();
@@ -575,7 +586,7 @@ function openReviewWorkspace(group){
   });
  }
  async function loadRows(selectFirst){
-  const delivered=await postQuiz('qzProgressTeacherList',qzContext);
+  const delivered=await postQuiz('qzProgressTeacherList',{...qzContext,incluir_items_revision:true});
   rows=Array.isArray(delivered.intentos)?delivered.intentos:[];
   rows=rows.filter(r=>r&&getCode(r)&&String(r.COD_GRUPO||'')===groupCode&&
    String(r.NIVEL||'')==='B1'&&Number(r.LECCION)===4&&
@@ -602,6 +613,7 @@ function openReviewWorkspace(group){
  function showStudent(row){
   cleanupKey();detail.replaceChildren();
   const code=getCode(row),nonce='review-'+(++reviewSeq);
+  if(f111QzReviewStoredVersion(row)!=='LEGACY'){if(f111QzMountVersionedReviewCandidate(detail,row,qzContext))return;detail.append(make('p','El expediente requiere el candidato docente V3 aislado. No se interpretar? ni calificar? con la interfaz anterior.'));return;}
   const top=make('div',null,'f111-tqr-detail-top');
   top.append(make('h3',studentLabel(code)),make('small','Quiz 1 · '+String(row.ESTADO||'ENTREGADO')+' · 25 preguntas · peso oficial 0%'));
   detail.append(top);
@@ -677,7 +689,7 @@ function openReviewWorkspace(group){
     if(result.estado!=='REVISADO'||result.comentario_asistencia_modificado!==false||
        Number(result.nota)!==savedScore.percentage||Number(result.peso_oficial)!==0)
       throw Error('Sin confirmación de resultado diagnóstico');
-    const verified=await postQuiz('qzProgressTeacherList',qzContext);
+    const verified=await postQuiz('qzProgressTeacherList',{...qzContext,incluir_items_revision:true});
     const inScope=r=>r&&String(r.COD_GRUPO||'')===groupCode&&String(r.NIVEL||'')==='B1'&&Number(r.LECCION)===4;
     const saved=(Array.isArray(verified.intentos)?verified.intentos:[]).find(r=>inScope(r)&&getCode(r)===code);
     if(!saved||saved.ESTADO!=='REVISADO'||Number(saved.RESULTADO)!==savedScore.percentage)
@@ -1053,36 +1065,49 @@ function buildTeacherWrittenCardAction(slot){
  root.style.cssText='display:inline-flex;flex-wrap:wrap;align-items:center;gap:5px;max-width:100%';
  const action=make('button',tr('Abrir para estudiantes','Open for students'),'f111-tqr-activate');action.type='button';action.disabled=true;
  const status=make('small',tr('Verificando disponibilidad.','Checking availability.'),'f111-tqr-feedback');status.setAttribute('role','status');
- root.append(action,status);
+ const resend=make('button',tr('Reenviar aviso','Resend notice'),'f111-tqr-open');resend.type='button';resend.hidden=true;resend.disabled=true;
+ const take=make('button',tr('Tomar control docente','Take teacher control'),'f111-tqr-open');take.type='button';take.hidden=true;take.disabled=true;
+ root.append(action,resend,take,status);
  const errors={grupo_no_habilitado_manual:tr('Apertura manual no habilitada para este grupo.','Manual opening is not enabled for this group.'),
   grupo_nivel_no_autorizado_o_no_en_curso:tr('Grupo o nivel no autorizado.','Group or level not authorized.'),
   test2_antes_leccion_25:tr('Disponible al cerrar la lecci\u00f3n 25.','Available after lesson 25 is closed.'),
   ordinario_ya_aplicado:tr('Ordinario aplicado.','Regular exam already used.'),
   otro_escrito_abierto:tr('Cerr\u00e1 el otro escrito primero.','Close the other written exam first.')};
  let current=null, busy=false, seq=0;
- async function refresh(message=''){
-  const id=++seq;current=null;action.disabled=true;
+ async function refresh(message='',expected=null){
+  const token=String(window.getSessionToken?.()||'');
+  const id=++seq;current=null;action.disabled=true;resend.hidden=true;resend.disabled=true;take.hidden=true;take.disabled=true;
   try{
    const r=await postQuiz('examTeacherWrittenActivationF111',{...context,accion:'estado'});
-   if(id!==seq||!root.isConnected)return;
+   if(id!==seq||!root.isConnected||String(window.getSessionToken?.()||'')!==token)return;
    if(!['OPEN','CLOSED','DRAFT'].includes(r.estado)||r.opcion!=='A')throw Error('estado_no_confirmado');
-   const open=r.estado==='OPEN',closed=r.estado==='CLOSED';current={open};
-   action.textContent=open?tr('Cerrar para estudiantes','Close for students'):tr('Abrir para estudiantes','Open for students');
-   action.disabled=closed||(!open&&r.modo_manual!==true);
-   status.textContent=message||(open?tr('Abierto.','Open.'):closed?tr('Ordinario cerrado.','Regular exam closed.'):
+   const open=r.estado==='OPEN',closed=r.estado==='CLOSED';current={open,closed,activation:String(r.activation_id||''),revision:String(r.aviso_revision||''),explicit:r.control_explicito===true};
+   action.textContent=open?tr('Cerrar ingresos','Close admissions'):closed&&r.puede_reabrir===true?tr('Reabrir ingresos','Reopen admissions'):tr('Abrir para estudiantes','Open for students');
+   action.disabled=(closed&&r.puede_reabrir!==true)||(!open&&r.modo_manual!==true);
+   resend.hidden=!(open&&r.puede_reenviar===true&&current.activation&&current.revision);resend.disabled=resend.hidden;
+   take.hidden=!(open&&r.puede_tomar_control===true);take.disabled=take.hidden;
+   if(expected&&(r.estado!==expected.estado||expected.activation_id&&r.activation_id!==expected.activation_id||expected.aviso_revision&&r.aviso_revision!==expected.aviso_revision))message=tr('Cambio sin lectura de regreso; revis? el estado.','Change without confirmed readback; check state.');
+   status.textContent=message||(open?tr('Abierto.','Open.'):closed?tr('Ingresos cerrados. Los intentos iniciados conservan su tiempo.','Admissions closed. Started attempts keep their time.'):
     action.disabled?(errors[r.motivo]||tr('Apertura no habilitada.','Opening not enabled.')):'');
   }catch(e){if(id===seq&&root.isConnected)status.textContent=errors[e.message]||tr('No se pudo verificar.','Could not verify availability.');}
  }
  action.addEventListener('click',async()=>{
   if(busy||action.disabled||!current||!root.isConnected)return;
-  const open=current.open, name=tr('Escrito ','Written exam ')+(context.leccion===18?'1':'2');
+  const token=String(window.getSessionToken?.()||''),open=current.open, name=tr('Escrito ','Written exam ')+(context.leccion===18?'1':'2');
   if(!window.confirm((open?tr('\u00bfCerrar ','Close '):tr('\u00bfAbrir ','Open '))+name+' ('+context.cod_grupo+')?'))return;
-  busy=true;action.disabled=true;status.textContent=tr('Procesando.','Processing.');let message='';
-  try{const r=await postQuiz('examTeacherWrittenActivationF111',{...context,accion:open?'cerrar':'abrir'});
-   if(r.estado!==(open?'CLOSED':'OPEN')||r.opcion!=='A')throw Error('cambio_no_confirmado');
+  busy=true;action.disabled=true;resend.disabled=true;take.disabled=true;status.textContent=tr('Procesando.','Processing.');let message='',confirmed=null;
+  try{const r=await postQuiz('examTeacherWrittenActivationF111',{...context,accion:open?'cerrar':'abrir',activation_id:current.activation||undefined,aviso_revision:current.revision||undefined});
+   if(r.estado!==(open?'CLOSED':'OPEN')||r.opcion!=='A'||current.activation&&r.activation_id&&r.activation_id!==current.activation)throw Error('cambio_no_confirmado');if(String(window.getSessionToken?.()||'')!==token)throw Error('sesion_cambiada');confirmed=r;
   }catch(e){message=errors[e.message]||tr('Cambio no confirmado.','Change not confirmed.');}
-  finally{busy=false;await refresh(message);}
+  finally{busy=false;await refresh(message,confirmed);}
  });
+ async function extra(verb){
+  if(busy||!current||!root.isConnected)return;const prior={...current},token=String(window.getSessionToken?.()||'');if(verb==='reenviar'&&(resend.disabled||!prior.revision))return;if(verb==='abrir'&&take.disabled)return;
+  if(!window.confirm(verb==='reenviar'?tr('Reenviar aviso sin reiniciar intentos ni cambiar los tiempos?','Resend notice without restarting attempts or changing timers?'):tr('Tomar control de la convocatoria existente sin duplicarla?','Take control of the existing activation without duplicating it?')))return;
+  busy=true;action.disabled=true;resend.disabled=true;take.disabled=true;let message='',confirmed=null;
+  try{const req=verb==='reenviar'?{aviso_revision:prior.revision,aviso_solicitud:crypto.randomUUID()}:{};const r=await postQuiz('examTeacherWrittenActivationF111',{...context,accion:verb,activation_id:prior.activation||undefined,...req});if(r.estado!=='OPEN'||r.opcion!=='A'||r.activation_id!==prior.activation||verb==='reenviar'&&(!r.aviso_revision||r.aviso_revision===prior.revision))throw Error('cambio_no_confirmado');if(String(window.getSessionToken?.()||'')!==token)throw Error('sesion_cambiada');confirmed=r;message=verb==='reenviar'?tr('Aviso actualizado. Se mostrar? en la siguiente consulta del estudiante elegible.','Notice updated for the next eligible student poll.'):tr('Control docente confirmado.','Teacher control confirmed.');}catch(e){message=errors[e.message]||tr('Cambio no confirmado; consult? el estado antes de repetir.','Change not confirmed; check state before retrying.');}finally{busy=false;await refresh(message,confirmed);}
+ }
+ resend.onclick=()=>void extra('reenviar');take.onclick=()=>void extra('abrir');
  queueMicrotask(()=>{if(root.isConnected&&context.cod_grupo&&context.nivel&&[18,32].includes(context.leccion))void refresh();});
  return root;
 }

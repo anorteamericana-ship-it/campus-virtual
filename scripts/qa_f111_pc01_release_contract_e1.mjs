@@ -21,11 +21,11 @@ assert.ok(quiz.includes("get('live')==='1'"),'dos modos separados preview/live')
 assert.ok(quiz.includes('window.parent.getSessionToken'),'formulario real obtiene sesión segura de Campus');
 for(const fn of ['qzProgressGet','qzProgressMyAttempt','qzProgressSaveDraft','qzProgressSubmit'])
  assert.ok(quiz.includes("'"+fn+"'"),'API de estudiante '+fn);
-assert.ok(quiz.includes('liveUncertain=true')&&quiz.includes('Verificar entrega'),'entrega sin confirmación se verifica, no se reenvía a ciegas');
+assert.ok(quiz.includes('liveUncertain=true')&&quiz.includes('Verify submission'),'entrega sin confirmación se verifica, no se reenvía a ciegas');
 assert.ok(quiz.includes('if(!liveMode)sessionStorage.setItem'),'respuestas reales no se guardan en almacenamiento de preview');
 assert.ok(quiz.includes('Object.keys(allowed).length!==25'),'paridad de 25 campos con servidor');
-assert.ok(quiz.includes('b1_pc01_listening_track01.mp3'),'audio autenticado original');
-assert.ok(quiz.includes('b1_pc01_original_photo.png'),'foto aprobada intacta');
+assert.ok(quiz.includes('qzProgressAudio')&&!quiz.includes('b1_pc01_listening_track01.mp3'),'protected original audio only');
+assert.ok(!quiz.includes('b1_pc01_original_photo.png')&&quiz.includes('sections.some(x=>x.missingMedia)'),'missing P1 media blocks live quiz');
 assert.ok(!teacherView.includes('data-f111-lesson-quiz="B1-L4"'),'sin segunda entrada del Quiz1 en drawer');
 assert.ok(teacher.includes('confirmGroupQuizInvitation(select.value'),'apertura docente contextual desde la tarjeta PC01');
 assert.ok(teacher.includes('gate.puede_abrir!==true'),'apertura PC01 exige elegibilidad real del servidor');
@@ -57,14 +57,14 @@ assert.ok(campus.includes('src/teacher_quiz_review_f111.js?v=F111QZOPERATIVO2026
 assert.ok(student.includes("url.searchParams.set('v','F111QZHOTFIX20261203')"),'iframe estudiante evita versión antigua en caché');
 
 // Regresión de UX exigida tras la primera entrega de estudiante real.
-assert.ok(quiz.includes("submit').textContent='ENTREGAR AHORA'"),'el alumno identifica claramente el envío final');
-assert.ok(quiz.includes('PRUEBA ENTREGADA'),'acuse persistente de entrega para el estudiante');
+assert.ok(quiz.includes("submit').textContent='SUBMIT NOW'"),'el alumno identifica claramente el envío final');
+assert.ok(quiz.includes('QUIZ SUBMITTED'),'acuse persistente de entrega para el estudiante');
 assert.ok(quiz.includes("var confirmed=await call('qzProgressMyAttempt',context)"),'el acuse solo aparece después de leer el expediente real');
 assert.ok(quiz.includes('markDelivered(confirmed)')&&quiz.includes('showDeliveryReceipt()'),'respuesta confirmada muestra recibo visible');
-assert.ok(quiz.includes('liveUncertain=true')&&quiz.includes('Verificar entrega'),'corte de red nunca reenvía automáticamente una entrega incierta');
+assert.ok(quiz.includes('liveUncertain=true')&&quiz.includes('Verify submission'),'corte de red nunca reenvía automáticamente una entrega incierta');
 assert.ok(quiz.includes("params.get('review')==='1'"),'mismo banco original en modo docente de solo lectura');
 assert.ok(quiz.includes("event.origin!==location.origin||event.source!==window.parent"),'mensajes de revisión solo desde la ventana Campus');
-assert.ok(quiz.includes("var persist=function(){if(reviewMode)return;"),'revisión docente jamás persiste borradores locales');
+assert.ok(quiz.includes("var persist=function(){if(reviewMode||teacherPreviewMode)return;"),'revisión docente jamás persiste borradores locales');
 assert.ok(teacher.includes('function openReviewWorkspace(group)'),'revisión amplia con grupo explícito y sin selector adicional');
 assert.ok(!teacher.includes('QZ_GROUP'),'se eliminó el grupo fijo PC01');
 assert.ok(teacher.includes('f111-tqr-workspace-columns')&&teacher.includes('f111-tqr-student-list'),'listado de alumnos a la izquierda y examen a la derecha');

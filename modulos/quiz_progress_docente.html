@@ -26,22 +26,28 @@ h1{font-size:30px;letter-spacing:-.04em;margin:25px 0 6px}.subtitle{color:#61728
 </section><p id="error" role="alert" style="color:#9C2835;font-size:13px"></p>
 </main>
 <div class="pdf" id="modal"><div class="viewer"><header><strong id="pdfTitle">Documento</strong><button class="button" id="close">Cerrar</button></header><iframe id="frame" title="Documento docente autorizado"></iframe></div></div>
+<script src="../qa/f111_qz32_original/public_models.js"></script>
+<script src="../qa/f111_qz32_original/candidate.js"></script>
 <script>
 (function(){
 'use strict';
 const p=new URLSearchParams(location.search),ctx={cod_grupo:String(p.get('grupo')||''),nivel:String(p.get('nivel')||'B1'),leccion:Number(p.get('leccion')||4)};
 const preview=p.get('preview')==='1',$=id=>document.getElementById(id);
 const AUDIO_TRACK={4:2,8:3,13:4,16:5,21:6,24:7,28:8,30:9};
-let apiUrl=String(window.F111_QZ_QA_API_URL||''),token='',people=[],selected=null,blobUrl=null;
-try{token=JSON.parse(sessionStorage.getItem('an_usuario')||'{}').token||''}catch(_){}
+let apiUrl=String((window.parent!==window&&window.parent.F111_QZ_QA_API_URL)||window.F111_QZ_QA_API_URL||''),token='',people=[],selected=null,blobUrl=null;
+let reviewBusy=false;
+try{token=window.parent!==window&&typeof window.parent.getSessionToken==='function'?window.parent.getSessionToken():JSON.parse(sessionStorage.getItem('an_usuario')||'{}').token||''}catch(_){}
 $('title').textContent='Quiz de Progress Check · '+ctx.nivel+' · L'+ctx.leccion;
 $('listeningPanel').textContent='Listening · pista '+(AUDIO_TRACK[ctx.leccion]||'sin asignar')+' del Assessment Audio CD/CD-ROM ('+ctx.nivel+'). Grabación original sin verificar: consultá el material institucional autorizado y utilizá el guion solamente como apoyo docente.';
 function error(message){$('error').textContent=message||''}
+function currentToken(){try{return String(window.parent!==window&&typeof window.parent.getSessionToken==='function'?window.parent.getSessionToken():JSON.parse(sessionStorage.getItem('an_usuario')||'{}').token||'')}catch(_){return ''}}
 async function api(fn,extra={}){
+ if(!token||currentToken()!==token)throw Error('La sesi?n docente cambi?.');
  if(!apiUrl)throw Error('No está configurado el backend aislado de QA.');
  const r=await fetch(apiUrl+'?fn='+encodeURIComponent(fn),{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({fn,token,...ctx,...extra})});
  let d;try{d=await r.json()}catch(_){throw Error('Respuesta inválida del servidor.')}
  if(!r.ok||!d?.ok)throw Error(d?.mensaje||d?.error||'Error de conexión');
+ if(currentToken()!==token)throw Error('La sesi?n docente cambi?.');
  return d;
 }
 function render(){
@@ -51,7 +57,7 @@ function render(){
   const o=x.attempt,b=document.createElement('button');b.className='person'+(selected?.COD_ESTUDIANTE===o.COD_ESTUDIANTE?' selected':'');
   const nm=document.createElement('b');nm.textContent=x.name||'Estudiante';
   const sub=document.createElement('small');sub.textContent='#'+o.COD_ESTUDIANTE+' · '+(o.ESTADO==='REVISADO'?'Revisado':'Pendiente de revisión');
-  b.append(nm,sub);b.onclick=()=>select(o);root.append(b);
+  b.append(nm,sub);b.disabled=reviewBusy;b.onclick=()=>{if(!reviewBusy)select(o);};root.append(b);
  });
  if(!people.length)root.textContent='No hay quizzes entregados para este Progress Check.';
 }
@@ -60,9 +66,11 @@ function select(o){
  let vals={};try{vals=JSON.parse(String(o.RESPUESTAS_JSON||'{}'))}catch(_){}
  const entries=Object.keys(vals).sort().map(k=>k+': '+String(vals[k]||'')).join('\n\n');
  $('answers').textContent=entries||'Sin respuestas visibles.';
+ if(!preview&&o.quiz_schema_version!=='LEGACY'){try{F111QzOriginalCandidate.review($('answers'),o.QUIZ_ID,o);}catch(e){$('answers').textContent='Version no verificada: '+e.message;error(e.message);}}
  $('outcome').value=o.ESTADO==='REVISADO'?String(o.RESULTADO||''):'';
  $('comments').value=o.ESTADO==='REVISADO'?String(o.COMENTARIO_DOCENTE||''):'';
- $('save').disabled=o.ESTADO==='REVISADO';
+ const numericV3=!preview&&ctx.nivel==='B1'&&o.quiz_schema_version!=='LEGACY';let grade=$('qzV3Grade');if(!grade){grade=document.createElement('input');grade.id='qzV3Grade';grade.type='number';grade.min='0';grade.max='100';grade.step='0.01';grade.placeholder='Nota diagn?stica 0?100';$('outcome').after(grade);}grade.hidden=!numericV3;grade.value=o.ESTADO==='REVISADO'?String(o.RESULTADO||''):'';$('outcome').hidden=numericV3;
+ $('save').disabled=o.ESTADO==='REVISADO'||(!preview&&o.quiz_schema_version!=='LEGACY'&&(!$('answers').querySelector('[data-qz-v3-review]')||!F111QzOriginalCandidate.allowed()));
  render();
 }
 async function showFile(material){
@@ -86,16 +94,18 @@ async function showFile(material){
  }catch(e){error(e.message)}
 }
 async function save(){
- if(preview||!selected)return;
+ if(preview||!selected||reviewBusy||$('save').disabled)return;
+ const target=selected;
  const outcome=$('outcome').value,comment=$('comments').value.trim();
- if(!outcome||!comment){error('Seleccioná el resultado y escribí una observación concreta.');return;}
- $('save').disabled=true;error('');
+ const numericV3=ctx.nivel==='B1'&&selected.quiz_schema_version!=='LEGACY',grade=$('qzV3Grade')?.value;
+ if((numericV3?grade===''||!Number.isFinite(Number(grade))||Number(grade)<0||Number(grade)>100:!outcome)||!comment){error('Seleccioná el resultado y escribí una observación concreta.');return;}
+ reviewBusy=true;$('save').disabled=true;render();error('');
  try{
-  const r=await api('qzProgressTeacherReview',{cod_estudiante:selected.COD_ESTUDIANTE,resultado:outcome,comentario:comment});
-  selected.ESTADO='REVISADO';selected.RESULTADO=r.resultado;selected.COMENTARIO_DOCENTE=r.comentario_sugerido;
+  const r=await api('qzProgressTeacherReview',{cod_estudiante:target.COD_ESTUDIANTE,quiz_schema_version:target.quiz_schema_version,nota:numericV3?Number(grade):undefined,resultado:outcome,comentario:comment});
+  const back=await api('qzProgressTeacherList',{incluir_items_revision:true});const verified=(back.intentos||[]).find(x=>x.COD_ESTUDIANTE===target.COD_ESTUDIANTE);if(!verified||verified.ESTADO!=='REVISADO'||verified.quiz_schema_version!==target.quiz_schema_version||String(verified.RESULTADO)!==String(r.resultado))throw Error('Cierre sin lectura de regreso; reabr? el expediente');people=people.map(x=>x.attempt.COD_ESTUDIANTE===verified.COD_ESTUDIANTE?{...x,attempt:verified}:x);select(verified);
   $('status').textContent='Revisión guardada. Confirmá el comentario en el cierre de Progress Check.';
   render();
- }catch(e){$('save').disabled=false;error(e.message)}
+ }catch(e){$('save').disabled=true;error(e.message+' ? Reabr? el expediente antes de reintentar.')}finally{reviewBusy=false;render();}
 }
 async function boot(){
  if(preview){people=[{name:'Estudiante de muestra',attempt:{COD_ESTUDIANTE:'QA-001',ESTADO:'ENTREGADO',RESPUESTAS_JSON:JSON.stringify({A:'1. Respuesta de muestra',B:'2. Texto de ejemplo'})}}];$('total').textContent='Muestra';render();select(people[0].attempt);$('save').disabled=true;$('status').textContent='';return;}
@@ -103,14 +113,15 @@ async function boot(){
  try{
   // La lista de entregas es la fuente principal. El roster es un enriquecimiento
   // opcional: una falla de ese endpoint no debe ocultar entregas ya confirmadas.
-  const list=await api('qzProgressTeacherList');
+  const list=await api('qzProgressTeacherList',{incluir_items_revision:true});
   let roster={estudiantes:[]};
   try{roster=await api('getEstudiantesParaCierre')}
   catch(_){$('status').textContent='Entregas cargadas; nombres de matrícula no disponibles en QA.';}
   const names={};(Array.isArray(roster?.estudiantes)?roster.estudiantes:[]).forEach(e=>{names[e.code||e.codigo]=e.name||e.nombre});
-  people=(list.intentos||[]).filter(o=>['ENTREGADO','REVISADO'].includes(String(o.ESTADO))).map(o=>({name:names[String(o.COD_ESTUDIANTE)]||'',attempt:o}));
+  const expected='IC5_'+ctx.nivel+'_WQ'+String([4,8,13,16,21,24,28,30].indexOf(ctx.leccion)+1).padStart(2,'0');
+  people=(list.intentos||[]).filter(o=>o.QUIZ_ID===expected&&o.COD_GRUPO===ctx.cod_grupo&&o.NIVEL===ctx.nivel&&Number(o.LECCION)===ctx.leccion&&['ENTREGADO','REVISADO'].includes(String(o.ESTADO))).map(o=>({name:names[String(o.COD_ESTUDIANTE)]||'',attempt:o}));
   render();
-  if(people.length)select(people[0].attempt);
+  const requested=p.get('estudiante');if(requested){const chosen=people.find(x=>String(x.attempt.COD_ESTUDIANTE)===requested);if(!chosen){error('El expediente solicitado no pertenece a la lista autorizada.');$('save').disabled=true;return;}select(chosen.attempt);}else if(people.length)select(people[0].attempt);
  }catch(e){error(e.message)}
 }
 $('question').onclick=()=>showFile('material');$('key').onclick=()=>showFile('clave');$('scriptBtn').onclick=()=>showFile('guion');

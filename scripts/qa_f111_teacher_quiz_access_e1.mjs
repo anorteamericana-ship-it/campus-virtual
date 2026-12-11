@@ -31,7 +31,9 @@ assert.ok(catalog.includes("!slot.querySelector('[data-f111-teacher-exam-center]
 assert.ok(!catalog.includes('modern.append(buildTeacherExamsF111(),build())'),'ningún duplicado de catálogo en extras');
 assert.ok(view.includes('launch(lesson,groupCode)'),'una sola acción por quiz del grupo actual');
 assert.ok(!view.includes('i>=1\n                   ?<button'),'Quiz1 ya no apunta a extras');
-assert.ok(view.includes("Banco digital no habilitado para este nivel"),'B2/I1/I2 sin falsa disponibilidad');
+const launchAt=view.indexOf('launch(lesson,groupCode)');
+const guardedAction=view.slice(view.lastIndexOf("{nivel==='B1'",launchAt),view.indexOf(':null}',launchAt)+6);
+assert.ok(guardedAction.startsWith("{nivel==='B1'")&&guardedAction.includes('Gestionar Quiz')&&guardedAction.endsWith(':null}'),'B1-only action; B2/I1/I2 render no live controls in this branch');
 assert.ok(!view.includes('data-f111-lesson-quiz="B1-L4"'),'sin botón adicional de Quiz1 en el drawer');
 assert.ok(catalog.includes("window.getSessionToken"),'QUiZ exige sesión docente');
 assert.ok(catalog.includes("isQuiz&&window.F111_QZ_API_URL"),'QUIZ separado del CORE');
@@ -40,7 +42,7 @@ assert.ok(catalog.includes("'qzProgressTeacherSetAvailability'"),'apertura con c
 assert.ok(catalog.includes("comentario_progress_check:comment.value.trim()"),'comentario diagnóstico aparte de asistencia');
 for(const op of ['registrarNotaComponenteOficial','docenteCerrarClaseConAsistenciaF87','qzProgressSaveDraft','qzProgressSubmit'])
  assert.ok(!catalog.includes(op),'control docente no escribe calificaciones/asistencia/entregas: '+op);
-assert.ok(quiz.includes('b1_pc01_listening_track01.mp3'),'audio original intacto');
+assert.ok(quiz.includes('qzProgressAudio')&&!quiz.includes('b1_pc01_listening_track01.mp3'),'protected audio route');
 assert.ok(audio.byteLength>100000,'audio real retenido');
 console.log('PASS EXUI-05A: PC01–PC08 contextual, grupo autorizado, sin duplicados ni activación fija');
 
