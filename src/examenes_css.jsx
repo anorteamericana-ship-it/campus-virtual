@@ -151,6 +151,7 @@ window.EXAM_CSS = `
 .exmatch-col{ display:flex; flex-direction:column; gap:9px; }
 .exmatch-phrase{grid-template-columns:minmax(0,1fr)}
 .exmatch-phrase .exmatch-col{min-width:0}
+.exmatch-phrase .exmatch-col:last-child{order:-1}
 .exmatch-phrase .exmatch-item{flex-wrap:wrap;min-width:0}
 .exmatch-phrase .exmatch-sel{width:100%;max-width:100%;min-width:0;font-family:inherit;min-height:44px}
 .exmatch-phrase .exmatch-t{min-width:0;overflow-wrap:anywhere}
