@@ -26,3 +26,6 @@ The eight original PDFs were extracted privately and consulted. Exact per-sectio
 
 ## PC03 historical review delta, CORE528
 8/8 local browser checks, no JS exceptions. Raw historical E1/F preserved, V3 position only when explicit stored marker is present, student changes clear prior answers. Student PC03 remains live-gated pending negotiation and release. Written V2 parent updated; no publication.
+
+## Versioned PC03 client and source checkpoint
+15/15 focused browser handshake with mocked server; gate closed for new attempts without explicit server V3, historical E/F renderer and 26 fields preserved, V3 25 fields; verified version on write/readback. Backend 32/32. All keys kept private. See BE editorial checkpoint for 48 sections, 199 options, PC07 map and B2 source preparation. Five P1 photos and editorial/live gates remain pending.
