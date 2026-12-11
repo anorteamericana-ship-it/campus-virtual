@@ -1019,7 +1019,7 @@ window.F111_B2_V3_DRAFT=[
       {
         "id": "A",
         "title": "Listening · Vacations",
-        "help": "Vicky and Paolo are talking about their vacations. Listen and check the correct answers.",
+        "help": "Vicky and Paolo are talking about their vacations. Listen and check the correct answers. Select one country and two weather options for each person.",
         "rows": [
           {
             "text": "Vicky · Country visited",
@@ -1041,6 +1041,7 @@ window.F111_B2_V3_DRAFT=[
               "warm",
               "cool"
             ],
+            "max": 2,
             "legacyFields": [
               "A"
             ],
@@ -1066,6 +1067,7 @@ window.F111_B2_V3_DRAFT=[
               "warm",
               "cool"
             ],
+            "max": 2,
             "legacyFields": [
               "A"
             ],
