@@ -92,6 +92,12 @@ try{
    const targets=process.env.F111_QA_SECTION_TARGETS?JSON.parse(process.env.F111_QA_SECTION_TARGETS):{};
    for(const letter of (targets[id]||[])){
      const index=m.sections.findIndex(s=>s.letter===letter);assert.ok(index>=0,'target section');
+     if(process.env.F111_QA_READING_PHOTOS==='YES'){
+       const photo=m.sections[index].reading_photo;assert.ok(photo,'target reading photo');
+       await evaluate('(()=>{const img=document.querySelectorAll(".exs")['+index+'].querySelector(".f111-reading img");if(!img)throw Error("missing image");img.scrollIntoView();return true})()');
+       let media=null;for(let poll=0;poll<30;poll++){media=await evaluate('(()=>{const img=document.querySelectorAll(".exs")['+index+'].querySelector(".f111-reading img");return {complete:img.complete,w:img.naturalWidth,h:img.naturalHeight,alt:img.alt,src:img.getAttribute("src")}})()');if(media.complete&&media.w)break;await wait(100);}
+       assert.ok(media.complete&&media.w===1200&&media.h===800&&media.alt&&media.src===photo,'reading photo loaded '+id+' '+width);console.log('PHOTO_PASS',id,letter,width);
+     }
      const rect=await evaluate('(()=>{const e=document.querySelectorAll(".exs")['+index+'];const r=e.getBoundingClientRect();return {x:r.x+scrollX,y:r.y+scrollY,width:r.width,height:r.height};})()');
      assert.ok(rect.width>0&&rect.height>0,'section visible');
      const sectionShot=await send('Page.captureScreenshot',{format:'png',captureBeyondViewport:true,clip:{x:Math.max(0,Math.floor(rect.x)),y:Math.max(0,Math.floor(rect.y)),width:Math.ceil(rect.width),height:Math.ceil(rect.height),scale:1}});
