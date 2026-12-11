@@ -63,6 +63,8 @@ body.f111-review-only .question[data-review-state="parcial"] input[type=radio]{a
 </main>
 <script src="../src/b1_qz_v3_presentation.js"></script>
 <script src="qz_ui_f111.js"></script>
+<script src="../qa/f111_qz32_original/public_models.js"></script>
+<script src="../qa/f111_qz32_original/candidate.js"></script>
 <script>
 (function(){
 'use strict';
@@ -258,19 +260,21 @@ if(liveMode){
   showDeliveryReceipt();
  }
  function liveLock(){
+  if(byId("page").dataset.qzVersion)return;
   saveBtn.disabled=!pc01Ready||liveBusy||sent||liveUncertain;
   submitBtn.disabled=!pc01Ready||liveBusy||sent||liveUncertain||filled()===0;
   verifyBtn.hidden=!liveUncertain;
   byId('page').querySelector('.f111-qz-items')?.f111Refresh?.();
  }
  async function call(fn,body){
-  if(!apiBase||!sessionToken)throw Error('Session unavailable.');
+  if(!apiBase||!sessionToken||String(window.parent.getSessionToken?.()||'')!==sessionToken)throw Error('Session unavailable or changed.');
   var res=await fetch(apiBase+'?fn='+encodeURIComponent(fn),{
    method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},
    body:JSON.stringify(Object.assign({fn:fn,token:sessionToken},body||{}))
   });
   var data;try{data=await res.json()}catch(_){throw Error('Confirmation unavailable.')}
   if(!res.ok||!data||data.ok!==true)throw Error((data&&(data.error||data.mensaje))||'Operation unavailable.');
+  if(String(window.parent.getSessionToken?.()||'')!==sessionToken)throw Error('Session changed.');
   return data;
  }
  async function saveLive(){
@@ -303,12 +307,12 @@ if(liveMode){
    apiBase=String(window.parent.F111_QZ_API_URL||window.parent.APPS_SCRIPT_URL||'');
    sessionToken=String(window.parent.getSessionToken?window.parent.getSessionToken():'');
   }catch(_){apiBase='';sessionToken='';}
-  return !!apiBase&&!!sessionToken&&group==='B1-KJ18-C3-0826';
+  return !!apiBase&&!!sessionToken&&(group==='B1-KJ18-C3-0826'||(F111QzOriginalCandidate.allowed()&&group==='QA-SYNTHETIC-GROUP'));
  }
  async function startLive(){
   byId('save').textContent='Save progress';byId('submit').textContent='SUBMIT NOW';
   document.querySelector('.pill').textContent='Practice quiz';
-  if(sections.some(x=>x.missingMedia)){sent=true;render();liveShow('This quiz is not ready for student use. Contact your teacher.');saveBtn.disabled=true;submitBtn.disabled=true;return;}
+
   if(!validSession()){liveShow('Open the quiz from Campus using your student session.');saveBtn.disabled=true;submitBtn.disabled=true;return}
   liveBusy=true;liveLock();liveShow('Checking quiz availability…');
   try{
@@ -323,6 +327,9 @@ if(liveMode){
    if(expected.length!==25||Object.keys(allowed).length!==25||expected.some(function(x){return !allowed[x]}))
     throw Error('The 25 questions do not match the academic bank.');
    var prior=await call('qzProgressMyAttempt',context);
+   if(sections.some(x=>x.missingMedia)&&!['ENTREGADO','REVISADO'].includes(prior.estado)){sent=true;render();liveShow('This quiz is not ready for student use. Contact your teacher.');return;}
+   var cv=F111QzOriginalCandidate.classify('IC5_B1_WQ01',prior);
+   if(cv!=='LEGACY'){pc01Ready=true;F111QzOriginalCandidate.mount({id:'IC5_B1_WQ01',record:prior,api:(fn,p={})=>call(fn,Object.assign({},context,p)),panel:byId('page'),nav:byId('tabs'),save:saveBtn,submit:submitBtn,previous:byId('prev'),next:byId('next'),message:liveShow,mediaReady:()=>pc01Audio.state().state==='ready',audioMount:p=>pc01Audio.mount(p),audioLoad:()=>pc01Audio.load()});return;}
    answers=prior.respuestas&&typeof prior.respuestas==='object'?prior.respuestas:{};
    sent=prior.estado==='ENTREGADO'||prior.estado==='REVISADO';
    lastSaved=JSON.stringify(answers);dirty=false;pc01Ready=true;render();void pc01Audio.load();

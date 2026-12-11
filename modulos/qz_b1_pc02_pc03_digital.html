@@ -53,6 +53,8 @@ footer{font-size:12px;color:#627a93;text-align:center;padding:18px;line-height:1
 </main>
 <script src="../src/b1_qz_v3_presentation.js"></script>
 <script src="qz_ui_f111.js"></script>
+<script src="../qa/f111_qz32_original/public_models.js"></script>
+<script src="../qa/f111_qz32_original/candidate.js"></script>
 <script>
 'use strict';
 // Transcripción de trabajo desde ic5_intro_wq_u3to4.pdf, clave y script en
@@ -174,6 +176,7 @@ async function api(fn,data={}){
 }
 function setMessage(t){document.querySelector('.notice[role=status]').textContent=t}
 function updateButtons(){
+ if(document.getElementById("panel").dataset.qzVersion)return;
  if(saveBtn)saveBtn.disabled=!live||!ready||finished||busy||uncertain;
  document.getElementById('finish').disabled=!live||!ready||finished||(busy&&!draftSaving)||submitQueued||uncertain||counts()===0;
 }
@@ -275,7 +278,9 @@ async function initialize(){
    if(event.origin!==location.origin||event.source!==window.parent||
       event.data?.type!=='F111_PC23_TEACHER_REVIEW'||event.data.leccion!==lesson||
       event.data.grupo!==group||!event.data.respuestas)return;
-   quizSchemaVersion=pcNumber===3&&event.data.respuestas.__f111_schema==='PC03_V3_POSITION'?'PC03_V3_POSITION':'LEGACY';
+   const storedVersion=pcNumber===3&&event.data.respuestas.__f111_schema==='PC03_V3_POSITION'?'PC03_V3_POSITION':'LEGACY';
+   if(event.data.quiz_schema_version!==undefined&&event.data.quiz_schema_version!==storedVersion){setMessage('Version del expediente no verificada.');return;}
+   quizSchemaVersion=storedVersion;
    for(const k of Object.keys(answers))delete answers[k];
    for(const s of sections)for(const q of s.items)
     if(Object.prototype.hasOwnProperty.call(event.data.respuestas,q[0]))
@@ -297,6 +302,9 @@ async function initialize(){
     meta.peso_oficial!==0||meta.disponible_hoy!==true)throw Error('This quiz is not enabled for your enrollment.');
   const own=meta.intento===undefined?await api('qzProgressMyAttempt'):meta.intento;
   if(!own||own.ok!==true||own.quiz_id!==expected||!['SIN_INICIAR','BORRADOR','ENTREGADO','REVISADO'].includes(own.estado))throw Error('Individual record not verified.');
+  const candidateVersion=F111QzOriginalCandidate.classify(expected,own);
+  if(candidateVersion!=='LEGACY'&&pcNumber!==3){ready=true;finished=['ENTREGADO','REVISADO'].includes(own.estado);F111QzOriginalCandidate.mount({id:expected,record:own,api,panel,nav,save:saveBtn,submit:document.getElementById('finish'),previous:document.getElementById('prev'),next:document.getElementById('next'),message:setMessage,mediaReady:()=>quizAudio.state().state==='ready',audioMount:p=>quizAudio.mount(p),audioLoad:()=>quizAudio.load()});return;}
+  if(pcNumber!==3&&candidateVersion!=='LEGACY'&&!F111QzOriginalCandidate.allowed())throw Error('V3 QA only');
   bindAttemptVersion(own);
   for(const k of Object.keys(answers))delete answers[k];
   for(const s of sections)for(const q of s.items)

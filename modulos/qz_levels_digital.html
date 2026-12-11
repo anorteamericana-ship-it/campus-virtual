@@ -53,6 +53,9 @@
  <button type="button" class="btn secondary" id="next">Siguiente sección</button>
  <button type="button" class="btn" id="submit">ENTREGAR QUIZ</button></div>
 </footer></main>
+<script src="../qa/f111_qz32_original/public_models.js"></script>
+<script src="../qa/f111_b2_v3/protected_audio.js"></script>
+<script src="../qa/f111_qz32_original/candidate.js"></script>
 <script>
 (function(){
 'use strict';
@@ -80,6 +83,8 @@ function acceptBank(reply){
  $('pill').textContent=live?'CUESTIONARIO DIGITAL':review?'REVISIÓN DOCENTE':'VISTA PREVIA SIN ENTREGA';
 }
 const answers=Object.create(null);
+let candidateAudio=null,candidateLock=null;
+async function candidateAudioLoad(){if(!candidateAudio||!F111QzOriginalCandidate.allowed())return;const r=await candidateAudio.load();audioUrl=r.ok?candidateAudio.current():'';if(!r.ok)message('Original audio unavailable; submission remains locked.');if(candidateLock)candidateLock.lock();}
 let active=0,finished=false,busy=false,uncertain=false,dirty=false,saveTimer=null,token='',audioUrl='',audioLoading=false,audioError=false;
 const context={cod_grupo:group,nivel:level,leccion:lesson};
 function sessionToken(){try{if(window.parent!==window&&typeof window.parent.getSessionToken==='function')return String(window.parent.getSessionToken()||'')}catch(_){}
@@ -88,11 +93,12 @@ async function api(fn,payload={}){
  // R70: docente y estudiante usan el mismo QUIZ seguro; el servidor determina roles.
  const url=String((window.parent!==window&&window.parent.F111_QZ_API_URL)||
    window.F111_QZ_API_URL||'');
- if(!url||!token)throw Error('Abrí el examen desde el Campus con sesión vigente.');
+ if(!url||!token||sessionToken()!==token)throw Error('Abrí el examen desde el Campus con sesión vigente.');
  const resp=await fetch(url+'?fn='+encodeURIComponent(fn),{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},
   body:JSON.stringify({fn,token,...context,...payload})});
  let j;try{j=await resp.json()}catch(_){throw Error('El servidor devolvió una respuesta inválida.')}
  if(!resp.ok||j?.ok!==true)throw Error(String(j?.error||'Servicio no disponible'));
+ if(sessionToken()!==token)throw Error('La sesi?n cambi?.');
  return j;
 }
 function message(t){$('notice').textContent=t}
@@ -272,9 +278,12 @@ async function start(){
   const meta=await api('qzProgressGet');
   if(meta.quiz_id!==quizId||meta.nivel!==level||Number(meta.leccion)!==lesson||Number(meta.peso_oficial)!==0||
      meta.disponible_hoy!==true)throw Error('Quiz todavía no habilitado por el docente para tu grupo.');
-  if(meta.listening?.grabacion_disponible!==true)throw Error('Listening Cambridge no verificado. Este Quiz no se puede aplicar ni entregar sin la pista original.');
   const past=await api('qzProgressMyAttempt');
   if(past.quiz_id!==quizId||!['SIN_INICIAR','BORRADOR','ENTREGADO','REVISADO'].includes(past.estado))throw Error('Expediente de matrícula no verificado.');
+  const candidateVersion=F111QzOriginalCandidate.classify(quizId,past);
+  if(past.v3_editorial_pending===true&&past.estado==='SIN_INICIAR')throw Error('Editorial acceptance pending');
+  if(candidateVersion!=='LEGACY'){if(!F111QzOriginalCandidate.allowed())throw Error('V3 QA only');candidateAudio=F111AdvancedQuizAudio.create({quizId,track:data.quiz+1,eligible:()=>F111QzOriginalCandidate.allowed()&&sessionToken()===token&&meta.listening?.grabacion_disponible===true,request:()=>api('qzProgressAudio'),makeUrl:b=>URL.createObjectURL(b),revokeUrl:u=>URL.revokeObjectURL(u)});if(meta.listening?.grabacion_disponible!==true&&!['ENTREGADO','REVISADO'].includes(past.estado))throw Error('Listening Cambridge no verificado.');candidateLock=F111QzOriginalCandidate.mount({id:quizId,record:past,api,panel:$('questions'),nav:$('tabs'),save:$('save'),submit:$('submit'),previous:$('previous'),next:$('next'),message,mediaReady:()=>!!candidateAudio?.current(),audioMount:root=>{const b=create('button','Load protected original audio');b.type='button';b.onclick=()=>void candidateAudioLoad();root.append(b);if(audioUrl){const player=create('audio');player.controls=true;player.src=audioUrl;root.append(player);}},audioLoad:()=>candidateAudioLoad()});return;}
+  if(meta.listening?.grabacion_disponible!==true&&!['ENTREGADO','REVISADO'].includes(past.estado))throw Error('Listening Cambridge no verificado. Este Quiz no se puede aplicar ni entregar sin la pista original.');
   for(const s of sections)for(const q of s.items)if(typeof past.respuestas?.[q[0]]==='string')answers[q[0]]=past.respuestas[q[0]];
   finished=['ENTREGADO','REVISADO'].includes(past.estado);
   message(finished?past.estado==='REVISADO'?'✓ REVISADO · Diagnóstico: '+String(past.nota??'—')+'/100 · '+String(past.comentario_docente||''):
@@ -282,7 +291,7 @@ async function start(){
   render();void loadAudio();
  }catch(e){finished=true;message('Acceso NO habilitado: '+String(e.message||e));render()}
 }
-window.addEventListener('beforeunload',()=>{clearTimeout(saveTimer);if(audioUrl)URL.revokeObjectURL(audioUrl)});
+window.addEventListener('beforeunload',()=>{clearTimeout(saveTimer);if(candidateAudio)candidateAudio.dispose();else if(audioUrl)URL.revokeObjectURL(audioUrl)});
 start();
 })();
 </script></body></html>

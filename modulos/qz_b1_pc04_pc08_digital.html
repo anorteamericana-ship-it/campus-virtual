@@ -66,6 +66,8 @@ footer{font-size:12px;color:#627a93;text-align:center;padding:18px;line-height:1
 <script src="../src/b1_pc04_pc08_bank.js?v=F111R65B1DIGITAL20261119"></script>
 <script src="../src/b1_qz_v3_presentation.js"></script>
 <script src="qz_ui_f111.js"></script>
+<script src="../qa/f111_qz32_original/public_models.js"></script>
+<script src="../qa/f111_qz32_original/candidate.js"></script>
 <script>
 'use strict';
 // Transcripción de trabajo desde ic5_intro_wq_u3to4.pdf, clave y script en
@@ -104,6 +106,7 @@ async function api(fn,data={}){
 }
 function setMessage(t){document.querySelector('.notice[role=status]').textContent=t}
 function updateButtons(){
+ if(document.getElementById("panel").dataset.qzVersion)return;
  if(saveBtn)saveBtn.disabled=!live||!ready||finished||busy||uncertain;
  document.getElementById('finish').disabled=!live||!ready||finished||(busy&&!draftSaving)||submitQueued||uncertain||counts()===0;
 }
@@ -196,7 +199,7 @@ async function initialize(){
   if(teacherPreview){token=sessionToken();if(token&&group)void loadVoice();}
   return;}
  if(loading||ready)return;
- if(pcNumber===3||sections.some(x=>x.missingMedia)){finished=true;show();setMessage('This quiz is not ready for student use. Contact your teacher.');return;}
+ if(pcNumber===3){finished=true;show();return;}
  loading=true;token=sessionToken();
  retryBtn.hidden=true;show();setMessage('Loading quiz...');
  try{
@@ -206,6 +209,10 @@ async function initialize(){
     meta.peso_oficial!==0||meta.disponible_hoy!==true)throw Error('This quiz is not enabled for your enrollment.');
   const own=meta.intento===undefined?await api('qzProgressMyAttempt'):meta.intento;
   if(!own||own.ok!==true||own.quiz_id!==expected||!['SIN_INICIAR','BORRADOR','ENTREGADO','REVISADO'].includes(own.estado))throw Error('Individual record not verified.');
+  const candidateVersion=F111QzOriginalCandidate.classify(expected,own);
+  if(sections.some(x=>x.missingMedia)&&!['ENTREGADO','REVISADO'].includes(own.estado)){finished=true;show();setMessage('This quiz is not ready for student use. Contact your teacher.');return;}
+  if(candidateVersion!=='LEGACY'&&pcNumber!==3){ready=true;finished=['ENTREGADO','REVISADO'].includes(own.estado);F111QzOriginalCandidate.mount({id:expected,record:own,api,panel,nav,save:saveBtn,submit:document.getElementById('finish'),previous:document.getElementById('prev'),next:document.getElementById('next'),message:setMessage,mediaReady:()=>quizAudio.state().state==='ready',audioMount:p=>quizAudio.mount(p),audioLoad:()=>quizAudio.load()});return;}
+  if(candidateVersion!=='LEGACY'&&!F111QzOriginalCandidate.allowed())throw Error('V3 QA only');
   for(const s of sections)for(const q of s.items)
    if(typeof own.respuestas?.[q[0]]==='string')answers[q[0]]=own.respuestas[q[0]];
   ready=true;retryBtn.hidden=true;quizState=own.estado;finished=['ENTREGADO','REVISADO'].includes(own.estado);

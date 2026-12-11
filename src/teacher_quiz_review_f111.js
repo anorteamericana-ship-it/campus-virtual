@@ -65,6 +65,16 @@ function previewB1Protected(lesson,authorizedGroup){
 // F111 D5: revisión digital compartida para B1 PC02–PC08.
 // Solo profesor autenticado y grupo que ya pasó qzProgressTeacherB1Groups.
 // Nunca altera notas oficiales, asistencia ni contenidos del PDF Cambridge.
+function f111QzReviewStoredVersion(row){
+ if(!row||typeof row!=='object')return null;
+ if(Object.prototype.hasOwnProperty.call(row,'quiz_schema_version'))return row.quiz_schema_version;
+ try{const raw=JSON.parse(String(row.RESPUESTAS_JSON||'{}'));if(!raw||typeof raw!=='object'||Array.isArray(raw)||Object.keys(raw).some(k=>!/^[A-Z](?:[0-9]{0,2}|[0-9]{1,2}[ab])$/.test(k)))return null;return 'LEGACY';}catch(_){return null;}
+}
+function f111QzMountVersionedReviewCandidate(detail,row,context){
+ if(f111QzReviewStoredVersion(row)!=='B1_V3_SLOTS_1'||context.nivel!=='B1'||Number(context.leccion)===13||String(row.COD_GRUPO||'')!==String(context.cod_grupo||'')||row.NIVEL!==context.nivel||Number(row.LECCION)!==Number(context.leccion))return false;
+ if(location.protocol!=='http:'||location.hostname!=='127.0.0.1'||window.F111_QZ32_ORIGINAL_QA!==true||!window.F111_QZ_QA_API_URL)return false;
+ const frame=make('iframe');frame.title='Revisi?n diagn?stica versionada QA';frame.style.cssText='width:100%;height:650px;border:0';const u=new URL('modulos/quiz_progress_docente.html',new URL('./',location.href));u.searchParams.set('grupo',context.cod_grupo);u.searchParams.set('nivel',context.nivel);u.searchParams.set('leccion',String(context.leccion));u.searchParams.set('estudiante',String(row.COD_ESTUDIANTE||''));frame.src=u.href;detail.append(frame);return true;
+}
 function openB1TeacherReview(lesson,group){
  const number=LESSONS.findIndex(x=>x[0]===lesson)+1;
  if(number<2||number>8||!group||document.querySelector('[data-f111-b1-review]'))return;
@@ -115,7 +125,7 @@ function openB1TeacherReview(lesson,group){
    }
  }
  async function refresh(){
-   const data=await postQuiz('qzProgressTeacherList',context);
+   const data=await postQuiz('qzProgressTeacherList',{...context,incluir_items_revision:true});
    if(data.quiz_id!==quizId||Number(data.leccion)!==lesson||!Array.isArray(data.intentos))
      throw Error('El servidor respondió con otro cuestionario.');
    const seen=new Set();
@@ -132,6 +142,7 @@ function openB1TeacherReview(lesson,group){
    clearKey();uncertain=false;detail.replaceChildren();
    const id=code(row);
    detail.append(make('h3','Estudiante '+id));
+   if(f111QzReviewStoredVersion(row)!=='LEGACY'&&!(number===3&&f111QzReviewStoredVersion(row)==='PC03_V3_POSITION')){if(f111QzMountVersionedReviewCandidate(detail,row,context))return;detail.append(make('p','El expediente requiere el candidato docente V3 aislado. No se interpretar? ni calificar? con la interfaz anterior.'));return;}
    detail.append(make('p','Respuestas archivadas · sin edición del intento · peso oficial 0%','f111-tqr-info'));
    const answers=make('div',null,'f111-tqr-answers');
    let obj={};try{obj=JSON.parse(String(row.RESPUESTAS_JSON||'{}'))||{}}catch(_){}
@@ -147,7 +158,7 @@ function openB1TeacherReview(lesson,group){
      url.searchParams.set('leccion',String(lesson));url.searchParams.set('v','F111QZBOOT20261203');
      frame.src=url.href;
      frame.onload=()=>frame.contentWindow?.postMessage({
-       type:'F111_PC23_TEACHER_REVIEW',leccion:lesson,grupo,respuestas:obj
+       type:'F111_PC23_TEACHER_REVIEW',leccion:lesson,grupo,respuestas:obj,quiz_schema_version:f111QzReviewStoredVersion(row)
      },location.origin);
      answers.append(frame);
    }else if(!items.length)answers.append(make('p','No hay respuestas archivadas.'));
@@ -209,7 +220,7 @@ function openB1TeacherReview(lesson,group){
      feedback.textContent='Guardando y comprobando el expediente…';
      try{
        const r=await postQuiz('qzProgressTeacherReview',{...context,cod_estudiante:id,
-         nota:value,comentario_progress_check:note});
+         nota:value,quiz_schema_version:f111QzReviewStoredVersion(row),comentario_progress_check:note});
        if(r.estado!=='REVISADO'||Number(r.nota)!==value||r.peso_oficial!==0)
          throw Error('Sin confirmación de la revisión.');
        await refresh();
@@ -575,7 +586,7 @@ function openReviewWorkspace(group){
   });
  }
  async function loadRows(selectFirst){
-  const delivered=await postQuiz('qzProgressTeacherList',qzContext);
+  const delivered=await postQuiz('qzProgressTeacherList',{...qzContext,incluir_items_revision:true});
   rows=Array.isArray(delivered.intentos)?delivered.intentos:[];
   rows=rows.filter(r=>r&&getCode(r)&&String(r.COD_GRUPO||'')===groupCode&&
    String(r.NIVEL||'')==='B1'&&Number(r.LECCION)===4&&
@@ -602,6 +613,7 @@ function openReviewWorkspace(group){
  function showStudent(row){
   cleanupKey();detail.replaceChildren();
   const code=getCode(row),nonce='review-'+(++reviewSeq);
+  if(f111QzReviewStoredVersion(row)!=='LEGACY'){if(f111QzMountVersionedReviewCandidate(detail,row,qzContext))return;detail.append(make('p','El expediente requiere el candidato docente V3 aislado. No se interpretar? ni calificar? con la interfaz anterior.'));return;}
   const top=make('div',null,'f111-tqr-detail-top');
   top.append(make('h3',studentLabel(code)),make('small','Quiz 1 · '+String(row.ESTADO||'ENTREGADO')+' · 25 preguntas · peso oficial 0%'));
   detail.append(top);
@@ -677,7 +689,7 @@ function openReviewWorkspace(group){
     if(result.estado!=='REVISADO'||result.comentario_asistencia_modificado!==false||
        Number(result.nota)!==savedScore.percentage||Number(result.peso_oficial)!==0)
       throw Error('Sin confirmación de resultado diagnóstico');
-    const verified=await postQuiz('qzProgressTeacherList',qzContext);
+    const verified=await postQuiz('qzProgressTeacherList',{...qzContext,incluir_items_revision:true});
     const inScope=r=>r&&String(r.COD_GRUPO||'')===groupCode&&String(r.NIVEL||'')==='B1'&&Number(r.LECCION)===4;
     const saved=(Array.isArray(verified.intentos)?verified.intentos:[]).find(r=>inScope(r)&&getCode(r)===code);
     if(!saved||saved.ESTADO!=='REVISADO'||Number(saved.RESULTADO)!==savedScore.percentage)
