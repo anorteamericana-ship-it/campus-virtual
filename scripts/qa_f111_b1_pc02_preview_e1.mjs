@@ -32,6 +32,9 @@ assert(teacher.includes('previewPC02'),'teacher direct button opens new digital 
 assert(teacher.includes("make('button','Ver Progress Check'"),'single click without group');
 assert(!preview.includes('Opción 1 del PDF'),'no PDF-generated placeholder options');
 assert(!teacher.includes("qzProgressTeacherSetAvailability',Object.assign({},qzContext,{leccion:8"),'never activate L8 via current PC01 context');
-assert(campus.includes('teacher_quiz_review_f111.js?v=F111R49PDFDRIVELINK20261029'),'teacher asset cache updated');
+const teacherTag=campus.match(/<script\s+src="src\/teacher_quiz_review_f111\.js\?([^"]+)"/);
+assert(teacherTag,'teacher script loaded');
+const teacherParams=new URLSearchParams(teacherTag[1]);
+assert(teacherParams.get('v')==='F111QZOPERATIVO20261203'&&teacherParams.get('old')==='F111R49PDFDRIVELINK20261029','current version and previous cache provenance');
 assert(teacher.includes('previewB1Protected'),'all 8 quiz material accessible only through authenticated teacher route');
 console.log('PASS F111 PC02 E1: authentic units 3-4 B1 L8, 25 original digital answers, original MP3 playable, one-click, no student writes');
