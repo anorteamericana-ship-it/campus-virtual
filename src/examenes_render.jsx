@@ -364,12 +364,14 @@ function Matching({ sec, answers, onAnswer, ro, mode, showKey, review }) {
   // En la vista estudiante la clave `sec.answers` no viaja desde Apps Script.
   // Nunca debe ser requisito para dibujar ni responder el ejercicio.
   const answerMap = sec.answers && typeof sec.answers === 'object' ? sec.answers : {};
+  const hideLetters=sec.display_letters===false;
+  const label=v=>hideLetters?(sec.right.find(r=>r.l===v)?.text||'\u2014'):v;
   const setMatch = (n, v) => {
     const F = Object.assign({}, answers[sec.letter] || {}); F[n] = v; onAnswer && onAnswer(sec.letter, F);
   };
   return (
     <div>
-      <div className="exmatch">
+      <div className={hideLetters?"exmatch exmatch-phrase":"exmatch"}>
         <div className="exmatch-col">
           {sec.left.map(row => {
             const val = getMatchVal(answers, row.n, sec.letter) || '';
@@ -383,9 +385,9 @@ function Matching({ sec, answers, onAnswer, ro, mode, showKey, review }) {
                 <span className="exmatch-t">{row.text}</span>
                 <select className="exmatch-sel" value={val} disabled={ro} onChange={e=>setMatch(row.n, e.target.value)}>
                   <option value="">—</option>
-                  {sec.right.map(r => <option key={r.l} value={r.l}>{r.l}</option>)}
+                  {sec.right.map(r => <option key={r.l} value={r.l}>{label(r.l)}</option>)}
                 </select>
-                {showKey && correct && <span className="exmatch-key">{correct}</span>}
+                {showKey && correct && <span className="exmatch-key">{label(correct)}</span>}
               </div>
             );
           })}
@@ -393,7 +395,7 @@ function Matching({ sec, answers, onAnswer, ro, mode, showKey, review }) {
         <div className="exmatch-col">
           {sec.right.map(r => (
             <div key={r.l} className="exmatch-item exmatch-r">
-              <span className="exmatch-l">{r.l}</span>
+              {!hideLetters&&<span className="exmatch-l">{r.l}</span>}
               <span className="exmatch-t">{r.text}</span>
             </div>
           ))}
@@ -401,7 +403,7 @@ function Matching({ sec, answers, onAnswer, ro, mode, showKey, review }) {
       </div>
       {mode==='review' && <div className="exq-rows" style={{marginTop:14}}>
         {sec.left.map(row => { const val=getMatchVal(answers,row.n,sec.letter); const q={ id:sec.letter+row.n, correct:answerMap[row.n] };
-          return <div key={row.n} className="exrev-line"><span className="exrev-id">{sec.letter}{row.n}</span><span className="exrev-stud">Resp.: <b>{val||'—'}</b></span><ReviewBar id={sec.letter+row.n} section={sec} q={q} val={val} review={review} /></div>; })}
+          return <div key={row.n} className="exrev-line"><span className="exrev-id">{sec.letter}{row.n}</span><span className="exrev-stud">Resp.: <b>{label(val)||'—'}</b></span><ReviewBar id={sec.letter+row.n} section={sec} q={q} val={val} review={review} /></div>; })}
       </div>}
     </div>
   );

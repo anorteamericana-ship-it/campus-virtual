@@ -149,6 +149,12 @@ window.EXAM_CSS = `
 /* matching */
 .exmatch{ display:grid; grid-template-columns:1fr 1fr; gap:26px; }
 .exmatch-col{ display:flex; flex-direction:column; gap:9px; }
+.exmatch-phrase{grid-template-columns:minmax(0,1fr)}
+.exmatch-phrase .exmatch-col{min-width:0}
+.exmatch-phrase .exmatch-col:last-child{order:-1}
+.exmatch-phrase .exmatch-item{flex-wrap:wrap;min-width:0}
+.exmatch-phrase .exmatch-sel{width:100%;max-width:100%;min-width:0;font-family:inherit;min-height:44px}
+.exmatch-phrase .exmatch-t{min-width:0;overflow-wrap:anywhere}
 .exmatch-item{ display:flex; align-items:center; gap:10px; padding:9px 12px; border:1px solid var(--line); border-radius:9px; background:#fff; font-size:calc(var(--exfs) - 0.5px); }
 .exmatch-n{ font-family:var(--f-mono); font-size:11px; background:var(--an-navy); color:#fff; padding:2px 6px; border-radius:5px; flex-shrink:0; }
 .exmatch-l{ font-family:var(--f-mono); font-size:11px; background:var(--lvl); color:#fff; padding:2px 7px; border-radius:5px; flex-shrink:0; }

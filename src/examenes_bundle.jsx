@@ -154,6 +154,12 @@ window.EXAM_CSS = `
 /* matching */
 .exmatch{ display:grid; grid-template-columns:1fr 1fr; gap:26px; }
 .exmatch-col{ display:flex; flex-direction:column; gap:9px; }
+.exmatch-phrase{grid-template-columns:minmax(0,1fr)}
+.exmatch-phrase .exmatch-col{min-width:0}
+.exmatch-phrase .exmatch-col:last-child{order:-1}
+.exmatch-phrase .exmatch-item{flex-wrap:wrap;min-width:0}
+.exmatch-phrase .exmatch-sel{width:100%;max-width:100%;min-width:0;font-family:inherit;min-height:44px}
+.exmatch-phrase .exmatch-t{min-width:0;overflow-wrap:anywhere}
 .exmatch-item{ display:flex; align-items:center; gap:10px; padding:9px 12px; border:1px solid var(--line); border-radius:9px; background:#fff; font-size:calc(var(--exfs) - 0.5px); }
 .exmatch-n{ font-family:var(--f-mono); font-size:11px; background:var(--an-navy); color:#fff; padding:2px 6px; border-radius:5px; flex-shrink:0; }
 .exmatch-l{ font-family:var(--f-mono); font-size:11px; background:var(--lvl); color:#fff; padding:2px 7px; border-radius:5px; flex-shrink:0; }
@@ -1817,12 +1823,14 @@ function Matching({ sec, answers, onAnswer, ro, mode, showKey, review }) {
   // En la vista estudiante la clave `sec.answers` no viaja desde Apps Script.
   // Nunca debe ser requisito para dibujar ni responder el ejercicio.
   const answerMap = sec.answers && typeof sec.answers === 'object' ? sec.answers : {};
+  const hideLetters=sec.display_letters===false;
+  const label=v=>hideLetters?(sec.right.find(r=>r.l===v)?.text||'\u2014'):v;
   const setMatch = (n, v) => {
     const F = Object.assign({}, answers[sec.letter] || {}); F[n] = v; onAnswer && onAnswer(sec.letter, F);
   };
   return (
     <div>
-      <div className="exmatch">
+      <div className={hideLetters?"exmatch exmatch-phrase":"exmatch"}>
         <div className="exmatch-col">
           {sec.left.map(row => {
             const val = getMatchVal(answers, row.n, sec.letter) || '';
@@ -1836,9 +1844,9 @@ function Matching({ sec, answers, onAnswer, ro, mode, showKey, review }) {
                 <span className="exmatch-t">{row.text}</span>
                 <select className="exmatch-sel" value={val} disabled={ro} onChange={e=>setMatch(row.n, e.target.value)}>
                   <option value="">—</option>
-                  {sec.right.map(r => <option key={r.l} value={r.l}>{r.l}</option>)}
+                  {sec.right.map(r => <option key={r.l} value={r.l}>{label(r.l)}</option>)}
                 </select>
-                {showKey && correct && <span className="exmatch-key">{correct}</span>}
+                {showKey && correct && <span className="exmatch-key">{label(correct)}</span>}
               </div>
             );
           })}
@@ -1846,7 +1854,7 @@ function Matching({ sec, answers, onAnswer, ro, mode, showKey, review }) {
         <div className="exmatch-col">
           {sec.right.map(r => (
             <div key={r.l} className="exmatch-item exmatch-r">
-              <span className="exmatch-l">{r.l}</span>
+              {!hideLetters&&<span className="exmatch-l">{r.l}</span>}
               <span className="exmatch-t">{r.text}</span>
             </div>
           ))}
@@ -1854,7 +1862,7 @@ function Matching({ sec, answers, onAnswer, ro, mode, showKey, review }) {
       </div>
       {mode==='review' && <div className="exq-rows" style={{marginTop:14}}>
         {sec.left.map(row => { const val=getMatchVal(answers,row.n,sec.letter); const q={ id:sec.letter+row.n, correct:answerMap[row.n] };
-          return <div key={row.n} className="exrev-line"><span className="exrev-id">{sec.letter}{row.n}</span><span className="exrev-stud">Resp.: <b>{val||'—'}</b></span><ReviewBar id={sec.letter+row.n} section={sec} q={q} val={val} review={review} /></div>; })}
+          return <div key={row.n} className="exrev-line"><span className="exrev-id">{sec.letter}{row.n}</span><span className="exrev-stud">Resp.: <b>{label(val)||'—'}</b></span><ReviewBar id={sec.letter+row.n} section={sec} q={q} val={val} review={review} /></div>; })}
       </div>}
     </div>
   );
