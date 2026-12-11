@@ -15,6 +15,7 @@ function exNorm(s) {
 // verdict: 'ok' (auto correcta) | 'bad' (auto incorrecta) | 'review' (requiere
 // revisión docente) | 'empty' (sin responder)
 function evalQuestion(section, q, val) {
+  if(section.type==='error-correction'&&val&&typeof val==='object'&&!Array.isArray(val))return {verdict:'review',key:exKeyText(section,q)};
   const has = val != null && String(val).trim() !== '';
   if (q.manualRequired || q.correct === undefined || q.correct === null) return { verdict:'review', key:exKeyText(section,q) };
   if (!has) return { verdict:'empty', key: exKeyText(section, q) };
@@ -90,6 +91,7 @@ function ExamShell({ exam, answers={}, onAnswer, mode='student', showKey=false,
                      shell='premium', density='comfy', review, meta={}, plan='ambos', onOpenScript, onOpenVideo }) {
   const tema = NIVEL_TEMA[exam.nivel];
   const ro = mode !== 'student';
+  const en=!showKey&&exam.item_schema_version==='F111_WRITTEN_V2';
   const rootStyle = { '--lvl':tema.color, '--lvl-ink':tema.ink, '--lvl-soft':tema.soft };
   return (
     <div className={`ex-shell exh-${shell} dens-${density} mode-${mode}${showKey?' show-key':''}`} style={rootStyle}>
@@ -99,14 +101,14 @@ function ExamShell({ exam, answers={}, onAnswer, mode='student', showKey=false,
         <div className="exh-main">
           <div className="exh-brand">
             <img className="exh-logo" src="../assets/logo_circular.jpg" alt="Academia Norteamericana" />
-            <span className="exh-org">Academia Norteamericana <i>· Programa Inglés Conversacional</i></span>
+            <span className="exh-org">Academia Norteamericana <i>{en?" - Conversational English Program":"· Programa Inglés Conversacional"}</i></span>
           </div>
-          <div className="exh-kicker">{tema.nombre.toUpperCase()}</div>
-          <h1 className="exh-title">{exam.titulo}</h1>
-          <div className="exh-sub">{exam.subtitulo}</div>
-          <div className="exh-official">Documento oficial de evaluación · Campus Virtual</div>
+          <div className="exh-kicker">{en?({B1:"Basic I",B2:"Basic II",I1:"Intermediate I",I2:"Intermediate II"}[exam.nivel]):tema.nombre.toUpperCase()}</div>
+          <h1 className="exh-title">{en?("Written Exam - Test "+(String(exam.id).includes("TEST2")?2:1)):exam.titulo}</h1>
+          <div className="exh-sub">{en?("Units "+(String(exam.id).includes("TEST2")?"9-16":"1-8")):exam.subtitulo}</div>
+          <div className="exh-official">{en?"Official assessment document - Virtual Campus":"Documento oficial de evaluación · Campus Virtual"}</div>
           {mode!=='review' && exam.ponderacion_por_plan && (
-            <div className="exh-pond">{window.ponderacionTexto(exam.ponderacion_por_plan, plan)}</div>
+            <div className="exh-pond">{en?((exam.weight_percent?String(exam.weight_percent)+"%":plan==="con_ina"?String(exam.ponderacion_por_plan.con_ina)+"%":plan==="sin_ina"?String(exam.ponderacion_por_plan.sin_ina)+"%":String(exam.ponderacion_por_plan.con_ina)+"% / "+String(exam.ponderacion_por_plan.sin_ina)+"%")+" of course grade"):window.ponderacionTexto(exam.ponderacion_por_plan, plan)}</div>
           )}
           {/* Atribución del material: mínima y SOLO en admin/preview/profesor. */}
           {showKey && <div className="exh-attr">{exam.atribucion}</div>}
@@ -114,15 +116,15 @@ function ExamShell({ exam, answers={}, onAnswer, mode='student', showKey=false,
         <div className="exh-side">
           <span className="exh-lvlbadge">{tema.code}</span>
           <span className="exh-points">{exam.puntos_totales} pts</span>
-          <span className={`exh-opt opt-${meta.opcion||'A'}`}>Opción {meta.opcion||'A'}</span>
+          <span className={`exh-opt opt-${meta.opcion||'A'}`}>{en?"Version":"Opción"} {meta.opcion||'A'}</span>
         </div>
       </header>
 
       {/* META BAR */}
       <div className="exm">
-        <div className="exm-f"><span className="exm-l">Estudiante</span><span className="exm-v">{meta.nombre || '—'}</span></div>
-        <div className="exm-f"><span className="exm-l">Fecha</span><span className="exm-v">{meta.fecha || '—'}</span></div>
-        <div className="exm-f"><span className="exm-l">Grupo</span><span className="exm-v">{meta.grupo || '—'}</span></div>
+        <div className="exm-f"><span className="exm-l">{en?"Student":"Estudiante"}</span><span className="exm-v">{meta.nombre || '—'}</span></div>
+        <div className="exm-f"><span className="exm-l">{en?"Date":"Fecha"}</span><span className="exm-v">{meta.fecha || '—'}</span></div>
+        <div className="exm-f"><span className="exm-l">{en?"Group":"Grupo"}</span><span className="exm-v">{meta.grupo || '—'}</span></div>
         <div className="exm-spacer" />
         <div className="exm-total">{meta.scoreLabel || `— / ${exam.puntos_totales}`}</div>
       </div>
@@ -135,7 +137,7 @@ function ExamShell({ exam, answers={}, onAnswer, mode='student', showKey=false,
                    onOpenScript={onOpenScript} onOpenVideo={onOpenVideo} />
         ))}
       </div>
-      <footer className="ex-footer"><span>Academia Norteamericana · Programa Inglés Conversacional</span><span>Documento institucional · Campus Virtual</span></footer>
+      <footer className="ex-footer"><span>Academia Norteamericana {en?"- Conversational English Program":"· Programa Inglés Conversacional"}</span><span>{en?"Official document - Virtual Campus":"Documento institucional · Campus Virtual"}</span></footer>
     </div>
   );
 }
@@ -149,8 +151,8 @@ function Section({ sec, exam, answers, onAnswer, ro, mode, showKey, review, onOp
         <div className="exs-info">
           <div className="exs-instr">{sec.instruction}</div>
           <div className="exs-meta">
-            <span className="exs-pts">{sec.points} {sec.points===1?'punto':'puntos'}</span>
-            {sec.per && <span className="exs-per">· {sec.per}</span>}
+            <span className="exs-pts">{sec.points} {!showKey&&exam.item_schema_version==='F111_WRITTEN_V2'?(sec.points===1?'point':'points'):(sec.points===1?'punto':'puntos')}</span>
+            {sec.per && <span className="exs-per">· {!showKey&&exam.item_schema_version==="F111_WRITTEN_V2"?"1 point each":sec.per}</span>}
             {sec.needsReview && showKey && <span className="exs-rev">requiere revisión</span>}
           </div>
         </div>
@@ -162,7 +164,7 @@ function Section({ sec, exam, answers, onAnswer, ro, mode, showKey, review, onOp
         <ListeningMedia exam={exam} sec={sec} showKey={showKey} onOpenScript={onOpenScript} />
       )}
 
-      <SectionBody sec={exam.dialogBlankLegacy?{...sec,dialogBlankLegacy:true}:sec} answers={answers} onAnswer={onAnswer} ro={ro} mode={mode} showKey={showKey} review={review} />
+      <SectionBody sec={exam.item_schema_version==='F111_WRITTEN_V2'?{...sec,item_schema_version:exam.item_schema_version}:exam.dialogBlankLegacy?{...sec,dialogBlankLegacy:true}:sec} answers={answers} onAnswer={onAnswer} ro={ro} mode={mode} showKey={showKey} review={review} />
     </section>
   );
 }
@@ -170,35 +172,44 @@ function Section({ sec, exam, answers, onAnswer, ro, mode, showKey, review, onOp
 // ── Media de listening: iframe de YouTube o fallback ──────────────────────
 function F111OriginalListeningPlayer({exam}){
   const id=exam.exam_id||exam.id,provided=exam.original_listening||null;
+  const en=exam.item_schema_version==="F111_WRITTEN_V2";
   const [local,setLocal]=React.useState(null),[busy,setBusy]=React.useState(false),[err,setErr]=React.useState(''),[url,setUrl]=React.useState(''),[retry,setRetry]=React.useState(0);
   const student=String(getCampusParentSession()?.rol||'').toLowerCase()==='student';
   const data=provided||(local?.exam_id===id?local:null);
-  React.useEffect(()=>{if(student||provided||local?.exam_id===id)return;let active=true;setBusy(true);setErr('');f111FetchOriginalListening(id,null).then(x=>{if(active)setLocal(x);}).catch(()=>{if(active)setErr('No se pudo cargar el audio original.');}).finally(()=>{if(active)setBusy(false);});return()=>{active=false;};},[id,provided,retry,student]);
-  React.useEffect(()=>{if(!data||data.exam_id!==id)return;let u='';try{const bytes=Uint8Array.from(atob(data.base64),c=>c.charCodeAt(0));u=URL.createObjectURL(new Blob([bytes],{type:'audio/mpeg'}));setUrl(u);setErr('');}catch(_){setErr('No se pudo preparar el audio.');}return()=>{if(u)URL.revokeObjectURL(u);setUrl('');};},[data,id,retry]);
+  React.useEffect(()=>{if(student||provided||local?.exam_id===id)return;let active=true;setBusy(true);setErr('');f111FetchOriginalListening(id,null).then(x=>{if(active)setLocal(x);}).catch(()=>{if(active)setErr((en?"Could not load the original audio.":'No se pudo cargar el audio original.'));}).finally(()=>{if(active)setBusy(false);});return()=>{active=false;};},[id,provided,retry,student]);
+  React.useEffect(()=>{if(!data||data.exam_id!==id)return;let u='';try{const bytes=Uint8Array.from(atob(data.base64),c=>c.charCodeAt(0));u=URL.createObjectURL(new Blob([bytes],{type:'audio/mpeg'}));setUrl(u);setErr('');}catch(_){setErr((en?"Could not prepare the audio.":'No se pudo preparar el audio.'));}return()=>{if(u)URL.revokeObjectURL(u);setUrl('');};},[data,id,retry]);
   const reload=()=>{setErr('');setUrl('');if(!provided)setLocal(null);setRetry(v=>v+1);};
-  return <div style={{padding:12,maxWidth:600}}><strong>Audio original · Secciones A y B</strong><p style={{fontSize:12}}>Escuchá la pista completa y seguí las indicaciones de cada sección.</p>{url&&!err?<audio controls controlsList="nodownload" preload="metadata" src={url} onError={()=>setErr('No se pudo reproducir el audio original.')} style={{width:'100%'}}/>:err?<><p role="alert">{err}</p><button type="button" className="btn-primary" onClick={reload}>Reintentar audio</button></>:<span role="status">{student&&!provided?'Audio original no disponible.':'Cargando audio original…'}</span>}</div>;
+  return <div style={{padding:12,maxWidth:600}}><strong>{exam.item_schema_version==="F111_WRITTEN_V2"?"Original audio - Sections A and B":"Audio original · Secciones A y B"}</strong><p style={{fontSize:12}}>{exam.item_schema_version==="F111_WRITTEN_V2"?"Listen to the whole track and follow the instructions for each section.":"Escuchá la pista completa y seguí las indicaciones de cada sección."}</p>{url&&!err?<audio controls controlsList="nodownload" preload="metadata" src={url} onError={()=>setErr((en?"Could not play the original audio.":'No se pudo reproducir el audio original.'))} style={{width:'100%'}}/>:err?<><p role="alert">{err}</p><button type="button" className="btn-primary" onClick={reload}>{en?"Retry audio":"Reintentar audio"}</button></>:<span role="status">{student&&!provided?(en?"Original audio unavailable.":'Audio original no disponible.'):'Cargando audio original…'}</span>}</div>;
 }
 function ListeningMedia({ exam, sec, showKey, onOpenScript }) {
   const id = exam.videos ? exam.videos['listening_' + sec.listening] : null;
   return (
     <div className="exs-listen">
       <div className="exl-row">
-        <span className="exl-tag">Listening · Sección {sec.listening}</span>
+        <span className="exl-tag">Listening {exam.item_schema_version==="F111_WRITTEN_V2"?"- Section":"· Sección"} {sec.listening}</span>
         {showKey && exam.audioScript && exam.audioScript[sec.listening] && <button className="exl-script" onClick={()=>onOpenScript && onOpenScript(sec.listening)}>Ver guion (docente)</button>}
       </div>
-      {f111OriginalListeningSpec(exam.exam_id||exam.id) ? (sec.listening==='A'?<F111OriginalListeningPlayer key={exam.exam_id||exam.id} exam={exam}/>:<p style={{padding:10,fontSize:12}}>Continuá con la sección B de la pista original ubicada arriba.</p>) : id
+      {f111OriginalListeningSpec(exam.exam_id||exam.id) ? (sec.listening==='A'?<F111OriginalListeningPlayer key={exam.exam_id||exam.id} exam={exam}/>:<p style={{padding:10,fontSize:12}}>{exam.item_schema_version==="F111_WRITTEN_V2"?"Continue with section B of the original track above.":"Continuá con la sección B de la pista original ubicada arriba."}</p>) : id
         ? <div className="exl-video">
             <iframe src={`https://www.youtube.com/embed/${id}`} title={`Listening Sección ${sec.listening}`}
                     frameBorder="0" allow="accelerometer; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
                     allowFullScreen></iframe>
           </div>
-        : <span className="exl-pending">♪ Audio pendiente de publicar</span>}
+        : <span className="exl-pending">♪ {exam.item_schema_version==="F111_WRITTEN_V2"?"Audio not available":"Audio pendiente de publicar"}</span>}
     </div>
   );
 }
 
 // ── Cuerpo por tipo ──────────────────────────────────────────────────────
 function SectionBody({ sec, answers, onAnswer, ro, mode, showKey, review }) {
+  const p={sec,answers,onAnswer,ro,mode,showKey,review};
+  if(f111WrittenV2(sec)){
+    if(sec.dialogue_lines)return <F111V2Dialogue {...p}/>;
+    if(sec.type==='error-correction')return <div>{sec.questions.map(q=><F111V2Error key={q.id} q={q} {...p}/>)}</div>;
+    if(sec.type==='matching')return <F111V2Matching {...p}/>;
+    if(sec.type==='arrange')return <F111V2Arrange {...p}/>;
+    if(sec.v2_word_bank)return <F111V2WordBank {...p}/>;
+  }
   switch (sec.type) {
     case 'listening-mc':
     case 'mc-inline':
@@ -242,7 +253,7 @@ function ReviewBar({ id, section, q, val, review }) {
   const mark=review.marks[id],state=reviewDisplayState(ev,mark);
   const cur=mark==null?(ev.verdict==='review'?null:ev.verdict==='ok'?1:0):Number(mark);
   const label=state==='ok'?'Correcta':state==='bad'?(ev.verdict==='empty'&&mark==null?'Sin respuesta':'Incorrecta'):state==='partial'?'Parcial':'Revisar';
-  const raw=Array.isArray(val)?val.join(' / '):String(val??'');
+  const raw=Array.isArray(val)?val.join(' / '):val&&typeof val==='object'&&'word_index' in val?'Word '+(Number.isInteger(val.word_index)?val.word_index+1:'?')+': '+String(val.correction||''):String(val??'');
   const shown=q.opts?.find(o=>String(o[0])===raw)?.[1]||raw;
   const evidenceText=review.evidence?.[id]?.key_text;
   const expected=evidenceText||(ev.key==null||ev.key===''?'Sin clave':String(ev.key));
@@ -308,7 +319,7 @@ function ParaFill({ sec, answers, onAnswer, ro, mode, showKey, review }) {
   return (
     <div>
       {sec.box && <div className="exbox-words">{sec.box.map(w => <span key={w}>{w}</span>)}</div>}
-      <div className="expara">
+      <div className={sec.v2_dialogue_layout?"expara f111-dialogue-layout":"expara"}>
         {sec.template.map((node, i) => {
           if (typeof node === 'string') return <span key={i}>{node}</span>;
           const b = byId[node.b]; const val = answers[b.id] || '';
@@ -334,7 +345,7 @@ function ParaChoice({ sec, answers, onAnswer, ro, mode, showKey, review }) {
   const byId = {}; sec.blanks.forEach(b => byId[b.id] = b);
   return (
     <div>
-      <div className="expara">
+      <div className={sec.v2_dialogue_layout?"expara f111-dialogue-layout":"expara"}>
         {sec.template.map((node, i) => {
           if (typeof node === 'string') return <span key={i}>{node}</span>;
           const b = byId[node.b]; const val = answers[b.id] || '';
@@ -343,7 +354,7 @@ function ParaChoice({ sec, answers, onAnswer, ro, mode, showKey, review }) {
           return (
             <span key={i} className="exfill-wrap" data-question-id={b.id}>
               <select className={cls} value={val} disabled={ro} onChange={e=>onAnswer && onAnswer(b.id, e.target.value)}>
-                <option value="">— elegir —</option>
+                <option value="">{f111WrittenV2(sec)?"Select":"— elegir —"}</option>
                 {b.opts.map(([v,label]) => <option key={v} value={v}>{label}</option>)}
               </select>
               <span className="exfill-n">{b.id.replace(/^[A-Z]/,'')}</span>
@@ -364,12 +375,14 @@ function Matching({ sec, answers, onAnswer, ro, mode, showKey, review }) {
   // En la vista estudiante la clave `sec.answers` no viaja desde Apps Script.
   // Nunca debe ser requisito para dibujar ni responder el ejercicio.
   const answerMap = sec.answers && typeof sec.answers === 'object' ? sec.answers : {};
+  const hideLetters=sec.display_letters===false;
+  const label=v=>hideLetters?(sec.right.find(r=>r.l===v)?.text||'\u2014'):v;
   const setMatch = (n, v) => {
     const F = Object.assign({}, answers[sec.letter] || {}); F[n] = v; onAnswer && onAnswer(sec.letter, F);
   };
   return (
     <div>
-      <div className="exmatch">
+      <div className={hideLetters?"exmatch exmatch-phrase":"exmatch"}>
         <div className="exmatch-col">
           {sec.left.map(row => {
             const val = getMatchVal(answers, row.n, sec.letter) || '';
@@ -383,9 +396,9 @@ function Matching({ sec, answers, onAnswer, ro, mode, showKey, review }) {
                 <span className="exmatch-t">{row.text}</span>
                 <select className="exmatch-sel" value={val} disabled={ro} onChange={e=>setMatch(row.n, e.target.value)}>
                   <option value="">—</option>
-                  {sec.right.map(r => <option key={r.l} value={r.l}>{r.l}</option>)}
+                  {sec.right.map(r => <option key={r.l} value={r.l}>{label(r.l)}</option>)}
                 </select>
-                {showKey && correct && <span className="exmatch-key">{correct}</span>}
+                {showKey && correct && <span className="exmatch-key">{label(correct)}</span>}
               </div>
             );
           })}
@@ -393,7 +406,7 @@ function Matching({ sec, answers, onAnswer, ro, mode, showKey, review }) {
         <div className="exmatch-col">
           {sec.right.map(r => (
             <div key={r.l} className="exmatch-item exmatch-r">
-              <span className="exmatch-l">{r.l}</span>
+              {!hideLetters&&<span className="exmatch-l">{r.l}</span>}
               <span className="exmatch-t">{r.text}</span>
             </div>
           ))}
@@ -401,7 +414,7 @@ function Matching({ sec, answers, onAnswer, ro, mode, showKey, review }) {
       </div>
       {mode==='review' && <div className="exq-rows" style={{marginTop:14}}>
         {sec.left.map(row => { const val=getMatchVal(answers,row.n,sec.letter); const q={ id:sec.letter+row.n, correct:answerMap[row.n] };
-          return <div key={row.n} className="exrev-line"><span className="exrev-id">{sec.letter}{row.n}</span><span className="exrev-stud">Resp.: <b>{val||'—'}</b></span><ReviewBar id={sec.letter+row.n} section={sec} q={q} val={val} review={review} /></div>; })}
+          return <div key={row.n} className="exrev-line"><span className="exrev-id">{sec.letter}{row.n}</span><span className="exrev-stud">Resp.: <b>{label(val)||'—'}</b></span><ReviewBar id={sec.letter+row.n} section={sec} q={q} val={val} review={review} /></div>; })}
       </div>}
     </div>
   );
@@ -426,7 +439,7 @@ function TableFill({ sec, answers, onAnswer, ro, mode, showKey, review }) {
                     {row.fixed
                       ? <span className="extable-fixed">{row.fixed}</span>
                       : <input className={'extable-in ' + exInCls(sec, q, val, showKey, review)} value={val} disabled={ro}
-                               placeholder="respuesta…" onChange={e=>onAnswer && onAnswer(row.id, e.target.value)} />}
+                               placeholder={f111WrittenV2(sec)?"Your answer":"respuesta…"} onChange={e=>onAnswer && onAnswer(row.id, e.target.value)} />}
                     {showKey && !row.fixed && <span className="exkey exkey-inline">{exKeyText(sec,q)}</span>}
                   </td>
                   {mode==='review' && !row.fixed && <td className="extable-rev"><ReviewBar id={row.id} section={sec} q={q} val={val} review={review} /></td>}
@@ -453,7 +466,7 @@ function ShortWrite({ sec, answers, onAnswer, ro, mode, showKey, review }) {
             <div className="exshort-body">
               {q.prompt && <div className="exshort-prompt" dangerouslySetInnerHTML={{ __html:q.prompt }} />}
               <input className={'exshort-in ' + exInCls(sec, q, val, showKey, review)} value={val} disabled={ro}
-                     placeholder={q.placeholder || 'Escribe la respuesta…'} onChange={e=>onAnswer && onAnswer(q.id, e.target.value)} />
+                     placeholder={f111WrittenV2(sec)?'Write your answer.':q.placeholder || 'Escribe la respuesta…'} onChange={e=>onAnswer && onAnswer(q.id, e.target.value)} />
               {showKey && <span className="exkey exkey-inline">{exKeyText(sec,q)}</span>}
               {mode==='review' && <ReviewBar id={q.id} section={sec} q={q} val={val} review={review} />}
             </div>
@@ -472,10 +485,10 @@ function ReadingTF({ sec, answers, onAnswer, ro, mode, showKey, review }) {
   const paragraphs = Array.isArray(sec.passage) ? sec.passage : (Array.isArray(sec.paragraphs) ? sec.paragraphs : []);
   return (
     <div>
-      <article className="expass">
+      {f111WrittenV2(sec)?<F111V2Reading sec={sec} title={passageTitle} paragraphs={paragraphs}/>:<article className="expass">
         <h3 className="expass-title">{passageTitle}</h3>
         {paragraphs.map((p, i) => <p key={i}>{p}</p>)}
-      </article>
+      </article>}
       <div className="exq-rows">
         {sec.questions.map(q => {
           const val = answers[q.id];
@@ -522,7 +535,7 @@ function VerbFill({ sec, q, answers, onAnswer, ro, mode, showKey, review }) {
 
 // ── Dialog verb (A/B response) ────────────────────────────────────────────
 // Each numbered item retains its point and id. Multiple slots store an ordered array.
-function dialogBlankCount(q){return [q.a,q.b].reduce((n,text)=>n+(String(text||'').match(/____/g)||[]).length,0);}
+function dialogBlankCount(q){if(Number.isInteger(q.blank_count)&&q.blank_count>0)return q.blank_count;return [q.a,q.b].reduce((n,text)=>n+(String(text||'').match(/____/g)||[]).length,0);}
 function dialogBlankValues(raw,count){
   if(Array.isArray(raw))return Array.from({length:count},(_,i)=>String(raw[i]??''));
   const text=String(raw??'');
@@ -539,7 +552,7 @@ function DialogVerbLegacy({ sec, q, answers, onAnswer, ro, mode, showKey, review
 
     </div>
     <div className="exrow-rev"><ReviewBar id={q.id} section={sec} q={q} val={val} review={review}/></div></div>;
-  const ph = q.hint ? `(${q.hint})` : 'forma verbal…';
+  const ph = q.hint ? `(${q.hint})` : (f111WrittenV2(sec)?'Verb form':'forma verbal…');
   // Renderiza una línea que puede contener uno o varios ____ (la respuesta es
   // única, q.id); el blank puede estar en la línea A o en la B.
   const renderLine = (text) => {
@@ -578,7 +591,7 @@ function DialogVerb({ sec, q, answers, onAnswer, ro, mode, showKey, review }) {
 
     </div>
     <div className="exrow-rev"><ReviewBar id={q.id} section={sec} q={q} val={val} review={review}/></div></div>;
-  const ph = q.hint ? `(${q.hint})` : 'forma verbal';
+  const ph = q.hint ? `(${q.hint})` : (f111WrittenV2(sec)?'Verb form':'forma verbal');
   const count=dialogBlankCount(q),raw=answers[q.id],values=dialogBlankValues(raw,count);
   const offsetA=dialogBlankCount({a:q.a});
   const renderLine = (text,offset) => {
@@ -621,10 +634,10 @@ function Transform({ sec, answers, onAnswer, ro, mode, showKey, review }) {
     <div>
       {sec.example && (
         <div className="extrans-ex">
-          <span className="extrans-exlbl">Ejemplo</span>
+          <span className="extrans-exlbl">{f111WrittenV2(sec)?"Example":"Ejemplo"}</span>
           <span className="extrans-exprompt">{sec.example.prompt}</span>
           <span className="extrans-exarrow">→</span>
-          <span className="extrans-exans">{sec.example.answer}</span>
+          <span className="extrans-exans">{f111WrittenV2(sec)?sec.example.fixed_response:sec.example.answer}</span>
         </div>
       )}
       <div className="exq-rows">
@@ -636,7 +649,7 @@ function Transform({ sec, answers, onAnswer, ro, mode, showKey, review }) {
               <div className="extrans-body">
                 <div className="extrans-prompt">{q.prompt}</div>
                 <input className={`extrans-in ${exInCls(sec,q,val,showKey, review)}`} value={val} disabled={ro}
-                       placeholder="Escribe la oración en voz pasiva…" onChange={e=>onAnswer && onAnswer(q.id, e.target.value)} />
+                       placeholder={f111WrittenV2(sec)?"Write the passive sentence.":"Escribe la oración en voz pasiva…"} onChange={e=>onAnswer && onAnswer(q.id, e.target.value)} />
                 {showKey && <span className="exkey exkey-inline">{exKeyText(sec,q)}</span>}
                 {mode==='review' && <ReviewBar id={q.id} section={sec} q={q} val={val} review={review} />}
               </div>
@@ -661,7 +674,7 @@ function Arrange({ sec, answers, onAnswer, ro, mode, showKey, review }) {
             <div className="exarr-body">
               <div className="exarr-prompt">{q.prompt}</div>
               <input className={`exarr-in ${exInCls(sec,q,val,showKey, review)}`} value={val} disabled={ro}
-                     placeholder="Ordena las palabras y escribe la oración…"
+                     placeholder={f111WrittenV2(sec)?"Put the words in order and write the sentence.":"Ordena las palabras y escribe la oración…"}
                      onChange={e=>onAnswer && onAnswer(q.id, e.target.value)} />
               {showKey && <span className="exkey exkey-inline">{exKeyText(sec,q)}</span>}
               {mode==='review' && <ReviewBar id={q.id} section={sec} q={q} val={val} review={review} />}
@@ -688,3 +701,49 @@ function exInCls(section, q, val, showKey, review) {
 Object.assign(window, {
   ExamShell, evalQuestion, examQuestions, getMatchVal, exNorm, exKeyText,
 });
+
+
+/* F111_WRITTEN_V2: new items, not a migration of old attempts. */
+function f111WrittenV2(sec){return sec?.item_schema_version==='F111_WRITTEN_V2';}
+function F111V2Dialogue({sec,answers,onAnswer,ro,mode,review}){
+  const byId=Object.fromEntries(sec.questions.map(q=>[q.id,q]));
+  return <div className="f111-dialogue">{sec.dialogue_lines.map((line,i)=><div key={i} className="f111-dialogue-line">{line.map((part,j)=>{
+    if(typeof part==='string')return <React.Fragment key={j}>{part}</React.Fragment>;
+    const q=byId[part.id],values=dialogBlankValues(answers[q.id],q.blank_count);
+    return <span className="f111-gap" key={j} data-question-id={q.id}>{part.part===0&&<small>({q.id.slice(1)})</small>}<input aria-label={q.id+' blank '+(part.part+1)} value={values[part.part]||''} disabled={ro} onChange={e=>{const next=values.slice();next[part.part]=e.target.value;onAnswer?.(q.id,q.blank_count===1?next[0]:next);}}/></span>;
+  })}</div>)}{mode==='review'&&sec.questions.map(q=><ReviewBar key={q.id} id={q.id} section={sec} q={q} val={answers[q.id]} review={review}/>)}</div>;
+}
+function F111V2Error({sec,q,answers,onAnswer,ro,mode,showKey,review}){
+  const raw=answers[q.id],v=raw&&typeof raw==='object'&&!Array.isArray(raw)?raw:{word_index:null,correction:''};
+  const change=next=>onAnswer?.(q.id,{word_index:v.word_index??null,correction:v.correction||'',...next});
+  return <div className="f111-item" data-question-id={q.id}><b>{q.id.slice(1)}. </b><div className="f111-token-line">{q.tokens.map((t,i)=>Number.isInteger(t.word_index)?<button key={i} type="button" className={'f111-token'+(v.word_index===t.word_index?' f111-token-selected':'')+(showKey&&q.incorrect_index===t.word_index?' f111-token-key':'')} aria-pressed={v.word_index===t.word_index} aria-label={'Word '+(t.word_index+1)+': '+t.text} disabled={ro} onClick={()=>change({word_index:v.word_index===t.word_index?null:t.word_index})}>{t.text}</button>:<React.Fragment key={i}>{t.text}</React.Fragment>)}</div><label className="f111-correction">Correct word(s)<input value={v.correction||''} disabled={ro} onChange={e=>change({correction:e.target.value})}/></label>{mode==='review'&&<ReviewBar id={q.id} section={sec} q={q} val={raw} review={review}/>}</div>;
+}
+function F111V2Matching({sec,answers,onAnswer,ro,mode,showKey,review}){
+  const [focus,setFocus]=React.useState(null),bucket=answers[sec.letter]||{};
+  const set=(n,v)=>onAnswer?.(sec.letter,{...bucket,[n]:bucket[n]===v?'':v});
+  const used=(v,n)=>sec.left.some(r=>r.n!==n&&bucket[r.n]===v);
+  const label=v=>sec.right.find(r=>r.l===v)?.text||v;
+  const mark=row=><ReviewBar id={sec.letter+row.n} section={sec} q={{id:sec.letter+row.n,correct:sec.answers?.[row.n]}} val={bucket[row.n]} review={review}/>;
+  if(sec.v2_phrase_bank)return <div className="f111-bank">{sec.left.map(row=><div key={row.n} className="f111-dialogue-line" data-question-id={sec.letter+row.n}><b>{row.n}. </b>{row.text}<div>B: <button type="button" className="f111-slot" aria-pressed={focus===row.n} disabled={ro} onClick={()=>setFocus(row.n)}>{bucket[row.n]?label(bucket[row.n]):'Select a sentence'}</button>{!ro&&bucket[row.n]&&<button type="button" onClick={()=>set(row.n,bucket[row.n])}>Clear</button>}</div>{mode==='review'&&mark(row)}</div>)}<div className="f111-bank-options">{sec.right.map(r=><button key={r.l} type="button" disabled={ro||focus==null||used(r.l,focus)} onClick={()=>set(focus,r.l)}>{r.text}</button>)}</div></div>;
+  return <div className="f111-match"><div>{sec.left.map(row=><div className="f111-match-row" key={row.n} data-question-id={sec.letter+row.n}><div>{row.n}. {row.text}</div><div className="f111-letter-options">{sec.right.map(r=><button key={r.l} type="button" disabled={ro||used(r.l,row.n)} aria-pressed={bucket[row.n]===r.l} onClick={()=>set(row.n,r.l)}>{r.l}</button>)}</div>{showKey&&sec.answers?.[row.n]&&<small>{sec.answers[row.n]}</small>}{mode==='review'&&mark(row)}</div>)}</div><div className="f111-match-options">{sec.right.map(r=><div key={r.l}><b>{r.l}.</b> {r.text}</div>)}</div></div>;
+}
+function F111V2WordBank({sec,answers,onAnswer,ro,mode,review}){
+  const [focus,setFocus]=React.useState(null),values=sec.box||[],slots=React.useRef({});
+  const used=w=>sec.blanks.filter(b=>b.id!==focus&&answers[b.id]===w).length>=values.filter(x=>x===w).length;
+  return <div className="f111-bank"><div className={"f111-bank-text"+(sec.v2_dialogue_layout?" f111-dialogue-layout":"")}>{sec.template.map((node,i)=>typeof node==='string'?<React.Fragment key={i}>{node}</React.Fragment>:<span key={i} className="f111-gap" data-question-id={node.b}><small>({node.b.slice(1)})</small><button type="button" className="f111-slot" ref={el=>{slots.current[node.b]=el;}} aria-pressed={focus===node.b} disabled={ro} onClick={()=>setFocus(node.b)}>{answers[node.b]||'____'}</button>{!ro&&answers[node.b]&&<button type="button" aria-label={'Clear '+node.b} onClick={()=>onAnswer?.(node.b,'')}>Clear</button>}</span>)}</div><div className="f111-bank-options">{values.map((w,i)=><button key={i} type="button" disabled={ro||!focus||used(w)} onClick={()=>{onAnswer?.(focus,w);const blanks=sec.blanks;const i=blanks.findIndex(b=>b.id===focus);const next=[...blanks.slice(i+1),...blanks.slice(0,i)].find(b=>!answers[b.id]);setFocus(next?.id||null);if(next)slots.current[next.id]?.focus();}}>{w}</button>)}</div>{mode==='review'&&sec.blanks.map(q=><ReviewBar key={q.id} id={q.id} section={sec} q={q} val={answers[q.id]} review={review}/>)}</div>;
+}
+function f111V2Tiles(prompt){return String(prompt||'').split(/\s*\/\s*/).map(s=>s.trim()).filter(Boolean);}
+function f111V2TileOrder(tiles,value,punctuation){
+  let target=String(value||'').trim();if(punctuation&&target.endsWith(punctuation))target=target.slice(0,-punctuation.length).trim();
+  const solve=(text,used)=>{if(!text)return used;for(let i=0;i<tiles.length;i++){if(used.includes(i))continue;const t=tiles[i];if(text!==t&&!text.startsWith(t+' '))continue;const next=solve(text.slice(t.length).trim(),[...used,i]);if(next)return next;}return null;};return solve(target,[]);
+}
+function F111V2Arrange({sec,answers,onAnswer,ro,mode,review}){
+  return <div>{sec.questions.map(q=>{const tiles=f111V2Tiles(q.prompt),raw=answers[q.id]||'',punctuation=q.final_punctuation||'',order=f111V2TileOrder(tiles,raw,punctuation);
+    const write=next=>onAnswer?.(q.id,next.map(i=>tiles[i]).join(' ')+(next.length===tiles.length?punctuation:''));
+    return <div className="f111-item" key={q.id} data-question-id={q.id}><b>{q.id.slice(1)}.</b>{order===null?<div>{raw}{!ro&&<button type="button" onClick={()=>write([])}>Reset</button>}</div>:<><div className="f111-tiles-answer">{order.map(i=><button key={i} type="button" disabled={ro} onClick={()=>write(order.filter(j=>i!==j))}>{tiles[i]}</button>)}{punctuation&&<span>{punctuation}</span>}</div><div className="f111-bank-options">{tiles.map((t,i)=><button key={i} type="button" disabled={ro||order.includes(i)} onClick={()=>write([...order,i])}>{t}</button>)}</div></>}{mode==='review'&&<ReviewBar id={q.id} section={sec} q={q} val={raw} review={review}/>}</div>;
+  })}</div>;
+}
+function F111V2Reading({sec,title,paragraphs}){
+  const [size,setSize]=React.useState(19);
+  return <article className="f111-reading" style={{fontSize:size}}><div className="f111-reading-tools"><button type="button" disabled={size<=17} onClick={()=>setSize(s=>s-1)}>A-</button><button type="button" disabled={size>=25} onClick={()=>setSize(s=>s+1)}>A+</button></div><h3>{title}</h3>{sec.reading_photo&&<img src={sec.reading_photo} alt={sec.reading_photo_alt||("Illustration for "+title)} loading="lazy"/>}{paragraphs.map((p,i)=><p key={i}>{p}</p>)}</article>;
+}

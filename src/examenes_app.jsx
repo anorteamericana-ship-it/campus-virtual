@@ -295,7 +295,7 @@ function StudentLiveStatusCard({ title, badge='Examen no disponible', children, 
 const F111_EX04_FORBIDDEN_PUBLIC_KEYS = new Set([
   'correct','accepted','answer','answers','answerkey','answerkeys','key',
   'audioscript','transcript','solution','solutions','markscheme',
-  'privatekey','secret','gradingkey','teacherkey','correctanswer'
+  'privatekey','secret','gradingkey','teacherkey','correctanswer','u','htmlkey','incorrectindex','privatepositions','expectedwordindex'
 ]);
 function f111ExamPublicContractSafe(publicExam, activation) {
   if (!publicExam || typeof publicExam !== 'object' || Array.isArray(publicExam)) return false;
@@ -304,6 +304,8 @@ function f111ExamPublicContractSafe(publicExam, activation) {
   if (!id || !payloadId || payloadId !== id) return false;
   if (publicExam.id && publicExam.exam_id && String(publicExam.id).trim().toUpperCase() !== String(publicExam.exam_id).trim().toUpperCase()) return false;
   if (publicExam.payload_scope !== 'student_public_no_keys' || publicExam.public_payload_version !== 'V10H') return false;
+  const contentVersion=publicExam.item_schema_version||'', pinnedVersion=activation?.CONTENT_VERSION||'';
+  if((contentVersion||pinnedVersion)&&(contentVersion!=='F111_WRITTEN_V2'||pinnedVersion!==contentVersion))return false;
   if (!Array.isArray(publicExam.sections) || !publicExam.sections.length) return false;
   const visited = new WeakSet();
   const scan = value => {
@@ -317,6 +319,17 @@ function f111ExamPublicContractSafe(publicExam, activation) {
     });
   };
   return scan(publicExam);
+}
+
+// V2 re-read uses the student-authorized route, never examGetAttempt.
+async function f111WrittenV2RecoverStarted(post, activation, expectedAttemptId, ses){
+  if(!activation||activation.CONTENT_VERSION!=='F111_WRITTEN_V2'||!expectedAttemptId||!ses?.codigo)return null;
+  let panel;try{panel=await post('examGetStudentLivePanel',{activation_id:activation.ACTIVATION_ID,cod_grupo_hint:activation.COD_GRUPO,nivel_hint:activation.NIVEL,codigo_hint:ses.codigo,client_meta:{source:'f111_written_v2_resume_readback'}});}catch(_){return null;}
+  const a=panel?.activation,t=panel?.current_attempt;
+  if(!panel?.ok||panel.assigned!==true||!a||!t||!f111ExamPublicContractSafe(panel.public_exam,a)||a.ACTIVATION_ID!==activation.ACTIVATION_ID||a.CONTENT_VERSION!==activation.CONTENT_VERSION||t.ATTEMPT_ID!==expectedAttemptId||t.ACTIVATION_ID!==a.ACTIVATION_ID||t.CONTENT_VERSION!==a.CONTENT_VERSION||t.EXAM_ID!==a.EXAM_ID||t.COD_GRUPO!==a.COD_GRUPO||t.NIVEL!==a.NIVEL||String(t.CODIGO)!==String(ses.codigo)||String(t.STATUS).toUpperCase()!=='STARTED')return null;
+  let answers;try{answers=typeof t.ANSWERS_JSON==='string'?JSON.parse(t.ANSWERS_JSON):t.ANSWERS_JSON;}catch(_){return null;}
+  if(!answers||typeof answers!=='object'||Array.isArray(answers))return null;
+  return {attempt:t,answers};
 }
 
 function r57ReadExactRequest(search){
@@ -444,9 +457,17 @@ function StudentLiveExamApp() {
     const r = await examPostLive('examStartAttempt', { ...(exact?{reposicion_id:exact.id,cod_grupo:exact.group,nivel:exact.level}:{}), activation_id: activation && activation.ACTIVATION_ID, client_meta:{ source:'student_iframe_f43_start' }, user_agent: navigator.userAgent });
     if (r && r.ok) {
       if(exact&&!r57ExactResponseSafe(r,exact,ses.codigo,activation.ACTIVATION_ID))return {ok:false,mensaje:'No se pudo confirmar el inicio. Contactá a la Academia.'};
+      if(activation?.CONTENT_VERSION&&(!r.activation||r.activation.ACTIVATION_ID!==activation.ACTIVATION_ID||!f111ExamPublicContractSafe(r.public_exam,r.activation)||r.activation.CONTENT_VERSION!==activation.CONTENT_VERSION))return {ok:false,mensaje:'The exam version could not be verified. Contact the Academy.'};
+      let recovered=null;
+      if(activation?.CONTENT_VERSION&&r.resumed){
+        const verified=await f111WrittenV2RecoverStarted(examPostLive,activation,r.attempt_id,ses);
+        if(!verified)return {ok:false,mensaje:'Saved answers could not be recovered. Refresh before continuing.'};
+        recovered=verified.attempt;
+        r.initialAnswers=verified.answers;
+      }
       setAttemptId(r.attempt_id || '');
       setPublicExam(prev=>r.public_exam?{...r.public_exam,...(prev?.original_listening&&prev.original_listening.exam_id===r.public_exam.exam_id?{videos:{},original_listening:prev.original_listening}:{})}:prev);
-      setCurrentAttempt({ ATTEMPT_ID:r.attempt_id, STATUS:'STARTED', STARTED_AT:r.started_at || r.server_now || '', ANSWERS_JSON:'{}' });
+      setCurrentAttempt(recovered||{ ATTEMPT_ID:r.attempt_id, CONTENT_VERSION:activation?.CONTENT_VERSION||'', STATUS:'STARTED', STARTED_AT:r.started_at || r.server_now || '', ANSWERS_JSON:'{}' });
     }
     return r;
   };
@@ -478,7 +499,7 @@ function StudentLiveExamApp() {
     const msg = live && (live.mensaje || (live.availability && live.availability.mensaje));
     return <StudentLiveStatusCard title="No hay examen disponible" onRefresh={load}>{msg || 'El escrito aparecerá cuando tu docente lo habilite para tu grupo y nivel.'}</StudentLiveStatusCard>;
   }
-  if (!f111ExamPublicContractSafe(publicExam, activation)) {
+  if (!f111ExamPublicContractSafe(publicExam, activation) || (currentAttempt && String(currentAttempt.CONTENT_VERSION||'')!==String(activation.CONTENT_VERSION||''))) {
     return <StudentLiveStatusCard title="Contenido de examen no disponible" badge="Protección de examen" tone="red" onRefresh={load}>
       Contactá a la Academia.
     </StudentLiveStatusCard>;

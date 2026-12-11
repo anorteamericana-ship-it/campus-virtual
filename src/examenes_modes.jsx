@@ -98,6 +98,7 @@ function StudentMode({ shell, density, nivel='I2', test='TEST1', opcion, plan, e
   // prefiere el payload público recibido desde Apps Script; si no existe,
   // se usa el banco local solo como respaldo visual controlado.
   const model=examOverride||getExam(nivel,test,opcion);
+  const english=model?.item_schema_version==='F111_WRITTEN_V2';
   const exam=useMemo(()=>model&&backend&&model.dialog_blank_schema!=='ordered_v2'?{...model,dialogBlankLegacy:true}:model,[model,!!backend]);
   const tema = NIVEL_TEMA[nivel] || NIVEL_TEMA['I2'];
   const initialAttemptStatus = String((backend && backend.initialStatus) || '').toUpperCase();
@@ -161,26 +162,26 @@ function StudentMode({ shell, density, nivel='I2', test='TEST1', opcion, plan, e
     if (source === 'auto' && (!dirtyRef.current || snapshot === lastSavedJsonRef.current)) return { ok:true, skipped:true };
     savingRef.current = true;
     setSaving(true);
-    setSaveMsg(source === 'auto' ? 'Guardando automáticamente…' : 'Guardando…');
+    setSaveMsg(source === 'auto' ? (english?"Saving automatically...":'Guardando automáticamente…') : (english?"Saving...":'Guardando…'));
     try {
       const r = await backend.onSave(answersRef.current || {}, { source });
       if (r && r.ok && r.saved !== false && !r.deferred) {
         lastSavedJsonRef.current = snapshot;
         dirtyRef.current = false;
         setDirty(false);
-        setSaveMsg(source === 'auto' ? 'Guardado automático correcto.' : 'Avance guardado correctamente.');
+        setSaveMsg(source === 'auto' ? (english?"Progress saved automatically.":'Guardado automático correcto.') : (english?"Progress saved.":'Avance guardado correctamente.'));
       } else if (r && r.ok && (r.deferred || r.saved === false)) {
         // El servidor estaba atendiendo otros estudiantes. Conservamos el
         // indicador de cambios pendientes y el próximo ciclo volverá a intentar.
         dirtyRef.current = true;
         setDirty(true);
-        setSaveMsg(examStudentSafeUserError(r.mensaje, 'Autoguardado pospuesto; se intentará nuevamente.', 'save_deferred'));
+        setSaveMsg(examStudentSafeUserError(r.mensaje, (english?"Automatic save deferred. It will retry.":'Autoguardado pospuesto; se intentará nuevamente.'), 'save_deferred'));
       } else {
-        setSaveMsg(examStudentSafeUserError(r && (r.mensaje || r.error), 'No se pudo guardar. Intentá nuevamente.', 'save'));
+        setSaveMsg(examStudentSafeUserError(r && (r.mensaje || r.error), (english?"Could not save. Please try again.":'No se pudo guardar. Intentá nuevamente.'), 'save'));
       }
       return r;
     } catch (e) {
-      setSaveMsg('No se pudo guardar. Revise la conexión.');
+      setSaveMsg((english?"Could not save. Check your connection.":'No se pudo guardar. Revise la conexión.'));
       return { ok:false, error:'save_exception' };
     } finally {
       savingRef.current = false;
@@ -193,12 +194,12 @@ function StudentMode({ shell, density, nivel='I2', test='TEST1', opcion, plan, e
     if (backend && typeof backend.onSubmit === 'function') {
       sendingRef.current = true;
       setSending(true);
-      setSaveMsg(auto ? 'Tiempo agotado. Enviando automáticamente…' : 'Enviando…');
+      setSaveMsg(auto ? (english?"Time is up. Submitting automatically.":'Tiempo agotado. Enviando automáticamente…') : (english?"Submitting...":'Enviando…'));
       try {
         const elapsed = limitSec ? Math.min(limitSec, elapsedNow()) : elapsedNow();
         const r = await backend.onSubmit(answersRef.current || {}, { autoSubmit:auto, timeSpentSec:elapsed });
         if (!r || r.ok === false) {
-          setSaveMsg(examStudentSafeUserError(r && (r.mensaje || r.error), 'No se pudo enviar el examen. Intentá nuevamente.', 'submit'));
+          setSaveMsg(examStudentSafeUserError(r && (r.mensaje || r.error), (english?"Could not submit the exam. Please try again.":'No se pudo enviar el examen. Intentá nuevamente.'), 'submit'));
           autoSubmitRef.current = false;
           return r;
         }
@@ -208,7 +209,7 @@ function StudentMode({ shell, density, nivel='I2', test='TEST1', opcion, plan, e
         setStage('sent');
         return r;
       } catch (e) {
-        setSaveMsg('No se pudo enviar. Revise la conexión.');
+        setSaveMsg((english?"Could not submit. Check your connection.":'No se pudo enviar. Revise la conexión.'));
         autoSubmitRef.current = false;
         return { ok:false, error:'submit_exception' };
       } finally {
@@ -276,7 +277,7 @@ function StudentMode({ shell, density, nivel='I2', test='TEST1', opcion, plan, e
         const r = await backend.onHeartbeat();
         if (cancelled) return;
         if (!r || r.ok === false) {
-          setSaveMsg(examStudentSafeUserError(r && (r.mensaje || r.error), 'No pudimos validar el estado del intento. Intentá nuevamente.', 'heartbeat'));
+          setSaveMsg(examStudentSafeUserError(r && (r.mensaje || r.error), (english?"Could not verify your attempt. Please try again.":'No pudimos validar el estado del intento. Intentá nuevamente.'), 'heartbeat'));
           return;
         }
         if (typeof r.remaining_sec === 'number') setTimeLeftSec(Math.max(0, r.remaining_sec));
@@ -291,9 +292,9 @@ function StudentMode({ shell, density, nivel='I2', test='TEST1', opcion, plan, e
           doSubmit(true);
           return;
         }
-        if (r.can_submit === false) setSaveMsg(examStudentSafeUserError(r.mensaje, 'El intento ya no está disponible para envío.', 'heartbeat_unavailable'));
+        if (r.can_submit === false) setSaveMsg(examStudentSafeUserError(r.mensaje, (english?"This attempt is no longer available for submission.":'El intento ya no está disponible para envío.'), 'heartbeat_unavailable'));
       } catch (e) {
-        if (!cancelled) setSaveMsg('No se pudo validar el intento con el servidor.');
+        if (!cancelled) setSaveMsg((english?"Could not verify your attempt with the server.":'No se pudo validar el intento con el servidor.'));
       }
     };
     beat();
@@ -307,7 +308,9 @@ function StudentMode({ shell, density, nivel='I2', test='TEST1', opcion, plan, e
       const value = getMatchVal(answers, q.n, section.letter);
       return value == null || String(value).trim() === '';
     }
-    if(section.type==='dialog-verb'&&!exam.dialogBlankLegacy)return !dialogBlankComplete(answers[q.id],q);
+    if(exam.item_schema_version==='F111_WRITTEN_V2'&&section.type==='arrange'){const tiles=f111V2Tiles(q.prompt),order=f111V2TileOrder(tiles,answers[q.id],q.final_punctuation||'');return !order||order.length!==tiles.length;}
+    if(exam.item_schema_version==='F111_WRITTEN_V2'&&section.type==='error-correction'){const v=answers[q.id];return !v||!Number.isInteger(v.word_index)||v.word_index<0||typeof v.correction!=='string'||!v.correction.trim();}
+    if(section.type==='dialog-verb'&&(!exam.dialogBlankLegacy||exam.item_schema_version==='F111_WRITTEN_V2'))return !dialogBlankComplete(answers[q.id],q);
     return answers[q.id] == null || String(answers[q.id]).trim() === '';
   }), [all, answers]);
   const missingIds = useMemo(() => missingQuestions.map(({ q, kind, section }) =>
@@ -341,9 +344,10 @@ function StudentMode({ shell, density, nivel='I2', test='TEST1', opcion, plan, e
       try {
         const r = await backend.onStart();
         if (!r || r.ok === false) {
-          setSaveMsg(examStudentSafeUserError(r && (r.mensaje || r.error), 'No se pudo iniciar el intento. Intentá nuevamente.', 'start'));
+          setSaveMsg(examStudentSafeUserError(r && (r.mensaje || r.error), (english?"Could not start the attempt. Please try again.":'No se pudo iniciar el intento. Intentá nuevamente.'), 'start'));
           return;
         }
+        if(model?.item_schema_version==='F111_WRITTEN_V2'&&r.resumed){if(!r.initialAnswers||typeof r.initialAnswers!=='object')return;answersRef.current=r.initialAnswers;setAnswers(r.initialAnswers);}
         lastSavedJsonRef.current = JSON.stringify(answersRef.current || {});
         dirtyRef.current = false;
         setDirty(false);
@@ -358,7 +362,7 @@ function StudentMode({ shell, density, nivel='I2', test='TEST1', opcion, plan, e
   const handleSubmit = async () => {
     if (missingIds.length && !missingWarningShown) {
       setMissingWarningShown(true);
-      setSaveMsg(`Hay ${missingIds.length} pregunta(s) sin responder. Están marcadas en rojo. Revisalas o presioná “Enviar de todos modos”.`);
+      setSaveMsg(english?("There are "+missingIds.length+" unanswered questions, marked in red. Review them or select Submit anyway."):`Hay ${missingIds.length} pregunta(s) sin responder. Están marcadas en rojo. Revisalas o presioná “Enviar de todos modos”.`);
       window.setTimeout(() => {
         const first = document.querySelector(`.sttake [data-question-id="${missingIds[0]}"]`);
         if (first) first.scrollIntoView({ behavior:'smooth', block:'center' });
@@ -366,8 +370,8 @@ function StudentMode({ shell, density, nivel='I2', test='TEST1', opcion, plan, e
       return;
     }
     const warning = missingIds.length
-      ? `Se enviará el examen con ${missingIds.length} pregunta(s) sin responder. El envío es único y no permite correcciones. ¿Continuar?`
-      : '¿Enviar examen ahora? El envío es único y después no podrás editar ni corregir tus respuestas.';
+      ? (english?("Submit with "+missingIds.length+" unanswered questions? You can submit only once."):`Se enviará el examen con ${missingIds.length} pregunta(s) sin responder. El envío es único y no permite correcciones. ¿Continuar?`)
+      : (english?"Submit the exam now? You can submit only once. You cannot edit your answers afterward.":'¿Enviar examen ahora? El envío es único y después no podrás editar ni corregir tus respuestas.');
     if (!window.confirm(warning)) return;
     await doSubmit(false);
   };
@@ -381,9 +385,9 @@ function StudentMode({ shell, density, nivel='I2', test='TEST1', opcion, plan, e
 
   if (stage === 'sent') {
     const sentMeta = {
-      nombre:(assignment && (assignment.NOMBRE || assignment.nombre)) || (backend && backend.student && backend.student.nombre) || 'Estudiante',
+      nombre:(assignment && (assignment.NOMBRE || assignment.nombre)) || (backend && backend.student && backend.student.nombre) || (english?'Student':'Estudiante'),
       fecha:(backend && backend.submittedAt) || new Date().toLocaleDateString('es-CR'),
-      grupo:(assignment && (assignment.COD_GRUPO || assignment.grupo)) || (backend && backend.student && backend.student.grupo) || 'Grupo activo',
+      grupo:(assignment && (assignment.COD_GRUPO || assignment.grupo)) || (backend && backend.student && backend.student.grupo) || (english?'Active group':'Grupo activo'),
     };
     return <div className="stwrap"><SentCard exam={exam} tema={tema} opcion={opcion} plan={plan} attemptId={backend && backend.attemptId} answers={answers} meta={sentMeta} reposicionSyncPending={reposicionSyncPending} /></div>;
   }
@@ -397,25 +401,25 @@ function StudentMode({ shell, density, nivel='I2', test='TEST1', opcion, plan, e
       <div className="sttake">
         <ExamShell exam={exam} answers={answers} onAnswer={timeExpired ? undefined : onAnswer} mode={timeExpired ? 'preview' : 'student'} showKey={false}
                    shell={shell} density={density} plan={plan}
-                   meta={{ nombre: metaNombre || 'Estudiante', fecha: metaFecha, grupo: metaGrupo || 'Grupo activo', opcion, scoreLabel:`${answered} / ${all.length} resp.` }} />
+                   meta={{ nombre: metaNombre || (english?'Student':'Estudiante'), fecha: metaFecha, grupo: metaGrupo || (english?'Active group':'Grupo activo'), opcion, scoreLabel:`${answered} / ${all.length} ${english?'answered':'resp.'}` }} />
       </div>
       <div className="stbar">
         <div className="stbar-prog">
           <div className="stbar-track"><div className="stbar-fill" style={{ width:pct+'%', background:tema.color }} /></div>
-          <span>{answered} de {all.length} respondidas · {pct}%</span>
-          {limitSec > 0 && <span style={{ marginLeft:10, color:lowTime ? '#7A1E2C' : '#001E47', fontWeight:800 }}>Tiempo: {examFormatClock(timeLeftSec == null ? limitSec : timeLeftSec)}</span>}
-          {dirty && <span style={{ marginLeft:10, color:'#7A4A00' }}>Cambios sin guardar</span>}
-          {saveMsg && <span style={{ marginLeft:10, color: saveMsg.includes('correct') ? '#1F6B25' : '#7A1E2C' }}>{saveMsg}</span>}
+          <span>{answered} {english?'of':'de'} {all.length} {english?'answered':'respondidas'} · {pct}%</span>
+          {limitSec > 0 && <span style={{ marginLeft:10, color:lowTime ? '#7A1E2C' : '#001E47', fontWeight:800 }}>{english?'Time':'Tiempo'}: {examFormatClock(timeLeftSec == null ? limitSec : timeLeftSec)}</span>}
+          {dirty && <span style={{ marginLeft:10, color:'#7A4A00' }}>{english?'Unsaved changes':'Cambios sin guardar'}</span>}
+          {saveMsg && <span style={{ marginLeft:10, color: (english?saveMsg.startsWith('Progress saved'):saveMsg.includes('correct')) ? '#1F6B25' : '#7A1E2C' }}>{saveMsg}</span>}
           {missingWarningShown && missingIds.length > 0 && (
-            <span className="stbar-missing"><b>Sin responder:</b> <code>{missingIds.join(', ')}</code></span>
+            <span className="stbar-missing"><b>{english?'Unanswered:':'Sin responder:'}</b> <code>{missingIds.join(', ')}</code></span>
           )}
         </div>
         <div className="stbar-actions">
           <button className="btn-ghost" onClick={handleSave} disabled={timeExpired || saving || sending || !(backend && backend.attemptId)}>
-            {saving ? 'Guardando…' : 'Guardar avance'}
+            {saving ? (english?'Saving...':(english?"Saving...":'Guardando…')) : (english?'Save progress':'Guardar avance')}
           </button>
           <button className="btn-primary" onClick={handleSubmit} disabled={sending || saving || !(backend && backend.attemptId)}>
-            {sending ? 'Enviando…' : (missingWarningShown && missingIds.length ? 'Enviar de todos modos' : 'Enviar examen')}
+            {sending ? (english?'Submitting...':(english?"Submitting...":'Enviando…')) : (missingWarningShown && missingIds.length ? (english?'Submit anyway':'Enviar de todos modos') : (english?'Submit exam':'Enviar examen'))}
           </button>
         </div>
       </div>
@@ -424,27 +428,28 @@ function StudentMode({ shell, density, nivel='I2', test='TEST1', opcion, plan, e
 }
 
 function AssignmentCard({ exam, tema, opcion, plan, assignment, backend, onStart, starting }) {
+  const english=exam?.item_schema_version==='F111_WRITTEN_V2';
   const cron = assignment && (assignment.CRONOGRAMA || assignment.availability) || null;
   const liveLabel = cron && cron.dia ? `${cron.dia}${cron.turno ? ' · ' + cron.turno : ''}` : 'apertura vigente';
   return (
     <div className="ascard" style={{ '--lvl':tema.color, '--lvl-soft':tema.soft, '--lvl-ink':tema.ink }}>
       <div className="ascard-top">
-        <span className="ascard-lvl">{tema.code} · {tema.nombre.toUpperCase()}</span>
-        <span className={`ascard-opt opt-${opcion}`}>Opción {opcion} {opcion==='B' && '· reposición'}</span>
+        <span className="ascard-lvl">{tema.code} · {english?({B1:"Basic I",B2:"Basic II",I1:"Intermediate I",I2:"Intermediate II"}[tema.code]):tema.nombre.toUpperCase()}</span>
+        <span className={`ascard-opt opt-${opcion}`}>{english?"Version":"Opción"} {opcion} {opcion==='B' && (english?"- Make-up":"· reposición")}</span>
       </div>
-      <h2 className="ascard-title">{exam.titulo}</h2>
-      <p className="ascard-sub">{exam.subtitulo}</p>
+      <h2 className="ascard-title">{english?("Written Exam - Test "+(String(exam.id).includes("TEST2")?2:1)):exam.titulo}</h2>
+      <p className="ascard-sub">{english?("Units "+(String(exam.id).includes("TEST2")?"9-16":"1-8")):exam.subtitulo}</p>
 
       <div className="ascard-grid">
-        <div><span>Unidades</span><b>{exam.unidades}</b></div>
-        <div><span>Lección</span><b>{exam.leccion} · {liveLabel}</b></div>
-        <div><span>Valor</span><b>{planValor(exam.ponderacion_por_plan, plan)}</b></div>
-        <div><span>Puntos</span><b>{exam.puntos_totales}</b></div>
+        <div><span>{english?"Units":"Unidades"}</span><b>{english?(String(exam.id).includes("TEST2")?"9-16":"1-8"):exam.unidades}</b></div>
+        <div><span>{english?"Lesson":"Lección"}</span><b>{exam.leccion} · {english?"Open for entry":liveLabel}</b></div>
+        <div><span>{english?"Weight":"Valor"}</span><b>{english?(exam.weight_percent?String(exam.weight_percent)+"%":plan==="con_ina"?String(exam.ponderacion_por_plan.con_ina)+"%":plan==="sin_ina"?String(exam.ponderacion_por_plan.sin_ina)+"%":String(exam.ponderacion_por_plan.con_ina)+"% / "+String(exam.ponderacion_por_plan.sin_ina)+"%"):planValor(exam.ponderacion_por_plan, plan)}</b></div>
+        <div><span>{english?"Points":"Puntos"}</span><b>{exam.puntos_totales}</b></div>
       </div>
       <div className="ascard-note">
-        Duración: 90 minutos. Un solo envío.
+        {english?"Duration: 90 minutes. One submission only.":"Duración: 90 minutos. Un solo envío."}
       </div>
-      <button className="btn-primary ascard-go" onClick={onStart} disabled={!!starting}>{starting ? 'Preparando intento…' : 'Iniciar examen'}</button>
+      <button className="btn-primary ascard-go" onClick={onStart} disabled={!!starting}>{starting ? (english?'Preparing attempt...':'Preparando intento…') : (english?'Start exam':'Iniciar examen')}</button>
     </div>
   );
 }
@@ -464,29 +469,30 @@ function PendingCard({ tema, opcion }) {
 }
 
 function SentCard({ exam, tema, opcion, plan, attemptId, answers = {}, meta = {}, reposicionSyncPending = false }) {
+  const english=exam?.item_schema_version==='F111_WRITTEN_V2';
   return (
     <>
       <div className="ascard sentcard" style={{ '--lvl':tema.color, '--lvl-soft':tema.soft, '--lvl-ink':tema.ink }}>
         <div className="sent-check" style={{ background:tema.color }}>✓</div>
-        <h2 className="ascard-title">Examen enviado</h2>
-        <p className="sent-msg">Entrega recibida.</p>
+        <h2 className="ascard-title">{english?'Exam submitted':'Examen enviado'}</h2>
+        <p className="sent-msg">{english?'Submission received.':'Entrega recibida.'}</p>
         {reposicionSyncPending && <div role="status" data-r57-sync-pending="true" style={{margin:'12px 0',padding:'12px 14px',background:'#FFF4D6',border:'1px solid #D3A752',borderRadius:10,color:'#573A0A',fontSize:13}}>
           <b>Entrega confirmada. Actualización de reposición pendiente.</b> Tu examen quedó enviado, pero el estado de la reposición aún se está sincronizando. No volvás a contestarlo. Si el aviso continúa, contactá a la administración e indicá el número de intento mostrado abajo.
         </div>}
-        <div className="sent-state"><span className="sent-dot" />En revisión docente</div>
+        <div className="sent-state"><span className="sent-dot" />{english?"Awaiting teacher review":"En revisión docente"}</div>
         <div className="sent-grid">
-          <div><span>Examen</span><b>{exam.titulo}</b></div>
-          <div><span>Opción</span><b>{opcion}</b></div>
-          <div><span>Valor</span><b>{planValor(exam.ponderacion_por_plan, plan)}</b></div>
-          <div><span>Nota</span><b className="sent-pending">Pendiente</b></div>
-          {attemptId && <div><span>Intento</span><b>{attemptId}</b></div>}
+          <div><span>{english?"Exam":"Examen"}</span><b>{english?("Written Exam - Test "+(String(exam.id).includes("TEST2")?2:1)):exam.titulo}</b></div>
+          <div><span>{english?"Version":"Opción"}</span><b>{opcion}</b></div>
+          <div><span>{english?"Weight":"Valor"}</span><b>{english?(exam.weight_percent?String(exam.weight_percent)+"%":plan==="con_ina"?String(exam.ponderacion_por_plan.con_ina)+"%":plan==="sin_ina"?String(exam.ponderacion_por_plan.sin_ina)+"%":String(exam.ponderacion_por_plan.con_ina)+"% / "+String(exam.ponderacion_por_plan.sin_ina)+"%"):planValor(exam.ponderacion_por_plan, plan)}</b></div>
+          <div><span>{english?"Grade":"Nota"}</span><b className="sent-pending">{english?"Pending":"Pendiente"}</b></div>
+          {attemptId && <div><span>{english?"Attempt":"Intento"}</span><b>{attemptId}</b></div>}
         </div>
       </div>
       <div className="sent-summary">
-        <div className="sent-summary-head"><b>Respuestas enviadas</b></div>
+        <div className="sent-summary-head"><b>{english?'Submitted answers':'Respuestas enviadas'}</b></div>
         <ExamShell exam={exam} answers={answers} mode="preview" showKey={false}
           shell="premium" density="compact" plan={plan}
-          meta={{ nombre:meta.nombre || 'Estudiante', fecha:meta.fecha || '', grupo:meta.grupo || '', opcion, scoreLabel:'Enviado' }} />
+          meta={{ nombre:meta.nombre || (english?'Student':'Estudiante'), fecha:meta.fecha || '', grupo:meta.grupo || '', opcion, scoreLabel:english?'Submitted':'Enviado' }} />
       </div>
     </>
   );
@@ -661,7 +667,7 @@ function TeacherWrittenBackendReviewF940({ row, onBack, onDone }) {
 
   useEffect(() => { load(); }, [load]);
 
-  const exam = attempt ? (privateReview?.exam || (window.EXAMS || {})[attempt.EXAM_ID] || null) : null;
+  const exam = attempt ? (privateReview?.exam || null) : null; // never substitute a newer public model for a historical review
   const hasPrivateModel=!!privateReview;
   const answers = useMemo(() => {
     if (!attempt) return {};
