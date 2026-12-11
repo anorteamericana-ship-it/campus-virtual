@@ -89,8 +89,9 @@ async function check(){
   active=response.ok&&valid(item)?item:null;
   badge();
   if(!active){dismiss();return;}
-  const key=t+'|'+active.activation_id;
-  if(notified!==key){notified=key;show(active);}
+  const revision=typeof active.aviso_revision==='string'&&/^[A-Za-z0-9_-]{1,120}$/.test(active.aviso_revision)?active.aviso_revision:'';
+  const key=t+'|'+active.activation_id+'|'+revision;
+  if(notified!==key){notified=key;dismiss();show(active);}
  }catch(_){/* El menú de Evaluaciones conserva su propio botón de actualización. */}
  finally{inFlight=false;if(t!==token())queueMicrotask(()=>void check());}
 }

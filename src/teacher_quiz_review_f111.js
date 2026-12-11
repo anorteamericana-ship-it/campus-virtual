@@ -1065,36 +1065,49 @@ function buildTeacherWrittenCardAction(slot){
  root.style.cssText='display:inline-flex;flex-wrap:wrap;align-items:center;gap:5px;max-width:100%';
  const action=make('button',tr('Abrir para estudiantes','Open for students'),'f111-tqr-activate');action.type='button';action.disabled=true;
  const status=make('small',tr('Verificando disponibilidad.','Checking availability.'),'f111-tqr-feedback');status.setAttribute('role','status');
- root.append(action,status);
+ const resend=make('button',tr('Reenviar aviso','Resend notice'),'f111-tqr-open');resend.type='button';resend.hidden=true;resend.disabled=true;
+ const take=make('button',tr('Tomar control docente','Take teacher control'),'f111-tqr-open');take.type='button';take.hidden=true;take.disabled=true;
+ root.append(action,resend,take,status);
  const errors={grupo_no_habilitado_manual:tr('Apertura manual no habilitada para este grupo.','Manual opening is not enabled for this group.'),
   grupo_nivel_no_autorizado_o_no_en_curso:tr('Grupo o nivel no autorizado.','Group or level not authorized.'),
   test2_antes_leccion_25:tr('Disponible al cerrar la lecci\u00f3n 25.','Available after lesson 25 is closed.'),
   ordinario_ya_aplicado:tr('Ordinario aplicado.','Regular exam already used.'),
   otro_escrito_abierto:tr('Cerr\u00e1 el otro escrito primero.','Close the other written exam first.')};
  let current=null, busy=false, seq=0;
- async function refresh(message=''){
-  const id=++seq;current=null;action.disabled=true;
+ async function refresh(message='',expected=null){
+  const token=String(window.getSessionToken?.()||'');
+  const id=++seq;current=null;action.disabled=true;resend.hidden=true;resend.disabled=true;take.hidden=true;take.disabled=true;
   try{
    const r=await postQuiz('examTeacherWrittenActivationF111',{...context,accion:'estado'});
-   if(id!==seq||!root.isConnected)return;
+   if(id!==seq||!root.isConnected||String(window.getSessionToken?.()||'')!==token)return;
    if(!['OPEN','CLOSED','DRAFT'].includes(r.estado)||r.opcion!=='A')throw Error('estado_no_confirmado');
-   const open=r.estado==='OPEN',closed=r.estado==='CLOSED';current={open};
-   action.textContent=open?tr('Cerrar para estudiantes','Close for students'):tr('Abrir para estudiantes','Open for students');
-   action.disabled=closed||(!open&&r.modo_manual!==true);
-   status.textContent=message||(open?tr('Abierto.','Open.'):closed?tr('Ordinario cerrado.','Regular exam closed.'):
+   const open=r.estado==='OPEN',closed=r.estado==='CLOSED';current={open,closed,activation:String(r.activation_id||''),revision:String(r.aviso_revision||''),explicit:r.control_explicito===true};
+   action.textContent=open?tr('Cerrar ingresos','Close admissions'):closed&&r.puede_reabrir===true?tr('Reabrir ingresos','Reopen admissions'):tr('Abrir para estudiantes','Open for students');
+   action.disabled=(closed&&r.puede_reabrir!==true)||(!open&&r.modo_manual!==true);
+   resend.hidden=!(open&&r.puede_reenviar===true&&current.activation&&current.revision);resend.disabled=resend.hidden;
+   take.hidden=!(open&&r.puede_tomar_control===true);take.disabled=take.hidden;
+   if(expected&&(r.estado!==expected.estado||expected.activation_id&&r.activation_id!==expected.activation_id||expected.aviso_revision&&r.aviso_revision!==expected.aviso_revision))message=tr('Cambio sin lectura de regreso; revis? el estado.','Change without confirmed readback; check state.');
+   status.textContent=message||(open?tr('Abierto.','Open.'):closed?tr('Ingresos cerrados. Los intentos iniciados conservan su tiempo.','Admissions closed. Started attempts keep their time.'):
     action.disabled?(errors[r.motivo]||tr('Apertura no habilitada.','Opening not enabled.')):'');
   }catch(e){if(id===seq&&root.isConnected)status.textContent=errors[e.message]||tr('No se pudo verificar.','Could not verify availability.');}
  }
  action.addEventListener('click',async()=>{
   if(busy||action.disabled||!current||!root.isConnected)return;
-  const open=current.open, name=tr('Escrito ','Written exam ')+(context.leccion===18?'1':'2');
+  const token=String(window.getSessionToken?.()||''),open=current.open, name=tr('Escrito ','Written exam ')+(context.leccion===18?'1':'2');
   if(!window.confirm((open?tr('\u00bfCerrar ','Close '):tr('\u00bfAbrir ','Open '))+name+' ('+context.cod_grupo+')?'))return;
-  busy=true;action.disabled=true;status.textContent=tr('Procesando.','Processing.');let message='';
-  try{const r=await postQuiz('examTeacherWrittenActivationF111',{...context,accion:open?'cerrar':'abrir'});
-   if(r.estado!==(open?'CLOSED':'OPEN')||r.opcion!=='A')throw Error('cambio_no_confirmado');
+  busy=true;action.disabled=true;resend.disabled=true;take.disabled=true;status.textContent=tr('Procesando.','Processing.');let message='',confirmed=null;
+  try{const r=await postQuiz('examTeacherWrittenActivationF111',{...context,accion:open?'cerrar':'abrir',activation_id:current.activation||undefined,aviso_revision:current.revision||undefined});
+   if(r.estado!==(open?'CLOSED':'OPEN')||r.opcion!=='A'||current.activation&&r.activation_id&&r.activation_id!==current.activation)throw Error('cambio_no_confirmado');if(String(window.getSessionToken?.()||'')!==token)throw Error('sesion_cambiada');confirmed=r;
   }catch(e){message=errors[e.message]||tr('Cambio no confirmado.','Change not confirmed.');}
-  finally{busy=false;await refresh(message);}
+  finally{busy=false;await refresh(message,confirmed);}
  });
+ async function extra(verb){
+  if(busy||!current||!root.isConnected)return;const prior={...current},token=String(window.getSessionToken?.()||'');if(verb==='reenviar'&&(resend.disabled||!prior.revision))return;if(verb==='abrir'&&take.disabled)return;
+  if(!window.confirm(verb==='reenviar'?tr('Reenviar aviso sin reiniciar intentos ni cambiar los tiempos?','Resend notice without restarting attempts or changing timers?'):tr('Tomar control de la convocatoria existente sin duplicarla?','Take control of the existing activation without duplicating it?')))return;
+  busy=true;action.disabled=true;resend.disabled=true;take.disabled=true;let message='',confirmed=null;
+  try{const req=verb==='reenviar'?{aviso_revision:prior.revision,aviso_solicitud:crypto.randomUUID()}:{};const r=await postQuiz('examTeacherWrittenActivationF111',{...context,accion:verb,activation_id:prior.activation||undefined,...req});if(r.estado!=='OPEN'||r.opcion!=='A'||r.activation_id!==prior.activation||verb==='reenviar'&&(!r.aviso_revision||r.aviso_revision===prior.revision))throw Error('cambio_no_confirmado');if(String(window.getSessionToken?.()||'')!==token)throw Error('sesion_cambiada');confirmed=r;message=verb==='reenviar'?tr('Aviso actualizado. Se mostrar? en la siguiente consulta del estudiante elegible.','Notice updated for the next eligible student poll.'):tr('Control docente confirmado.','Teacher control confirmed.');}catch(e){message=errors[e.message]||tr('Cambio no confirmado; consult? el estado antes de repetir.','Change not confirmed; check state before retrying.');}finally{busy=false;await refresh(message,confirmed);}
+ }
+ resend.onclick=()=>void extra('reenviar');take.onclick=()=>void extra('abrir');
  queueMicrotask(()=>{if(root.isConnected&&context.cod_grupo&&context.nivel&&[18,32].includes(context.leccion))void refresh();});
  return root;
 }
