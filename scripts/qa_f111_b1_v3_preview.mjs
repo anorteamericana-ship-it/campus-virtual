@@ -30,6 +30,16 @@ try{
  await send('Page.enable');await send('Runtime.enable');await send('Network.enable');
  await send('Network.setBlockedURLs',{urls:['https://*']});
 
+ if(process.argv.includes('--pc03-history-only')){
+  let checks=0;const t=(x,m)=>{assert.ok(x,m);checks++};
+  await send('Page.navigate',{url:'http://127.0.0.1:'+server.address().port+'/modulos/qz_b1_pc02_pc03_digital.html?leccion=13&grupo=SYN&review=1'});await wait(400);
+  const snapshot=async(data,section)=>{await evaluate('window.postMessage('+JSON.stringify({type:'F111_PC23_TEACHER_REVIEW',leccion:13,grupo:'SYN',respuestas:data})+',location.origin);true');await wait(100);await evaluate('document.querySelectorAll("#nav button,#tabs button")['+section+'].click();true');return await evaluate('({archive:[...document.querySelectorAll(".f111-qz-archived")].map(x=>x.textContent),selected:[...document.querySelectorAll(".f111-qz-error-choice[aria-pressed=true]")].map(x=>x.textContent),enabled:document.querySelectorAll(".f111-qz-error-choice:not([disabled])").length})')};
+  let h=await snapshot({E1:'b',F2:'have',F6:'2'},5);t(h.archive.some(x=>x.endsWith('have'))&&h.archive.some(x=>x.endsWith('2')),'historical raw text and numeric-looking value');t(h.selected.length===0,'no guessed historical position');t(h.enabled===0,'teacher readonly');
+  h=await snapshot({E1:'b',F2:'have'},4);t(h.archive.some(x=>x.includes('E1: b')),'historical E1 visible');
+  h=await snapshot({__f111_schema:'PC03_V3_POSITION',F2:'3'},5);t(h.selected.length===1&&h.selected[0]==='have','V3 explicit position');t(h.archive.length===0,'no stale student values');
+  h=await snapshot({__f111_schema:'PC03_V3_POSITION',F2:'3'},4);t(h.archive.length===0,'V3 E1 not archived');
+  t(exceptions.length===0,'no JS exceptions');fs.writeFileSync(path.join(out,'pc03_history_report.json'),JSON.stringify({checks,exceptions:exceptions.length,scope:'isolated teacher review UI'},null,2));console.log('PC03_HISTORY',JSON.stringify({checks,exceptions:exceptions.length}));
+ }else{
  const results=[],failures=[];
  const lessons=[4,8,13,16,21,24,28,30];
  if(!process.argv.includes("--audio-only")) for(const width of [1280,390])for(let i=0;i<lessons.length;i++){
@@ -53,4 +63,5 @@ try{
  audioMock=await evaluate(`(async()=>{const wait=ms=>new Promise(r=>setTimeout(r,ms));const box=document.createElement('div');document.body.append(box);let calls=0,eligible=true;const audio=F111QuizUI.audio({pc:1,eligible:()=>eligible,request:async()=>{calls++;if(calls===1)return {ok:false,error:'quiz_no_habilitado_por_docente'};const bytes=new Uint8Array(await fetch('../media/qz32/b1_pc01_listening_track01.mp3').then(r=>r.arrayBuffer()));let raw='';for(let i=0;i<bytes.length;i+=8192)raw+=String.fromCharCode(...bytes.subarray(i,i+8192));return {ok:true,quiz_id:'IC5_B1_WQ01',mime:'audio/mpeg',bytes:bytes.length,audio_base64:btoa(raw)}}});audio.mount(box);let start=performance.now();const first=audio.load();await wait(100);const preparing=audio.state().state==='loading';await first;const elapsed=performance.now()-start;const denied=audio.state().state==='error'&&box.textContent.includes('opened this quiz yet');box.querySelector('button').click();for(let i=0;i<100&&audio.state().state==='loading';i++)await wait(100);const ready=audio.state().state==='ready'&&box.querySelector('audio')?.src.startsWith('blob:');eligible=false;audio.mount(box);const cleared=!box.querySelector('audio');audio.dispose();return {calls,preparing,elapsed,denied,ready,cleared}})()`);
  assert.ok(audioMock.calls===2&&audioMock.preparing&&audioMock.elapsed>=590&&audioMock.denied&&audioMock.ready&&audioMock.cleared,JSON.stringify(audioMock));console.log('AUDIO_MOCK',JSON.stringify(audioMock));}
  const report={captures:results.length,failures,exceptions,results,audioMock,scope:'local preview; network HTTPS blocked; no real session or writes; media-pending intentional'};fs.writeFileSync(path.join(out,process.argv.includes('--audio-only')?'quiz_audio_mock_report.json':'quiz_preview_report.json'),JSON.stringify(report,null,2));console.log('RESULT',JSON.stringify({captures:results.length,failures,exceptions,out}));if(failures.length||exceptions.length)process.exitCode=1;
+ }
 }finally{if(ws)ws.close();browser.kill();server.close();try{fs.rmSync(profile,{recursive:true,force:true});}catch(_){}}

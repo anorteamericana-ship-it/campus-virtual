@@ -189,6 +189,7 @@ function changed(){if(!live||!ready||finished)return;dirty=true;updateButtons();
 const quizAudio=F111QuizUI.audio({pc:pcNumber,eligible:()=>!!token&&!!group&&sessionToken()===token&&!review&&(teacherPreview||live&&ready&&!finished),request:()=>api('qzProgressAudio',teacherPreview?{teacher_preview:true}:{})});
 function loadVoice(){return quizAudio.load()}
 const answers=Object.create(null);
+let quizSchemaVersion='';
 let finished=false;
 let active=0;
 const nav=document.getElementById('nav'),panel=document.getElementById('panel'),state=document.getElementById('state');
@@ -207,7 +208,7 @@ function show(){
  const s=sections[active];panel.replaceChildren();F111QuizUI.heading(panel,s);F111QuizUI.reading(panel,s,pcNumber);F111QuizUI.diagram(panel,pcNumber,s);
  if(s.id==='A')quizAudio.mount(panel);else quizAudio.pause();
  if(finished)panel.append(el('p',review?'Archived attempt · read only':'Quiz submitted. Answers are locked.','done'));
- F111QuizUI.items(panel,s,answers,{pc:pcNumber,matchOptions,review,readonly:()=>finished||review||uncertain||(live&&!ready),onChange:()=>{refresh();changed()}});
+ F111QuizUI.items(panel,s,answers,{pc:pcNumber,matchOptions,review,quizSchemaVersion,readonly:()=>finished||review||uncertain||(live&&!ready),onChange:()=>{refresh();changed()}});
  document.getElementById('prev').disabled=active===0;document.getElementById('next').hidden=active===sections.length-1;document.getElementById('finish').hidden=teacherPreview||active!==sections.length-1||finished;refresh();
 }
 function refresh(){const completed=counts();state.textContent=completed+' / '+TOTAL+' answered · '+Math.round(completed/TOTAL*100)+'%';document.getElementById('progress').style.width=(completed/TOTAL*100)+'%';Array.from(nav.children).forEach((b,i)=>b.textContent=F111QuizUI.navLabel(sections[i],answers));updateButtons()}
@@ -254,6 +255,8 @@ async function initialize(){
    if(event.origin!==location.origin||event.source!==window.parent||
       event.data?.type!=='F111_PC23_TEACHER_REVIEW'||event.data.leccion!==lesson||
       event.data.grupo!==group||!event.data.respuestas)return;
+   quizSchemaVersion=pcNumber===3&&event.data.respuestas.__f111_schema==='PC03_V3_POSITION'?'PC03_V3_POSITION':'LEGACY';
+   for(const k of Object.keys(answers))delete answers[k];
    for(const s of sections)for(const q of s.items)
     if(Object.prototype.hasOwnProperty.call(event.data.respuestas,q[0]))
      answers[q[0]]=String(event.data.respuestas[q[0]]??'').slice(0,500);

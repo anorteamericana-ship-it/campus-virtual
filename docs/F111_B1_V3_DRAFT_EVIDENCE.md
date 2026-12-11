@@ -23,3 +23,6 @@ Parent FE 93a19b384d63c95f0d7157de70ffe5564b817e11; BE cbb290cc1776d84ff0ae95654
 | PC08 | reading/photo, Stanford correction per annex | full PDF comparison |
 
 The eight original PDFs were extracted privately and consulted. Exact per-section PDF gap counts, all option-order and guessing checks against private keys, exhaustive visible-language scan, final human visual review and authenticated audio are NOT certified. Referenced separate Claude audit and P1 prompt were not available. No claim that text differences are zero. Release gates must remain closed until review and authorization.
+
+## PC03 historical review delta, CORE528
+8/8 local browser checks, no JS exceptions. Raw historical E1/F preserved, V3 position only when explicit stored marker is present, student changes clear prior answers. Student PC03 remains live-gated pending negotiation and release. Written V2 parent updated; no publication.
