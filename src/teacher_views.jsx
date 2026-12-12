@@ -2214,6 +2214,26 @@ function TeacherExamsWorkspaceF111({onNavigate,onWrittenFocus,activeSession,acti
     const noRecordedAttempt=d.kind==='oral'?oralComplete&&legacyVerified&&!oralRows.length&&!evidence.length:writtenComplete&&!attempts.length;
     if(official&&Number(c.puntos)===0&&noRecordedAttempt&&(expiredZero||attendance?.presente===false))
       return {tone:'missing',value:numberLabel(c.puntos)+' / '+numberLabel(c.max),label:attendance?.presente===false?tr('Ausente','Absent'):tr('Sin examen','No exam'),action:d.kind==='written'?review:null};
+    // F112: a posted oral grade is not proof that its rubric has been closed.
+    if(official&&d.kind==='oral'){
+      const value=numberLabel(c.puntos)+' / '+numberLabel(c.max);
+      const history=!s.matricula_duplicada?viewOral:null;
+      if(s.matricula_duplicada||oralRows.length>1)
+        return {tone:'pending',value,label:tr('Por confirmar','To confirm'),action:null};
+      if(!oralComplete)
+        return {tone:'pending',value,label:tr('Expediente sin verificar','Record unverified'),action:history};
+      if(!oralRows.length)
+        return {tone:'done',value,label:tr('Nota registrada','Grade recorded'),action:history};
+      const row=oralRows[0],st=tvUpper(row.estado),sync=tvUpper(row.nota_oficial_estado);
+      const matching=numeric(row.nota_100)&&Number(row.nota_100)>=0&&Number(row.nota_100)<=100&&
+        Math.abs(Math.round(Number(row.nota_100)*Number(c.max))/100-Number(c.puntos))<0.000001;
+      if(matching&&['CERRADO','PDF_GENERADO'].includes(st)&&sync==='SINCRONIZADA')
+        return {tone:'done',value,label:tr('Cerrado','Closed'),action:history};
+      const retry=matching&&Number(row.nota_100)>0&&canEvaluate(s)&&/^\d{4}-\d{2}-\d{2}$/.test(date)&&
+        ((st==='BORRADOR'&&!sync)||(st==='CIERRE_PENDIENTE_NOTA'&&sync==='ERROR'));
+      return {tone:'pending',value,label:retry||matching&&['BORRADOR','CIERRE_PENDIENTE_NOTA'].includes(st)?tr('Cierre pendiente','Closure pending'):tr('Conciliar expediente','Reconcile record'),
+        action:retry?()=>void openLateOralF111(d,s):history};
+    }
     if(official)return {tone:'done',value:numberLabel(c.puntos)+' / '+numberLabel(c.max),label:'',action:!s.matricula_duplicada?view:null};
     if(s.matricula_duplicada)return {tone:'neutral',value:'—',label:tr('Por confirmar','To confirm')};
     if(d.kind==='oral'&&(oralRows.length||evidence.length)){
