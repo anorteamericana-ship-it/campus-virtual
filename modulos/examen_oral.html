@@ -257,10 +257,15 @@ function oralCanContinueSavedF111(ev){
  const p=state.panel,code=String(state.selected?.codigo||''),st=String(ev?.ESTADO||'').toUpperCase(),sync=String(ev?.NOTA_OFICIAL_ESTADO||'').toUpperCase();
  return !ORAL_F111_QA_MODE&&!ORAL_F111_ENV_BLOCKED&&String(getSesion().rol||'').toLowerCase()==='teacher'&&!!p&&!p.preview&&!p.es_reposicion&&p.aplicacion_tardia!=='SI'&&!!code&&!state.reviewConflicts?.[code]&&!state.uncertainCloseCodes?.[code]&&!!ev?.ORAL_ID&&!ev.PDF_FILE_ID&&!ev.PDF_BACKUP_FILE_ID&&Number(ev.NOTA_100)>0&&st==='CIERRE_PENDIENTE_NOTA'&&sync==='ERROR';
 }
+function f112OralArchiveRefsOK(res){
+ const a=String(res?.file_id||''),b=String(res?.backup_file_id||''),ev=res?.evaluacion;
+ if(!a||!b||!ev||String(ev.PDF_FILE_ID||'')!==a||String(ev.PDF_BACKUP_FILE_ID||'')!==b)return false;
+ return a===b?res.storage_mode==='SINGLE_CANONICAL':res.storage_mode!=='SINGLE_CANONICAL';
+}
 async function archiveSavedOralF111(ident,ev){
- const res=await api('oralGeneratePdf',ident);
+ const res=await api('oralGeneratePdf',Object.assign({},ident,{pdf_storage_contract:'F112_SINGLE_CANONICAL'}));
  const out=res.evaluacion;
- if(!out||String(out.ORAL_ID)!==String(ev.ORAL_ID)||String(out.COD_ESTUDIANTE)!==String(ident.cod_estudiante)||String(out.COD_GRUPO)!==String(ident.cod_grupo)||String(out.NIVEL)!==String(ident.nivel)||Number(out.LECCION)!==Number(ident.leccion)||out.ESTADO!=='PDF_GENERADO'||out.NOTA_OFICIAL_ESTADO!=='SINCRONIZADA'||!res.file_id||!res.backup_file_id||res.file_id===res.backup_file_id)throw Error('Archivo o respaldo no confirmado');
+ if(!out||String(out.ORAL_ID)!==String(ev.ORAL_ID)||String(out.COD_ESTUDIANTE)!==String(ident.cod_estudiante)||String(out.COD_GRUPO)!==String(ident.cod_grupo)||String(out.NIVEL)!==String(ident.nivel)||Number(out.LECCION)!==Number(ident.leccion)||out.ESTADO!=='PDF_GENERADO'||out.NOTA_OFICIAL_ESTADO!=='SINCRONIZADA'||!f112OralArchiveRefsOK(res))throw Error('Archivo o respaldo no confirmado');
  state.evaluations[String(ident.cod_estudiante)]=out;
  return res;
 }
@@ -711,8 +716,8 @@ async function generatePdfAndCloseF90(){
     // F111 D3-R4: el PDF oficial se construye íntegramente en Apps Script.
     // Enviar solo la clave académica; jamás HTML ni datos de identidad suministrados por el navegador.
     pdfAttempted=true;
-    const pdf=await api('oralGeneratePdf',{ cod_grupo:payload.cod_grupo,nivel:payload.nivel,leccion:payload.leccion,cod_estudiante:payload.cod_estudiante});
-    if(!pdf.evaluacion||String(pdf.evaluacion.ORAL_ID)!==String(ev.ORAL_ID)||String(pdf.evaluacion.COD_ESTUDIANTE)!==selectedCode||pdf.evaluacion.ESTADO!=='PDF_GENERADO'||pdf.evaluacion.NOTA_OFICIAL_ESTADO!=='SINCRONIZADA'||!pdf.file_id||!pdf.backup_file_id||pdf.file_id===pdf.backup_file_id)throw Error('Archivo o respaldo no confirmado');
+    const pdf=await api('oralGeneratePdf',{ cod_grupo:payload.cod_grupo,nivel:payload.nivel,leccion:payload.leccion,cod_estudiante:payload.cod_estudiante,pdf_storage_contract:'F112_SINGLE_CANONICAL'});
+    if(!pdf.evaluacion||String(pdf.evaluacion.ORAL_ID)!==String(ev.ORAL_ID)||String(pdf.evaluacion.COD_ESTUDIANTE)!==selectedCode||pdf.evaluacion.ESTADO!=='PDF_GENERADO'||pdf.evaluacion.NOTA_OFICIAL_ESTADO!=='SINCRONIZADA'||!f112OralArchiveRefsOK(pdf))throw Error('Archivo o respaldo no confirmado');
     ev=pdf.evaluacion;
     state.evaluations[selectedCode]=ev;
     if(['CERRADO','PDF_GENERADO'].includes(previousState))downloadArchivedOralF111(pdf,ev);
@@ -816,8 +821,8 @@ async function f111FinalizarGuardadoR47(){
    state.evaluations[student.codigo]=closed.evaluacion;
   }
   pdfSolicitado=true;
-  const res=await api('oralGeneratePdf',ident);
-  if(String(res.evaluacion?.ESTADO)!=='PDF_GENERADO'||!res.file_id||!res.backup_file_id)
+  const res=await api('oralGeneratePdf',Object.assign({},ident,{pdf_storage_contract:'F112_SINGLE_CANONICAL'}));
+  if(String(res.evaluacion?.ESTADO)!=='PDF_GENERADO'||!f112OralArchiveRefsOK(res))
    throw Error('No se confirmó PDF principal y respaldo. No se repetirá la emisión.');
   state.evaluations[student.codigo]=res.evaluacion;
   // R53: un cierre oficial confirmado no puede seguir mostrando GUARDAR NOTA.
