@@ -4389,6 +4389,16 @@ function TabDocumentosPanel({ est, detalle, nivelActivo, niveles }) {
   }, [cedulaFirmada, codigoFirmada]);
 
 
+function f112EphemeralAdminPdfUrl(data){
+  if(!data||data.storage_mode!=='EPHEMERAL_DOWNLOAD'||data.pdf_mime!=='application/pdf'||typeof data.pdf_base64!=='string'||data.pdf_base64.length>12*1024*1024)throw Error('documento_temporal_invalido');
+  const raw=window.atob(data.pdf_base64),bytes=new Uint8Array(raw.length);
+  for(let i=0;i<raw.length;i++)bytes[i]=raw.charCodeAt(i);
+  if(bytes.length<1000||bytes[0]!==37||bytes[1]!==80||bytes[2]!==68||bytes[3]!==70)throw Error('documento_temporal_invalido');
+  const url=URL.createObjectURL(new Blob([bytes],{type:'application/pdf'}));
+  setTimeout(()=>URL.revokeObjectURL(url),15*60*1000);
+  return url;
+}
+
   const generarDocumentoComun = async (tipo) => {
     if (gen[tipo]) return;
     setGen(g => ({...g, [tipo]: true}));
@@ -4398,10 +4408,11 @@ function TabDocumentosPanel({ est, detalle, nivelActivo, niveles }) {
       const resp = await fetch(SCRIPT_URL_AS, {
         method:'POST',
         headers:{ 'Content-Type':'text/plain' },
-        body: JSON.stringify({ fn: tipo === 'CERTIFICADO' ? 'generarDocumentoVentas' : 'generarDocumento', token, tipo, codigo: String(est.codigo || est.rec_m || ''), nivel: nivelActivo }),
+        body: JSON.stringify({ fn: tipo === 'CERTIFICADO' ? 'generarDocumentoVentas' : 'generarDocumento', token, tipo, codigo: String(est.codigo || est.rec_m || ''), nivel: nivelActivo, document_delivery_contract:'F112_EPHEMERAL_PDF' }),
       });
       const data = await resp.json();
-      setRes(r => ({...r, [tipo]: data.ok ? { url:data.url, nombre:data.nombre } : { error:adminStudentsSafeUserError(data.error || data.mensaje, 'No pudimos generar el documento. Intentá de nuevo.', 'generar_documento') }}));
+      const url=data.ok&&data.storage_mode==='EPHEMERAL_DOWNLOAD'?f112EphemeralAdminPdfUrl(data):data.url;
+      setRes(r => ({...r, [tipo]: data.ok ? { url, nombre:data.nombre } : { error:adminStudentsSafeUserError(data.error || data.mensaje, 'No pudimos generar el documento. Intentá de nuevo.', 'generar_documento') }}));
     } catch(e) {
       setRes(r => ({...r, [tipo]: { error:'Error de conexión' }}));
     } finally {

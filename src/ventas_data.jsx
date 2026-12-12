@@ -765,15 +765,30 @@ const activarEstudiante       = (cedula, grupo, asesor)               => { venta
 // esté finalizado/activo antes de devolver la URL del PDF. NUNCA se llama
 // generarDocumento directo desde ventas (eso es admin-only, sin chequeo de
 // propiedad). tipo: 'CERTIFICADO' (hoja de matrícula) | 'MATRICULA_2' (CONAPE).
+function f112EphemeralPdfUrl(data){
+  if(!data||data.storage_mode!=='EPHEMERAL_DOWNLOAD'||data.pdf_mime!=='application/pdf'||typeof data.pdf_base64!=='string'||data.pdf_base64.length>12*1024*1024)throw Error('documento_temporal_invalido');
+  const raw=window.atob(data.pdf_base64),bytes=new Uint8Array(raw.length);
+  for(let i=0;i<raw.length;i++)bytes[i]=raw.charCodeAt(i);
+  if(bytes.length<1000||bytes[0]!==37||bytes[1]!==80||bytes[2]!==68||bytes[3]!==70)throw Error('documento_temporal_invalido');
+  const url=URL.createObjectURL(new Blob([bytes],{type:'application/pdf'}));
+  setTimeout(()=>URL.revokeObjectURL(url),15*60*1000);
+  return url;
+}
+
 async function generarDocumentoVentasSeguro({ cedula, codigo, nivel, tipo }) {
-  return postVentas({
+  const result=await postVentas({
     fn:     'generarDocumentoVentas',
     token:  window.getSessionToken ? window.getSessionToken() : '',
     cedula: cedula || '',
     codigo: codigo || '',
     nivel:  nivel  || 'B1',
     tipo,
+    document_delivery_contract:'F112_EPHEMERAL_PDF',
   });
+  if(result?.ok&&result.storage_mode==='EPHEMERAL_DOWNLOAD'){
+    const url=f112EphemeralPdfUrl(result),out={...result,url};delete out.pdf_base64;return out;
+  }
+  return result;
 }
 
 // ── Matrícula firmada: subir PDF al expediente y notificar ─────────────────
