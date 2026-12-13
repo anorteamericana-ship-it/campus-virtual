@@ -315,7 +315,7 @@ window.EXAM_CSS = `
 .tchrev-live .exrev-top{display:flex;align-items:center;gap:7px}.tchrev-live .exrev-id{font-size:10px;padding:2px 5px}.tchrev-live .exrev-v{font-size:11px;padding:0;background:transparent}.tchrev-live .exrev-earned{font-size:12px}
 .tchrev-live .exrev-compare{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px;align-items:start}.tchrev-live .exrev-compare>div{min-width:0;display:flex;flex-direction:column;gap:1px}.tchrev-live .exrev-compare span{font-size:10px;font-weight:700;color:#526172}.tchrev-live .exrev-compare strong{font-size:clamp(17px,2.15vw,22px);font-weight:750;line-height:1.18;letter-spacing:-.025em;overflow-wrap:anywhere;white-space:pre-wrap;color:var(--review-ink)}.tchrev-live .exrev-expected{border-left:1px solid var(--review-border);padding-left:10px}.tchrev-live .exrev-expected strong{color:#196b3e}
 .tchrev-live .exrev-actions{display:flex;gap:7px;align-items:center;justify-content:flex-end}.tchrev-live .exrev-pts{margin:0;gap:3px}.tchrev-live .exrev-p{min-width:30px;height:26px;font-size:12px}.tchrev-live .exrev-cbtn{font-size:11px;padding:4px 7px}.tchrev-live .exrev-line{padding:0;background:transparent;border:0;gap:0}.tchrev-live .exrev-line .exrev{margin:0}.tchrev-live .exq-rows{gap:5px}.tchrev-live .exrev-c{box-sizing:border-box;min-height:46px}.tchrev-live .exrow-rev{min-width:0}.tchrev-live .exrev:focus{outline:2px solid #b88b16;outline-offset:1px}
-@media(min-width:1050px){.tchrev-live .exrev[data-review-state]{grid-template-columns:minmax(0,1fr) auto;align-items:center}.tchrev-live .exrev-top{grid-column:1/-1}.tchrev-live .exrev-compare{grid-column:1}.tchrev-live .exrev-actions{grid-column:2}.tchrev-live .exrev-c{grid-column:1/-1}}
+.tchrev-live .exrev[data-review-state]{grid-template-columns:minmax(0,1fr);align-items:start}.tchrev-live .exrev-top,.tchrev-live .exrev-compare,.tchrev-live .exrev-actions,.tchrev-live .exrev-c{grid-column:1/-1;min-width:0}.tchrev-live .exrev-compare{grid-template-columns:repeat(auto-fit,minmax(min(100%,120px),1fr));gap:8px}.tchrev-live .exrev-compare strong{font-size:14px;line-height:1.4;letter-spacing:0;overflow-wrap:break-word;word-break:normal}.tchrev-live .exrev-expected{border-left:0;padding-left:0}.tchrev-live .exrev-actions{flex-wrap:wrap;justify-content:flex-start}.tchrev-live .exrev-top{flex-wrap:wrap}.tchrev-live .exrev-compare span{line-height:1.3}
 `;
 
 // ===== examenes_appcss.jsx =====
@@ -984,7 +984,7 @@ body:has(.d1-master),.exapp:has(.d1-master){background:#F4F6FA!important}
 .tchrev-live .rev-meta{padding:3px 0;font-size:11px}.rev-details{font-size:11px;color:#43546b}.rev-details summary{cursor:pointer;font-weight:700;padding:3px 0}
 .tchrev-live .rev-score{background:#e9f1fb;padding:9px 5px;color:#0b3567}.tchrev-live .rev-score-num{font-size:38px}.rev-score-num small{font-size:16px;font-weight:600}.tchrev-live .rev-score-lbl{font-size:10px}
 .rev-overview{display:grid;grid-template-columns:1fr 1fr;gap:5px;padding:0;background:transparent;border:0}.rev-stat{padding:6px 8px;border:1px solid;border-radius:8px;display:flex;flex-direction:column;gap:1px;line-height:1.15}.rev-stat b{font-size:20px}.rev-stat span{font-size:10px;font-weight:600}.rev-stat-ok{background:#e8f6eb;border-color:#b4dabb;color:#17633a}.rev-stat-bad{background:#fcebe8;border-color:#efb4aa;color:#a12621}.rev-stat-warn{background:#fff1c9;border-color:#e9cb68;color:#765200}.rev-stat-partial{background:#eff2f6;border-color:#cdd7e2;color:#40546d}
-.rev-next{width:100%;background:#f6cd42;color:#193858;border:1px solid #cfac36;border-radius:8px;padding:8px 6px;font-weight:800;font-size:11px;cursor:pointer}.rev-next:disabled{background:#e7f5eb;border-color:#b4dabb;color:#17633a;cursor:default}.rev-pending-ids{display:flex;gap:4px;flex-wrap:wrap;max-height:55px;overflow:auto;margin-top:5px}.rev-pending-ids button{border:1px solid #e9cb68;border-radius:5px;background:#fff5d6;color:#765200;padding:4px 6px;font-weight:700;font-size:10px;cursor:pointer}
+.rev-stat{font-family:inherit;text-align:left;cursor:pointer}.rev-stat:disabled{cursor:default;opacity:.65}.rev-stat[aria-pressed=true]{outline:2px solid #174168;outline-offset:1px}.rev-stat:focus-visible,.rev-nav-controls button:focus-visible{outline:2px solid #174168;outline-offset:2px}.rev-nav-controls{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:5px;align-items:center;margin:5px 0}.rev-nav-controls button{font:inherit;font-weight:800;padding:7px 9px;border:1px solid #cbd5e1;border-radius:6px;background:#fff;color:#193858;cursor:pointer}.rev-nav-controls button:disabled{opacity:.5;cursor:default}.rev-nav-controls span{font-size:11px;font-weight:700;text-align:center;overflow-wrap:anywhere}.rev-next{width:100%;background:#f6cd42;color:#193858;border:1px solid #cfac36;border-radius:8px;padding:8px 6px;font-weight:800;font-size:11px;cursor:pointer}.rev-next:disabled{background:#e7f5eb;border-color:#b4dabb;color:#17633a;cursor:default}.rev-pending-ids{display:flex;gap:4px;flex-wrap:wrap;max-height:55px;overflow:auto;margin-top:5px}.rev-pending-ids button{border:1px solid #e9cb68;border-radius:5px;background:#fff5d6;color:#765200;padding:4px 6px;font-weight:700;font-size:10px;cursor:pointer}
 .tchrev-live .rev-field{margin-top:0;gap:4px}.tchrev-live .rev-field>span{font-size:10px;letter-spacing:0;text-transform:none}.tchrev-live .rev-fb{min-height:72px;height:85px;box-sizing:border-box;resize:vertical}.tchrev-live .btn-close{padding:10px;flex-shrink:0}.tchrev-live .btn-close:disabled{opacity:.58}.tchrev-live .rev-main{min-height:0;min-width:0;overflow:auto;overscroll-behavior:contain;padding:0 4px 10px 0;scrollbar-gutter:stable;scroll-behavior:smooth}
 @media(min-width:761px){.exmain:has(.tchrev-live){padding:8px!important;max-width:none!important}.tchrev-live{height:calc(100dvh - 18px);overflow:hidden}.tchrev-live .rev-main{height:100%;box-sizing:border-box}.tchrev-live .rev-side{height:100%}}
 @media(max-width:760px){.tchrev-live{display:flex;flex-direction:column}.tchrev-live .rev-main{overflow:visible}.tchrev-live .rev-side{height:auto;overflow:visible;position:static}.rev-pending-ids{max-height:90px}}
@@ -1695,6 +1695,14 @@ function SectionBody({ sec, answers, onAnswer, ro, mode, showKey, review }) {
 }
 
 // ── Review affordance (pregunta por pregunta) ─────────────────────────────
+function f112ReviewStep(rows,category,currentId,direction){
+  const eligible=rows.filter(x=>x.state===category);
+  if(!eligible.length)return null;
+  const current=rows.findIndex(x=>x.id===currentId);
+  if(current<0)return direction<0?eligible[eligible.length-1].id:eligible[0].id;
+  const candidates=eligible.filter(x=>direction<0?rows.indexOf(x)<current:rows.indexOf(x)>current);
+  return direction<0?(candidates[candidates.length-1]||eligible[eligible.length-1]).id:(candidates[0]||eligible[0]).id;
+}
 function reviewDisplayState(ev,mark){return mark!=null?(Number(mark)===1?'ok':Number(mark)===0.5?'partial':'bad'):ev.verdict==='review'?'review':ev.verdict==='ok'?'ok':'bad';}
 function ReviewBar({ id, section, q, val, review }) {
   const ev=review.evidence?.[id] ? {...review.evidence[id],key:exKeyText(section,q)} : evalQuestion(section,q,val);
@@ -2836,7 +2844,25 @@ function TeacherWrittenBackendReviewF940({ row, onBack, onDone }) {
   const correctCount=effectiveRows.filter(x=>x.state==='ok').length;
   const incorrectCount=effectiveRows.filter(x=>x.state==='bad').length;
   const partialCount=effectiveRows.filter(x=>x.state==='partial').length;
-  const jumpTo=(id)=>{const el=Array.from(mainRef.current?.querySelectorAll('[data-review-id]')||[]).find(x=>x.dataset.reviewId===id);if(el){el.scrollIntoView({block:'center',behavior:'smooth'});el.focus({preventScroll:true});}};
+  const [reviewNav,setReviewNav]=useState({category:'review',id:''});
+  const navRef=React.useRef({category:'review',id:''});
+  const [navError,setNavError]=useState('');
+  useEffect(()=>{const reset={category:'review',id:''};navRef.current=reset;setReviewNav(reset);setNavError('');},[attemptId]);
+  const jumpTo=(id,category='review')=>{
+    if(!id)return;
+    const el=Array.from(mainRef.current?.querySelectorAll('[data-review-id]')||[]).find(x=>x.dataset.reviewId===id);
+    if(!el){setNavError('No se encontró la pregunta '+id+' en esta vista.');return;}
+    const next={category,id};navRef.current=next;setReviewNav(next);setNavError('');
+    el.scrollIntoView({block:'center',inline:'nearest',behavior:'smooth'});
+    el.focus({preventScroll:true});
+  };
+  const stepReview=(category,direction=1)=>{
+    const old=navRef.current;
+    jumpTo(f112ReviewStep(effectiveRows,category,old.category===category?old.id:'',direction),category);
+  };
+  const navRows=effectiveRows.filter(x=>x.state===reviewNav.category);
+  const navIndex=navRows.findIndex(x=>x.id===reviewNav.id);
+  const navNames={ok:'Correctas',bad:'Incorrectas / vacías',review:'Por revisar',partial:'Medio punto'};
 
   const canClose=hasPrivateModel&&all.length===50&&unresolved.length===0&&!!reviewData?.REVIEW_ID;
   const finalPoints = autoRows.reduce((sum, x) => {
@@ -2987,17 +3013,19 @@ function TeacherWrittenBackendReviewF940({ row, onBack, onDone }) {
         </div>
         <div className="rev-score">
           <div className="rev-score-num">{displayScore}<small> /100</small></div>
-          <div className="rev-score-lbl">{closed?'Nota final':unresolved.length?'Nota provisional':'Nota lista para enviar'} ? {finalPoints}/{all.length} pts</div>
+          <div className="rev-score-lbl">{closed?'Nota final':unresolved.length?'Nota provisional':'Nota lista para enviar'} · {finalPoints}/{all.length} pts</div>
         </div>
         <div className="rev-prelim rev-overview" aria-label="Estado de corrección">
-          <div className="rev-stat rev-stat-ok"><b>{correctCount}</b><span>Correctas</span></div>
-          <div className="rev-stat rev-stat-bad"><b>{incorrectCount}</b><span>Incorrectas / vacías</span></div>
-          <div className="rev-stat rev-stat-warn"><b>{unresolved.length}</b><span>Por revisar</span></div>
-          <div className="rev-stat rev-stat-partial"><b>{partialCount}</b><span>Medio punto</span></div>
+          <button type="button" className="rev-stat rev-stat-ok" aria-pressed={reviewNav.category==='ok'} disabled={!correctCount} onClick={()=>stepReview('ok')}><b>{correctCount}</b><span>Correctas</span></button>
+          <button type="button" className="rev-stat rev-stat-bad" aria-pressed={reviewNav.category==='bad'} disabled={!incorrectCount} onClick={()=>stepReview('bad')}><b>{incorrectCount}</b><span>Incorrectas / vacías</span></button>
+          <button type="button" className="rev-stat rev-stat-warn" aria-pressed={reviewNav.category==='review'} disabled={!unresolved.length} onClick={()=>stepReview('review')}><b>{unresolved.length}</b><span>Por revisar</span></button>
+          <button type="button" className="rev-stat rev-stat-partial" aria-pressed={reviewNav.category==='partial'} disabled={!partialCount} onClick={()=>stepReview('partial')}><b>{partialCount}</b><span>Medio punto</span></button>
         </div>
         <div className="rev-pending-nav">
-          <button type="button" className="rev-next" disabled={!unresolved.length} onClick={()=>jumpTo(unresolved[0]?.id)}>{unresolved.length?'Ir a la siguiente pendiente ('+unresolved.length+')':'Sin pendientes'}</button>
-          {unresolved.length>0&&<div className="rev-pending-ids" aria-label="Preguntas pendientes">{unresolved.map(x=><button type="button" key={x.id} onClick={()=>jumpTo(x.id)}>{x.id}</button>)}</div>}
+          <button type="button" className="rev-next" disabled={!unresolved.length} onClick={()=>stepReview('review')}>{unresolved.length?'Ir a la siguiente pendiente ('+unresolved.length+')':'Sin pendientes'}</button>
+          <div className="rev-nav-controls" aria-label="Navegación de preguntas"><button type="button" disabled={!navRows.length} onClick={()=>stepReview(reviewNav.category,-1)} aria-label="Pregunta anterior">←</button><span role="status">{navNames[reviewNav.category]} · {navIndex>=0?navIndex+1:0}/{navRows.length}{navIndex>=0?' · '+reviewNav.id:''}</span><button type="button" disabled={!navRows.length} onClick={()=>stepReview(reviewNav.category,1)} aria-label="Pregunta siguiente">→</button></div>
+          {navError&&<div role="status" className="rev-live-err">{navError}</div>}
+          {unresolved.length>0&&<div className="rev-pending-ids" aria-label="Preguntas pendientes">{unresolved.map(x=><button type="button" key={x.id} onClick={()=>jumpTo(x.id,'review')}>{x.id}</button>)}</div>}
         </div>
         <label className="rev-field">
           <span>Retroalimentación (obligatoria)</span>
