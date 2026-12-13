@@ -2127,25 +2127,19 @@ function TeacherExamsWorkspaceF111({onNavigate,onWrittenFocus,activeSession,acti
   const writtenScopeRef=React.useRef(gradeScope);
   writtenScopeRef.current=gradeScope;
   React.useEffect(()=>{writtenAdmissionSeq.current++;setWrittenAdmission(null);},[gradeScope]);
-  const [socialDraft,setSocialDraft]=React.useState(null);
-  const socialDialogRef=React.useRef(null);
-  const socialInputRef=React.useRef(null);
-  const [socialBusy,setSocialBusy]=React.useState(false);
-  const [socialNotice,setSocialNotice]=React.useState('');
-  const [socialSaved,setSocialSaved]=React.useState({});
-  const socialScopeRef=React.useRef(gradeScope);
-  const socialWriteRef=React.useRef(false);
-  socialScopeRef.current=gradeScope;
-  React.useEffect(()=>{setSocialDraft(null);setSocialNotice('');setSocialSaved({});},[gradeScope]);
-  React.useEffect(()=>{setSocialSaved({});},[notasGrupo]);
+  // F112: direct group editing, one read and one write per selected column.
+  const [batchEdit,setBatchEdit]=React.useState(null);
+  const [batchNotice,setBatchNotice]=React.useState('');
+  const batchScopeRef=React.useRef(gradeScope);
+  const batchBusyRef=React.useRef(false);
+  const batchInputRefs=React.useRef({});
+  batchScopeRef.current=gradeScope;
+  React.useEffect(()=>{setBatchEdit(null);setBatchNotice('');},[gradeScope]);
   React.useEffect(()=>{
-    const dialog=socialDialogRef.current;
-    if(!dialog||socialDraft?.scope!==gradeScope)return;
-    if(!dialog.open)dialog.showModal();
-    socialInputRef.current?.focus();
-    socialInputRef.current?.select();
-    return()=>{if(dialog.open)dialog.close();};
-  },[socialDraft?.scope,socialDraft?.code,gradeScope]);
+    if(!batchEdit||batchEdit.loading||batchEdit.scope!==gradeScope)return;
+    const frame=requestAnimationFrame(()=>{const first=Object.values(batchInputRefs.current).find(x=>x);first?.focus();first?.select();});
+    return()=>cancelAnimationFrame(frame);
+  },[batchEdit?.scope,batchEdit?.key,batchEdit?.loading,gradeScope]);
   React.useEffect(()=>{
     let current=true;
     if(!panelReady||!groupCode||!['B1','B2','I1','I2'].includes(nivel))return()=>{current=false;};
@@ -2291,77 +2285,97 @@ function TeacherExamsWorkspaceF111({onNavigate,onWrittenFocus,activeSession,acti
   const cellTones={done:['#E8F5EC','#166534'],pending:['#FFF4D8','#795000'],missing:['#FDEBEC','#B42318'],neutral:['#F5F7FA','#65748A']};
   const socialOfficial=s=>{
     const c=notasGrupo?.[s.code]?.componentes?.SOCIAL;
-    const p=c?.registrado===true&&numeric(c.puntos)&&Number(c.puntos)>=0&&Number(c.puntos)<=10?Number(c.puntos):null;
-    return p;
+    return c?.registrado===true&&numeric(c.puntos)&&Number(c.puntos)>=0&&Number(c.puntos)<=10?Number(c.puntos):null;
   };
-  const socialCanEdit=s=>panelReady&&canEvaluate(s)&&notasGrupo?.[s.code]?.social_edicion_version==='F111_SOCIAL_EDIT_1';
-  const startSocial=s=>{
-    if(socialWriteRef.current||!socialCanEdit(s))return;
-    const cached=socialSaved[String(s.code)];
-    const prior=cached?.scope===gradeScope?cached.puntos:socialOfficial(s);
-    setSocialNotice('');
-    setSocialDraft({scope:gradeScope,code:String(s.code),name:s.name||s.code,prior,value:prior===null?'':String(prior)});
+  const batch=batchEdit?.scope===gradeScope?batchEdit:null;
+  const batchActive=key=>batch?.key===key&&!batch.loading;
+  const batchParse=(value,max)=>{
+    const text=String(value??'').trim().replace(',','.');
+    if(!text)return null;
+    return /^\d{1,2}(?:\.\d{1,2})?$/.test(text)&&Number(text)>=0&&Number(text)<=max?Number(text):NaN;
   };
-  const socialValue=socialDraft?.value==null?'':String(socialDraft.value).trim().replace(',','.');
-  const socialValid=/^\d{1,2}(?:\.\d{1,2})?$/.test(socialValue)&&Number(socialValue)>=0&&Number(socialValue)<=10;
-  const closeSocial=()=>{
-    if(socialWriteRef.current)return;
-    if(socialDraft&&!socialNotice&&String(socialDraft.value).trim()!==(socialDraft.prior===null?'':String(socialDraft.prior))&&
-      !window.confirm(tr('¿Salir sin guardar los cambios?','Leave without saving changes?')))return;
-    setSocialDraft(null);setSocialNotice('');
+  const batchRows=batch&&!batch.loading?Object.keys(batch.eligible).map(code=>{
+    const prior=batch.eligible[code],raw=batch.values[code],puntos=batchParse(raw,batch.max);
+    return {codigo:code,puntos,puntos_previos:prior,invalid:Number.isNaN(puntos)||(puntos===null&&prior!==null),changed:puntos!==prior};
+  }):[];
+  const batchChanges=batchRows.filter(x=>x.changed&&!x.invalid&&x.puntos!==null);
+  const batchInvalid=batchRows.some(x=>x.invalid);
+  const batchDirty=batchRows.some(x=>x.changed||x.invalid);
+  React.useEffect(()=>{
+    if(!batchDirty)return;
+    const prevent=e=>{e.preventDefault();e.returnValue='';};
+    window.addEventListener('beforeunload',prevent);return()=>window.removeEventListener('beforeunload',prevent);
+  },[batchDirty]);
+  const closeBatch=()=>{
+    if(batchBusyRef.current)return false;
+    if(batchDirty&&!window.confirm(tr('¿Salir sin guardar los cambios?','Leave without saving changes?')))return false;
+    setBatchEdit(null);return true;
   };
-  const saveSocial=async()=>{
-    const d=socialDraft,student=roster.find(s=>String(s.code)===d?.code);
-    if(!d||d.scope!==gradeScope||!student||!socialCanEdit(student)||!socialValid||socialWriteRef.current||socialNotice)return;
-    socialWriteRef.current=true;setSocialBusy(true);setSocialNotice('');
+  const switchBatchGroup=code=>{if(closeBatch())cambiarGrupo(code);};
+  const openBatch=async(key,max)=>{
+    if(!panelReady||batchBusyRef.current||batch?.key===key)return;
+    if(batchDirty&&!window.confirm(tr('¿Descartar los cambios de esta columna?','Discard changes in this column?')))return;
+    const scope=gradeScope;
+    batchBusyRef.current=true;setBatchNotice('');setBatchEdit({scope,key,max,loading:true});
     try{
-      const reply=await postTeacher('registrarNotaComponenteOficial',{social_edicion_version:'F111_SOCIAL_EDIT_1',codigo:d.code,cod_grupo:groupCode,nivel,tipo_eval:'SOCIAL',puntos:Number(socialValue),puntos_previos:d.prior},30000);
-      if(reply?.ok!==true||reply.version!=='F111_SOCIAL_EDIT_1'||Number(reply.puntos)!==Number(socialValue)||!numeric(reply.nota_total))throw Error('social_save');
-      if(socialScopeRef.current===d.scope){
-        setSocialSaved(old=>({...old,[d.code]:{scope:d.scope,puntos:Number(reply.puntos),total:Number(reply.nota_total)}}));
-        setSocialDraft(null);recargarPanel();
-      }
+      const q=await postTeacher('registrarNotaComponenteOficial',{notas_lote_version:'F112_NOTAS_LOTE_1',accion:'estado',cod_grupo:groupCode,nivel,tipo_eval:key},60000);
+      if(batchScopeRef.current!==scope)return;
+      if(q?.ok!==true||q.version!=='F112_NOTAS_LOTE_1'||q.solo_lectura!==true||q.cod_grupo!==groupCode||q.nivel!==nivel||q.tipo_eval!==key||Number(q.max_puntos)!==max||!Array.isArray(q.rows))throw Error('batch_read');
+      const eligible={},values={},reasons={},seen=new Set();
+      q.rows.forEach(row=>{
+        const code=String(row.codigo||'');
+        if(!/^[0-9]+$/.test(code)||seen.has(code))throw Error('batch_identity');seen.add(code);
+        if(!roster.some(s=>String(s.code)===code))return;
+        if(row.editable===true){
+          if(row.puntos!==null&&(!numeric(row.puntos)||Number(row.puntos)<0||Number(row.puntos)>max))throw Error('batch_points');
+          eligible[code]=row.puntos===null?null:Number(row.puntos);values[code]=row.puntos===null?'':String(row.puntos);
+        }else reasons[code]=String(row.motivo||'');
+      });
+      setBatchEdit({scope,key,max,eligible,values,reasons,loading:false,busy:false});
     }catch(_){
-      if(socialScopeRef.current===d.scope){setSocialNotice(tr('No se confirmó el guardado. Cerrá esta ventana y volvé a abrir la nota actualizada antes de intentar otra vez.','Save was not confirmed. Close and reopen the refreshed grade before retrying.'));recargarPanel();}
-    }finally{socialWriteRef.current=false;setSocialBusy(false);}
+      if(batchScopeRef.current===scope){setBatchEdit(null);setBatchNotice(tr('No se pudo habilitar la edición. Volvé a intentar.','Editing could not be enabled. Try again.'));}
+    }finally{batchBusyRef.current=false;}
+  };
+  const saveBatch=async()=>{
+    if(!batch||batch.loading||batch.busy||batchBusyRef.current||batchInvalid||!batchChanges.length||!panelReady)return;
+    if(!window.confirm(tr('¿Guardar o actualizar '+batchChanges.length+' notas?','Save or update '+batchChanges.length+' grades?')))return;
+    const scope=batch.scope,rows=batchChanges.map(({codigo,puntos,puntos_previos})=>({codigo,puntos,puntos_previos}));
+    batchBusyRef.current=true;setBatchEdit(old=>old?{...old,busy:true}:old);setBatchNotice('');
+    try{
+      const q=await postTeacher('registrarNotaComponenteOficial',{notas_lote_version:'F112_NOTAS_LOTE_1',accion:'guardar',confirmar:true,cod_grupo:groupCode,nivel,tipo_eval:batch.key,rows},120000);
+      if(batchScopeRef.current!==scope)return;
+      const valid=q?.ok===true&&q.version==='F112_NOTAS_LOTE_1'&&q.cod_grupo===groupCode&&q.nivel===nivel&&q.tipo_eval===batch.key&&Array.isArray(q.rows)&&q.rows.length===rows.length&&rows.every(x=>q.rows.filter(y=>String(y.codigo)===x.codigo&&y.ok===true&&Number(y.puntos)===x.puntos).length===1);
+      if(!valid){
+        if(q?.production_writes===0){
+          const blocked=(q.rows||[]).map(x=>String(x.codigo||'')).filter(Boolean).join(', ');
+          setBatchNotice(tr('No se guardó ninguna nota. Actualizá la columna antes de continuar.','No grades saved. Refresh the column before continuing.')+(blocked?' · '+blocked:''));
+        }else setBatchNotice(tr('Guardado no confirmado. Verificá las notas actualizadas antes de intentar de nuevo.','Save not confirmed. Check refreshed grades before retrying.'));
+      }else setBatchNotice(tr(rows.length+' notas guardadas.',rows.length+' grades saved.'));
+      setBatchEdit(null);recargarPanel();
+    }catch(_){
+      if(batchScopeRef.current===scope){setBatchEdit(null);setBatchNotice(tr('Guardado no confirmado. Verificá las notas actualizadas antes de intentar de nuevo.','Save not confirmed. Check refreshed grades before retrying.'));recargarPanel();}
+    }finally{batchBusyRef.current=false;}
+  };
+  const batchCell=(s,key)=>{
+    const code=String(s.code);
+    if(!batchActive(key)||!Object.prototype.hasOwnProperty.call(batch.eligible,code))return null;
+    const value=batch.values[code]??'',prior=batch.eligible[code],parsed=batchParse(value,batch.max);
+    const invalid=Number.isNaN(parsed)||(parsed===null&&prior!==null);
+    const nextInput=e=>{
+      if(e.key!=='Enter')return;e.preventDefault();
+      if(invalid)return;
+      const ordered=[...roster].sort((a,b)=>String(a.name||a.code).localeCompare(String(b.name||b.code),'es')).map(x=>String(x.code)).filter(c=>Object.prototype.hasOwnProperty.call(batch.eligible,c));
+      const next=batchInputRefs.current[ordered[ordered.indexOf(code)+1]];
+      if(next){next.focus();next.select();}else void saveBatch();
+    };
+    return <div style={{display:'flex',gap:4,justifyContent:'center',alignItems:'center',minHeight:46}}>
+      <input ref={el=>{if(el)batchInputRefs.current[code]=el;else delete batchInputRefs.current[code];}} type="text" inputMode="decimal" maxLength={5} value={value} aria-label={(s.name||code)+' · '+key+' / '+batch.max} aria-invalid={invalid} disabled={batch.busy} onChange={e=>{const v=e.target.value;setBatchEdit(old=>old?{...old,values:{...old.values,[code]:v}}:old);}} onKeyDown={nextInput} style={{width:56,maxWidth:'100%',padding:'9px 4px',border:'1px solid '+(invalid?'#B42318':parsed!==prior?'#D1A520':'#B9C6D7'),borderRadius:7,fontFamily:'inherit',fontSize:15,fontWeight:800,textAlign:'center',background:parsed!==prior?'#FFF8DF':'#fff',color:'#001E47'}}/><span style={{fontWeight:700,whiteSpace:'nowrap'}}>/ {batch.max}</span>
+    </div>;
   };
   const gradeHead={padding:'10px 8px',borderBottom:'1px solid #DCE4F0',borderRight:'1px solid #E5EAF0',background:'#F5F7FA',verticalAlign:'top',textAlign:'center',minWidth:122};
   const gradeBody={borderBottom:'1px solid #E5EAF0',borderRight:'1px solid #E5EAF0',padding:'8px',verticalAlign:'middle',textAlign:'center'};
   const gradeButton={fontSize:10,padding:'5px 7px',whiteSpace:'nowrap'};
   return <div data-f111-exams-workspace="20261110" style={{display:'grid',gap:16,minWidth:0}}>
-    {socialDraft?.scope===gradeScope&&<dialog ref={socialDialogRef} data-f111-social-popup="20261208" aria-labelledby="f111-social-title" onCancel={e=>{e.preventDefault();closeSocial();}} style={{width:'min(440px, calc(100vw - 32px))',maxHeight:'calc(100dvh - 32px)',overflow:'auto',padding:0,border:'1px solid #DCE4F0',borderRadius:18,boxShadow:'0 22px 90px #001E4755',color:'#183653',background:'#fff'}}>
-      <style>{'dialog[data-f111-social-popup]::backdrop{background:rgba(0,22,51,.52)}'}</style>
-      <div style={{padding:24}}>
-        <div style={{display:'flex',alignItems:'flex-start',justifyContent:'space-between',gap:12}}>
-          <div>
-            <h2 id="f111-social-title" style={{margin:'0 0 6px',fontSize:23,color:'#001E47'}}>Social Skill</h2>
-            <strong style={{fontSize:15}}>{socialDraft.name}</strong>
-          </div>
-          <button className="btn btn-ghost" type="button" aria-label={tr('Cerrar','Close')} disabled={socialBusy} onClick={closeSocial} style={{fontSize:23,lineHeight:1,padding:8}}>×</button>
-        </div>
-        <div style={{marginTop:18,padding:'12px 14px',background:'#F5F7FA',borderRadius:10,fontSize:13}}>
-          {tr('Nota acumulada actual','Current accumulated grade')}: <strong>{socialDraft.prior===null?tr('Sin nota','Not recorded'):String(socialDraft.prior)+' / 10'}</strong>
-        </div>
-        <p style={{fontSize:13,lineHeight:1.5,margin:'14px 0 12px'}}>{tr('Ingresá el total acumulado hasta hoy, no solo los puntos de la última actividad. Podés actualizarlo durante el curso.','Enter the total accumulated to date, not just the points from the latest activity. You can update it during the course.')}</p>
-        <form onSubmit={e=>{e.preventDefault();void saveSocial();}}>
-          <label htmlFor="f111-social-total" style={{fontWeight:800,fontSize:13}}>{tr('Nuevo total acumulado','New accumulated total')}</label>
-          <div style={{display:'flex',alignItems:'center',justifyContent:'center',gap:12,margin:'12px 0'}}>
-            <input ref={socialInputRef} id="f111-social-total" aria-label={tr('Total Social Skill de 0 a 10','Social Skill total from 0 to 10')} type="text" inputMode="decimal" maxLength={5} value={socialDraft.value} disabled={socialBusy||!!socialNotice} onChange={e=>setSocialDraft(old=>old?{...old,value:e.target.value}:old)} style={{width:108,padding:'12px 8px',border:'1px solid #B9C6D7',borderRadius:10,fontSize:32,fontWeight:850,textAlign:'center'}}/>
-            <span style={{fontSize:22,color:'#64748B'}}>/ 10</span>
-          </div>
-          <div style={{display:'grid',gridTemplateColumns:'repeat(6,minmax(0,1fr))',gap:6}}>
-            {Array.from({length:11},(_,n)=><button key={n} type="button" aria-pressed={socialValid&&Number(socialValue)===n} disabled={socialBusy||!!socialNotice} onClick={()=>setSocialDraft(old=>old?{...old,value:String(n)}:old)} style={{border:'1px solid #CCD7E4',borderRadius:8,padding:'10px 0',fontWeight:800,fontSize:14,cursor:'pointer',background:socialValid&&Number(socialValue)===n?'#001E47':'#fff',color:socialValid&&Number(socialValue)===n?'#fff':'#183653'}}>{n}</button>)}
-          </div>
-          {socialValid&&socialDraft.prior!==null&&Number(socialValue)!==socialDraft.prior&&<div role="status" style={{marginTop:12,fontSize:13,color:'#64748B'}}>{tr('Cambio respecto a la nota actual:','Change from current grade:')} <strong>{Number(socialValue)>socialDraft.prior?'+':''}{Math.round((Number(socialValue)-socialDraft.prior)*100)/100}</strong></div>}
-          {!socialValid&&socialDraft.value!==''&&<p role="status" style={{fontSize:12,color:'#B42318'}}>{tr('Ingresá un número entre 0 y 10.','Enter a number between 0 and 10.')}</p>}
-          {socialNotice&&<p role="alert" style={{fontSize:13,color:'#B42318'}}>{socialNotice}</p>}
-          <div style={{display:'flex',justifyContent:'flex-end',gap:8,marginTop:20,flexWrap:'wrap'}}>
-            <button className="btn btn-ghost" type="button" disabled={socialBusy} onClick={closeSocial}>{tr('Cancelar','Cancel')}</button>
-            <button className="btn btn-primary" type="submit" disabled={!socialValid||socialBusy||!!socialNotice||!panelReady}>{socialBusy?tr('Guardando…','Saving…'):tr('Guardar total','Save total')}</button>
-          </div>
-        </form>
-      </div>
-    </dialog>}
     <header style={{padding:'22px 24px',border:'1px solid #E8DFD2',borderRadius:18,background:'#FFF'}}>
       <div style={{fontSize:11,fontWeight:900,letterSpacing:'.13em',textTransform:'uppercase',color:'#8B1E3F'}}>
         {tr('Evaluación y comunicación · Docente','Assessment & communication · Teacher')}
@@ -2375,7 +2389,7 @@ function TeacherExamsWorkspaceF111({onNavigate,onWrittenFocus,activeSession,acti
         {tr('1 · MIS GRUPOS','1 · MY GROUPS')}
       </h2>
       {grupos?.length>0?<MisGruposSwitcher grupos={grupos} activo={codGrupo}
-        onSelect={cambiarGrupo} activeSession={activeSession}
+        onSelect={switchBatchGroup} activeSession={activeSession}
         modeOverride="all" lecciones={lecciones}/>
        :<div className="card" role="status" style={{padding:15}}>
          {loading?tr('Verificando grupos autorizados…','Checking authorized groups…'):
@@ -2479,7 +2493,13 @@ function TeacherExamsWorkspaceF111({onNavigate,onWrittenFocus,activeSession,acti
             {!writtenAdmission.busy&&writtenAdmission.status==='ERROR'&&<button className="btn btn-ghost" type="button" onClick={()=>void requestWrittenAdmission(writtenAdmission,'estado')}>{tr('Actualizar','Refresh')}</button>}
             <button className="btn btn-ghost" type="button" disabled={writtenAdmission.busy} onClick={()=>setWrittenAdmission(null)}>{tr('Salir','Done')}</button>
           </div>}
-          {socialNotice&&!socialDraft&&<div role="alert" style={{color:'#8B1F1F',fontSize:12,marginBottom:8}}>{socialNotice}</div>}
+          {batchNotice&&<div role="status" style={{fontSize:12,color:'#183653',padding:8,marginBottom:8,background:'#F5F7FA',borderRadius:7}}>{batchNotice}</div>}
+          {batch&&<div data-f112-batch-bar="true" style={{position:'sticky',top:0,zIndex:5,background:'#FFF4D8',padding:'10px 12px',border:'1px solid #E9C769',borderRadius:9,display:'flex',alignItems:'center',gap:10,flexWrap:'wrap',marginBottom:8}}>
+            <strong>{batch.key==='SOCIAL'?'Social Skill':tr('Contingencia','Contingency')+' · '+(batch.key==='ESCRITO_1'?1:2)} / {batch.max}</strong>
+            <span role="status" style={{fontSize:12,flex:1}}>{batch.loading?tr('Cargando casillas…','Loading grades…'):batch.busy?tr('Guardando notas…','Saving grades…'):batchInvalid?tr('Revisá las notas fuera de rango o vaciadas.','Check invalid or cleared grades.'):tr(batchChanges.length+' cambios · Enter avanza',batchChanges.length+' changes · Enter moves forward')}</span>
+            <button type="button" className="btn btn-ghost" disabled={batch.loading||batch.busy} onClick={closeBatch}>{tr('Cancelar','Cancel')}</button>
+            <button type="button" className="btn btn-primary" disabled={batch.loading||batch.busy||batchInvalid||!batchChanges.length} onClick={()=>void saveBatch()}>{tr('Guardar notas','Save grades')}</button>
+          </div>}
           <div style={{overflowX:'auto',maxWidth:'100%',border:'1px solid #DCE4F0',borderRadius:12}}>
             <table style={{borderCollapse:'separate',borderSpacing:0,width:'100%',minWidth:1115,fontSize:12,color:'#183653'}}>
               <thead><tr>
@@ -2493,7 +2513,7 @@ function TeacherExamsWorkspaceF111({onNavigate,onWrittenFocus,activeSession,acti
                       <button className="btn btn-primary" type="button" style={gradeButton} disabled={!!oralOpen||lateOralStatus.busy} onClick={()=>void openLateOralF111(d)}>{tr('Aplicar','Conduct')}</button>
                       <button className="btn btn-ghost" type="button" style={gradeButton} onClick={()=>openModel(d,'A')}>{tr('Modelo','Model')}</button>
                     </>:<>
-                      <button className="btn btn-primary" type="button" style={gradeButton} onClick={()=>goWritten(d)}>{tr('Revisar','Review')}</button>
+                      <div style={{display:'flex',gap:3,justifyContent:'center',flexWrap:'wrap'}}><button className="btn btn-primary" type="button" style={gradeButton} onClick={()=>goWritten(d)}>{tr('Revisar','Review')}</button><button className="btn btn-ghost" type="button" style={{...gradeButton,background:batch?.key===d.key?'#FFF4D8':undefined}} aria-pressed={batch?.key===d.key} disabled={!!batch?.busy||!!batch?.loading} onClick={()=>void openBatch(d.key,examMax(d))}>{tr('Contingencia','Contingency')}</button></div>
                       <div style={{display:'flex',gap:3,justifyContent:'center'}}>
                         <button className="btn btn-ghost" type="button" style={gradeButton} onClick={()=>openModel(d,'A')}>A</button>
                         <button className="btn btn-ghost" type="button" style={gradeButton} onClick={()=>openModel(d,'B')}>B</button>
@@ -2502,7 +2522,7 @@ function TeacherExamsWorkspaceF111({onNavigate,onWrittenFocus,activeSession,acti
                     </>}
                   </div>
                 </th>)}
-                <th scope="col" data-f111-social-column="20261208" style={{...gradeHead,minWidth:105}}>Social<div style={{fontSize:11,fontWeight:800,color:pal.dark,marginTop:4}}>10%</div></th>
+                <th scope="col" data-f111-social-column="20261208" style={{...gradeHead,minWidth:105}}>Social<div style={{fontSize:11,fontWeight:800,color:pal.dark,marginTop:4}}>10%</div><button type="button" className="btn btn-ghost" style={{...gradeButton,marginTop:7,background:batch?.key==='SOCIAL'?'#FFF4D8':undefined}} aria-pressed={batch?.key==='SOCIAL'} disabled={!!batch?.busy||!!batch?.loading} onClick={()=>void openBatch('SOCIAL',10)}>{tr('Editar','Edit')}</button></th>
                 <th scope="col" style={{...gradeHead,minWidth:105}}>{tr('Acumulado','Total')}<div style={{fontSize:10,fontWeight:500,color:'#64748B'}}>/ 100%</div></th>
               </tr></thead>
               <tbody>
@@ -2516,16 +2536,18 @@ function TeacherExamsWorkspaceF111({onNavigate,onWrittenFocus,activeSession,acti
                       const cell=cellFor(s,d),tone=cellTones[cell.tone];
                       const style={width:'100%',minHeight:46,border:0,borderRadius:7,padding:'7px 5px',background:tone[0],color:tone[1],fontFamily:'inherit',fontSize:12,fontWeight:800,textAlign:'center'};
                       const content=<><div>{cell.value}</div>{cell.label&&<div style={{fontSize:9,fontWeight:650,marginTop:3}}>{cell.label}</div>}</>;
+                      const editing=d.kind==='written'&&batchActive(d.key),input=editing?batchCell(s,d.key):null;
+                      if(editing)return <td key={d.key} style={gradeBody}>{input||<div style={style}>{content}</div>}</td>;
                       return <td key={d.key} style={gradeBody}>{cell.action?<button type="button" disabled={d.kind==='oral'&&(!!oralOpen||!!historyBusy)} onClick={cell.action} style={{...style,cursor:'pointer'}} aria-label={renderLabel(d)+' · '+(s.name||s.code)+' · '+cell.value+' '+cell.label}>{content}</button>:<div style={style}>{content}</div>}</td>;
                     })}
                     {(()=>{
-                      const saved=socialSaved[String(s.code)],p=saved?.scope===gradeScope?saved.puntos:socialOfficial(s),editable=socialCanEdit(s);
+                      const p=socialOfficial(s);
                       const tone=p===null?cellTones.neutral:cellTones.done;
                       const style={width:'100%',minHeight:46,border:0,borderRadius:7,padding:'7px 5px',background:tone[0],color:tone[1],fontFamily:'inherit',fontSize:12,fontWeight:800,textAlign:'center'};
                       const label=p===null?'—':numberLabel(p)+' / 10';
-                      return <td style={gradeBody}>{editable?<button type="button" disabled={socialBusy} aria-label={'Social Skill · '+(s.name||s.code)} style={{...style,cursor:'pointer'}} onClick={()=>startSocial(s)}>{label} ✎</button>:<div style={style}>{label}</div>}</td>;
+                      return <td style={gradeBody}>{batchCell(s,'SOCIAL')||<div style={style}>{label}</div>}</td>;
                     })()}
-                    <td style={{...gradeBody,fontWeight:900,color:pal.dark,whiteSpace:'nowrap',fontSize:15}}>{!s.matricula_duplicada&&socialSaved[String(s.code)]?.scope===gradeScope?numberLabel(socialSaved[String(s.code)].total)+'%':!s.matricula_duplicada&&note?.tiene_notas&&numeric(note.nota_total)?numberLabel(note.nota_total)+'%':'—'}</td>
+                    <td style={{...gradeBody,fontWeight:900,color:pal.dark,whiteSpace:'nowrap',fontSize:15}}>{!s.matricula_duplicada&&note?.tiene_notas&&numeric(note.nota_total)?numberLabel(note.nota_total)+'%':'—'}</td>
                   </tr>;
                 })}
                 {!roster.length&&<tr><td colSpan={9} style={{padding:16,textAlign:'center'}}>{tr('Sin estudiantes','No students')}</td></tr>}
