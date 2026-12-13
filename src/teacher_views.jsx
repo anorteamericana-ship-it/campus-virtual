@@ -1786,6 +1786,24 @@ function TeacherExamsWorkspaceF111({onNavigate,onWrittenFocus,activeSession,acti
   const teacher=useTeacherSession(activeSession?.COD_GRUPO||activeSession?.cod_grupo||'');
   const {grupos,codGrupo,cambiarGrupo,meta,nivel,roster,notasGrupo,lecciones,programa,loading,error,recargarPanel,asistenciaDetalle,panelScopeF111}=teacher;
   const [historyBusy,setHistoryBusy]=React.useState('');
+  const oralOpenRef=React.useRef(null);
+  const [oralOpen,setOralOpen]=React.useState(null);
+  const [oralElapsed,setOralElapsed]=React.useState(0);
+  const beginOralOpen=()=>{
+    if(oralOpenRef.current)return null;
+    const task={started:Date.now()};
+    oralOpenRef.current=task;setOralElapsed(0);setOralOpen(task);
+    return task;
+  };
+  const endOralOpen=task=>{
+    if(oralOpenRef.current!==task)return;
+    oralOpenRef.current=null;setOralOpen(null);
+  };
+  React.useEffect(()=>{
+    if(!oralOpen)return;
+    const tick=()=>setOralElapsed(Math.max(0,Math.floor((Date.now()-oralOpen.started)/1000)));
+    tick();const timer=setInterval(tick,250);return()=>clearInterval(timer);
+  },[oralOpen]);
   const [historyFeedback,setHistoryFeedback]=React.useState('');
   const [preview,setPreview]=React.useState(null);
   // F111 LIVE · una sola fuente por grupo: lecturas docentes autorizadas de
@@ -1965,6 +1983,7 @@ function TeacherExamsWorkspaceF111({onNavigate,onWrittenFocus,activeSession,acti
         message:'No se pudo identificar este examen en el calendario académico.'});
       return;
     }
+    const task=beginOralOpen();if(!task)return;
     const seq=++lateOralSeq.current;
     setLateOralStatus({key,busy:true,message:''});
     try {
@@ -1989,11 +2008,11 @@ function TeacherExamsWorkspaceF111({onNavigate,onWrittenFocus,activeSession,acti
     }catch(e){
       if(seq===lateOralSeq.current)setLateOralStatus({key,busy:false,
         message:String(e?.message||'No se confirmó autorización del servidor.').slice(0,220)});
-    }
+    }finally{endOralOpen(task);}
   };
   const openStudentOralHistory=async(exam,student)=>{
     const key=groupCode+'|'+nivel+'|'+exam.lesson+'|'+student;
-    if(historyBusy)return;
+    const task=beginOralOpen();if(!task)return;
     setHistoryBusy(key);setHistoryFeedback('');
     try{
       const reader=window.F111_QZ_openSavedOral;
@@ -2008,7 +2027,7 @@ function TeacherExamsWorkspaceF111({onNavigate,onWrittenFocus,activeSession,acti
         setHistoryFeedback(reason);
       }
     }catch(_){setHistoryFeedback(tr('No se pudo consultar el historial oral.','Oral history could not be checked.'));}
-    finally{setHistoryBusy('');}
+    finally{setHistoryBusy('');endOralOpen(task);}
   };
   const openModel=(d,variant='A')=>{
     const safeVariant=variant==='B'?'B':'A';
@@ -2450,6 +2469,7 @@ function TeacherExamsWorkspaceF111({onNavigate,onWrittenFocus,activeSession,acti
             <h3 style={{margin:0,fontSize:17,color:'#001E47'}}>{tr('Notas de exámenes','Exam grades')} · {nivel}</h3>
             <span style={{fontSize:11,color:'#64748B'}}>{roster.length} {tr('estudiantes','students')}</span>
           </div>
+          {oralOpen&&<div role="status" aria-live="polite" style={{position:'fixed',bottom:20,right:20,zIndex:10000,background:'#001E47',color:'white',padding:'14px 18px',borderRadius:12,boxShadow:'0 6px 24px #001E4740',fontWeight:800}}>{tr('Abriendo expediente…','Opening record…')} {oralElapsed}s · {tr('No vuelvas a pulsar','Do not click again')}</div>}
           {historyFeedback&&<div role="alert" style={{color:'#8B1F1F',fontSize:12,marginBottom:8}}>{tr('No se pudo abrir la evaluación.','Could not open assessment.')}</div>}
           {lateOralStatus.message&&<div role="status" style={{color:'#795000',fontSize:12,marginBottom:8}}>{tr('No se pudo abrir el examen.','Could not open exam.')}</div>}
           {writtenAdmission?.scope===gradeScope&&<div data-f111-written-admission="20261208" style={{display:'flex',alignItems:'center',flexWrap:'wrap',gap:9,padding:10,marginBottom:10,border:'1px solid #DCE4F0',borderRadius:9}}>
@@ -2470,7 +2490,7 @@ function TeacherExamsWorkspaceF111({onNavigate,onWrittenFocus,activeSession,acti
                   <div style={{fontSize:11,fontWeight:800,color:pal.dark}}>{examMax(d)}%</div>
                   <div style={{display:'flex',flexDirection:'column',gap:4,marginTop:7}}>
                     {d.kind==='oral'?<>
-                      <button className="btn btn-primary" type="button" style={gradeButton} disabled={lateOralStatus.busy} onClick={()=>void openLateOralF111(d)}>{tr('Aplicar','Conduct')}</button>
+                      <button className="btn btn-primary" type="button" style={gradeButton} disabled={!!oralOpen||lateOralStatus.busy} onClick={()=>void openLateOralF111(d)}>{tr('Aplicar','Conduct')}</button>
                       <button className="btn btn-ghost" type="button" style={gradeButton} onClick={()=>openModel(d,'A')}>{tr('Modelo','Model')}</button>
                     </>:<>
                       <button className="btn btn-primary" type="button" style={gradeButton} onClick={()=>goWritten(d)}>{tr('Revisar','Review')}</button>
@@ -2496,7 +2516,7 @@ function TeacherExamsWorkspaceF111({onNavigate,onWrittenFocus,activeSession,acti
                       const cell=cellFor(s,d),tone=cellTones[cell.tone];
                       const style={width:'100%',minHeight:46,border:0,borderRadius:7,padding:'7px 5px',background:tone[0],color:tone[1],fontFamily:'inherit',fontSize:12,fontWeight:800,textAlign:'center'};
                       const content=<><div>{cell.value}</div>{cell.label&&<div style={{fontSize:9,fontWeight:650,marginTop:3}}>{cell.label}</div>}</>;
-                      return <td key={d.key} style={gradeBody}>{cell.action?<button type="button" disabled={d.kind==='oral'&&!!historyBusy} onClick={cell.action} style={{...style,cursor:'pointer'}} aria-label={renderLabel(d)+' · '+(s.name||s.code)+' · '+cell.value+' '+cell.label}>{content}</button>:<div style={style}>{content}</div>}</td>;
+                      return <td key={d.key} style={gradeBody}>{cell.action?<button type="button" disabled={d.kind==='oral'&&(!!oralOpen||!!historyBusy)} onClick={cell.action} style={{...style,cursor:'pointer'}} aria-label={renderLabel(d)+' · '+(s.name||s.code)+' · '+cell.value+' '+cell.label}>{content}</button>:<div style={style}>{content}</div>}</td>;
                     })}
                     {(()=>{
                       const saved=socialSaved[String(s.code)],p=saved?.scope===gradeScope?saved.puntos:socialOfficial(s),editable=socialCanEdit(s);
