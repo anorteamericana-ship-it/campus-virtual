@@ -51,7 +51,8 @@ verify(html.includes('b.dataset.crit]!=null')&&html.includes("trim()!==''"),'Mar
 verify(html.includes('El banco de preguntas de este nivel aún no está validado.'),'Aviso explícito en niveles sin banco');
 verify(!html.includes('const data=QB[u]'),'No usar el banco sin nivel en UI');
 verify(context.stateTag('CIERRE_PENDIENTE_NOTA','CONCILIACION_REQUERIDA')[1].includes('Conciliar'), 'Cierre incierto nunca aparece cerrado');
-verify(context.stateTag('CIERRE_PENDIENTE_NOTA','ERROR')[1].includes('pendiente'), 'Fallo previo aparece pendiente');
+verify(context.stateTag('CIERRE_PENDIENTE_NOTA','ERROR')[0]==='pending' && context.stateTag('CIERRE_PENDIENTE_NOTA','ERROR')[1].includes('verificar nota'), 'Fallo previo aparece pendiente de cierre y exige verificar nota');
+verify(context.stateTag('BORRADOR','')[0]==='draft' && context.stateTag('BORRADOR','')[1].includes('borrador'), 'Borrador guardado queda pendiente de cierre sin confundirlo con error de nota');
 verify(html.includes("e.evaluacion=j?.evaluacion||null"),'Error del servidor preserva evaluación pendiente');
 verify(html.includes('oralSyncWarningF111(ev);renderStudents()'),'Mensaje de conciliación visible al seleccionar estudiante');
 verify(html.includes('function oralNeedsReviewF111(')&&html.includes('if(oralNeedsReviewF111(state.evaluations[state.selected.codigo]))'),'No permitir cierre/PDF de nota incierta o parcial');
