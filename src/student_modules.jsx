@@ -1446,7 +1446,7 @@ function ExamenOralView({ context = null, onNavigate }) {
   if (ctx.aplicacion_tardia==='SI'&&!ctx.reposicion_id)
     params.set('aplicacion_tardia','SI');
   if(ctx.aplicacion_tardia==='SI'&&!ctx.reposicion_id&&ctx.cod_estudiante)params.set('cod_estudiante',String(ctx.cod_estudiante));
-  params.set('v', 'F111ORALBACK20261208');
+  params.set('v', 'F111ORALBACK20261208');params.set('oralLoad','F112ORALLOAD20261212');
   const src = `modulos/examen_oral.html?${params.toString()}`;
   const titulo = ({9:'1.er Examen Oral',17:'2.º Examen Oral',25:'3.er Examen Oral',31:'4.º Examen Oral'})[Number(ctx.leccion || 0)] || 'Examen Oral';
   React.useEffect(()=>setFrameReady(false),[src]);
