@@ -2493,6 +2493,11 @@ function TeacherExamsWorkspaceF111({onNavigate,onWrittenFocus,activeSession,acti
             {!writtenAdmission.busy&&writtenAdmission.status==='ERROR'&&<button className="btn btn-ghost" type="button" onClick={()=>void requestWrittenAdmission(writtenAdmission,'estado')}>{tr('Actualizar','Refresh')}</button>}
             <button className="btn btn-ghost" type="button" disabled={writtenAdmission.busy} onClick={()=>setWrittenAdmission(null)}>{tr('Salir','Done')}</button>
           </div>}
+          <div data-f112-manual-entry="true" aria-label={tr('Agregar nota manualmente','Enter grade manually')} style={{display:'flex',alignItems:'center',flexWrap:'wrap',gap:8,padding:'10px 12px',marginBottom:10,border:'1px solid #DCE4F0',borderRadius:9}}>
+            <strong style={{fontSize:13}}>{tr('Agregar nota manualmente','Enter grade manually')}</strong>
+            {examsInOrder.filter(d=>d.kind==='written').map(d=><button key={d.key} className="btn btn-ghost" type="button" aria-pressed={batch?.key===d.key} disabled={!!batch?.busy||!!batch?.loading} onClick={()=>void openBatch(d.key,examMax(d))}>{tr('Escrito','Written exam')} {d.lesson===18?1:2} ? {examMax(d)}%</button>)}
+            <span style={{fontSize:11,color:'#52647B'}}>{tr('Solo contingencia: se verifica que no existan entregas digitales ni otras notas oficiales.','Contingency only: digital submissions and other official grades are checked.')}</span>
+          </div>
           {batchNotice&&<div role="status" style={{fontSize:12,color:'#183653',padding:8,marginBottom:8,background:'#F5F7FA',borderRadius:7}}>{batchNotice}</div>}
           {batch&&<div data-f112-batch-bar="true" style={{position:'sticky',top:0,zIndex:5,background:'#FFF4D8',padding:'10px 12px',border:'1px solid #E9C769',borderRadius:9,display:'flex',alignItems:'center',gap:10,flexWrap:'wrap',marginBottom:8}}>
             <strong>{batch.key==='SOCIAL'?'Social Skill':tr('Contingencia','Contingency')+' · '+(batch.key==='ESCRITO_1'?1:2)} / {batch.max}</strong>
@@ -2513,7 +2518,7 @@ function TeacherExamsWorkspaceF111({onNavigate,onWrittenFocus,activeSession,acti
                       <button className="btn btn-primary" type="button" style={gradeButton} disabled={!!oralOpen||lateOralStatus.busy} onClick={()=>void openLateOralF111(d)}>{tr('Aplicar','Conduct')}</button>
                       <button className="btn btn-ghost" type="button" style={gradeButton} onClick={()=>openModel(d,'A')}>{tr('Modelo','Model')}</button>
                     </>:<>
-                      <div style={{display:'flex',gap:3,justifyContent:'center',flexWrap:'wrap'}}><button className="btn btn-primary" type="button" style={gradeButton} onClick={()=>goWritten(d)}>{tr('Revisar','Review')}</button><button className="btn btn-ghost" type="button" style={{...gradeButton,background:batch?.key===d.key?'#FFF4D8':undefined}} aria-pressed={batch?.key===d.key} disabled={!!batch?.busy||!!batch?.loading} onClick={()=>void openBatch(d.key,examMax(d))}>{tr('Contingencia','Contingency')}</button></div>
+                      <div style={{display:'flex',gap:3,justifyContent:'center',flexWrap:'wrap'}}><button className="btn btn-primary" type="button" style={gradeButton} onClick={()=>goWritten(d)}>{tr('Revisar','Review')}</button><button className="btn btn-ghost" type="button" style={{...gradeButton,background:batch?.key===d.key?'#FFF4D8':undefined}} aria-pressed={batch?.key===d.key} disabled={!!batch?.busy||!!batch?.loading} onClick={()=>void openBatch(d.key,examMax(d))}>{tr('Nota manual','Manual grade')}</button></div>
                       <div style={{display:'flex',gap:3,justifyContent:'center'}}>
                         <button className="btn btn-ghost" type="button" style={gradeButton} onClick={()=>openModel(d,'A')}>A</button>
                         <button className="btn btn-ghost" type="button" style={gradeButton} onClick={()=>openModel(d,'B')}>B</button>
