@@ -2495,7 +2495,7 @@ function TeacherExamsWorkspaceF111({onNavigate,onWrittenFocus,activeSession,acti
           </div>}
           <div data-f112-manual-entry="true" aria-label={tr('Agregar nota manualmente','Enter grade manually')} style={{display:'flex',alignItems:'center',flexWrap:'wrap',gap:8,padding:'10px 12px',marginBottom:10,border:'1px solid #DCE4F0',borderRadius:9}}>
             <strong style={{fontSize:13}}>{tr('Agregar nota manualmente','Enter grade manually')}</strong>
-            {examsInOrder.filter(d=>d.kind==='written').map(d=><button key={d.key} className="btn btn-ghost" type="button" aria-pressed={batch?.key===d.key} disabled={!!batch?.busy||!!batch?.loading} onClick={()=>void openBatch(d.key,examMax(d))}>{tr('Escrito','Written exam')} {d.lesson===18?1:2} ? {examMax(d)}%</button>)}
+            {examsInOrder.filter(d=>d.kind==='written').map(d=><button key={d.key} className="btn btn-ghost" type="button" aria-pressed={batch?.key===d.key} disabled={!!batch?.busy||!!batch?.loading} onClick={()=>void openBatch(d.key,examMax(d))}>{tr('Escrito','Written exam')} {d.lesson===18?1:2} - {examMax(d)}%</button>)}
             <span style={{fontSize:11,color:'#52647B'}}>{tr('Solo contingencia: se verifica que no existan entregas digitales ni otras notas oficiales.','Contingency only: digital submissions and other official grades are checked.')}</span>
           </div>
           {batchNotice&&<div role="status" style={{fontSize:12,color:'#183653',padding:8,marginBottom:8,background:'#F5F7FA',borderRadius:7}}>{batchNotice}</div>}
