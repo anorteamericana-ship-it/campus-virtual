@@ -2,8 +2,10 @@
 // No Cambridge keys or files. Session + enrollment + teacher opening resolved by Quiz API.
 (function(){
 'use strict';
-const LESSONS={8:['02','3–4'],13:['03','5–6'],16:['04','7–8'],21:['05','9–10'],24:['06','11–12'],28:['07','13–14'],30:['08','15–16']};
+const LESSONS={4:['01','1–2'],8:['02','3–4'],13:['03','5–6'],16:['04','7–8'],21:['05','9–10'],24:['06','11–12'],28:['07','13–14'],30:['08','15–16']};
 const INTERVAL=60000;
+const LEVEL_NAMES={B1:'Basic I',B2:'Basic II',I1:'Intermediate I',I2:'Intermediate II'};
+const levelName=x=>LEVEL_NAMES[x&&x.nivel]||'Basic I';
 let current=[],inFlight=false,lastToken='',lastAt=0,signature='',modal=null,studentCode='';
 const notifiedInPage=Object.create(null);
 function el(tag,text,className){const e=document.createElement(tag);if(text!==undefined)e.textContent=text;if(className)e.className;return e;}
@@ -29,7 +31,7 @@ async function api(fn,body){
 }
 function valid(item){
  const data=LESSONS[Number(item?.leccion)];
- return data&&item?.quiz_id==='IC5_B1_WQ'+data[0]&&item?.nivel==='B1'&&
+ return data&&LEVEL_NAMES[item?.nivel]&&item?.quiz_id==='IC5_'+item.nivel+'_WQ'+data[0]&&
   Number(item?.peso_oficial)===0&&/^[A-Z0-9-]{4,75}$/.test(String(item.grupo||''));
 }
 function host(){
@@ -38,7 +40,7 @@ function host(){
  let section=screen.querySelector('[data-f111-student-b1-pc-extra]');
  if(!section){
   section=make('section',undefined,'f111-b1-extra');section.dataset.f111StudentB1PcExtra='true';
-  section.setAttribute('aria-label','Basic I progress checks opened by your teacher');
+  section.setAttribute('aria-label','Progress checks opened by your teacher');
   const target=screen.querySelector('[role="tablist"],[role="tabpanel"]');
   if(target&&target.parentNode===screen)screen.insertBefore(section,target);else screen.append(section);
  }
@@ -48,25 +50,26 @@ function openQuiz(item){
  if(modal||!token()||!current.some(x=>x.quiz_id===item.quiz_id&&x.grupo===item.grupo&&['SIN_INICIAR','BORRADOR','DESCONOCIDO'].includes(x.state)))return;
  modal=make('div',undefined,'f111-b1-extra-modal');
  modal.setAttribute('role','dialog');modal.setAttribute('aria-modal','true');
- modal.setAttribute('aria-label','Basic I progress check quiz');
+ modal.setAttribute('aria-label',levelName(item)+' progress check quiz');
  const pane=make('div',undefined,'f111-b1-extra-inner');
  const bar=make('div',undefined,'f111-b1-extra-bar');
- bar.append(make('strong','Quiz '+Number(item.quiz_id.slice(-2))+' · Basic I · Lesson '+item.leccion));
+ bar.append(make('strong','Quiz '+Number(item.quiz_id.slice(-2))+' · '+levelName(item)+' · Lesson '+item.leccion));
  const close=make('button','Close');close.type='button';
  const dismiss=()=>{modal?.remove();modal=null;document.removeEventListener('keydown',onKey);void check(true)};
  function onKey(ev){if(ev.key==='Escape'){ev.preventDefault();dismiss()}}
  close.onclick=dismiss;
  document.addEventListener('keydown',onKey);
  bar.append(close);pane.append(bar);
- const frame=make('iframe');frame.title='Basic I progress check';
+ const frame=make('iframe');frame.title=levelName(item)+' progress check';
  const lesson=Number(item.leccion),earlyDigital=lesson===8||lesson===13;
  const pc01=lesson===4;const digital=pc01||earlyDigital||[16,21,24,28,30].includes(lesson);
- const url=new URL(pc01?'modulos/qz_b1_pc01_digital.html':earlyDigital?'modulos/qz_b1_pc02_pc03_digital.html':
+ const upper=item.nivel!=='B1';
+ const url=new URL(upper?'modulos/qz_levels_digital.html':pc01?'modulos/qz_b1_pc01_digital.html':earlyDigital?'modulos/qz_b1_pc02_pc03_digital.html':
    digital?'modulos/qz_b1_pc04_pc08_digital.html':'modulos/quiz_progress.html',
    new URL('./',location.href));
- url.searchParams.set('grupo',item.grupo);url.searchParams.set('nivel','B1');
+ url.searchParams.set('grupo',item.grupo);url.searchParams.set('nivel',upper?item.nivel:'B1');
  url.searchParams.set('leccion',String(item.leccion));
- if(digital){url.searchParams.set('live','1');url.searchParams.set('v','CORE536QZ32_20261216');}
+ if(digital||upper){url.searchParams.set('live','1');url.searchParams.set('v','CORE537QZ32_20261216');}
  frame.src=url.href;frame.setAttribute('referrerpolicy','same-origin');
  pane.append(frame);modal.append(pane);document.body.append(modal);
  close.focus();
@@ -98,7 +101,7 @@ function maybeInvite(){
  const pane=make('section',undefined,'f111-b1-extra-invite-pane');
  pane.append(make('small','ACADEMIA NORTEAMERICANA · QUIZ OPEN'),
    make('h2',(item.state==='BORRADOR'?'Continue Quiz ':'Your teacher opened Quiz ')+Number(item.quiz_id.slice(-2))),
-   make('p','Basic I · Lesson '+item.leccion+' · Units '+LESSONS[item.leccion][1]+
+   make('p',levelName(item)+' · Lesson '+item.leccion+' · Units '+LESSONS[item.leccion][1]+
      ' · Practice quiz · does not count toward your grade.'));
  const actions=make('div',undefined,'f111-b1-extra-invite-actions');
  const later=make('button','LATER');
@@ -131,7 +134,7 @@ function render(){
  signature=next;
  if(section.hasChildNodes())section.replaceChildren();
  if(!current.length)return;
- section.append(make('small','EVALUATIONS · BASIC I PROGRESS CHECKS'));
+ section.append(make('small','EVALUATIONS · PROGRESS CHECKS'));
  section.append(make('h3','Quizzes from your teacher'));
 
  const reload=make('button','REFRESH');
@@ -142,7 +145,7 @@ function render(){
  const firstPending=current.find(x=>['SIN_INICIAR','BORRADOR'].includes(x.state));
  for(const item of current){
   const card=make('div',undefined,'f111-b1-extra-card');
-  card.append(make('strong','Quiz '+Number(item.quiz_id.slice(-2))+' · Lesson '+item.leccion));
+  card.append(make('strong','Quiz '+Number(item.quiz_id.slice(-2))+' · '+levelName(item)+' · Lesson '+item.leccion));
   card.append(make('p','Units '+LESSONS[item.leccion][1]+' · Practice quiz · does not count toward your grade'));
   const label=item.state==='BORRADOR'?'CONTINUE QUIZ':item.state==='SIN_INICIAR'?'START QUIZ':item.state==='DESCONOCIDO'?'CHECK QUIZ':null;
   if(label){if(firstPending&&item!==firstPending)card.append(make('small','Next in line'));const b=make('button',label);b.type='button';b.addEventListener('click',()=>openQuiz(item));card.append(b)}
@@ -165,7 +168,7 @@ async function check(force){
   const dedup=new Map();
   for(const x of (Array.isArray(list.quizzes)?list.quizzes:[])){
    if(!valid(x))continue;
-   const key=x.grupo+'|'+x.quiz_id;
+   const key=x.grupo+'|'+x.nivel+'|'+x.quiz_id;
    if(!dedup.has(key)&&dedup.size<14)dedup.set(key,{...x,state:'DESCONOCIDO'});
   }
   const items=Array.from(dedup.values()).sort((a,b)=>a.grupo.localeCompare(b.grupo)||a.leccion-b.leccion);
@@ -180,7 +183,7 @@ async function check(force){
   for(const x of items){
    if(t!==token()||quizInProgress())break;
    if(['SIN_INICIAR','BORRADOR','ENTREGADO','REVISADO'].includes(x.estado_intento))continue;
-   try{const r=await api('qzProgressMyAttempt',{cod_grupo:x.grupo,nivel:'B1',leccion:x.leccion});
+   try{const r=await api('qzProgressMyAttempt',{cod_grupo:x.grupo,nivel:x.nivel,leccion:x.leccion});
     if(r.quiz_id===x.quiz_id&&['SIN_INICIAR','BORRADOR','ENTREGADO','REVISADO'].includes(r.estado))x.state=r.estado;
    }catch(_){const old=current.find(y=>y.quiz_id===x.quiz_id&&y.grupo===x.grupo);x.state=old?.state||'DESCONOCIDO'}
   }
