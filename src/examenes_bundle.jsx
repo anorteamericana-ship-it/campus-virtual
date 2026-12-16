@@ -1456,7 +1456,6 @@ function ponderacionTexto(pp, plan) {
 }
 
 // ===== examenes_render.jsx =====
-
 /* global React, NIVEL_TEMA */
 // ──────────────────────────────────────────────────────────────────────────
 // examenes_render.jsx — Motor de formato visual UNIFORME del examen.
@@ -1474,6 +1473,7 @@ function exNorm(s) {
 // verdict: 'ok' (auto correcta) | 'bad' (auto incorrecta) | 'review' (requiere
 // revisión docente) | 'empty' (sin responder)
 function evalQuestion(section, q, val) {
+  if(section.type==='error-correction'&&val&&typeof val==='object'&&!Array.isArray(val))return {verdict:'review',key:exKeyText(section,q)};
   const has = val != null && String(val).trim() !== '';
   if (q.manualRequired || q.correct === undefined || q.correct === null) return { verdict:'review', key:exKeyText(section,q) };
   if (!has) return { verdict:'empty', key: exKeyText(section, q) };
@@ -1549,6 +1549,7 @@ function ExamShell({ exam, answers={}, onAnswer, mode='student', showKey=false,
                      shell='premium', density='comfy', review, meta={}, plan='ambos', onOpenScript, onOpenVideo }) {
   const tema = NIVEL_TEMA[exam.nivel];
   const ro = mode !== 'student';
+  const en=!showKey&&exam.item_schema_version==='F111_WRITTEN_V2';
   const rootStyle = { '--lvl':tema.color, '--lvl-ink':tema.ink, '--lvl-soft':tema.soft };
   return (
     <div className={`ex-shell exh-${shell} dens-${density} mode-${mode}${showKey?' show-key':''}`} style={rootStyle}>
@@ -1558,14 +1559,14 @@ function ExamShell({ exam, answers={}, onAnswer, mode='student', showKey=false,
         <div className="exh-main">
           <div className="exh-brand">
             <img className="exh-logo" src="../assets/logo_circular.jpg" alt="Academia Norteamericana" />
-            <span className="exh-org">Academia Norteamericana <i>· Programa Inglés Conversacional</i></span>
+            <span className="exh-org">Academia Norteamericana <i>{en?" - Conversational English Program":"· Programa Inglés Conversacional"}</i></span>
           </div>
-          <div className="exh-kicker">{tema.nombre.toUpperCase()}</div>
-          <h1 className="exh-title">{exam.titulo}</h1>
-          <div className="exh-sub">{exam.subtitulo}</div>
-          <div className="exh-official">Documento oficial de evaluación · Campus Virtual</div>
+          <div className="exh-kicker">{en?({B1:"Basic I",B2:"Basic II",I1:"Intermediate I",I2:"Intermediate II"}[exam.nivel]):tema.nombre.toUpperCase()}</div>
+          <h1 className="exh-title">{en?("Written Exam - Test "+(String(exam.id).includes("TEST2")?2:1)):exam.titulo}</h1>
+          <div className="exh-sub">{en?("Units "+(String(exam.id).includes("TEST2")?"9-16":"1-8")):exam.subtitulo}</div>
+          <div className="exh-official">{en?"Official assessment document - Virtual Campus":"Documento oficial de evaluación · Campus Virtual"}</div>
           {mode!=='review' && exam.ponderacion_por_plan && (
-            <div className="exh-pond">{window.ponderacionTexto(exam.ponderacion_por_plan, plan)}</div>
+            <div className="exh-pond">{en?((exam.weight_percent?String(exam.weight_percent)+"%":plan==="con_ina"?String(exam.ponderacion_por_plan.con_ina)+"%":plan==="sin_ina"?String(exam.ponderacion_por_plan.sin_ina)+"%":String(exam.ponderacion_por_plan.con_ina)+"% / "+String(exam.ponderacion_por_plan.sin_ina)+"%")+" of course grade"):window.ponderacionTexto(exam.ponderacion_por_plan, plan)}</div>
           )}
           {/* Atribución del material: mínima y SOLO en admin/preview/profesor. */}
           {showKey && <div className="exh-attr">{exam.atribucion}</div>}
@@ -1573,15 +1574,15 @@ function ExamShell({ exam, answers={}, onAnswer, mode='student', showKey=false,
         <div className="exh-side">
           <span className="exh-lvlbadge">{tema.code}</span>
           <span className="exh-points">{exam.puntos_totales} pts</span>
-          <span className={`exh-opt opt-${meta.opcion||'A'}`}>Opción {meta.opcion||'A'}</span>
+          <span className={`exh-opt opt-${meta.opcion||'A'}`}>{en?"Version":"Opción"} {meta.opcion||'A'}</span>
         </div>
       </header>
 
       {/* META BAR */}
       <div className="exm">
-        <div className="exm-f"><span className="exm-l">Estudiante</span><span className="exm-v">{meta.nombre || '—'}</span></div>
-        <div className="exm-f"><span className="exm-l">Fecha</span><span className="exm-v">{meta.fecha || '—'}</span></div>
-        <div className="exm-f"><span className="exm-l">Grupo</span><span className="exm-v">{meta.grupo || '—'}</span></div>
+        <div className="exm-f"><span className="exm-l">{en?"Student":"Estudiante"}</span><span className="exm-v">{meta.nombre || '—'}</span></div>
+        <div className="exm-f"><span className="exm-l">{en?"Date":"Fecha"}</span><span className="exm-v">{meta.fecha || '—'}</span></div>
+        <div className="exm-f"><span className="exm-l">{en?"Group":"Grupo"}</span><span className="exm-v">{meta.grupo || '—'}</span></div>
         <div className="exm-spacer" />
         <div className="exm-total">{meta.scoreLabel || `— / ${exam.puntos_totales}`}</div>
       </div>
@@ -1594,7 +1595,7 @@ function ExamShell({ exam, answers={}, onAnswer, mode='student', showKey=false,
                    onOpenScript={onOpenScript} onOpenVideo={onOpenVideo} />
         ))}
       </div>
-      <footer className="ex-footer"><span>Academia Norteamericana · Programa Inglés Conversacional</span><span>Documento institucional · Campus Virtual</span></footer>
+      <footer className="ex-footer"><span>Academia Norteamericana {en?"- Conversational English Program":"· Programa Inglés Conversacional"}</span><span>{en?"Official document - Virtual Campus":"Documento institucional · Campus Virtual"}</span></footer>
     </div>
   );
 }
@@ -1608,8 +1609,8 @@ function Section({ sec, exam, answers, onAnswer, ro, mode, showKey, review, onOp
         <div className="exs-info">
           <div className="exs-instr">{sec.instruction}</div>
           <div className="exs-meta">
-            <span className="exs-pts">{sec.points} {sec.points===1?'punto':'puntos'}</span>
-            {sec.per && <span className="exs-per">· {sec.per}</span>}
+            <span className="exs-pts">{sec.points} {!showKey&&exam.item_schema_version==='F111_WRITTEN_V2'?(sec.points===1?'point':'points'):(sec.points===1?'punto':'puntos')}</span>
+            {sec.per && <span className="exs-per">· {!showKey&&exam.item_schema_version==="F111_WRITTEN_V2"?"1 point each":sec.per}</span>}
             {sec.needsReview && showKey && <span className="exs-rev">requiere revisión</span>}
           </div>
         </div>
@@ -1621,7 +1622,7 @@ function Section({ sec, exam, answers, onAnswer, ro, mode, showKey, review, onOp
         <ListeningMedia exam={exam} sec={sec} showKey={showKey} onOpenScript={onOpenScript} />
       )}
 
-      <SectionBody sec={exam.dialogBlankLegacy?{...sec,dialogBlankLegacy:true}:sec} answers={answers} onAnswer={onAnswer} ro={ro} mode={mode} showKey={showKey} review={review} />
+      <SectionBody sec={exam.item_schema_version==='F111_WRITTEN_V2'?{...sec,item_schema_version:exam.item_schema_version}:exam.dialogBlankLegacy?{...sec,dialogBlankLegacy:true}:sec} answers={answers} onAnswer={onAnswer} ro={ro} mode={mode} showKey={showKey} review={review} />
     </section>
   );
 }
@@ -1629,35 +1630,44 @@ function Section({ sec, exam, answers, onAnswer, ro, mode, showKey, review, onOp
 // ── Media de listening: iframe de YouTube o fallback ──────────────────────
 function F111OriginalListeningPlayer({exam}){
   const id=exam.exam_id||exam.id,provided=exam.original_listening||null;
+  const en=exam.item_schema_version==="F111_WRITTEN_V2";
   const [local,setLocal]=React.useState(null),[busy,setBusy]=React.useState(false),[err,setErr]=React.useState(''),[url,setUrl]=React.useState(''),[retry,setRetry]=React.useState(0);
   const student=String(getCampusParentSession()?.rol||'').toLowerCase()==='student';
   const data=provided||(local?.exam_id===id?local:null);
-  React.useEffect(()=>{if(student||provided||local?.exam_id===id)return;let active=true;setBusy(true);setErr('');f111FetchOriginalListening(id,null).then(x=>{if(active)setLocal(x);}).catch(()=>{if(active)setErr('No se pudo cargar el audio original.');}).finally(()=>{if(active)setBusy(false);});return()=>{active=false;};},[id,provided,retry,student]);
-  React.useEffect(()=>{if(!data||data.exam_id!==id)return;let u='';try{const bytes=Uint8Array.from(atob(data.base64),c=>c.charCodeAt(0));u=URL.createObjectURL(new Blob([bytes],{type:'audio/mpeg'}));setUrl(u);setErr('');}catch(_){setErr('No se pudo preparar el audio.');}return()=>{if(u)URL.revokeObjectURL(u);setUrl('');};},[data,id,retry]);
+  React.useEffect(()=>{if(student||provided||local?.exam_id===id)return;let active=true;setBusy(true);setErr('');f111FetchOriginalListening(id,null).then(x=>{if(active)setLocal(x);}).catch(()=>{if(active)setErr((en?"Could not load the original audio.":'No se pudo cargar el audio original.'));}).finally(()=>{if(active)setBusy(false);});return()=>{active=false;};},[id,provided,retry,student]);
+  React.useEffect(()=>{if(!data||data.exam_id!==id)return;let u='';try{const bytes=Uint8Array.from(atob(data.base64),c=>c.charCodeAt(0));u=URL.createObjectURL(new Blob([bytes],{type:'audio/mpeg'}));setUrl(u);setErr('');}catch(_){setErr((en?"Could not prepare the audio.":'No se pudo preparar el audio.'));}return()=>{if(u)URL.revokeObjectURL(u);setUrl('');};},[data,id,retry]);
   const reload=()=>{setErr('');setUrl('');if(!provided)setLocal(null);setRetry(v=>v+1);};
-  return <div style={{padding:12,maxWidth:600}}><strong>Audio original · Secciones A y B</strong><p style={{fontSize:12}}>Escuchá la pista completa y seguí las indicaciones de cada sección.</p>{url&&!err?<audio controls controlsList="nodownload" preload="metadata" src={url} onError={()=>setErr('No se pudo reproducir el audio original.')} style={{width:'100%'}}/>:err?<><p role="alert">{err}</p><button type="button" className="btn-primary" onClick={reload}>Reintentar audio</button></>:<span role="status">{student&&!provided?'Audio original no disponible.':'Cargando audio original…'}</span>}</div>;
+  return <div style={{padding:12,maxWidth:600}}><strong>{exam.item_schema_version==="F111_WRITTEN_V2"?"Original audio - Sections A and B":"Audio original · Secciones A y B"}</strong><p style={{fontSize:12}}>{exam.item_schema_version==="F111_WRITTEN_V2"?"Listen to the whole track and follow the instructions for each section.":"Escuchá la pista completa y seguí las indicaciones de cada sección."}</p>{url&&!err?<audio controls controlsList="nodownload" preload="metadata" src={url} onError={()=>setErr((en?"Could not play the original audio.":'No se pudo reproducir el audio original.'))} style={{width:'100%'}}/>:err?<><p role="alert">{err}</p><button type="button" className="btn-primary" onClick={reload}>{en?"Retry audio":"Reintentar audio"}</button></>:<span role="status">{student&&!provided?(en?"Original audio unavailable.":'Audio original no disponible.'):'Cargando audio original…'}</span>}</div>;
 }
 function ListeningMedia({ exam, sec, showKey, onOpenScript }) {
   const id = exam.videos ? exam.videos['listening_' + sec.listening] : null;
   return (
     <div className="exs-listen">
       <div className="exl-row">
-        <span className="exl-tag">Listening · Sección {sec.listening}</span>
+        <span className="exl-tag">Listening {exam.item_schema_version==="F111_WRITTEN_V2"?"- Section":"· Sección"} {sec.listening}</span>
         {showKey && exam.audioScript && exam.audioScript[sec.listening] && <button className="exl-script" onClick={()=>onOpenScript && onOpenScript(sec.listening)}>Ver guion (docente)</button>}
       </div>
-      {f111OriginalListeningSpec(exam.exam_id||exam.id) ? (sec.listening==='A'?<F111OriginalListeningPlayer key={exam.exam_id||exam.id} exam={exam}/>:<p style={{padding:10,fontSize:12}}>Continuá con la sección B de la pista original ubicada arriba.</p>) : id
+      {f111OriginalListeningSpec(exam.exam_id||exam.id) ? (sec.listening==='A'?<F111OriginalListeningPlayer key={exam.exam_id||exam.id} exam={exam}/>:<p style={{padding:10,fontSize:12}}>{exam.item_schema_version==="F111_WRITTEN_V2"?"Continue with section B of the original track above.":"Continuá con la sección B de la pista original ubicada arriba."}</p>) : id
         ? <div className="exl-video">
             <iframe src={`https://www.youtube.com/embed/${id}`} title={`Listening Sección ${sec.listening}`}
                     frameBorder="0" allow="accelerometer; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
                     allowFullScreen></iframe>
           </div>
-        : <span className="exl-pending">♪ Audio pendiente de publicar</span>}
+        : <span className="exl-pending">♪ {exam.item_schema_version==="F111_WRITTEN_V2"?"Audio not available":"Audio pendiente de publicar"}</span>}
     </div>
   );
 }
 
 // ── Cuerpo por tipo ──────────────────────────────────────────────────────
 function SectionBody({ sec, answers, onAnswer, ro, mode, showKey, review }) {
+  const p={sec,answers,onAnswer,ro,mode,showKey,review};
+  if(f111WrittenV2(sec)){
+    if(sec.dialogue_lines)return <F111V2Dialogue {...p}/>;
+    if(sec.type==='error-correction')return <div>{sec.questions.map(q=><F111V2Error key={q.id} q={q} {...p}/>)}</div>;
+    if(sec.type==='matching')return <F111V2Matching {...p}/>;
+    if(sec.type==='arrange')return <F111V2Arrange {...p}/>;
+    if(sec.v2_word_bank)return <F111V2WordBank {...p}/>;
+  }
   switch (sec.type) {
     case 'listening-mc':
     case 'mc-inline':
@@ -1709,7 +1719,7 @@ function ReviewBar({ id, section, q, val, review }) {
   const mark=review.marks[id],state=reviewDisplayState(ev,mark);
   const cur=mark==null?(ev.verdict==='review'?null:ev.verdict==='ok'?1:0):Number(mark);
   const label=state==='ok'?'Correcta':state==='bad'?(ev.verdict==='empty'&&mark==null?'Sin respuesta':'Incorrecta'):state==='partial'?'Parcial':'Revisar';
-  const raw=Array.isArray(val)?val.join(' / '):String(val??'');
+  const raw=Array.isArray(val)?val.join(' / '):val&&typeof val==='object'&&'word_index' in val?'Word '+(Number.isInteger(val.word_index)?val.word_index+1:'?')+': '+String(val.correction||''):String(val??'');
   const shown=q.opts?.find(o=>String(o[0])===raw)?.[1]||raw;
   const evidenceText=review.evidence?.[id]?.key_text;
   const expected=evidenceText||(ev.key==null||ev.key===''?'Sin clave':String(ev.key));
@@ -1775,7 +1785,7 @@ function ParaFill({ sec, answers, onAnswer, ro, mode, showKey, review }) {
   return (
     <div>
       {sec.box && <div className="exbox-words">{sec.box.map(w => <span key={w}>{w}</span>)}</div>}
-      <div className="expara">
+      <div className={sec.v2_dialogue_layout?"expara f111-dialogue-layout":"expara"}>
         {sec.template.map((node, i) => {
           if (typeof node === 'string') return <span key={i}>{node}</span>;
           const b = byId[node.b]; const val = answers[b.id] || '';
@@ -1801,7 +1811,7 @@ function ParaChoice({ sec, answers, onAnswer, ro, mode, showKey, review }) {
   const byId = {}; sec.blanks.forEach(b => byId[b.id] = b);
   return (
     <div>
-      <div className="expara">
+      <div className={sec.v2_dialogue_layout?"expara f111-dialogue-layout":"expara"}>
         {sec.template.map((node, i) => {
           if (typeof node === 'string') return <span key={i}>{node}</span>;
           const b = byId[node.b]; const val = answers[b.id] || '';
@@ -1810,7 +1820,7 @@ function ParaChoice({ sec, answers, onAnswer, ro, mode, showKey, review }) {
           return (
             <span key={i} className="exfill-wrap" data-question-id={b.id}>
               <select className={cls} value={val} disabled={ro} onChange={e=>onAnswer && onAnswer(b.id, e.target.value)}>
-                <option value="">— elegir —</option>
+                <option value="">{f111WrittenV2(sec)?"Select":"— elegir —"}</option>
                 {b.opts.map(([v,label]) => <option key={v} value={v}>{label}</option>)}
               </select>
               <span className="exfill-n">{b.id.replace(/^[A-Z]/,'')}</span>
@@ -1895,7 +1905,7 @@ function TableFill({ sec, answers, onAnswer, ro, mode, showKey, review }) {
                     {row.fixed
                       ? <span className="extable-fixed">{row.fixed}</span>
                       : <input className={'extable-in ' + exInCls(sec, q, val, showKey, review)} value={val} disabled={ro}
-                               placeholder="respuesta…" onChange={e=>onAnswer && onAnswer(row.id, e.target.value)} />}
+                               placeholder={f111WrittenV2(sec)?"Your answer":"respuesta…"} onChange={e=>onAnswer && onAnswer(row.id, e.target.value)} />}
                     {showKey && !row.fixed && <span className="exkey exkey-inline">{exKeyText(sec,q)}</span>}
                   </td>
                   {mode==='review' && !row.fixed && <td className="extable-rev"><ReviewBar id={row.id} section={sec} q={q} val={val} review={review} /></td>}
@@ -1922,7 +1932,7 @@ function ShortWrite({ sec, answers, onAnswer, ro, mode, showKey, review }) {
             <div className="exshort-body">
               {q.prompt && <div className="exshort-prompt" dangerouslySetInnerHTML={{ __html:q.prompt }} />}
               <input className={'exshort-in ' + exInCls(sec, q, val, showKey, review)} value={val} disabled={ro}
-                     placeholder={q.placeholder || 'Escribe la respuesta…'} onChange={e=>onAnswer && onAnswer(q.id, e.target.value)} />
+                     placeholder={f111WrittenV2(sec)?'Write your answer.':q.placeholder || 'Escribe la respuesta…'} onChange={e=>onAnswer && onAnswer(q.id, e.target.value)} />
               {showKey && <span className="exkey exkey-inline">{exKeyText(sec,q)}</span>}
               {mode==='review' && <ReviewBar id={q.id} section={sec} q={q} val={val} review={review} />}
             </div>
@@ -1941,10 +1951,10 @@ function ReadingTF({ sec, answers, onAnswer, ro, mode, showKey, review }) {
   const paragraphs = Array.isArray(sec.passage) ? sec.passage : (Array.isArray(sec.paragraphs) ? sec.paragraphs : []);
   return (
     <div>
-      <article className="expass">
+      {f111WrittenV2(sec)?<F111V2Reading sec={sec} title={passageTitle} paragraphs={paragraphs}/>:<article className="expass">
         <h3 className="expass-title">{passageTitle}</h3>
         {paragraphs.map((p, i) => <p key={i}>{p}</p>)}
-      </article>
+      </article>}
       <div className="exq-rows">
         {sec.questions.map(q => {
           const val = answers[q.id];
@@ -1991,7 +2001,7 @@ function VerbFill({ sec, q, answers, onAnswer, ro, mode, showKey, review }) {
 
 // ── Dialog verb (A/B response) ────────────────────────────────────────────
 // Each numbered item retains its point and id. Multiple slots store an ordered array.
-function dialogBlankCount(q){return [q.a,q.b].reduce((n,text)=>n+(String(text||'').match(/____/g)||[]).length,0);}
+function dialogBlankCount(q){if(Number.isInteger(q.blank_count)&&q.blank_count>0)return q.blank_count;return [q.a,q.b].reduce((n,text)=>n+(String(text||'').match(/____/g)||[]).length,0);}
 function dialogBlankValues(raw,count){
   if(Array.isArray(raw))return Array.from({length:count},(_,i)=>String(raw[i]??''));
   const text=String(raw??'');
@@ -2008,7 +2018,7 @@ function DialogVerbLegacy({ sec, q, answers, onAnswer, ro, mode, showKey, review
 
     </div>
     <div className="exrow-rev"><ReviewBar id={q.id} section={sec} q={q} val={val} review={review}/></div></div>;
-  const ph = q.hint ? `(${q.hint})` : 'forma verbal…';
+  const ph = q.hint ? `(${q.hint})` : (f111WrittenV2(sec)?'Verb form':'forma verbal…');
   // Renderiza una línea que puede contener uno o varios ____ (la respuesta es
   // única, q.id); el blank puede estar en la línea A o en la B.
   const renderLine = (text) => {
@@ -2047,7 +2057,7 @@ function DialogVerb({ sec, q, answers, onAnswer, ro, mode, showKey, review }) {
 
     </div>
     <div className="exrow-rev"><ReviewBar id={q.id} section={sec} q={q} val={val} review={review}/></div></div>;
-  const ph = q.hint ? `(${q.hint})` : 'forma verbal';
+  const ph = q.hint ? `(${q.hint})` : (f111WrittenV2(sec)?'Verb form':'forma verbal');
   const count=dialogBlankCount(q),raw=answers[q.id],values=dialogBlankValues(raw,count);
   const offsetA=dialogBlankCount({a:q.a});
   const renderLine = (text,offset) => {
@@ -2090,10 +2100,10 @@ function Transform({ sec, answers, onAnswer, ro, mode, showKey, review }) {
     <div>
       {sec.example && (
         <div className="extrans-ex">
-          <span className="extrans-exlbl">Ejemplo</span>
+          <span className="extrans-exlbl">{f111WrittenV2(sec)?"Example":"Ejemplo"}</span>
           <span className="extrans-exprompt">{sec.example.prompt}</span>
           <span className="extrans-exarrow">→</span>
-          <span className="extrans-exans">{sec.example.answer}</span>
+          <span className="extrans-exans">{f111WrittenV2(sec)?sec.example.fixed_response:sec.example.answer}</span>
         </div>
       )}
       <div className="exq-rows">
@@ -2105,7 +2115,7 @@ function Transform({ sec, answers, onAnswer, ro, mode, showKey, review }) {
               <div className="extrans-body">
                 <div className="extrans-prompt">{q.prompt}</div>
                 <input className={`extrans-in ${exInCls(sec,q,val,showKey, review)}`} value={val} disabled={ro}
-                       placeholder="Escribe la oración en voz pasiva…" onChange={e=>onAnswer && onAnswer(q.id, e.target.value)} />
+                       placeholder={f111WrittenV2(sec)?"Write the passive sentence.":"Escribe la oración en voz pasiva…"} onChange={e=>onAnswer && onAnswer(q.id, e.target.value)} />
                 {showKey && <span className="exkey exkey-inline">{exKeyText(sec,q)}</span>}
                 {mode==='review' && <ReviewBar id={q.id} section={sec} q={q} val={val} review={review} />}
               </div>
@@ -2130,7 +2140,7 @@ function Arrange({ sec, answers, onAnswer, ro, mode, showKey, review }) {
             <div className="exarr-body">
               <div className="exarr-prompt">{q.prompt}</div>
               <input className={`exarr-in ${exInCls(sec,q,val,showKey, review)}`} value={val} disabled={ro}
-                     placeholder="Ordena las palabras y escribe la oración…"
+                     placeholder={f111WrittenV2(sec)?"Put the words in order and write the sentence.":"Ordena las palabras y escribe la oración…"}
                      onChange={e=>onAnswer && onAnswer(q.id, e.target.value)} />
               {showKey && <span className="exkey exkey-inline">{exKeyText(sec,q)}</span>}
               {mode==='review' && <ReviewBar id={q.id} section={sec} q={q} val={val} review={review} />}
@@ -2158,8 +2168,53 @@ Object.assign(window, {
   ExamShell, evalQuestion, examQuestions, getMatchVal, exNorm, exKeyText,
 });
 
-// ===== examenes_modes.jsx =====
 
+/* F111_WRITTEN_V2: new items, not a migration of old attempts. */
+function f111WrittenV2(sec){return sec?.item_schema_version==='F111_WRITTEN_V2';}
+function F111V2Dialogue({sec,answers,onAnswer,ro,mode,review}){
+  const byId=Object.fromEntries(sec.questions.map(q=>[q.id,q]));
+  return <div className="f111-dialogue">{sec.dialogue_lines.map((line,i)=><div key={i} className="f111-dialogue-line">{line.map((part,j)=>{
+    if(typeof part==='string')return <React.Fragment key={j}>{part}</React.Fragment>;
+    const q=byId[part.id],values=dialogBlankValues(answers[q.id],q.blank_count);
+    return <span className="f111-gap" key={j} data-question-id={q.id}>{part.part===0&&<small>({q.id.slice(1)})</small>}<input aria-label={q.id+' blank '+(part.part+1)} value={values[part.part]||''} disabled={ro} onChange={e=>{const next=values.slice();next[part.part]=e.target.value;onAnswer?.(q.id,q.blank_count===1?next[0]:next);}}/></span>;
+  })}</div>)}{mode==='review'&&sec.questions.map(q=><ReviewBar key={q.id} id={q.id} section={sec} q={q} val={answers[q.id]} review={review}/>)}</div>;
+}
+function F111V2Error({sec,q,answers,onAnswer,ro,mode,showKey,review}){
+  const raw=answers[q.id],v=raw&&typeof raw==='object'&&!Array.isArray(raw)?raw:{word_index:null,correction:''};
+  const change=next=>onAnswer?.(q.id,{word_index:v.word_index??null,correction:v.correction||'',...next});
+  return <div className="f111-item" data-question-id={q.id}><b>{q.id.slice(1)}. </b><div className="f111-token-line">{q.tokens.map((t,i)=>Number.isInteger(t.word_index)?<button key={i} type="button" className={'f111-token'+(v.word_index===t.word_index?' f111-token-selected':'')+(showKey&&q.incorrect_index===t.word_index?' f111-token-key':'')} aria-pressed={v.word_index===t.word_index} aria-label={'Word '+(t.word_index+1)+': '+t.text} disabled={ro} onClick={()=>change({word_index:v.word_index===t.word_index?null:t.word_index})}>{t.text}</button>:<React.Fragment key={i}>{t.text}</React.Fragment>)}</div><label className="f111-correction">Correct word(s)<input value={v.correction||''} disabled={ro} onChange={e=>change({correction:e.target.value})}/></label>{mode==='review'&&<ReviewBar id={q.id} section={sec} q={q} val={raw} review={review}/>}</div>;
+}
+function F111V2Matching({sec,answers,onAnswer,ro,mode,showKey,review}){
+  const [focus,setFocus]=React.useState(null),bucket=answers[sec.letter]||{};
+  const set=(n,v)=>onAnswer?.(sec.letter,{...bucket,[n]:bucket[n]===v?'':v});
+  const used=(v,n)=>sec.left.some(r=>r.n!==n&&bucket[r.n]===v);
+  const label=v=>sec.right.find(r=>r.l===v)?.text||v;
+  const mark=row=><ReviewBar id={sec.letter+row.n} section={sec} q={{id:sec.letter+row.n,correct:sec.answers?.[row.n]}} val={bucket[row.n]} review={review}/>;
+  if(sec.v2_phrase_bank)return <div className="f111-bank">{sec.left.map(row=><div key={row.n} className="f111-dialogue-line" data-question-id={sec.letter+row.n}><b>{row.n}. </b>{row.text}<div>B: <button type="button" className="f111-slot" aria-pressed={focus===row.n} disabled={ro} onClick={()=>setFocus(row.n)}>{bucket[row.n]?label(bucket[row.n]):'Select a sentence'}</button>{!ro&&bucket[row.n]&&<button type="button" onClick={()=>set(row.n,bucket[row.n])}>Clear</button>}</div>{mode==='review'&&mark(row)}</div>)}<div className="f111-bank-options">{sec.right.map(r=><button key={r.l} type="button" disabled={ro||focus==null||used(r.l,focus)} onClick={()=>set(focus,r.l)}>{r.text}</button>)}</div></div>;
+  return <div className="f111-match"><div>{sec.left.map(row=><div className="f111-match-row" key={row.n} data-question-id={sec.letter+row.n}><div>{row.n}. {row.text}</div><div className="f111-letter-options">{sec.right.map(r=><button key={r.l} type="button" disabled={ro||used(r.l,row.n)} aria-pressed={bucket[row.n]===r.l} onClick={()=>set(row.n,r.l)}>{r.l}</button>)}</div>{showKey&&sec.answers?.[row.n]&&<small>{sec.answers[row.n]}</small>}{mode==='review'&&mark(row)}</div>)}</div><div className="f111-match-options">{sec.right.map(r=><div key={r.l}><b>{r.l}.</b> {r.text}</div>)}</div></div>;
+}
+function F111V2WordBank({sec,answers,onAnswer,ro,mode,review}){
+  const [focus,setFocus]=React.useState(null),values=sec.box||[],slots=React.useRef({});
+  const used=w=>sec.blanks.filter(b=>b.id!==focus&&answers[b.id]===w).length>=values.filter(x=>x===w).length;
+  return <div className="f111-bank"><div className={"f111-bank-text"+(sec.v2_dialogue_layout?" f111-dialogue-layout":"")}>{sec.template.map((node,i)=>typeof node==='string'?<React.Fragment key={i}>{node}</React.Fragment>:<span key={i} className="f111-gap" data-question-id={node.b}><small>({node.b.slice(1)})</small><button type="button" className="f111-slot" ref={el=>{slots.current[node.b]=el;}} aria-pressed={focus===node.b} disabled={ro} onClick={()=>setFocus(node.b)}>{answers[node.b]||'____'}</button>{!ro&&answers[node.b]&&<button type="button" aria-label={'Clear '+node.b} onClick={()=>onAnswer?.(node.b,'')}>Clear</button>}</span>)}</div><div className="f111-bank-options">{values.map((w,i)=><button key={i} type="button" disabled={ro||!focus||used(w)} onClick={()=>{onAnswer?.(focus,w);const blanks=sec.blanks;const i=blanks.findIndex(b=>b.id===focus);const next=[...blanks.slice(i+1),...blanks.slice(0,i)].find(b=>!answers[b.id]);setFocus(next?.id||null);if(next)slots.current[next.id]?.focus();}}>{w}</button>)}</div>{mode==='review'&&sec.blanks.map(q=><ReviewBar key={q.id} id={q.id} section={sec} q={q} val={answers[q.id]} review={review}/>)}</div>;
+}
+function f111V2Tiles(prompt){return String(prompt||'').split(/\s*\/\s*/).map(s=>s.trim()).filter(Boolean);}
+function f111V2TileOrder(tiles,value,punctuation){
+  let target=String(value||'').trim();if(punctuation&&target.endsWith(punctuation))target=target.slice(0,-punctuation.length).trim();
+  const solve=(text,used)=>{if(!text)return used;for(let i=0;i<tiles.length;i++){if(used.includes(i))continue;const t=tiles[i];if(text!==t&&!text.startsWith(t+' '))continue;const next=solve(text.slice(t.length).trim(),[...used,i]);if(next)return next;}return null;};return solve(target,[]);
+}
+function F111V2Arrange({sec,answers,onAnswer,ro,mode,review}){
+  return <div>{sec.questions.map(q=>{const tiles=f111V2Tiles(q.prompt),raw=answers[q.id]||'',punctuation=q.final_punctuation||'',order=f111V2TileOrder(tiles,raw,punctuation);
+    const write=next=>onAnswer?.(q.id,next.map(i=>tiles[i]).join(' ')+(next.length===tiles.length?punctuation:''));
+    return <div className="f111-item" key={q.id} data-question-id={q.id}><b>{q.id.slice(1)}.</b>{order===null?<div>{raw}{!ro&&<button type="button" onClick={()=>write([])}>Reset</button>}</div>:<><div className="f111-tiles-answer">{order.map(i=><button key={i} type="button" disabled={ro} onClick={()=>write(order.filter(j=>i!==j))}>{tiles[i]}</button>)}{punctuation&&<span>{punctuation}</span>}</div><div className="f111-bank-options">{tiles.map((t,i)=><button key={i} type="button" disabled={ro||order.includes(i)} onClick={()=>write([...order,i])}>{t}</button>)}</div></>}{mode==='review'&&<ReviewBar id={q.id} section={sec} q={q} val={raw} review={review}/>}</div>;
+  })}</div>;
+}
+function F111V2Reading({sec,title,paragraphs}){
+  const [size,setSize]=React.useState(19);
+  return <article className="f111-reading" style={{fontSize:size}}><div className="f111-reading-tools"><button type="button" disabled={size<=17} onClick={()=>setSize(s=>s-1)}>A-</button><button type="button" disabled={size>=25} onClick={()=>setSize(s=>s+1)}>A+</button></div><h3>{title}</h3>{sec.reading_photo&&<img src={/^(?:media\/written_v2\/readings\/[a-z0-9_]+\.jpg)$/.test(sec.reading_photo)?("../"+sec.reading_photo):undefined} alt={sec.reading_photo_alt||("Illustration for "+title)} loading="lazy"/>}{paragraphs.map((p,i)=><p key={i}>{p}</p>)}</article>;
+}
+
+// ===== examenes_modes.jsx =====
 // CAMPUS_F98_4_M_20260625_ENVIO_NOTA_DOCENTE_FEEDBACK_OBLIGATORIO
 // CALGRUPO_F51_20260617_INDICE_MAESTRO_CAMPUS_UI
 // CALGRUPO_F50_20260617_CIERRE_TECNICO_EXAMENES_UI
@@ -2260,6 +2315,7 @@ function StudentMode({ shell, density, nivel='I2', test='TEST1', opcion, plan, e
   // prefiere el payload público recibido desde Apps Script; si no existe,
   // se usa el banco local solo como respaldo visual controlado.
   const model=examOverride||getExam(nivel,test,opcion);
+  const english=model?.item_schema_version==='F111_WRITTEN_V2';
   const exam=useMemo(()=>model&&backend&&model.dialog_blank_schema!=='ordered_v2'?{...model,dialogBlankLegacy:true}:model,[model,!!backend]);
   const tema = NIVEL_TEMA[nivel] || NIVEL_TEMA['I2'];
   const initialAttemptStatus = String((backend && backend.initialStatus) || '').toUpperCase();
@@ -2323,26 +2379,26 @@ function StudentMode({ shell, density, nivel='I2', test='TEST1', opcion, plan, e
     if (source === 'auto' && (!dirtyRef.current || snapshot === lastSavedJsonRef.current)) return { ok:true, skipped:true };
     savingRef.current = true;
     setSaving(true);
-    setSaveMsg(source === 'auto' ? 'Guardando automáticamente…' : 'Guardando…');
+    setSaveMsg(source === 'auto' ? (english?"Saving automatically...":'Guardando automáticamente…') : (english?"Saving...":'Guardando…'));
     try {
       const r = await backend.onSave(answersRef.current || {}, { source });
       if (r && r.ok && r.saved !== false && !r.deferred) {
         lastSavedJsonRef.current = snapshot;
         dirtyRef.current = false;
         setDirty(false);
-        setSaveMsg(source === 'auto' ? 'Guardado automático correcto.' : 'Avance guardado correctamente.');
+        setSaveMsg(source === 'auto' ? (english?"Progress saved automatically.":'Guardado automático correcto.') : (english?"Progress saved.":'Avance guardado correctamente.'));
       } else if (r && r.ok && (r.deferred || r.saved === false)) {
         // El servidor estaba atendiendo otros estudiantes. Conservamos el
         // indicador de cambios pendientes y el próximo ciclo volverá a intentar.
         dirtyRef.current = true;
         setDirty(true);
-        setSaveMsg(examStudentSafeUserError(r.mensaje, 'Autoguardado pospuesto; se intentará nuevamente.', 'save_deferred'));
+        setSaveMsg(examStudentSafeUserError(r.mensaje, (english?"Automatic save deferred. It will retry.":'Autoguardado pospuesto; se intentará nuevamente.'), 'save_deferred'));
       } else {
-        setSaveMsg(examStudentSafeUserError(r && (r.mensaje || r.error), 'No se pudo guardar. Intentá nuevamente.', 'save'));
+        setSaveMsg(examStudentSafeUserError(r && (r.mensaje || r.error), (english?"Could not save. Please try again.":'No se pudo guardar. Intentá nuevamente.'), 'save'));
       }
       return r;
     } catch (e) {
-      setSaveMsg('No se pudo guardar. Revise la conexión.');
+      setSaveMsg((english?"Could not save. Check your connection.":'No se pudo guardar. Revise la conexión.'));
       return { ok:false, error:'save_exception' };
     } finally {
       savingRef.current = false;
@@ -2355,12 +2411,12 @@ function StudentMode({ shell, density, nivel='I2', test='TEST1', opcion, plan, e
     if (backend && typeof backend.onSubmit === 'function') {
       sendingRef.current = true;
       setSending(true);
-      setSaveMsg(auto ? 'Tiempo agotado. Enviando automáticamente…' : 'Enviando…');
+      setSaveMsg(auto ? (english?"Time is up. Submitting automatically.":'Tiempo agotado. Enviando automáticamente…') : (english?"Submitting...":'Enviando…'));
       try {
         const elapsed = limitSec ? Math.min(limitSec, elapsedNow()) : elapsedNow();
         const r = await backend.onSubmit(answersRef.current || {}, { autoSubmit:auto, timeSpentSec:elapsed });
         if (!r || r.ok === false) {
-          setSaveMsg(examStudentSafeUserError(r && (r.mensaje || r.error), 'No se pudo enviar el examen. Intentá nuevamente.', 'submit'));
+          setSaveMsg(examStudentSafeUserError(r && (r.mensaje || r.error), (english?"Could not submit the exam. Please try again.":'No se pudo enviar el examen. Intentá nuevamente.'), 'submit'));
           autoSubmitRef.current = false;
           return r;
         }
@@ -2370,7 +2426,7 @@ function StudentMode({ shell, density, nivel='I2', test='TEST1', opcion, plan, e
         setStage('sent');
         return r;
       } catch (e) {
-        setSaveMsg('No se pudo enviar. Revise la conexión.');
+        setSaveMsg((english?"Could not submit. Check your connection.":'No se pudo enviar. Revise la conexión.'));
         autoSubmitRef.current = false;
         return { ok:false, error:'submit_exception' };
       } finally {
@@ -2438,7 +2494,7 @@ function StudentMode({ shell, density, nivel='I2', test='TEST1', opcion, plan, e
         const r = await backend.onHeartbeat();
         if (cancelled) return;
         if (!r || r.ok === false) {
-          setSaveMsg(examStudentSafeUserError(r && (r.mensaje || r.error), 'No pudimos validar el estado del intento. Intentá nuevamente.', 'heartbeat'));
+          setSaveMsg(examStudentSafeUserError(r && (r.mensaje || r.error), (english?"Could not verify your attempt. Please try again.":'No pudimos validar el estado del intento. Intentá nuevamente.'), 'heartbeat'));
           return;
         }
         if (typeof r.remaining_sec === 'number') setTimeLeftSec(Math.max(0, r.remaining_sec));
@@ -2453,9 +2509,9 @@ function StudentMode({ shell, density, nivel='I2', test='TEST1', opcion, plan, e
           doSubmit(true);
           return;
         }
-        if (r.can_submit === false) setSaveMsg(examStudentSafeUserError(r.mensaje, 'El intento ya no está disponible para envío.', 'heartbeat_unavailable'));
+        if (r.can_submit === false) setSaveMsg(examStudentSafeUserError(r.mensaje, (english?"This attempt is no longer available for submission.":'El intento ya no está disponible para envío.'), 'heartbeat_unavailable'));
       } catch (e) {
-        if (!cancelled) setSaveMsg('No se pudo validar el intento con el servidor.');
+        if (!cancelled) setSaveMsg((english?"Could not verify your attempt with the server.":'No se pudo validar el intento con el servidor.'));
       }
     };
     beat();
@@ -2469,7 +2525,9 @@ function StudentMode({ shell, density, nivel='I2', test='TEST1', opcion, plan, e
       const value = getMatchVal(answers, q.n, section.letter);
       return value == null || String(value).trim() === '';
     }
-    if(section.type==='dialog-verb'&&!exam.dialogBlankLegacy)return !dialogBlankComplete(answers[q.id],q);
+    if(exam.item_schema_version==='F111_WRITTEN_V2'&&section.type==='arrange'){const tiles=f111V2Tiles(q.prompt),order=f111V2TileOrder(tiles,answers[q.id],q.final_punctuation||'');return !order||order.length!==tiles.length;}
+    if(exam.item_schema_version==='F111_WRITTEN_V2'&&section.type==='error-correction'){const v=answers[q.id];return !v||!Number.isInteger(v.word_index)||v.word_index<0||typeof v.correction!=='string'||!v.correction.trim();}
+    if(section.type==='dialog-verb'&&(!exam.dialogBlankLegacy||exam.item_schema_version==='F111_WRITTEN_V2'))return !dialogBlankComplete(answers[q.id],q);
     return answers[q.id] == null || String(answers[q.id]).trim() === '';
   }), [all, answers]);
   const missingIds = useMemo(() => missingQuestions.map(({ q, kind, section }) =>
@@ -2503,9 +2561,10 @@ function StudentMode({ shell, density, nivel='I2', test='TEST1', opcion, plan, e
       try {
         const r = await backend.onStart();
         if (!r || r.ok === false) {
-          setSaveMsg(examStudentSafeUserError(r && (r.mensaje || r.error), 'No se pudo iniciar el intento. Intentá nuevamente.', 'start'));
+          setSaveMsg(examStudentSafeUserError(r && (r.mensaje || r.error), (english?"Could not start the attempt. Please try again.":'No se pudo iniciar el intento. Intentá nuevamente.'), 'start'));
           return;
         }
+        if(model?.item_schema_version==='F111_WRITTEN_V2'&&r.resumed){if(!r.initialAnswers||typeof r.initialAnswers!=='object')return;answersRef.current=r.initialAnswers;setAnswers(r.initialAnswers);}
         lastSavedJsonRef.current = JSON.stringify(answersRef.current || {});
         dirtyRef.current = false;
         setDirty(false);
@@ -2520,7 +2579,7 @@ function StudentMode({ shell, density, nivel='I2', test='TEST1', opcion, plan, e
   const handleSubmit = async () => {
     if (missingIds.length && !missingWarningShown) {
       setMissingWarningShown(true);
-      setSaveMsg(`Hay ${missingIds.length} pregunta(s) sin responder. Están marcadas en rojo. Revisalas o presioná “Enviar de todos modos”.`);
+      setSaveMsg(english?("There are "+missingIds.length+" unanswered questions, marked in red. Review them or select Submit anyway."):`Hay ${missingIds.length} pregunta(s) sin responder. Están marcadas en rojo. Revisalas o presioná “Enviar de todos modos”.`);
       window.setTimeout(() => {
         const first = document.querySelector(`.sttake [data-question-id="${missingIds[0]}"]`);
         if (first) first.scrollIntoView({ behavior:'smooth', block:'center' });
@@ -2528,8 +2587,8 @@ function StudentMode({ shell, density, nivel='I2', test='TEST1', opcion, plan, e
       return;
     }
     const warning = missingIds.length
-      ? `Se enviará el examen con ${missingIds.length} pregunta(s) sin responder. El envío es único y no permite correcciones. ¿Continuar?`
-      : '¿Enviar examen ahora? El envío es único y después no podrás editar ni corregir tus respuestas.';
+      ? (english?("Submit with "+missingIds.length+" unanswered questions? You can submit only once."):`Se enviará el examen con ${missingIds.length} pregunta(s) sin responder. El envío es único y no permite correcciones. ¿Continuar?`)
+      : (english?"Submit the exam now? You can submit only once. You cannot edit your answers afterward.":'¿Enviar examen ahora? El envío es único y después no podrás editar ni corregir tus respuestas.');
     if (!window.confirm(warning)) return;
     await doSubmit(false);
   };
@@ -2543,9 +2602,9 @@ function StudentMode({ shell, density, nivel='I2', test='TEST1', opcion, plan, e
 
   if (stage === 'sent') {
     const sentMeta = {
-      nombre:(assignment && (assignment.NOMBRE || assignment.nombre)) || (backend && backend.student && backend.student.nombre) || 'Estudiante',
+      nombre:(assignment && (assignment.NOMBRE || assignment.nombre)) || (backend && backend.student && backend.student.nombre) || (english?'Student':'Estudiante'),
       fecha:(backend && backend.submittedAt) || new Date().toLocaleDateString('es-CR'),
-      grupo:(assignment && (assignment.COD_GRUPO || assignment.grupo)) || (backend && backend.student && backend.student.grupo) || 'Grupo activo',
+      grupo:(assignment && (assignment.COD_GRUPO || assignment.grupo)) || (backend && backend.student && backend.student.grupo) || (english?'Active group':'Grupo activo'),
     };
     return <div className="stwrap"><SentCard exam={exam} tema={tema} opcion={opcion} plan={plan} attemptId={backend && backend.attemptId} answers={answers} meta={sentMeta} reposicionSyncPending={reposicionSyncPending} /></div>;
   }
@@ -2559,25 +2618,25 @@ function StudentMode({ shell, density, nivel='I2', test='TEST1', opcion, plan, e
       <div className="sttake">
         <ExamShell exam={exam} answers={answers} onAnswer={timeExpired ? undefined : onAnswer} mode={timeExpired ? 'preview' : 'student'} showKey={false}
                    shell={shell} density={density} plan={plan}
-                   meta={{ nombre: metaNombre || 'Estudiante', fecha: metaFecha, grupo: metaGrupo || 'Grupo activo', opcion, scoreLabel:`${answered} / ${all.length} resp.` }} />
+                   meta={{ nombre: metaNombre || (english?'Student':'Estudiante'), fecha: metaFecha, grupo: metaGrupo || (english?'Active group':'Grupo activo'), opcion, scoreLabel:`${answered} / ${all.length} ${english?'answered':'resp.'}` }} />
       </div>
       <div className="stbar">
         <div className="stbar-prog">
           <div className="stbar-track"><div className="stbar-fill" style={{ width:pct+'%', background:tema.color }} /></div>
-          <span>{answered} de {all.length} respondidas · {pct}%</span>
-          {limitSec > 0 && <span style={{ marginLeft:10, color:lowTime ? '#7A1E2C' : '#001E47', fontWeight:800 }}>Tiempo: {examFormatClock(timeLeftSec == null ? limitSec : timeLeftSec)}</span>}
-          {dirty && <span style={{ marginLeft:10, color:'#7A4A00' }}>Cambios sin guardar</span>}
-          {saveMsg && <span style={{ marginLeft:10, color: saveMsg.includes('correct') ? '#1F6B25' : '#7A1E2C' }}>{saveMsg}</span>}
+          <span>{answered} {english?'of':'de'} {all.length} {english?'answered':'respondidas'} · {pct}%</span>
+          {limitSec > 0 && <span style={{ marginLeft:10, color:lowTime ? '#7A1E2C' : '#001E47', fontWeight:800 }}>{english?'Time':'Tiempo'}: {examFormatClock(timeLeftSec == null ? limitSec : timeLeftSec)}</span>}
+          {dirty && <span style={{ marginLeft:10, color:'#7A4A00' }}>{english?'Unsaved changes':'Cambios sin guardar'}</span>}
+          {saveMsg && <span style={{ marginLeft:10, color: (english?saveMsg.startsWith('Progress saved'):saveMsg.includes('correct')) ? '#1F6B25' : '#7A1E2C' }}>{saveMsg}</span>}
           {missingWarningShown && missingIds.length > 0 && (
-            <span className="stbar-missing"><b>Sin responder:</b> <code>{missingIds.join(', ')}</code></span>
+            <span className="stbar-missing"><b>{english?'Unanswered:':'Sin responder:'}</b> <code>{missingIds.join(', ')}</code></span>
           )}
         </div>
         <div className="stbar-actions">
           <button className="btn-ghost" onClick={handleSave} disabled={timeExpired || saving || sending || !(backend && backend.attemptId)}>
-            {saving ? 'Guardando…' : 'Guardar avance'}
+            {saving ? (english?'Saving...':(english?"Saving...":'Guardando…')) : (english?'Save progress':'Guardar avance')}
           </button>
           <button className="btn-primary" onClick={handleSubmit} disabled={sending || saving || !(backend && backend.attemptId)}>
-            {sending ? 'Enviando…' : (missingWarningShown && missingIds.length ? 'Enviar de todos modos' : 'Enviar examen')}
+            {sending ? (english?'Submitting...':(english?"Submitting...":'Enviando…')) : (missingWarningShown && missingIds.length ? (english?'Submit anyway':'Enviar de todos modos') : (english?'Submit exam':'Enviar examen'))}
           </button>
         </div>
       </div>
@@ -2586,27 +2645,28 @@ function StudentMode({ shell, density, nivel='I2', test='TEST1', opcion, plan, e
 }
 
 function AssignmentCard({ exam, tema, opcion, plan, assignment, backend, onStart, starting }) {
+  const english=exam?.item_schema_version==='F111_WRITTEN_V2';
   const cron = assignment && (assignment.CRONOGRAMA || assignment.availability) || null;
   const liveLabel = cron && cron.dia ? `${cron.dia}${cron.turno ? ' · ' + cron.turno : ''}` : 'apertura vigente';
   return (
     <div className="ascard" style={{ '--lvl':tema.color, '--lvl-soft':tema.soft, '--lvl-ink':tema.ink }}>
       <div className="ascard-top">
-        <span className="ascard-lvl">{tema.code} · {tema.nombre.toUpperCase()}</span>
-        <span className={`ascard-opt opt-${opcion}`}>Opción {opcion} {opcion==='B' && '· reposición'}</span>
+        <span className="ascard-lvl">{tema.code} · {english?({B1:"Basic I",B2:"Basic II",I1:"Intermediate I",I2:"Intermediate II"}[tema.code]):tema.nombre.toUpperCase()}</span>
+        <span className={`ascard-opt opt-${opcion}`}>{english?"Version":"Opción"} {opcion} {opcion==='B' && (english?"- Make-up":"· reposición")}</span>
       </div>
-      <h2 className="ascard-title">{exam.titulo}</h2>
-      <p className="ascard-sub">{exam.subtitulo}</p>
+      <h2 className="ascard-title">{english?("Written Exam - Test "+(String(exam.id).includes("TEST2")?2:1)):exam.titulo}</h2>
+      <p className="ascard-sub">{english?("Units "+(String(exam.id).includes("TEST2")?"9-16":"1-8")):exam.subtitulo}</p>
 
       <div className="ascard-grid">
-        <div><span>Unidades</span><b>{exam.unidades}</b></div>
-        <div><span>Lección</span><b>{exam.leccion} · {liveLabel}</b></div>
-        <div><span>Valor</span><b>{planValor(exam.ponderacion_por_plan, plan)}</b></div>
-        <div><span>Puntos</span><b>{exam.puntos_totales}</b></div>
+        <div><span>{english?"Units":"Unidades"}</span><b>{english?(String(exam.id).includes("TEST2")?"9-16":"1-8"):exam.unidades}</b></div>
+        <div><span>{english?"Lesson":"Lección"}</span><b>{exam.leccion} · {english?"Open for entry":liveLabel}</b></div>
+        <div><span>{english?"Weight":"Valor"}</span><b>{english?(exam.weight_percent?String(exam.weight_percent)+"%":plan==="con_ina"?String(exam.ponderacion_por_plan.con_ina)+"%":plan==="sin_ina"?String(exam.ponderacion_por_plan.sin_ina)+"%":String(exam.ponderacion_por_plan.con_ina)+"% / "+String(exam.ponderacion_por_plan.sin_ina)+"%"):planValor(exam.ponderacion_por_plan, plan)}</b></div>
+        <div><span>{english?"Points":"Puntos"}</span><b>{exam.puntos_totales}</b></div>
       </div>
       <div className="ascard-note">
-        Duración: 90 minutos. Un solo envío.
+        {english?"Duration: 90 minutes. One submission only.":"Duración: 90 minutos. Un solo envío."}
       </div>
-      <button className="btn-primary ascard-go" onClick={onStart} disabled={!!starting}>{starting ? 'Preparando intento…' : 'Iniciar examen'}</button>
+      <button className="btn-primary ascard-go" onClick={onStart} disabled={!!starting}>{starting ? (english?'Preparing attempt...':'Preparando intento…') : (english?'Start exam':'Iniciar examen')}</button>
     </div>
   );
 }
@@ -2626,29 +2686,30 @@ function PendingCard({ tema, opcion }) {
 }
 
 function SentCard({ exam, tema, opcion, plan, attemptId, answers = {}, meta = {}, reposicionSyncPending = false }) {
+  const english=exam?.item_schema_version==='F111_WRITTEN_V2';
   return (
     <>
       <div className="ascard sentcard" style={{ '--lvl':tema.color, '--lvl-soft':tema.soft, '--lvl-ink':tema.ink }}>
         <div className="sent-check" style={{ background:tema.color }}>✓</div>
-        <h2 className="ascard-title">Examen enviado</h2>
-        <p className="sent-msg">Entrega recibida.</p>
+        <h2 className="ascard-title">{english?'Exam submitted':'Examen enviado'}</h2>
+        <p className="sent-msg">{english?'Submission received.':'Entrega recibida.'}</p>
         {reposicionSyncPending && <div role="status" data-r57-sync-pending="true" style={{margin:'12px 0',padding:'12px 14px',background:'#FFF4D6',border:'1px solid #D3A752',borderRadius:10,color:'#573A0A',fontSize:13}}>
           <b>Entrega confirmada. Actualización de reposición pendiente.</b> Tu examen quedó enviado, pero el estado de la reposición aún se está sincronizando. No volvás a contestarlo. Si el aviso continúa, contactá a la administración e indicá el número de intento mostrado abajo.
         </div>}
-        <div className="sent-state"><span className="sent-dot" />En revisión docente</div>
+        <div className="sent-state"><span className="sent-dot" />{english?"Awaiting teacher review":"En revisión docente"}</div>
         <div className="sent-grid">
-          <div><span>Examen</span><b>{exam.titulo}</b></div>
-          <div><span>Opción</span><b>{opcion}</b></div>
-          <div><span>Valor</span><b>{planValor(exam.ponderacion_por_plan, plan)}</b></div>
-          <div><span>Nota</span><b className="sent-pending">Pendiente</b></div>
-          {attemptId && <div><span>Intento</span><b>{attemptId}</b></div>}
+          <div><span>{english?"Exam":"Examen"}</span><b>{english?("Written Exam - Test "+(String(exam.id).includes("TEST2")?2:1)):exam.titulo}</b></div>
+          <div><span>{english?"Version":"Opción"}</span><b>{opcion}</b></div>
+          <div><span>{english?"Weight":"Valor"}</span><b>{english?(exam.weight_percent?String(exam.weight_percent)+"%":plan==="con_ina"?String(exam.ponderacion_por_plan.con_ina)+"%":plan==="sin_ina"?String(exam.ponderacion_por_plan.sin_ina)+"%":String(exam.ponderacion_por_plan.con_ina)+"% / "+String(exam.ponderacion_por_plan.sin_ina)+"%"):planValor(exam.ponderacion_por_plan, plan)}</b></div>
+          <div><span>{english?"Grade":"Nota"}</span><b className="sent-pending">{english?"Pending":"Pendiente"}</b></div>
+          {attemptId && <div><span>{english?"Attempt":"Intento"}</span><b>{attemptId}</b></div>}
         </div>
       </div>
       <div className="sent-summary">
-        <div className="sent-summary-head"><b>Respuestas enviadas</b></div>
+        <div className="sent-summary-head"><b>{english?'Submitted answers':'Respuestas enviadas'}</b></div>
         <ExamShell exam={exam} answers={answers} mode="preview" showKey={false}
           shell="premium" density="compact" plan={plan}
-          meta={{ nombre:meta.nombre || 'Estudiante', fecha:meta.fecha || '', grupo:meta.grupo || '', opcion, scoreLabel:'Enviado' }} />
+          meta={{ nombre:meta.nombre || (english?'Student':'Estudiante'), fecha:meta.fecha || '', grupo:meta.grupo || '', opcion, scoreLabel:english?'Submitted':'Enviado' }} />
       </div>
     </>
   );
@@ -2823,7 +2884,7 @@ function TeacherWrittenBackendReviewF940({ row, onBack, onDone }) {
 
   useEffect(() => { load(); }, [load]);
 
-  const exam = attempt ? (privateReview?.exam || (window.EXAMS || {})[attempt.EXAM_ID] || null) : null;
+  const exam = attempt ? (privateReview?.exam || null) : null; // never substitute a newer public model for a historical review
   const hasPrivateModel=!!privateReview;
   const answers = useMemo(() => {
     if (!attempt) return {};
@@ -4914,7 +4975,6 @@ function MetaModal({ e, onClose }) {
 Object.assign(window, { StudentMode, TeacherMode, AdminMode, themedExam, getExam, examIdDe });
 
 // ===== examenes_app.jsx =====
-
 // CAMPUS_F95_1_20260621_PAYLOAD_PUBLICO_MATCHING_SEGURO
 // CALGRUPO_F51_20260617_INDICE_MAESTRO_CAMPUS_APP
 // CALGRUPO_F50_20260617_CIERRE_TECNICO_EXAMENES_APP
@@ -5212,7 +5272,7 @@ function StudentLiveStatusCard({ title, badge='Examen no disponible', children, 
 const F111_EX04_FORBIDDEN_PUBLIC_KEYS = new Set([
   'correct','accepted','answer','answers','answerkey','answerkeys','key',
   'audioscript','transcript','solution','solutions','markscheme',
-  'privatekey','secret','gradingkey','teacherkey','correctanswer'
+  'privatekey','secret','gradingkey','teacherkey','correctanswer','u','htmlkey','incorrectindex','privatepositions','expectedwordindex'
 ]);
 function f111ExamPublicContractSafe(publicExam, activation) {
   if (!publicExam || typeof publicExam !== 'object' || Array.isArray(publicExam)) return false;
@@ -5221,6 +5281,8 @@ function f111ExamPublicContractSafe(publicExam, activation) {
   if (!id || !payloadId || payloadId !== id) return false;
   if (publicExam.id && publicExam.exam_id && String(publicExam.id).trim().toUpperCase() !== String(publicExam.exam_id).trim().toUpperCase()) return false;
   if (publicExam.payload_scope !== 'student_public_no_keys' || publicExam.public_payload_version !== 'V10H') return false;
+  const contentVersion=publicExam.item_schema_version||'', pinnedVersion=activation?.CONTENT_VERSION||'';
+  if((contentVersion||pinnedVersion)&&(contentVersion!=='F111_WRITTEN_V2'||pinnedVersion!==contentVersion))return false;
   if (!Array.isArray(publicExam.sections) || !publicExam.sections.length) return false;
   const visited = new WeakSet();
   const scan = value => {
@@ -5234,6 +5296,17 @@ function f111ExamPublicContractSafe(publicExam, activation) {
     });
   };
   return scan(publicExam);
+}
+
+// V2 re-read uses the student-authorized route, never examGetAttempt.
+async function f111WrittenV2RecoverStarted(post, activation, expectedAttemptId, ses){
+  if(!activation||activation.CONTENT_VERSION!=='F111_WRITTEN_V2'||!expectedAttemptId||!ses?.codigo)return null;
+  let panel;try{panel=await post('examGetStudentLivePanel',{activation_id:activation.ACTIVATION_ID,cod_grupo_hint:activation.COD_GRUPO,nivel_hint:activation.NIVEL,codigo_hint:ses.codigo,client_meta:{source:'f111_written_v2_resume_readback'}});}catch(_){return null;}
+  const a=panel?.activation,t=panel?.current_attempt;
+  if(!panel?.ok||panel.assigned!==true||!a||!t||!f111ExamPublicContractSafe(panel.public_exam,a)||a.ACTIVATION_ID!==activation.ACTIVATION_ID||a.CONTENT_VERSION!==activation.CONTENT_VERSION||a.EXAM_ID!==activation.EXAM_ID||a.COD_GRUPO!==activation.COD_GRUPO||a.NIVEL!==activation.NIVEL||a.PLAN!==activation.PLAN||t.ATTEMPT_ID!==expectedAttemptId||t.ACTIVATION_ID!==a.ACTIVATION_ID||t.CONTENT_VERSION!==a.CONTENT_VERSION||t.EXAM_ID!==a.EXAM_ID||t.COD_GRUPO!==a.COD_GRUPO||t.NIVEL!==a.NIVEL||String(t.CODIGO)!==String(ses.codigo)||String(t.STATUS).toUpperCase()!=='STARTED')return null;
+  let answers;try{answers=typeof t.ANSWERS_JSON==='string'?JSON.parse(t.ANSWERS_JSON):t.ANSWERS_JSON;}catch(_){return null;}
+  if(!answers||typeof answers!=='object'||Array.isArray(answers))return null;
+  return {attempt:t,answers};
 }
 
 function r57ReadExactRequest(search){
@@ -5361,9 +5434,17 @@ function StudentLiveExamApp() {
     const r = await examPostLive('examStartAttempt', { ...(exact?{reposicion_id:exact.id,cod_grupo:exact.group,nivel:exact.level}:{}), activation_id: activation && activation.ACTIVATION_ID, client_meta:{ source:'student_iframe_f43_start' }, user_agent: navigator.userAgent });
     if (r && r.ok) {
       if(exact&&!r57ExactResponseSafe(r,exact,ses.codigo,activation.ACTIVATION_ID))return {ok:false,mensaje:'No se pudo confirmar el inicio. Contactá a la Academia.'};
+      if(activation?.CONTENT_VERSION&&(!r.activation||r.activation.ACTIVATION_ID!==activation.ACTIVATION_ID||!f111ExamPublicContractSafe(r.public_exam,r.activation)||r.activation.CONTENT_VERSION!==activation.CONTENT_VERSION||r.activation.EXAM_ID!==activation.EXAM_ID||r.activation.COD_GRUPO!==activation.COD_GRUPO||r.activation.NIVEL!==activation.NIVEL||r.activation.PLAN!==activation.PLAN||typeof r.attempt_id!=='string'||!r.attempt_id))return {ok:false,mensaje:'The exam version could not be verified. Contact the Academy.'};
+      let recovered=null;
+      if(activation?.CONTENT_VERSION&&r.resumed){
+        const verified=await f111WrittenV2RecoverStarted(examPostLive,activation,r.attempt_id,ses);
+        if(!verified)return {ok:false,mensaje:'Saved answers could not be recovered. Refresh before continuing.'};
+        recovered=verified.attempt;
+        r.initialAnswers=verified.answers;
+      }
       setAttemptId(r.attempt_id || '');
       setPublicExam(prev=>r.public_exam?{...r.public_exam,...(prev?.original_listening&&prev.original_listening.exam_id===r.public_exam.exam_id?{videos:{},original_listening:prev.original_listening}:{})}:prev);
-      setCurrentAttempt({ ATTEMPT_ID:r.attempt_id, STATUS:'STARTED', STARTED_AT:r.started_at || r.server_now || '', ANSWERS_JSON:'{}' });
+      setCurrentAttempt(recovered||{ ATTEMPT_ID:r.attempt_id, CONTENT_VERSION:activation?.CONTENT_VERSION||'', ...(activation?.CONTENT_VERSION?{ACTIVATION_ID:activation.ACTIVATION_ID,EXAM_ID:activation.EXAM_ID,COD_GRUPO:activation.COD_GRUPO,NIVEL:activation.NIVEL}:{}), STATUS:'STARTED', STARTED_AT:r.started_at || r.server_now || '', ANSWERS_JSON:'{}' });
     }
     return r;
   };
@@ -5395,7 +5476,7 @@ function StudentLiveExamApp() {
     const msg = live && (live.mensaje || (live.availability && live.availability.mensaje));
     return <StudentLiveStatusCard title="No hay examen disponible" onRefresh={load}>{msg || 'El escrito aparecerá cuando tu docente lo habilite para tu grupo y nivel.'}</StudentLiveStatusCard>;
   }
-  if (!f111ExamPublicContractSafe(publicExam, activation)) {
+  if (!f111ExamPublicContractSafe(publicExam, activation) || (currentAttempt && (String(currentAttempt.CONTENT_VERSION||'')!==String(activation.CONTENT_VERSION||'')||(activation.CONTENT_VERSION&&(currentAttempt.ACTIVATION_ID!==activation.ACTIVATION_ID||currentAttempt.EXAM_ID!==activation.EXAM_ID||currentAttempt.COD_GRUPO!==activation.COD_GRUPO||currentAttempt.NIVEL!==activation.NIVEL))))) {
     return <StudentLiveStatusCard title="Contenido de examen no disponible" badge="Protección de examen" tone="red" onRefresh={load}>
       Contactá a la Academia.
     </StudentLiveStatusCard>;
