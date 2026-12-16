@@ -7,6 +7,7 @@ const INTERVAL=60000;
 const LEVEL_NAMES={B1:'Basic I',B2:'Basic II',I1:'Intermediate I',I2:'Intermediate II'};
 const levelName=x=>LEVEL_NAMES[x&&x.nivel]||'Basic I';
 let current=[],inFlight=false,lastToken='',lastAt=0,signature='',modal=null,studentCode='';
+let loading=false,loadError=false,requestId=0;
 const notifiedInPage=Object.create(null);
 function el(tag,text,className){const e=document.createElement(tag);if(text!==undefined)e.textContent=text;if(className)e.className;return e;}
 function make(tag,text,className){const x=document.createElement(tag);if(text!==undefined)x.textContent=text;if(className)x.className=className;return x;}
@@ -53,7 +54,7 @@ function openQuiz(item){
  modal.setAttribute('aria-label',levelName(item)+' progress check quiz');
  const pane=make('div',undefined,'f111-b1-extra-inner');
  const bar=make('div',undefined,'f111-b1-extra-bar');
- bar.append(make('strong','Quiz '+Number(item.quiz_id.slice(-2))+' · '+levelName(item)+' · Lesson '+item.leccion));
+ bar.append(make('strong','Quiz '+Number(item.quiz_id.slice(-2))+' · '+levelName(item)));
  const close=make('button','Close');close.type='button';
  const dismiss=()=>{modal?.remove();modal=null;document.removeEventListener('keydown',onKey);void check(true)};
  function onKey(ev){if(ev.key==='Escape'){ev.preventDefault();dismiss()}}
@@ -101,7 +102,7 @@ function maybeInvite(){
  const pane=make('section',undefined,'f111-b1-extra-invite-pane');
  pane.append(make('small','ACADEMIA NORTEAMERICANA · QUIZ OPEN'),
    make('h2',(item.state==='BORRADOR'?'Continue Quiz ':'Your teacher opened Quiz ')+Number(item.quiz_id.slice(-2))),
-   make('p',levelName(item)+' · Lesson '+item.leccion+' · Units '+LESSONS[item.leccion][1]+
+   make('p',levelName(item)+' · Units '+LESSONS[item.leccion][1]+
      ' · Practice quiz · does not count toward your grade.'));
  const actions=make('div',undefined,'f111-b1-extra-invite-actions');
  const later=make('button','LATER');
@@ -127,13 +128,22 @@ function invitationWasSeen(x){
 function render(){
  syncMenuBadge();
  const section=host();if(!section)return;
- const empty=current.length===0;
+ const empty=current.length===0&&!loading&&!loadError;
  if(section.hidden!==empty)section.hidden=empty;
- const next=JSON.stringify(current);
- if(signature===next&&(empty?!section.hasChildNodes():!!section.querySelector('.f111-b1-extra-list')))return;
+ const next=JSON.stringify([current,loading,loadError]);
+ if(signature===next&&(empty?!section.hasChildNodes():section.hasChildNodes()))return;
  signature=next;
  if(section.hasChildNodes())section.replaceChildren();
- if(!current.length)return;
+ if(loading)section.append(make('p','Loading quizzes…'));
+ if(loadError){
+  const status=make('p','Quizzes could not be loaded. Please try again.');
+  status.setAttribute('role','alert');section.append(status);
+ }
+ if(!current.length&&!loadError)return;
+ if(!current.length){
+  const retry=make('button','TRY AGAIN','f111-b1-extra-refresh');
+  retry.type='button';retry.onclick=()=>void check(true);section.append(retry);return;
+ }
  section.append(make('small','EVALUATIONS · PROGRESS CHECKS'));
  section.append(make('h3','Quizzes from your teacher'));
 
@@ -145,7 +155,7 @@ function render(){
  const firstPending=current.find(x=>['SIN_INICIAR','BORRADOR'].includes(x.state));
  for(const item of current){
   const card=make('div',undefined,'f111-b1-extra-card');
-  card.append(make('strong','Quiz '+Number(item.quiz_id.slice(-2))+' · '+levelName(item)+' · Lesson '+item.leccion));
+  card.append(make('strong','Quiz '+Number(item.quiz_id.slice(-2))+' · '+levelName(item)));
   card.append(make('p','Units '+LESSONS[item.leccion][1]+' · Practice quiz · does not count toward your grade'));
   const label=item.state==='BORRADOR'?'CONTINUE QUIZ':item.state==='SIN_INICIAR'?'START QUIZ':item.state==='DESCONOCIDO'?'CHECK QUIZ':null;
   if(label){if(firstPending&&item!==firstPending)card.append(make('small','Next in line'));const b=make('button',label);b.type='button';b.addEventListener('click',()=>openQuiz(item));card.append(b)}
@@ -156,13 +166,19 @@ function render(){
 }
 async function check(force){
  const t=token();
- if(!t){current=[];studentCode='';lastToken='';lastAt=0;signature='';render();return;}
+ if(t!==lastToken){
+  requestId++;inFlight=false;current=[];studentCode='';lastToken=t;
+  lastAt=0;loading=false;loadError=false;signature='';render();
+ }
+ if(!t)return;
  if(inFlight||quizInProgress())return;
  if(!force&&t===lastToken&&Date.now()-lastAt<INTERVAL){render();return;}
- if(lastToken&&lastToken!==t){current=[];studentCode='';signature='';}inFlight=true;lastToken=t;lastAt=Date.now();
+ const id=++requestId;
+ inFlight=true;lastAt=Date.now();loading=true;loadError=false;render();
  try{
   const list=await api('qzProgressStudentB1Active',{});
-  if(t!==token())return;
+  if(id!==requestId||t!==token())return;
+  loading=false;
   studentCode=/^[A-Za-z0-9-]{1,45}$/.test(String(list.codigo_estudiante||''))?
     String(list.codigo_estudiante):'';
   const dedup=new Map();
@@ -172,7 +188,7 @@ async function check(force){
    if(!dedup.has(key)&&dedup.size<14)dedup.set(key,{...x,state:'DESCONOCIDO'});
   }
   const items=Array.from(dedup.values()).sort((a,b)=>a.grupo.localeCompare(b.grupo)||a.leccion-b.leccion);
-  if(t!==token())return;
+  if(id!==requestId||t!==token())return;
   // Keep the authenticated list visible without fanning out unbounded requests.
   const previous=current;
   for(const x of items){
@@ -181,16 +197,17 @@ async function check(force){
   }
   current=items;render();
   for(const x of items){
-   if(t!==token()||quizInProgress())break;
+   if(id!==requestId||t!==token()||quizInProgress())break;
    if(['SIN_INICIAR','BORRADOR','ENTREGADO','REVISADO'].includes(x.estado_intento))continue;
    try{const r=await api('qzProgressMyAttempt',{cod_grupo:x.grupo,nivel:x.nivel,leccion:x.leccion});
+    if(id!==requestId||t!==token())break;
     if(r.quiz_id===x.quiz_id&&['SIN_INICIAR','BORRADOR','ENTREGADO','REVISADO'].includes(r.estado))x.state=r.estado;
    }catch(_){const old=current.find(y=>y.quiz_id===x.quiz_id&&y.grupo===x.grupo);x.state=old?.state||'DESCONOCIDO'}
   }
-  if(t!==token())return;
+  if(id!==requestId||t!==token())return;
   current=items;render();if(!quizInProgress())maybeInvite();
- }catch(_){if(t===token()){lastAt=Date.now();render()}}
- finally{inFlight=false}
+ }catch(_){if(id===requestId&&t===token()){loading=false;loadError=true;render()}}
+ finally{if(id===requestId)inFlight=false}
 }
 function install(){
  if(!document.getElementById('f111-b1-extra-style')){
@@ -227,7 +244,11 @@ function install(){
  if(root){let pending=false;new MutationObserver(()=>{
   if(pending)return;pending=true;queueMicrotask(()=>{pending=false;render()});
  }).observe(root,{childList:true,subtree:true})}
- window.addEventListener('an:session-changed',()=>void check(true));
+ window.addEventListener('an:session-changed',()=>{
+  if(modal)modal.querySelector('.f111-b1-extra-bar button')?.click();
+  document.querySelector('.f111-b1-extra-invite')?.remove();
+  void check(true);
+ });
  window.addEventListener('focus',()=>void check(false));
  document.addEventListener('visibilitychange',()=>{if(!document.hidden)void check(false)});
  // Avisos nuevos mientras el alumno mantiene abierto el Campus.
