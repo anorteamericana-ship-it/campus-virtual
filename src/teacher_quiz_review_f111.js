@@ -236,10 +236,15 @@ function openB1TeacherReview(lesson,group){
 
 // R10: one groups lookup per session, shared by PC02–08 (not seven Drive reads).
 // Reset on account switch; failed requests are retryable. No mutable server state.
-let b1GroupsCacheToken='',b1GroupsCache=null;
-function authorizedB1Groups(){
+let b1GroupsCacheToken='',b1GroupsCache=null,levelGroupsCache={};
+function authorizedB1Groups(level){
+ const lv=['B2','I1','I2'].includes(String(level||'').toUpperCase())?String(level).toUpperCase():'B1';
  const token=window.getSessionToken?String(window.getSessionToken()||''):'';
- if(token!==b1GroupsCacheToken){b1GroupsCacheToken=token;b1GroupsCache=null;}
+ if(token!==b1GroupsCacheToken){b1GroupsCacheToken=token;b1GroupsCache=null;levelGroupsCache={};}
+ if(lv!=='B1'){
+  if(!levelGroupsCache[lv])levelGroupsCache[lv]=postQuiz('qzProgressTeacherB1Groups',{nivel:lv}).catch(error=>{delete levelGroupsCache[lv];throw error;});
+  return levelGroupsCache[lv];
+ }
  if(!b1GroupsCache)b1GroupsCache=postQuiz('qzProgressTeacherB1Groups',{}).catch(error=>{
   b1GroupsCache=null;throw error;
  });
@@ -247,11 +252,12 @@ function authorizedB1Groups(){
 }
 // R9: the assigned teacher explicitly selects a B1 group; no automatic opening.
 // Only the backend decides if the lesson/date/role permits activation.
-function buildB1TeacherOpenControls(lesson,preferredGroup){
+function buildB1TeacherOpenControls(lesson,preferredGroup,level){
+ const lv=['B2','I1','I2'].includes(String(level||'').toUpperCase())?String(level).toUpperCase():'B1';
  const wrap=make('div',null,'f111-tqr-r9-controls');
  const select=make('select',null,'f111-tqr-r9-group');
  // EXUI-05A: el grupo se fija en el selector único de Mis exámenes.
- select.setAttribute('aria-label','Grupo B1 autorizado');
+ select.setAttribute('aria-label','Grupo '+lv+' autorizado');
  select.hidden=true;
  const status=make('small','Consultando grupos docentes…','f111-tqr-feedback');
  status.setAttribute('role','status');
@@ -268,7 +274,7 @@ function buildB1TeacherOpenControls(lesson,preferredGroup){
  for(const b of [previewBtn,toggle,reviewBtn,resendBtn,studentsBtn]){b.type='button';b.disabled=true;}
  wrap.append(make('strong','Grupo seleccionado: '+String(preferredGroup||'sin grupo')),select,previewBtn,toggle,resendBtn,reviewBtn,studentsBtn,status,rosterBox);
  let info=null,busy=false;
- const context=()=>({cod_grupo:select.value,nivel:'B1',leccion:lesson});
+ const context=()=>({cod_grupo:select.value,nivel:lv,leccion:lesson});
  async function refreshRoster(){
   rosterBox.replaceChildren(make('small','Consultando estudiantes y entregas reales…'));
   if(!select.value)return;
@@ -350,14 +356,14 @@ function buildB1TeacherOpenControls(lesson,preferredGroup){
   finally{busy=false;select.disabled=false;void refresh()}
  });
  select.addEventListener('change',()=>{previewBtn.disabled=!select.value;reviewBtn.disabled=!select.value;void refresh();});
- previewBtn.addEventListener('click',()=>{if(select.value)previewB1Protected(lesson,select.value);});
- reviewBtn.addEventListener('click',()=>{if(select.value){if(Number(lesson)===4)openReviewWorkspace(select.value);else openB1TeacherReview(lesson,select.value);}});
+ previewBtn.addEventListener('click',()=>{if(!select.value)return;if(lv==='B1')previewB1Protected(lesson,select.value);else void openTeacherQuizModelF111(lesson,select.value,lv);});
+ reviewBtn.addEventListener('click',()=>{if(!select.value)return;if(lv!=='B1'){openR8TeacherReview(lesson,select.value,lv);return;}if(Number(lesson)===4)openReviewWorkspace(select.value);else openB1TeacherReview(lesson,select.value);});
  toggle.addEventListener('click',async()=>{
   if(busy||!info||!select.value)return;
   if(info.estado==='ABIERTO'&&info.puede_cerrar===false)return;
   const next=info.estado==='ABIERTO'?'CERRADO':'ABIERTO';
   if(next==='ABIERTO'&&info.puede_abrir!==true)return;
-  if(next==='ABIERTO'&&Number(lesson)===4){
+  if(next==='ABIERTO'&&Number(lesson)===4&&lv==='B1'){
    busy=true;try{await confirmGroupQuizInvitation(select.value,toggle,status,()=>{});}
    finally{busy=false;void refresh();}return;
   }
@@ -379,18 +385,18 @@ function buildB1TeacherOpenControls(lesson,preferredGroup){
   status.textContent='Seleccioná primero un grupo en Mis exámenes.';
   return wrap;
  }
- authorizedB1Groups().then(data=>{
+ authorizedB1Groups(lv).then(data=>{
   if(!wrap.isConnected)return;
   const groups=(Array.isArray(data.grupos)?data.grupos:[])
-   .filter(x=>x.nivel==='B1'&&typeof x.cod_grupo==='string');
-  const empty=make('option','Seleccioná tu grupo B1');empty.value='';select.append(empty);
+   .filter(x=>x.nivel===lv&&typeof x.cod_grupo==='string');
+  const empty=make('option','Seleccioná tu grupo '+lv);empty.value='';select.append(empty);
   for(const group of groups){const option=make('option',group.cod_grupo);option.value=group.cod_grupo;select.append(option);}
   const pinned=String(preferredGroup||'').trim().toUpperCase();
   if(pinned&&groups.some(x=>String(x.cod_grupo).trim().toUpperCase()===pinned)){
    select.value=groups.find(x=>String(x.cod_grupo).trim().toUpperCase()===pinned).cod_grupo;
    void refresh();
   }else{toggle.textContent='NO AUTORIZADO';status.textContent=groups.length?
-    'El grupo seleccionado no está autorizado para este docente.':'No hay grupos B1 asignados.';}
+    'El grupo seleccionado no está autorizado para este docente.':'No hay grupos '+lv+' asignados.';}
  }).catch(e=>{toggle.textContent='NO DISPONIBLE';status.textContent='Grupos no disponibles: '+String(e.message||e);});
  return wrap;
 }
@@ -419,7 +425,8 @@ async function readB1TeacherAvailabilityForToday(lesson,group){
 window.F111_QZ_readTeacherAvailability=readB1TeacherAvailabilityForToday;
 // El mismo control de PC02–08 que usa el panel histórico puede abrirse
 // directamente desde la tarjeta del grupo. Sin nuevas rutas ni permisos.
-function openB1ProgressFromExamCard(lesson,group){
+function openB1ProgressFromExamCard(lesson,group,level){
+ const lv=['B2','I1','I2'].includes(String(level||'').toUpperCase())?String(level).toUpperCase():'B1';
  const number=LESSONS.findIndex(x=>x[0]===Number(lesson))+1;
  if(number<1||number>8||!String(group||'').trim())return false;
  if(document.querySelector('[data-f111-b1-focus-control]'))return true;
@@ -432,7 +439,7 @@ function openB1ProgressFromExamCard(lesson,group){
  card.style.cssText='height:auto;max-height:90vh;width:min(630px,100%);overflow:auto';
  const header=make('header',null,'f111-tqr-workspace-header');
  const intro=make('div');
- intro.append(make('small','BÁSICO I · LECCIÓN '+lesson),
+ intro.append(make('small',({B1:'BÁSICO I',B2:'BÁSICO II',I1:'INTERMEDIO I',I2:'INTERMEDIO II'})[lv]+' · LECCIÓN '+lesson),
    make('h2','Quiz '+number+' · grupo '+String(group)),
    make('p','Material protegido, estado de apertura y revisión. El servidor valida cada operación.'));
  const close=make('button','CERRAR','f111-tqr-close');close.type='button';
@@ -440,7 +447,7 @@ function openB1ProgressFromExamCard(lesson,group){
  const body=make('div',null,'f111-teacher-exam-card');
  body.style.cssText='margin:17px;display:grid;gap:12px';
  body.append(make('p','La apertura del Quiz exige autorización docente para el grupo y la lección. No altera notas oficiales.'),
-   buildB1TeacherOpenControls(Number(lesson),String(group)));
+   buildB1TeacherOpenControls(Number(lesson),String(group),lv));
  card.append(header,body);overlay.append(card);document.body.append(overlay);
  function dismiss(){overlay.remove();document.removeEventListener('keydown',onKey);}
  function onKey(e){if(e.key==='Escape'){e.preventDefault();dismiss();}}

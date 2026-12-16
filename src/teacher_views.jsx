@@ -2603,11 +2603,11 @@ function TeacherExamsWorkspaceF111({onNavigate,onWrittenFocus,activeSession,acti
                 {((['B2','I1','I2'].includes(nivel)&&[4,8,13,16,21,24,28,30].includes(lesson))||(nivel==='B1'&&[4,8,13,16,21,24,28,30].includes(lesson)))&&<button className="btn btn-ghost" type="button" disabled={!panelReady||loading}
                   onClick={()=>{const launch=window.F111_QZ_openR8Review;if(typeof launch!=='function'||launch(lesson,groupCode,nivel)!==true)window.alert(tr('La revisión versionada no está disponible.','Versioned review is not available.'));}}
                   style={{fontSize:11,borderColor:pal.dark,color:pal.dark,fontWeight:850,marginBottom:8}}>{tr('Revisar entregas versionadas','Review versioned submissions')}</button>}
-                {nivel==='B1'
+                {['B1','B2','I1','I2'].includes(nivel)
                    ?<button className="btn btn-ghost" type="button"
                      onClick={()=>{const launch=window.F111_QZ_openTeacherControls;
                        if(typeof launch==='function'){
-                         if(launch(lesson,groupCode)!==false)return;
+                         if(launch(lesson,groupCode,nivel)!==false)return;
                          window.alert(tr('No se pudo abrir el control: grupo o Quiz no reconocido.',
                            'Could not open controls: group or quiz not recognized.'));
                        }else window.alert(tr('El control protegido de Quiz no está cargado. Volvé a intentar.',
