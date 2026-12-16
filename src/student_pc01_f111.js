@@ -10,30 +10,30 @@ async function api(fn,body){
  const token=window.getSessionToken?window.getSessionToken():'';
  // Solo F111 PC01 usa el motor B1 aislado; las demás evaluaciones quedan en @462.
  const url=String(window.F111_QZ_API_URL||window.APPS_SCRIPT_URL||'');
- if(!token||!url)throw Error('Sin sesión');
+ if(!token||!url)throw Error('Sign in to the Campus.');
  const res=await fetch(url+'?fn='+encodeURIComponent(fn),{
   method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},
   body:JSON.stringify(Object.assign({fn,token},body||{}))
  });
  const result=await res.json();
- if(!res.ok||!result||result.ok!==true)throw Error('Sin autorización');
+ if(!res.ok||!result||result.ok!==true)throw Error('Not authorized');
  return result;
 }
 function openQuiz(){
  if(!active||attemptState==='ENTREGADO'||attemptState==='REVISADO'||attemptState==='DESCONOCIDO')return;
  document.querySelectorAll('.f111-pc01-invite').forEach(x=>x.remove());
  const modal=e('div','f111-pc01-modal');modal.setAttribute('role','dialog');
- modal.setAttribute('aria-modal','true');modal.setAttribute('aria-label','Quiz 1 Básico I');
+ modal.setAttribute('aria-modal','true');modal.setAttribute('aria-label','Quiz 1 · Basic I');
  const shell=e('div','f111-pc01-modal-inner');
  const bar=e('div','f111-pc01-modal-bar');
- bar.append(e('strong','','Quiz 1 · Básico I · Lección 4'));
- const close=e('button','','Cerrar');close.type='button';close.onclick=()=>modal.remove();
+ bar.append(e('strong','','Quiz 1 · Basic I · Lesson 4'));
+ const close=e('button','','Close');close.type='button';close.onclick=()=>modal.remove();
  bar.append(close);shell.append(bar);
  const url=new URL('modulos/qz_b1_pc01_digital.html',new URL('./',location.href));
  url.searchParams.set('live','1');
- url.searchParams.set('v','F111QZHOTFIX20261203');
+ url.searchParams.set('v','CORE536QZ32_20261216');
  url.searchParams.set('grupo',TARGET);
- const frame=e('iframe');frame.src=url.href;frame.title='Progress Check 01: respuesta y entrega';
+ const frame=e('iframe');frame.src=url.href;frame.title='Quiz 1 · Basic I';
  frame.setAttribute('referrerpolicy','same-origin');
  shell.append(frame);modal.append(shell);document.body.append(modal);
 }
@@ -54,11 +54,11 @@ function attach(){
  box.hidden=!active;
  box.dataset.f111StudentPc01='true';
  box.setAttribute('aria-label','Quizzes y Progress Check disponibles');
- box.append(e('small','','EVALUACIONES · PROGRESS CHECK'));
- box.append(e('strong','','Quiz 1 · Básico I'));
- const status=e('p','f111-pc01-attempt-status','Lección 4 · Unidades 1–2 · 25 preguntas');
+ box.append(e('small','','EVALUATIONS · PROGRESS CHECK'));
+ box.append(e('strong','','Quiz 1 · Basic I'));
+ const status=e('p','f111-pc01-attempt-status','Lesson 4 · Units 1–2 · Practice quiz · does not count toward your grade');
  box.append(status);
- const btn=e('button','','INICIAR QUIZ 1');
+ const btn=e('button','','START QUIZ 1');
  btn.type='button';btn.addEventListener('click',openQuiz);box.append(btn);
  const slot=screen.querySelector('[role="tablist"],[role="tabpanel"]');
  if(slot)screen.insertBefore(box,slot);else screen.append(box);
@@ -71,15 +71,15 @@ function syncCard(){
   if(!btn||!status)return;
   if(attemptState==='ENTREGADO'||attemptState==='REVISADO'){
    setHiddenIfChanged(btn,true);
-   setTextIfChanged(status,attemptState==='REVISADO'?'Prueba entregada y revisada. Consultá el resultado y el comentario en Resumen Académico.':'Prueba entregada. Pendiente de revisión docente; no hace falta enviarla otra vez.');
+   setTextIfChanged(status,attemptState==='REVISADO'?'Submitted and reviewed. See your result and your teacher’s comment in Academic Summary.':'Submitted. Waiting for your teacher’s review; you do not need to send it again.');
   }else if(attemptState==='BORRADOR'){
-   setHiddenIfChanged(btn,false);setTextIfChanged(btn,'CONTINUAR QUIZ 1');
-   setTextIfChanged(status,'Tenés un avance guardado. Podés continuar mientras el docente mantenga el quiz abierto.');
+   setHiddenIfChanged(btn,false);setTextIfChanged(btn,'CONTINUE QUIZ 1');
+   setTextIfChanged(status,'Your progress is saved. You can continue while your teacher keeps the quiz open.');
   }else if(attemptState==='SIN_INICIAR'){
-   setHiddenIfChanged(btn,false);setTextIfChanged(btn,'INICIAR QUIZ 1');
-   setTextIfChanged(status,'Lección 4 · Unidades 1–2 · 25 preguntas · Disponible');
+   setHiddenIfChanged(btn,false);setTextIfChanged(btn,'START QUIZ 1');
+   setTextIfChanged(status,'Lesson 4 · Units 1–2 · Practice quiz · does not count toward your grade · Open');
   }else{
-   setHiddenIfChanged(btn,true);setTextIfChanged(status,'Verificando tu entrega con el servidor…');
+   setHiddenIfChanged(btn,true);setTextIfChanged(status,'Checking your quiz…');
   }
  });
 }
@@ -94,15 +94,15 @@ function showInvite(token){
  overlay.setAttribute('aria-modal','true');
  overlay.setAttribute('aria-labelledby','f111-pc01-invite-title');
  const content=e('div','f111-pc01-invite-inner');
- content.append(e('small','','ACADEMIA NORTEAMERICANA · NUEVA EVALUACIÓN'));
- const heading=e('h2','','¡Tu profesor habilitó el Quiz 1!');
+ content.append(e('small','','ACADEMIA NORTEAMERICANA · NEW QUIZ'));
+ const heading=e('h2','','Your teacher opened Quiz 1');
  heading.id='f111-pc01-invite-title';content.append(heading);
- content.append(e('p','','Progress Check · Básico I · Lección 4 · Unidades 1–2.'));
- content.append(e('p','','Podés iniciarlo ahora o encontrarlo después en Evaluaciones, junto con las evaluaciones orales y escritas, mientras siga disponible.'));
+ content.append(e('p','','Basic I · Lesson 4 · Units 1–2 · Practice quiz · does not count toward your grade.'));
+ content.append(e('p','','You can start it now or find it later in Evaluations while it stays open.'));
  const actions=e('div','f111-pc01-invite-actions');
- const later=e('button','','VER MÁS TARDE');later.type='button';later.className='f111-pc01-later';
+ const later=e('button','','LATER');later.type='button';later.className='f111-pc01-later';
  later.onclick=()=>overlay.remove();
- const start=e('button','','INICIAR QUIZ 1');start.type='button';start.className='f111-pc01-start';
+ const start=e('button','','START QUIZ 1');start.type='button';start.className='f111-pc01-start';
  start.onclick=()=>{overlay.remove();openQuiz()};
  actions.append(later,start);content.append(actions);overlay.append(content);
  overlay.addEventListener('click',event=>{if(event.target===overlay)overlay.remove()});

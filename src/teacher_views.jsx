@@ -2600,6 +2600,9 @@ function TeacherExamsWorkspaceF111({onNavigate,onWrittenFocus,activeSession,acti
                    style={{fontSize:11,color:'#8B1F1F',margin:'4px 0 9px'}}>
                    {pcModelStatus.message}
                  </div>}
+                {((['B2','I1','I2'].includes(nivel)&&[4,8,13,16,21,24,28,30].includes(lesson))||(nivel==='B1'&&[4,8,13,16,21,24,28,30].includes(lesson)))&&<button className="btn btn-ghost" type="button" disabled={!panelReady||loading}
+                  onClick={()=>{const launch=window.F111_QZ_openR8Review;if(typeof launch!=='function'||launch(lesson,groupCode,nivel)!==true)window.alert(tr('La revisión versionada no está disponible.','Versioned review is not available.'));}}
+                  style={{fontSize:11,borderColor:pal.dark,color:pal.dark,fontWeight:850,marginBottom:8}}>{tr('Revisar entregas versionadas','Review versioned submissions')}</button>}
                 {nivel==='B1'
                    ?<button className="btn btn-ghost" type="button"
                      onClick={()=>{const launch=window.F111_QZ_openTeacherControls;

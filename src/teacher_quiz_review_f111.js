@@ -49,7 +49,7 @@ function previewB1Protected(lesson,authorizedGroup){
     digital?'modulos/qz_b1_pc04_pc08_digital.html':'modulos/quiz_progress.html',
    new URL('./',location.href));
  url.searchParams.set('teacher_preview','1');
- if(digital)url.searchParams.set('v','F111QZBOOT20261203');
+ if(digital)url.searchParams.set('v','CORE536QZ30_20261216');
  url.searchParams.set('grupo',authorizedGroup);
  url.searchParams.set('nivel','B1');
  url.searchParams.set('leccion',String(lesson));
@@ -136,6 +136,7 @@ function openB1TeacherReview(lesson,group){
    const answers=make('div',null,'f111-tqr-answers');
    let obj={};try{obj=JSON.parse(String(row.RESPUESTAS_JSON||'{}'))||{}}catch(_){}
    if(!obj||typeof obj!=='object'||Array.isArray(obj))obj={};
+   if(['__f111_schema','__f111_quiz','__f111_review_envelope'].some(k=>Object.prototype.hasOwnProperty.call(obj,k))){detail.append(make('p','Entrega versionada: abra el panel de revisi\u00f3n versionada. El panel anterior no puede calificarla.','f111-tqr-info'));return;}
    const items=Object.keys(obj).sort((a,b)=>a.localeCompare(b,undefined,{numeric:true}));
    if(number>=2&&number<=8){
      const frame=make('iframe');
@@ -144,7 +145,7 @@ function openB1TeacherReview(lesson,group){
      const url=new URL(number<=3?'modulos/qz_b1_pc02_pc03_digital.html':
        'modulos/qz_b1_pc04_pc08_digital.html',new URL('./',location.href));
      url.searchParams.set('review','1');url.searchParams.set('grupo',group);
-     url.searchParams.set('leccion',String(lesson));url.searchParams.set('v','F111QZBOOT20261203');
+     url.searchParams.set('leccion',String(lesson));url.searchParams.set('v','CORE536QZ30_20261216');
      frame.src=url.href;
      frame.onload=()=>frame.contentWindow?.postMessage({
        type:'F111_PC23_TEACHER_REVIEW',leccion:lesson,grupo,respuestas:obj
@@ -462,16 +463,127 @@ async function openTeacherQuizModelF111(lesson,group,level){
    if(Number(lesson)!==4)return previewB1Protected(Number(lesson),g)===true;
    const meta=await postQuiz('qzProgressGet',{cod_grupo:g,nivel:lv,leccion:4});
    if(meta?.ok!==true||meta.quiz_id!=='IC5_B1_WQ01'||String(meta.nivel)!=='B1'||Number(meta.leccion)!==4||meta.vista_previa!==true||Number(meta.peso_oficial)!==0)return false;
-   f111TeacherExamModal('Quiz 1 · B1',f111ExamPageUrl('modulos/qz_b1_pc01_digital.html',{preview:1,teacher_preview:1,grupo:g,nivel:lv,leccion:4,v:'F111QZRESTORE20261208'}));
+   f111TeacherExamModal('Quiz 1 · B1',f111ExamPageUrl('modulos/qz_b1_pc01_digital.html',{preview:1,teacher_preview:1,grupo:g,nivel:lv,leccion:4,v:'CORE536QZ30_20261216'}));
    return true;
  }
  const bank=await postQuiz('qzProgressQuestionBank',{cod_grupo:g,nivel:lv,leccion:Number(lesson)});
  if(bank?.ok!==true||bank.solo_docente!==true||bank.quiz_id!=='IC5_'+lv+'_WQ'+String(i+1).padStart(2,'0')||
     String(bank.grupo)!==g||String(bank.nivel)!==lv||Number(bank.leccion)!==Number(lesson)||Number(bank.peso_oficial)!==0||!Array.isArray(bank.banco?.sections))return false;
- f111TeacherExamModal('Quiz '+(i+1)+' · '+lv,f111ExamPageUrl('modulos/qz_levels_digital.html',{teacher_preview:1,grupo:g,nivel:lv,leccion:Number(lesson),v:'F111QZRESTORE20261208'}));
+ f111TeacherExamModal('Quiz '+(i+1)+' · '+lv,f111ExamPageUrl('modulos/qz_levels_digital.html',{teacher_preview:1,grupo:g,nivel:lv,leccion:Number(lesson),v:'CORE536QZ30_20261216'}));
  return true;
 }
 window.F111_QZ_openTeacherModel=openTeacherQuizModelF111;
+
+// R8 local candidate: teacher-only packet, version-bound marks, no student activation.
+function r8QuizVersion(level,lesson){
+ return ({"B2:4":"B2_V3_SLOTS_1","B2:8":"B2_V3_SLOTS_1","B2:13":"B2_V3_SLOTS_1","B2:16":"B2_V3_SLOTS_1","B2:21":"B2_V3_SLOTS_1","B2:24":"B2_V3_SLOTS_1","B2:28":"B2_V3_SLOTS_1","B2:30":"B2_V3_SLOTS_1","I1:4":"I1_V3_SLOTS_1","I1:8":"I1_V3_SLOTS_1_R6","I1:13":"I1_V3_SLOTS_1","I1:16":"I1_V3_SLOTS_1_R6","I1:21":"I1_V3_SLOTS_1","I1:24":"I1_V3_SLOTS_1","I1:28":"I1_V3_SLOTS_1","I1:30":"I1_V3_SLOTS_1","I2:4":"I2_V3_SLOTS_1_R6","I2:8":"I2_V3_SLOTS_1","I2:13":"I2_V3_SLOTS_1","I2:16":"I2_V3_SLOTS_1_R6","I2:21":"I2_V3_SLOTS_1","I2:24":"I2_V3_SLOTS_1","I2:28":"I2_V3_SLOTS_1","I2:30":"I2_V3_SLOTS_1","B1:8":"B1_V3_SLOTS_1","B1:13":"PC03_V3_POSITION","B1:16":"B1_V3_SLOTS_1","B1:21":"B1_V3_SLOTS_1","B1:28":"B1_V3_SLOTS_1","B1:30":"B1_V3_SLOTS_1","B1:4":"B1_V3_SLOTS_1","B1:24":"B1_V3_SLOTS_1"})[level+':'+lesson]||'';
+}
+function r8VerifiedList(data,ctx,id,version){
+ if(data?.ok!==true||data.quiz_id!==id||data.grupo!==ctx.cod_grupo||data.nivel!==ctx.nivel||Number(data.leccion)!==ctx.leccion||data.peso_oficial!==0||![25,26].includes(data.puntos_total)||data.padron_verificado!==true||data.revision_r8_version!=='QZ_R8_1'||!Array.isArray(data.intentos)||!Array.isArray(data.revision_r8)||!Array.isArray(data.estudiantes))throw Error('Paquete de revision no verificado.');
+ const seen=new Set();
+ return data.revision_r8.map(packet=>{
+  const code=packet.cod_estudiante,rows=data.intentos.filter(r=>String(r.COD_ESTUDIANTE)===code),roster=data.estudiantes.filter(r=>String(r.codigo)===code);
+  if(typeof code!=='string'||!code||seen.has(code)||rows.length!==1||roster.length!==1||packet.quiz_schema_version!==version||packet.estado!==rows[0].ESTADO||!['ENTREGADO','REVISADO'].includes(packet.estado)||packet.puntos_total!==data.puntos_total||packet.peso_oficial!==0||!Array.isArray(packet.secciones)||typeof rows[0].RESPUESTAS_JSON!=='string')throw Error('Entrega o version no verificada.');
+  seen.add(code);const row=rows[0],fields=new Set(),sections=new Set();let total=0;
+  if(row.QUIZ_ID!==id||String(row.COD_GRUPO).toUpperCase()!==ctx.cod_grupo||row.NIVEL!==ctx.nivel||Number(row.LECCION)!==ctx.leccion)throw Error('Ambito de entrega no verificado.');
+  for(const s of packet.secciones){
+   if(typeof s.id!=='string'||sections.has(s.id)||!Number.isInteger(s.puntos)||s.puntos<=0||!Array.isArray(s.items)||!s.items.length)throw Error('Seccion no verificada.');sections.add(s.id);total+=s.puntos;
+   for(const item of s.items){if(typeof item.campo!=='string'||fields.has(item.campo)||item.seccion!==s.id||item.quiz_schema_version!==version||typeof item.respuesta!=='string'||typeof item.enunciado!=='string'||item.requiere_revision_docente!==true)throw Error('Campo no verificado.');fields.add(item.campo);}
+  }
+  if(total!==packet.puntos_total||!fields.size||((packet.estado==='REVISADO')!==!!packet.revision))throw Error('Denominador no verificado.');
+  return {packet,row,displayName:typeof roster[0].nombre==='string'&&roster[0].nombre.trim()?roster[0].nombre.trim():code,eligible:roster[0].elegible===true&&roster[0].estado==='ENTREGADO',fields,sections};
+ });
+}
+function r8ReviewPayload(entry,marks,points,confirmed,comment){
+ if(entry.packet.estado!=='ENTREGADO'||entry.packet.puede_cerrar!==true||!entry.eligible||confirmed!==true||typeof comment!=='string'||comment.trim().length<5||comment.trim().length>1500||/^[=+@-]/.test(comment.trim()))return null;
+ if(Object.keys(marks).length!==entry.fields.size||[...entry.fields].some(k=>marks[k]!==true)||Object.keys(points).length!==entry.sections.size)return null;
+ let cents=0;
+ for(const s of entry.packet.secciones){const v=points[s.id];if(typeof v!=='number'||!Number.isFinite(v)||v<0||v>s.puntos||Math.abs(v*100-Math.round(v*100))>1e-7)return null;cents+=Math.round(v*100);}
+ return {panel_qz32:true,qz_r8_review:true,cod_estudiante:entry.packet.cod_estudiante,quiz_schema_version:entry.packet.quiz_schema_version,respuestas_esperadas:entry.row.RESPUESTAS_JSON,campos_revisados:{...marks},puntos_seccion:{...points},puntos_total:entry.packet.puntos_total,puntos_brutos:cents/100,nota:Math.round(cents*100/entry.packet.puntos_total)/100,revision_clave_confirmada:true,comentario:comment.trim()};
+}
+function r8AnswerText(item){
+ if(!item.respuesta)return 'Sin responder';
+ if(!Array.isArray(item.opciones)||!item.opciones.length)return item.respuesta;
+ if(typeof item.opciones[0]==='object'){const hit=item.opciones.find(o=>o.value===item.respuesta);if(!hit)throw Error('Letra no verificada.');return hit.label;}
+ const values=item.respuesta.split(',');
+ if(values.some(v=>!/^[1-9][0-9]*$/.test(v)||Number(v)>item.opciones.length))throw Error('Posicion no verificada.');
+ return values.map(v=>item.opciones[Number(v)-1]).join(' | ');
+}
+
+function r8PrivatePdfBytes(r,id,material){
+ if(!['clave','guion'].includes(material)||r?.ok!==true||r.quiz_id!==id||r.material!==material||r.solo_docente!==true||r.mime!=='application/pdf'||typeof r.pdf_base64!=='string'||r.pdf_base64.length>4*Math.ceil(5*1024*1024/3))throw Error('Material privado no identificado.');
+ const raw=atob(r.pdf_base64);if(!raw.startsWith('%PDF-')||raw.length>5*1024*1024)throw Error('PDF privado no valido.');
+ return Uint8Array.from(raw,c=>c.charCodeAt(0));
+}
+
+function openR8TeacherReview(lesson,group,level){
+ const l=Number(lesson),lv=String(level||'').toUpperCase(),g=String(group||'').trim().toUpperCase(),version=r8QuizVersion(lv,l),pc=LESSONS.findIndex(x=>x[0]===l)+1;
+ if(!version||!g||pc<1||!window.getSessionToken?.())return false;
+ if(document.querySelector('[data-f111-qz-r8]'))return true;
+ installStyle();const previous=document.activeElement,ctx={cod_grupo:g,nivel:lv,leccion:l},id='IC5_'+lv+'_WQ'+String(pc).padStart(2,'0'),opts={panel_qz32:true,qz_r8_review:true};
+ const backdrop=make('div',null,'f111-tqr-workspace-backdrop');backdrop.dataset.f111QzR8='1';backdrop.setAttribute('role','dialog');backdrop.setAttribute('aria-modal','true');
+ const shell=make('section',null,'f111-tqr-workspace'),header=make('header',null,'f111-tqr-workspace-header'),intro=make('div');
+ intro.append(make('small','PROGRESS CHECK | REVISI\u00d3N VERSIONADA'),make('h2',lv+' | Quiz '+pc+' | '+g),make('p','Diagn\u00f3stico por secciones. Peso oficial: 0%.'));
+ const close=make('button','Cerrar','f111-tqr-close');close.type='button';header.append(intro,close);
+ const cols=make('div',null,'f111-tqr-workspace-columns'),side=make('aside',null,'f111-tqr-students'),detail=make('section',null,'f111-tqr-detail'),status=make('p','Consultando entregas protegidas...');status.setAttribute('role','status');
+ side.append(make('h3','Entregas versionadas'),status);cols.append(side,detail);shell.append(header,cols);backdrop.append(shell);document.body.append(backdrop);
+ let busy=false,uncertain=false,entries=[],chosen=null,docUrl=null;
+ const dismiss=()=>{if(busy)return;if(docUrl)URL.revokeObjectURL(docUrl);backdrop.remove();document.removeEventListener('keydown',key);if(previous?.isConnected)previous.focus();};
+ const key=e=>{if(e.key==='Escape')dismiss();};close.onclick=dismiss;document.addEventListener('keydown',key);
+ const list=make('div',null,'f111-tqr-student-list');side.append(list);
+ async function read(){return r8VerifiedList(await postQuiz('qzProgressTeacherList',{...ctx,...opts}),ctx,id,version);}
+ function renderList(){list.replaceChildren();for(const entry of entries){const b=make('button',entry.displayName+' | '+entry.packet.estado,'f111-tqr-student-choice');b.type='button';b.disabled=busy||uncertain;b.onclick=()=>select(entry);list.append(b);}}
+ function select(entry){
+  chosen=entry;if(docUrl){URL.revokeObjectURL(docUrl);docUrl=null;}detail.replaceChildren();const packet=entry.packet,readonly=packet.estado==='REVISADO'||!entry.eligible||packet.puede_cerrar!==true||uncertain;
+  const marks=Object.create(null),points=Object.create(null);const controls=[];
+  detail.append(make('h3',entry.displayName),make('small','C\u00f3digo: '+packet.cod_estudiante),make('p',version+' | '+(readonly?'Solo lectura':'Revisi\u00f3n por respuesta y puntos por secci\u00f3n')));
+  const materials=make('div');materials.style.cssText='display:flex;gap:8px;flex-wrap:wrap;margin:10px 0';const viewer=make('div'),materialStatus=make('p','Material protegido bajo sesi\u00f3n docente.');
+  for(const material of ['clave','guion']){const btn=make('button',material==='clave'?'Ver clave original privada':'Ver guion original','f111-tqr-open');btn.type='button';btn.onclick=async()=>{const session=window.getSessionToken?.();if(!session)return;btn.disabled=true;materialStatus.textContent='Consultando material protegido...';try{
+   const r=await postQuiz('qzProgressTeacherMaterials',{...ctx,material});if(chosen!==entry||!backdrop.isConnected||window.getSessionToken?.()!==session)return;
+   const bytes=r8PrivatePdfBytes(r,id,material);if(docUrl)URL.revokeObjectURL(docUrl);docUrl=URL.createObjectURL(new Blob([bytes],{type:'application/pdf'}));
+   const frame=make('iframe');frame.title='Material original privado';frame.src=docUrl;frame.style.cssText='width:100%;height:420px;border:1px solid #dce4ee';viewer.replaceChildren(frame);materialStatus.textContent='Original consultado. Aplic\u00e1 el enunciado corregido y los criterios aprobados de esta versi\u00f3n.';
+  }catch(_){if(chosen===entry)materialStatus.textContent='Material no confirmado. No se mostr\u00f3 ning\u00fan documento.';}finally{btn.disabled=false;}};materials.append(btn);}
+  detail.append(materials,materialStatus,viewer);
+  const comment=make('textarea');comment.maxLength=1500;comment.rows=4;comment.value=String(entry.row.COMENTARIO_DOCENTE||'');comment.disabled=readonly;comment.style.cssText='width:100%;padding:10px;box-sizing:border-box';
+  const confirmBox=make('input');confirmBox.type='checkbox';confirmBox.disabled=readonly;confirmBox.checked=!!packet.revision;
+  const confirmLabel=make('label');confirmLabel.append(confirmBox,document.createTextNode(' Confirme los criterios y el material original autorizado.'));
+  const score=make('p','Puntos pendientes');score.setAttribute('role','status');score.style.cssText='margin:0;font-size:12px;font-weight:800;line-height:1.35';const progress=make('div');progress.dataset.f111QzR9Progress='1';progress.style.cssText='position:sticky;top:0;z-index:2;background:#fff;border:1px solid #dce4ee;border-left:4px solid #d5a525;border-radius:9px;padding:10px;margin:8px 0;box-shadow:0 3px 8px #18385412';progress.append(score);detail.insertBefore(progress,detail.firstChild);
+  const save=make('button','Confirmar revisi\u00f3n diagn\u00f3stica','f111-tqr-close');save.type='button';
+  function update(){const payload=r8ReviewPayload(entry,marks,points,confirmBox.checked,comment.value);save.disabled=readonly||busy||uncertain||!payload;const sum=Object.values(points).reduce((a,b)=>a+b,0);score.textContent=Object.keys(marks).length+'/'+entry.fields.size+' respuestas revisadas | '+Object.keys(points).length+'/'+entry.sections.size+' secciones | '+sum.toFixed(2)+' / '+packet.puntos_total+' puntos'+(Object.keys(points).length===packet.secciones.length?' | '+(sum*100/packet.puntos_total).toFixed(2)+'% diagn\u00f3stico':' (parcial)');return payload;}
+  for(const sec of packet.secciones){
+   const box=make('section');box.style.cssText='border:1px solid #dce4ee;border-radius:12px;padding:14px;margin:10px 0';
+   box.append(make('h4',sec.id+' | '+sec.titulo+' | '+sec.puntos+' puntos'),make('p',sec.instruccion));
+   if(sec.lectura){const p=make('p',sec.lectura);p.style.whiteSpace='pre-wrap';box.append(p);}
+   if(sec.banco?.length)box.append(make('p',sec.banco.join(' | ')));if(sec.ejemplo)box.append(make('p','Ejemplo: '+sec.ejemplo));
+   if(lv==='B1'&&l===4&&sec.id==='F'){const photo=window.F111_B1_QZ_MEDIA?.(document,1,'F',null,'./');if(photo)box.append(photo);}
+   for(const q of sec.items){const line=make('div');line.style.cssText='padding:8px 0;border-bottom:1px solid #edf1f6;overflow-wrap:anywhere';
+    if(lv==='B1'&&l===24&&sec.id==='E'){const photo=window.F111_B1_QZ_MEDIA?.(document,6,'E',q.campo,'./');if(photo)line.append(photo);}
+    line.append(make('p',q.campo+' | '+q.enunciado),make('strong','Respuesta: '+r8AnswerText(q)));
+    if(q.criterio_revision){const note=make('p',q.criterio_revision);note.style.cssText='color:#795000;background:#fff5d5;padding:8px';line.append(note);}
+    const check=make('input');check.type='checkbox';check.style.cssText='width:18px;height:18px;vertical-align:middle;accent-color:#0b4ea2';check.disabled=readonly;check.checked=packet.revision?.campos_revisados?.[q.campo]===true;
+    if(check.checked)marks[q.campo]=true;
+    const label=make('label');label.style.display='block';label.append(check,document.createTextNode(' Respuesta revisada'));check.onchange=()=>{if(check.checked)marks[q.campo]=true;else delete marks[q.campo];update();};line.append(label);box.append(line);controls.push(check);
+   }
+   const input=make('input');input.type='number';input.min='0';input.max=String(sec.puntos);input.step='0.01';input.disabled=readonly;input.setAttribute('aria-label','Puntos seccion '+sec.id);input.style.cssText='width:100px;margin-left:10px;padding:8px';
+   if(packet.revision){input.value=String(packet.revision.puntos_seccion[sec.id]);points[sec.id]=Number(input.value);}
+   input.oninput=()=>{const val=Number(input.value);if(input.value.trim()&&Number.isFinite(val)&&val>=0&&val<=sec.puntos)points[sec.id]=val;else delete points[sec.id];update();};
+   const label=make('label','Puntos de la secci\u00f3n (0 a '+sec.puntos+')');label.style.cssText='display:flex;flex-wrap:wrap;align-items:center;gap:6px;font-weight:700';label.append(input);box.append(label);detail.append(box);controls.push(input);
+  }
+  detail.append(make('label','Comentario individual'),comment,confirmLabel,save);comment.oninput=confirmBox.onchange=update;update();
+  save.onclick=async()=>{const payload=update();if(!payload||busy||uncertain||!window.confirm('Confirmar este diagn\u00f3stico? No cambia la nota oficial ni asistencia.'))return;
+   busy=true;save.disabled=true;close.disabled=true;comment.disabled=confirmBox.disabled=true;controls.forEach(x=>x.disabled=true);renderList();status.textContent='Guardando y verificando...';
+   try{const r=await postQuiz('qzProgressTeacherReview',{...ctx,...payload});if(r.quiz_id!==id||r.quiz_schema_version!==version||r.estado!=='REVISADO'||r.peso_oficial!==0||r.nota!==payload.nota||r.comentario_asistencia_modificado!==false)throw Error('Cierre no confirmado.');
+    const after=await read(),match=after.find(x=>x.packet.cod_estudiante===packet.cod_estudiante),e=match?.packet.revision;
+    if(!match||match.packet.estado!=='REVISADO'||e?.nota!==payload.nota||String(match.row.COMENTARIO_DOCENTE)!==payload.comentario||!Object.keys(payload.campos_revisados).every(k=>e.campos_revisados[k]===true)||!Object.keys(payload.puntos_seccion).every(k=>e.puntos_seccion[k]===payload.puntos_seccion[k]))throw Error('Lectura posterior no coincide.');
+    entries=after;busy=false;status.textContent='Diagn\u00f3stico guardado y verificado.';renderList();select(match);
+   }catch(e){uncertain=true;status.textContent='Cierre no confirmado. Cerr\u00e1 y reabr\u00ed la revisi\u00f3n antes de repetir.';}
+   finally{busy=false;close.disabled=false;renderList();}
+  };
+ }
+ read().then(r=>{if(!backdrop.isConnected)return;entries=r;status.textContent=r.length+' entregas de la versi\u00f3n corregida';renderList();if(r.length)select(r[0]);else detail.append(make('p','No hay entregas verificadas para esta versi\u00f3n.'));}).catch(()=>{status.textContent='El servidor no confirm\u00f3 el acceso o la version. No se habilit\u00f3 ninguna acci\u00f3n.';});close.focus();return true;
+}
+window.F111_QZ_openR8Review=openR8TeacherReview;
+
 function previewPC02(){
  // Vista editorial histórica, nunca concede acceso de estudiantes.
  const url=new URL('modulos/qz_b1_pc02_pc03_digital.html',new URL('./',location.href));
@@ -601,6 +713,7 @@ function openReviewWorkspace(group){
  }
  function showStudent(row){
   cleanupKey();detail.replaceChildren();
+  const stored=parseAnswers(row);if(['__f111_schema','__f111_quiz','__f111_review_envelope'].some(k=>Object.prototype.hasOwnProperty.call(stored,k))){gradeReceiver=null;++reviewSeq;detail.append(make('p','Entrega versionada: utilice el panel compatible. Revisi\u00f3n anterior bloqueada.','f111-tqr-info'));return;}
   const code=getCode(row),nonce='review-'+(++reviewSeq);
   const top=make('div',null,'f111-tqr-detail-top');
   top.append(make('h3',studentLabel(code)),make('small','Quiz 1 · '+String(row.ESTADO||'ENTREGADO')+' · 25 preguntas · peso oficial 0%'));
@@ -610,7 +723,7 @@ function openReviewWorkspace(group){
   const frame=make('iframe');frame.className='f111-tqr-exam-frame';frame.title='Examen del estudiante y corrección por pregunta';
   const url=new URL('modulos/qz_b1_pc01_digital.html',new URL('./',location.href));
   url.searchParams.set('review','1');
-  url.searchParams.set('v','F111QZBOOT20261203');
+  url.searchParams.set('v','CORE536QZ30_20261216');
   let frameLoaded=false,payload=null,score=null;
   frame.addEventListener('load',()=>{
    frameLoaded=true;

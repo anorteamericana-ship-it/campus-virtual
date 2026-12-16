@@ -15,15 +15,15 @@ const token=()=>studentSession()&&window.getSessionToken?String(window.getSessio
 function quizInProgress(){return !!(modal||document.querySelector('.f111-pc01-modal,.f111-b1-extra-modal'))}
 async function api(fn,body){
  const t=token(),url=String(window.F111_QZ_API_URL||'');
- if(!t||!url)throw Error('Sin sesión de Campus o Quiz');
+ if(!t||!url)throw Error('Sign in to the Campus to see your quizzes.');
  const controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),25000);
  try{
   const res=await fetch(url+'?fn='+encodeURIComponent(fn),{
    method:'POST',signal:controller.signal,headers:{'Content-Type':'text/plain;charset=utf-8'},
    body:JSON.stringify({fn,token:t,...(body||{})})
   });
-  let j;try{j=await res.json()}catch(_){throw Error('Respuesta de Quiz no disponible')}
-  if(!res.ok||!j||j.ok!==true||token()!==t)throw Error(String(j?.error||'Quiz no disponible'));
+  let j;try{j=await res.json()}catch(_){throw Error('The quiz service sent an invalid response.')}
+  if(!res.ok||!j||j.ok!==true||token()!==t)throw Error(String(j?.error||'Quiz not available'));
   return j;
  }finally{clearTimeout(timeout)}
 }
@@ -38,7 +38,7 @@ function host(){
  let section=screen.querySelector('[data-f111-student-b1-pc-extra]');
  if(!section){
   section=make('section',undefined,'f111-b1-extra');section.dataset.f111StudentB1PcExtra='true';
-  section.setAttribute('aria-label','Progress Checks de Básico I habilitados por tu docente');
+  section.setAttribute('aria-label','Basic I progress checks opened by your teacher');
   const target=screen.querySelector('[role="tablist"],[role="tabpanel"]');
   if(target&&target.parentNode===screen)screen.insertBefore(section,target);else screen.append(section);
  }
@@ -48,25 +48,25 @@ function openQuiz(item){
  if(modal||!token()||!current.some(x=>x.quiz_id===item.quiz_id&&x.grupo===item.grupo&&['SIN_INICIAR','BORRADOR','DESCONOCIDO'].includes(x.state)))return;
  modal=make('div',undefined,'f111-b1-extra-modal');
  modal.setAttribute('role','dialog');modal.setAttribute('aria-modal','true');
- modal.setAttribute('aria-label','Quiz de Progress Check Básico I');
+ modal.setAttribute('aria-label','Basic I progress check quiz');
  const pane=make('div',undefined,'f111-b1-extra-inner');
  const bar=make('div',undefined,'f111-b1-extra-bar');
- bar.append(make('strong','Quiz '+Number(item.quiz_id.slice(-2))+' · Básico I · Lección '+item.leccion));
- const close=make('button','Cerrar');close.type='button';
+ bar.append(make('strong','Quiz '+Number(item.quiz_id.slice(-2))+' · Basic I · Lesson '+item.leccion));
+ const close=make('button','Close');close.type='button';
  const dismiss=()=>{modal?.remove();modal=null;document.removeEventListener('keydown',onKey);void check(true)};
  function onKey(ev){if(ev.key==='Escape'){ev.preventDefault();dismiss()}}
  close.onclick=dismiss;
  document.addEventListener('keydown',onKey);
  bar.append(close);pane.append(bar);
- const frame=make('iframe');frame.title='Progress Check B1: respuestas y entrega';
+ const frame=make('iframe');frame.title='Basic I progress check';
  const lesson=Number(item.leccion),earlyDigital=lesson===8||lesson===13;
- const digital=earlyDigital||[16,21,24,28,30].includes(lesson);
- const url=new URL(earlyDigital?'modulos/qz_b1_pc02_pc03_digital.html':
+ const pc01=lesson===4;const digital=pc01||earlyDigital||[16,21,24,28,30].includes(lesson);
+ const url=new URL(pc01?'modulos/qz_b1_pc01_digital.html':earlyDigital?'modulos/qz_b1_pc02_pc03_digital.html':
    digital?'modulos/qz_b1_pc04_pc08_digital.html':'modulos/quiz_progress.html',
    new URL('./',location.href));
  url.searchParams.set('grupo',item.grupo);url.searchParams.set('nivel','B1');
  url.searchParams.set('leccion',String(item.leccion));
- if(digital){url.searchParams.set('live','1');url.searchParams.set('v','F111QZBOOT20261203');}
+ if(digital){url.searchParams.set('live','1');url.searchParams.set('v','CORE536QZ32_20261216');}
  frame.src=url.href;frame.setAttribute('referrerpolicy','same-origin');
  pane.append(frame);modal.append(pane);document.body.append(modal);
  close.focus();
@@ -79,7 +79,7 @@ function syncMenuBadge(){
  let badge=button.querySelector('[data-f111-quiz-menu-badge]');
  if(!pending){if(badge)badge.remove();return;}
  if(!badge){badge=make('span',undefined,'f111-quiz-menu-badge');badge.dataset.f111QuizMenuBadge='true';button.append(badge);}
- const label=pending+' quiz'+(pending!==1?'zes':'')+' pendiente'+(pending!==1?'s':'');
+ const label=pending+(pending!==1?' quizzes':' quiz')+' to do';
  if(badge.textContent!==label)badge.textContent=label;
  if(badge.getAttribute('role')!=='status')badge.setAttribute('role','status');
 }
@@ -94,16 +94,16 @@ function maybeInvite(){
  try{sessionStorage.setItem('f111-invite-v2|'+key,'1')}catch(_){}
  const overlay=make('div',undefined,'f111-b1-extra-invite');
  overlay.setAttribute('role','alertdialog');overlay.setAttribute('aria-modal','true');
- overlay.setAttribute('aria-label','Invitación al Quiz del profesor');
+ overlay.setAttribute('aria-label','Quiz invitation from your teacher');
  const pane=make('section',undefined,'f111-b1-extra-invite-pane');
- pane.append(make('small','ACADEMIA NORTEAMERICANA · EVALUACIÓN HABILITADA'),
-   make('h2','Tu profesor '+(item.state==='BORRADOR'?'te invita a continuar':'habilitó')+' el Quiz '+Number(item.quiz_id.slice(-2))),
-   make('p','Básico I · Lección '+item.leccion+' · Unidades '+LESSONS[item.leccion][1]+
-     '.'));
+ pane.append(make('small','ACADEMIA NORTEAMERICANA · QUIZ OPEN'),
+   make('h2',(item.state==='BORRADOR'?'Continue Quiz ':'Your teacher opened Quiz ')+Number(item.quiz_id.slice(-2))),
+   make('p','Basic I · Lesson '+item.leccion+' · Units '+LESSONS[item.leccion][1]+
+     ' · Practice quiz · does not count toward your grade.'));
  const actions=make('div',undefined,'f111-b1-extra-invite-actions');
- const later=make('button','VER MÁS TARDE');
- const go=make('button','IR A EVALUACIONES');
- const begin=make('button',item.state==='BORRADOR'?'CONTINUAR QUIZ':'ABRIR QUIZ');
+ const later=make('button','LATER');
+ const go=make('button','GO TO EVALUATIONS');
+ const begin=make('button',item.state==='BORRADOR'?'CONTINUE QUIZ':'OPEN QUIZ');
  for(const b of [later,go,begin])b.type='button';
  const close=()=>overlay.remove();
  later.onclick=close;
@@ -131,10 +131,10 @@ function render(){
  signature=next;
  if(section.hasChildNodes())section.replaceChildren();
  if(!current.length)return;
- section.append(make('small','EVALUACIONES · PROGRESS CHECK BÁSICO I'));
- section.append(make('h3','Quizzes e invitaciones de tu profesor'));
+ section.append(make('small','EVALUATIONS · BASIC I PROGRESS CHECKS'));
+ section.append(make('h3','Quizzes from your teacher'));
 
- const reload=make('button','ACTUALIZAR INVITACIONES');
+ const reload=make('button','REFRESH');
  reload.type='button';reload.className='f111-b1-extra-refresh';
  reload.onclick=()=>void check(true);
  section.append(reload);
@@ -142,11 +142,11 @@ function render(){
  const firstPending=current.find(x=>['SIN_INICIAR','BORRADOR'].includes(x.state));
  for(const item of current){
   const card=make('div',undefined,'f111-b1-extra-card');
-  card.append(make('strong','Quiz '+Number(item.quiz_id.slice(-2))+' · Lección '+item.leccion));
-  card.append(make('p','Unidades '+LESSONS[item.leccion][1]));
-  const label=item.state==='BORRADOR'?'CONTINUAR QUIZ':item.state==='SIN_INICIAR'?'INICIAR QUIZ':item.state==='DESCONOCIDO'?'CONSULTAR QUIZ':null;
-  if(label){if(firstPending&&item!==firstPending)card.append(make('small','En cola'));const b=make('button',label);b.type='button';b.addEventListener('click',()=>openQuiz(item));card.append(b)}
-  else card.append(make('small',item.state==='ENTREGADO'?'Prueba entregada · pendiente de revisión':item.state==='REVISADO'?'Prueba revisada':'Verificando disponibilidad…'));
+  card.append(make('strong','Quiz '+Number(item.quiz_id.slice(-2))+' · Lesson '+item.leccion));
+  card.append(make('p','Units '+LESSONS[item.leccion][1]+' · Practice quiz · does not count toward your grade'));
+  const label=item.state==='BORRADOR'?'CONTINUE QUIZ':item.state==='SIN_INICIAR'?'START QUIZ':item.state==='DESCONOCIDO'?'CHECK QUIZ':null;
+  if(label){if(firstPending&&item!==firstPending)card.append(make('small','Next in line'));const b=make('button',label);b.type='button';b.addEventListener('click',()=>openQuiz(item));card.append(b)}
+  else card.append(make('small',item.state==='ENTREGADO'?'Submitted · waiting for your teacher’s review':item.state==='REVISADO'?'Reviewed by your teacher':'Checking availability…'));
   list.append(card);
  }
  section.append(list);

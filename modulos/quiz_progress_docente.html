@@ -55,9 +55,11 @@ function render(){
  });
  if(!people.length)root.textContent='No hay quizzes entregados para este Progress Check.';
 }
+function versionedAttempt(o){try{const v=JSON.parse(String(o.RESPUESTAS_JSON||'{}'));return !!v&&['__f111_schema','__f111_quiz','__f111_review_envelope'].some(k=>Object.prototype.hasOwnProperty.call(v,k));}catch(_){return false;}}
 function select(o){
  selected=o;$('selected').textContent=o.COD_ESTUDIANTE;$('state').textContent=o.ESTADO||'';
  let vals={};try{vals=JSON.parse(String(o.RESPUESTAS_JSON||'{}'))}catch(_){}
+ if(versionedAttempt(o)){$('answers').textContent='Entrega versionada: utilice el panel compatible; no se puede cerrar aqu\u00ed.';$('outcome').value='';$('comments').value='';$('save').disabled=true;render();return;}
  const entries=Object.keys(vals).sort().map(k=>k+': '+String(vals[k]||'')).join('\n\n');
  $('answers').textContent=entries||'Sin respuestas visibles.';
  $('outcome').value=o.ESTADO==='REVISADO'?String(o.RESULTADO||''):'';
@@ -86,7 +88,7 @@ async function showFile(material){
  }catch(e){error(e.message)}
 }
 async function save(){
- if(preview||!selected)return;
+ if(preview||!selected||versionedAttempt(selected))return;
  const outcome=$('outcome').value,comment=$('comments').value.trim();
  if(!outcome||!comment){error('Seleccioná el resultado y escribí una observación concreta.');return;}
  $('save').disabled=true;error('');
