@@ -4,7 +4,7 @@ const path=require('node:path');
 const {chromium}=require('playwright');
 
 const source=path.join(__dirname,'..','src','student_b1_progress_f111.js');
-const edge='C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe';
+const edge=process.env.QA_BROWSER_CHANNEL==='chromium'?undefined:'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe';
 const quiz=(nivel,grupo)=>({quiz_id:`IC5_${nivel}_WQ01`,nivel,grupo,leccion:4,peso_oficial:0,estado_intento:'SIN_INICIAR'});
 
 async function fixture(browser,respond){
