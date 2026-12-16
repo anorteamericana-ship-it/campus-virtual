@@ -1,6 +1,6 @@
 <!doctype html>
-<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Progress Check 01 · Básico I · Academia Norteamericana</title>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Quiz 1 · Basic I · Academia Norteamericana</title>
 <style>
 :root{font-family:Inter,Segoe UI,Arial,sans-serif;color:#193958;background:#f3f7fc}*{box-sizing:border-box}
 body{margin:0}.wrap{max-width:1050px;margin:auto;padding:19px}.hero{background:#063c7a;color:white;border-radius:15px;padding:23px;display:flex;justify-content:space-between;gap:14px;flex-wrap:wrap}
@@ -48,15 +48,15 @@ body.f111-review-only .question[data-review-state="parcial"] input[type=radio]{a
 .notice:empty,.note:empty{display:none}
 </style></head>
 <body><main class="wrap">
-<header class="hero"><div><small>ACADEMIA NORTEAMERICANA · PROGRESS CHECK</small><h1>Quiz 1 · Básico I</h1><p>Unidades 1–2 · Lección 4</p></div><span class="pill">25 preguntas</span></header>
+<header class="hero"><div><small>ACADEMIA NORTEAMERICANA · PROGRESS CHECK</small><h1>Quiz 1 · Basic I</h1><p>Lesson 4 · Units 1–2 · Practice quiz · does not count toward your grade</p></div><span class="pill">PRACTICE QUIZ</span></header>
 <div class="note" id="note" role="status"></div>
 <nav class="tabs" id="tabs" role="tablist"></nav><div class="track"><div class="fill" id="fill"></div></div>
 <section id="page" class="card" aria-live="polite"></section>
 <footer class="foot"><span class="progress" id="progress"></span><div>
-<button type="button" class="action secondary" id="prev">Anterior</button>
-<button type="button" class="action secondary" id="save">Guardar</button>
-<button type="button" class="action" id="next">Siguiente sección</button>
-<button type="button" class="action" id="submit">Finalizar cuestionario</button>
+<button type="button" class="action secondary" id="prev">Previous</button>
+<button type="button" class="action secondary" id="save">Save</button>
+<button type="button" class="action" id="next">Next section</button>
+<button type="button" class="action" id="submit">Finish</button>
 </div></footer>
 
 </main>
@@ -88,7 +88,7 @@ var sections=[
 ['E2b','2 · B: No, (_____) not.', ['is','it’s','they’re']],
 ['E3a','3 · A: Is (_____) a tablet?', ['the','this','they']],
 ['E3b',"3 · B: No, it isn’t. It’s (_____) laptop.", ['this','a','an']]]},
-{id:'F',title:'Prepositions of place',help:'Use the correct prepositions: in front of, next to, on, under. Observá la imagen.',items:[
+{id:'F',title:'Prepositions of place',help:'Use the correct prepositions: in front of, next to, on, under.',items:[
 ['F1',"1 · A: Where are the keys? B: They’re _____ the backpack.",['in front of','next to','on','under']],
 ['F2',"2 · A: Is the cell phone behind the backpack? B: No, it’s not. It’s _____ the backpack.",['in front of','next to','on','under']],
 ['F3',"3 · A: Where is the newspaper? B: It’s _____ the backpack.",['in front of','next to','on','under']],
@@ -134,25 +134,25 @@ sections.forEach(function(s,i){var tab=node('button',s.id+' · '+s.items.length)
 function diagram(){
 var box=node('div',null,'drawing');
 var img=node('img');
-img.src='../media/qz32/b1_pc01_original_photo.png?v=20261022-approved';
-img.alt='Fotografía original: mochila roja con llaves encima; teléfono junto a la mochila; periódico debajo; dos libros sobre la mesa.';
-img.width=555;img.height=375;img.loading='eager';
+img.src='../media/qz32/b1_pc01_prepositions_photo.jpg?v=CORE536QZ32_20261216';
+img.alt="Photo: a red backpack, keys, a cell phone, a newspaper, two books and a desk.";
+ img.width=1200;img.height=800;img.style.maxWidth='680px';img.style.aspectRatio='3 / 2';img.loading='eager';
 box.append(img);
 return box;
 }
 var f111Pc01TeacherAudioUrl='',f111Pc01TeacherAudioPending=false;
 async function f111Pc01LoadTeacherAudio(player,status,button){
  if(!teacherPreviewMode||f111Pc01TeacherAudioPending)return;
- f111Pc01TeacherAudioPending=true;button.disabled=true;status.textContent='Cargando audio original...';
+ f111Pc01TeacherAudioPending=true;button.disabled=true;status.textContent='Loading the listening audio…';
  try{
   var group=String(params.get('grupo')||'').trim().toUpperCase(), token='',base='';
   if(window.parent!==window&&window.parent.location.origin===location.origin){token=String(window.parent.getSessionToken?window.parent.getSessionToken():'');base=String(window.parent.F111_QZ_API_URL||'');}
-  if(!token||!base||!group)throw Error('Sesion docente requerida');
+  if(!token||!base||!group)throw Error('Teacher session required');
   var resp=await fetch(base+'?fn=qzProgressAudio',{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({fn:'qzProgressAudio',token,cod_grupo:group,nivel:'B1',leccion:4,teacher_preview:true})});
   var r=await resp.json();if(!resp.ok||r.ok!==true||r.quiz_id!=='IC5_B1_WQ01'||r.mime!=='audio/mpeg'||typeof r.audio_base64!=='string')throw Error(r.error||'Pista no corresponde al Quiz');
   var bytes=Uint8Array.from(atob(r.audio_base64),c=>c.charCodeAt(0));if(bytes.length<1024||bytes.length>4*1024*1024||!((bytes[0]===73&&bytes[1]===68&&bytes[2]===51)||(bytes[0]===255&&(bytes[1]&224)===224)))throw Error('MP3 invalido');
   if(f111Pc01TeacherAudioUrl)URL.revokeObjectURL(f111Pc01TeacherAudioUrl);f111Pc01TeacherAudioUrl=URL.createObjectURL(new Blob([bytes],{type:'audio/mpeg'}));player.src=f111Pc01TeacherAudioUrl;status.textContent='Audio original cargado.';button.hidden=true;
- }catch(e){status.textContent='No se pudo cargar el audio original: '+String(e.message||e);button.disabled=false;}
+ }catch(e){status.textContent='The listening audio could not be loaded: '+String(e.message||e);button.disabled=false;}
  finally{f111Pc01TeacherAudioPending=false;}
 }
 window.addEventListener('beforeunload',function(){if(f111Pc01TeacherAudioUrl)URL.revokeObjectURL(f111Pc01TeacherAudioUrl)});
@@ -163,23 +163,23 @@ var player=node('audio');
 player.controls=true;player.preload='metadata';player.id='b1Pc01Player';
 if(!teacherPreviewMode)player.src='../media/qz32/b1_pc01_listening_track01.mp3?v=20261022-wq1';
 else if(f111Pc01TeacherAudioUrl)player.src=f111Pc01TeacherAudioUrl;
-player.setAttribute('aria-label','Listening del Quiz 1 de Básico I');
+player.setAttribute('aria-label','Listening · Quiz 1 · Basic I');
 var status=node('p','', 'f111-audio-note');
 player.addEventListener('error',function(){
- status.textContent='El audio no se pudo reproducir. Recargá la página o avisá a tu profesor.';
+ status.textContent='The audio could not be played. Reload the page or tell your teacher.';
 });
 box.append(label,player,status);
 if(teacherPreviewMode&&!f111Pc01TeacherAudioUrl){var load=node('button','Cargar audio autenticado');load.type='button';load.addEventListener('click',function(){void f111Pc01LoadTeacherAudio(player,status,load)});box.append(load);}
 return box;
 }
-function status(){var n=filled();byId('progress').textContent=n+' de '+total+' respuestas · '+Math.round(n/total*100)+' %';byId('fill').style.width=Math.round(n/total*100)+'%'}
+function status(){var n=filled();byId('progress').textContent=n+'/'+total+' answered · '+Math.round(n/total*100)+' %';byId('fill').style.width=Math.round(n/total*100)+'%'}
 function render(){
 var s=sections[active],page=byId('page');page.replaceChildren();
-page.append(node('h2',s.id+' · '+s.title+' · '+s.items.length+' puntos'),node('p',s.help,'help'));
-if(sent)page.append(node('p',reviewMode?'Revisión docente · respuestas guardadas del estudiante.':liveMode?'PRUEBA ENTREGADA · Pendiente de revisión docente.':'Cuestionario finalizado.','done'));
+page.append(node('h2','Section '+s.id+' · '+s.items.length+(s.items.length===1?' point':' points')),node('p',s.help,'help'));
+if(sent)page.append(node('p',reviewMode?'Teacher review · the student’s saved answers.':liveMode?'SUBMITTED · Waiting for your teacher’s review.':'End of quiz.','done'));
 if(reviewMode){
- var summary=node('div',reviewLocked?'Revisión cerrada · consultá la calificación final en el panel docente.':reviewReady&&reviewKey?'Nota diagnóstica · '+reviewPoints()+'/25 · '+(reviewPoints()*4)+'% · '+reviewLetter(reviewPoints()*4):
-  'Cargando clave privada docente para evaluar los 25 puntos…','f111-review-score');
+ var summary=node('div',reviewLocked?'Review closed · see the final score in the teacher panel.':reviewReady&&reviewKey?'Practice score · '+reviewPoints()+'/25 · '+(reviewPoints()*4)+'% · '+reviewLetter(reviewPoints()*4):
+  'Loading the answer key to grade the 25 points…','f111-review-score');
  summary.dataset.ready=String(!!(reviewReady&&reviewKey));page.append(summary);
 }
 if(s.id==='A')page.append(listening());
@@ -197,16 +197,16 @@ if(reviewMode){
  // recuperar ajustes granulares que el backend todavía no almacena.
  var reviewState=!hasKey?'sin-clave':!studentAnswer?'sin-responder':
   assignedPoints===1?'correcta':assignedPoints===0.5?'parcial':'incorrecta';
- var reviewMessage=reviewState==='correcta'?'✓ Respuesta correcta · 1/1':
-  reviewState==='parcial'?'◐ Crédito parcial · 0,5/1':
-  reviewState==='incorrecta'?'✗ Respuesta incorrecta · 0/1':
-  reviewState==='sin-responder'?'— Sin responder · 0/1':'Pendiente de clave privada';
+ var reviewMessage=reviewState==='correcta'?'✓ Correct · 1/1':
+  reviewState==='parcial'?'◐ Partial credit · 0.5/1':
+  reviewState==='incorrecta'?'✗ Incorrect · 0/1':
+  reviewState==='sin-responder'?'— No answer · 0/1':'Answer key pending';
  markBox.dataset.reviewState=reviewState;
  card.dataset.reviewState=reviewState;
- markBox.append(node('strong','CORRECCIÓN DOCENTE · '+answerId),
-  node('div',reviewMessage+' · Respuesta del estudiante: '+(studentAnswer||'Sin responder'),'f111-student-answer'));
+ markBox.append(node('strong','TEACHER CORRECTION · '+answerId),
+  node('div',reviewMessage+' · Student answer: '+(studentAnswer||'No answer'),'f111-student-answer'));
  if(hasKey){
-  markBox.append(node('div','✓ Respuesta correcta: '+reviewKey[answerId].join(' / '),'f111-correct'));
+  markBox.append(node('div','✓ Correct answer: '+reviewKey[answerId].join(' / '),'f111-correct'));
   var actionBox=node('div',null,'f111-mark-actions');
   actionBox.append(node('span','Puntos:'));
   if(!reviewLocked)[0,0.5,1].forEach(function(pts){
@@ -217,7 +217,7 @@ if(reviewMode){
   });
   markBox.append(actionBox);
  }else{
-  markBox.append(node('p','Clave privada no disponible. No se puede calificar esta respuesta todavía.','help'));
+  markBox.append(node('p','Answer key not available. This answer cannot be graded yet.','help'));
  }
  card.append(markBox);
 }
@@ -230,13 +230,13 @@ byId('submit').hidden=teacherPreviewMode||active!==sections.length-1||sent;byId(
 byId('prev').onclick=function(){if(active>0){active--;render();window.scrollTo(0,0)}};
 byId('next').onclick=function(){if(active<sections.length-1){active++;render();window.scrollTo(0,0)}};
 byId('save').onclick=function(){persist();byId('note').textContent=''};
-byId('submit').onclick=function(){var missing=total-filled();if(!confirm('Finalizar cuestionario'+(missing?' con '+missing+' preguntas sin responder':'')+'?'))return;sent=true;persist();render();byId('note').textContent='Cuestionario finalizado.'};
+byId('submit').onclick=function(){var missing=total-filled();if(!confirm('Finish the quiz'+(missing?' with '+missing+' unanswered questions':'')+'?'))return;sent=true;persist();render();byId('note').textContent='End of quiz.'};
 render();
 if(reviewMode){
  document.body.classList.add('f111-review-only');
- byId('note').textContent='Revisión docente · Seleccioná un estudiante en la lista. Las respuestas están bloqueadas y no se modifica ninguna entrega.';
+ byId('note').textContent='Teacher review · Choose a student from the list. Answers are locked and no submission is changed.';
  document.querySelector('.hero .pill').textContent='Solo lectura';
- byId('page').replaceChildren(node('p','Seleccioná una entrega para visualizar las 25 preguntas y sus respuestas.','help'));
+ byId('page').replaceChildren(node('p','Choose a submission to see the 25 questions and answers.','help'));
  // Los datos solo se reciben del Campus padre, nunca de un parámetro URL.
  window.addEventListener('message',function(event){
   if(event.origin!==location.origin||event.source!==window.parent||window.parent===window)return;
@@ -258,8 +258,8 @@ if(reviewMode){
   reviewLocked=message.locked===true;
   reviewKey=reviewReady?allowedKeys:null;reviewNonce=String(message.nonce||'');
   reviewMarks={};answers=clean;sent=true;active=0;render();reviewNotify();
-  byId('note').textContent=reviewReady?'Respuestas del estudiante y clave Cambridge. Calificá sobre 25 puntos (0, 0,5 o 1 por pregunta); peso oficial 0%.':
-    'No se obtuvo la clave privada completa. La evaluación está bloqueada para evitar una nota incorrecta.';
+  byId('note').textContent=reviewReady?'Student answers and Cambridge key. Grade out of 25 points (0, 0.5 or 1 per question); practice quiz, 0% of the grade.':
+    'The full answer key was not received. Grading is locked to avoid an incorrect score.';
  });
 }
 if(liveMode){
@@ -267,7 +267,7 @@ if(liveMode){
  var context={cod_grupo:group,nivel:'B1',leccion:4},sessionToken='',apiBase='';
  var liveBusy=false,liveUncertain=false,dirty=false,lastSaved='',saveTimer=null;
  var statusEl=byId('note'),saveBtn=byId('save'),submitBtn=byId('submit');
- var verifyBtn=node('button','Verificar entrega','action secondary');verifyBtn.type='button';verifyBtn.hidden=true;
+ var verifyBtn=node('button','Check submission','action secondary');verifyBtn.type='button';verifyBtn.hidden=true;
  submitBtn.after(verifyBtn);
  function liveShow(message){statusEl.textContent=message;}
  function showDeliveryReceipt(){
@@ -278,8 +278,8 @@ if(liveMode){
    overlay.setAttribute('aria-label','Prueba entregada');
    var sheet=node('section',null,'f111-delivery-sheet');
    sheet.append(node('strong','✓','check'),node('h2','PRUEBA ENTREGADA'),
-    node('p','Tu Quiz 1 se entregó correctamente y quedó registrado en el Campus. Ya no podés modificar las respuestas.'),
-    node('p','Tu profesor podrá revisar la prueba y registrar su comentario.'));
+    node('p','Your Quiz 1 was submitted and saved in the Campus. You can no longer change your answers.'),
+    node('p','Your teacher will review it and add a comment.'));
    var done=node('button','VER MI PRUEBA');done.type='button';
    done.onclick=function(){overlay.hidden=true;byId('note').focus();};
    sheet.append(done);overlay.append(sheet);document.body.append(overlay);
@@ -290,7 +290,7 @@ if(liveMode){
  function markDelivered(state){
   sent=true;dirty=false;liveUncertain=false;render();
   var hasReviewNote=state.estado==='REVISADO'&&state.nota!=null&&typeof state.nota!=='boolean'&&String(state.nota).trim()!==''&&Number.isFinite(Number(state.nota))&&Number(state.nota)>=0&&Number(state.nota)<=100;
-  liveShow(hasReviewNote?'PRUEBA ENTREGADA · Revisión diagnóstica '+(Number(state.nota)/4)+'/25 · '+Number(state.nota)+'% · '+reviewLetter(Number(state.nota))+' · peso oficial 0%.':'PRUEBA ENTREGADA · Guardada y confirmada por el Campus.');
+  liveShow(hasReviewNote?'SUBMITTED · Practice review '+(Number(state.nota)/4)+'/25 · '+Number(state.nota)+'% · '+reviewLetter(Number(state.nota))+' · practice quiz, 0% of the grade.':'SUBMITTED · Saved and confirmed by the Campus.');
   showDeliveryReceipt();
  }
  function liveLock(){
@@ -301,25 +301,25 @@ if(liveMode){
   els.forEach(function(el){el.disabled=sent||liveUncertain||liveBusy});
  }
  async function call(fn,body){
-  if(!apiBase||!sessionToken)throw Error('Sesión no disponible.');
+  if(!apiBase||!sessionToken)throw Error('Session not available.');
   var res=await fetch(apiBase+'?fn='+encodeURIComponent(fn),{
    method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},
    body:JSON.stringify(Object.assign({fn:fn,token:sessionToken},body||{}))
   });
-  var data;try{data=await res.json()}catch(_){throw Error('No se recibió confirmación.')}
-  if(!res.ok||!data||data.ok!==true)throw Error((data&&(data.error||data.mensaje))||'Operación no disponible.');
+  var data;try{data=await res.json()}catch(_){throw Error('No confirmation was received.')}
+  if(!res.ok||!data||data.ok!==true)throw Error((data&&(data.error||data.mensaje))||'Operation not available.');
   return data;
  }
  async function saveLive(){
   if(liveBusy||sent||liveUncertain||!dirty)return;
-  liveBusy=true;liveLock();liveShow('Guardando avance en el Campus…');
+  liveBusy=true;liveLock();liveShow('Saving your progress…');
   var snapshot=JSON.stringify(answers);
   try{
    var result=await call('qzProgressSaveDraft',Object.assign({},context,{respuestas:Object.assign({},answers)}));
-   if(result.estado==='ENTREGADO'||result.estado==='REVISADO'){sent=true;render();liveShow('Quiz ya entregado.');}
-   else if(snapshot===JSON.stringify(answers)){dirty=false;lastSaved=snapshot;liveShow('Avance guardado en el Campus. Podés continuar o volver después.')}
-   else{dirty=true;liveShow('Hay respuestas nuevas por guardar.')}
-  }catch(e){dirty=true;liveShow('No se pudo guardar: '+e.message);}
+   if(result.estado==='ENTREGADO'||result.estado==='REVISADO'){sent=true;render();liveShow('Quiz already submitted.');}
+   else if(snapshot===JSON.stringify(answers)){dirty=false;lastSaved=snapshot;liveShow('Progress saved. You can continue now or come back later.')}
+   else{dirty=true;liveShow('You have unsaved answers.')}
+  }catch(e){dirty=true;liveShow('Could not save: '+e.message);}
   finally{liveBusy=false;liveLock();}
  }
  async function checkSubmission(){
@@ -329,8 +329,8 @@ if(liveMode){
    var state=await call('qzProgressMyAttempt',context);
    if(state.estado==='ENTREGADO'||state.estado==='REVISADO'){
     markDelivered(state);
-   }else{liveShow('Entrega sin confirmar. Consultá a tu docente antes de reintentar.')}
-  }catch(e){liveShow('No se pudo verificar la entrega. Consultá a tu docente.')}
+   }else{liveShow('Submission not confirmed. Ask your teacher before trying again.')}
+  }catch(e){liveShow('The submission could not be verified. Ask your teacher.')}
   finally{liveBusy=false;liveLock();}
  }
  function validSession(){
@@ -340,31 +340,33 @@ if(liveMode){
    apiBase=String(window.parent.F111_QZ_API_URL||window.parent.APPS_SCRIPT_URL||'');
    sessionToken=String(window.parent.getSessionToken?window.parent.getSessionToken():'');
   }catch(_){apiBase='';sessionToken='';}
-  return !!apiBase&&!!sessionToken&&group==='B1-KJ18-C3-0826';
+  return !!apiBase&&!!sessionToken&&!!group;
  }
  async function startLive(){
-  byId('save').textContent='Guardar avance';byId('submit').textContent='ENTREGAR AHORA';
-  document.querySelector('.pill').textContent='Evaluación de clase';
-  if(!validSession()){liveShow('Abrí el quiz desde Mi Campus con tu sesión de estudiante.');saveBtn.disabled=true;submitBtn.disabled=true;return}
-  liveBusy=true;liveLock();liveShow('Comprobando disponibilidad del quiz…');
+  byId('save').textContent='Save progress';byId('submit').textContent='SUBMIT NOW';
+  document.querySelector('.pill').textContent='Class quiz';
+  if(!validSession()){liveShow('Open the quiz from My Campus with your student account.');saveBtn.disabled=true;submitBtn.disabled=true;return}
+  liveBusy=true;liveLock();liveShow('Checking the quiz…');
   try{
    var q=await call('qzProgressGet',context);
-   if(q.quiz_id!=='IC5_B1_WQ01'||q.peso_oficial!==0||q.nivel!=='B1'||q.leccion!==4)
-    throw Error('El quiz no coincide con tu grupo.');
+   if(q.quiz_id!=='IC5_B1_WQ01'||q.grupo!==group||q.peso_oficial!==0||q.nivel!=='B1'||q.leccion!==4)
+    throw Error('This quiz does not match your group.');
    var allowed={};(q.secciones||[]).forEach(function(sec){
     var ids=sec.items&&sec.items.length>1?sec.items:[null];
     ids.forEach(function(item){allowed[sec.id+(item===null?'':item)]=true});
    });
    var expected=[];sections.forEach(function(sec){sec.items.forEach(function(item){expected.push(item[0])})});
    if(expected.length!==25||Object.keys(allowed).length!==25||expected.some(function(x){return !allowed[x]}))
-    throw Error('Las 25 preguntas no coinciden con el banco académico.');
+    throw Error('The 25 questions do not match the quiz content.');
    var prior=await call('qzProgressMyAttempt',context);
+   if(prior.quiz_schema_version&&prior.quiz_schema_version!=='LEGACY'){if(!prior.versioned_bank||prior.versioned_bank.quiz_id!=='IC5_B1_WQ01'||prior.versioned_bank.quiz_schema_version!==prior.quiz_schema_version)throw Error('Version not verified');var target=new URL('qz_levels_digital.html',location.href);target.search=new URLSearchParams({nivel:'B1',leccion:'4',grupo:group,live:'1',v:'CORE536QZ32_20261216'}).toString();location.replace(target.href);return;}
+   if(group!=='B1-KJ18-C3-0826'){var legacy=new URL('quiz_progress.html',location.href);legacy.search=new URLSearchParams({grupo:group,nivel:'B1',leccion:'4'}).toString();location.replace(legacy.href);return;}
    answers=prior.respuestas&&typeof prior.respuestas==='object'?prior.respuestas:{};
    sent=prior.estado==='ENTREGADO'||prior.estado==='REVISADO';
    lastSaved=JSON.stringify(answers);dirty=false;render();
-   liveShow(sent?'PRUEBA ENTREGADA · Consultá tus respuestas; no se pueden modificar.':'Quiz habilitado por tu profesor. Respondé y guardá tu avance.');
+   liveShow(sent?'SUBMITTED · You can see your answers; they cannot be changed.':'Your teacher opened this quiz. Answer the questions and save your progress.');
    if(sent)showDeliveryReceipt();
-  }catch(e){sent=true;render();liveShow('Quiz no disponible: '+e.message);}
+  }catch(e){sent=true;render();liveShow('Quiz not available: '+e.message);}
   finally{liveBusy=false;liveLock();}
  }
  // Mantener los datos solo en memoria; en live nunca escribir a sessionStorage.
@@ -375,16 +377,16 @@ if(liveMode){
  submitBtn.onclick=async function(){
   if(liveBusy||sent||liveUncertain||filled()===0)return;
   clearTimeout(saveTimer);
-  if(!confirm('¿ENTREGAR AHORA el Quiz 1? Después de confirmar el envío no podrás cambiar las respuestas.'))return;
+  if(!confirm('Submit Quiz 1 now? After you confirm, you will not be able to change your answers.'))return;
   liveBusy=true;liveLock();liveShow('Entregando…');
   try{
    var r=await call('qzProgressSubmit',Object.assign({},context,{respuestas:Object.assign({},answers)}));
-   if(r.estado!=='ENTREGADO'&&r.estado!=='REVISADO')throw Error('Sin confirmación.');
+   if(r.estado!=='ENTREGADO'&&r.estado!=='REVISADO')throw Error('Not confirmed.');
    // Certificar la escritura leyendo el expediente; no felicitar por un POST sin readback.
    var confirmed=await call('qzProgressMyAttempt',context);
-   if(confirmed.estado!=='ENTREGADO'&&confirmed.estado!=='REVISADO')throw Error('Sin readback del expediente.');
+   if(confirmed.estado!=='ENTREGADO'&&confirmed.estado!=='REVISADO')throw Error('The saved quiz could not be read back.');
    markDelivered(confirmed);
-  }catch(e){liveUncertain=true;liveShow('No se confirmó la entrega. Utilizá «Verificar entrega» antes de reintentar.');}
+  }catch(e){liveUncertain=true;liveShow('The submission was not confirmed. Use “Check submission” before trying again.');}
   finally{liveBusy=false;liveLock();}
  };
  verifyBtn.onclick=checkSubmission;

@@ -1,9 +1,9 @@
 <!doctype html>
-<html lang="es">
+<html lang="en">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex,nofollow">
-<title>Quiz digital · Academia Norteamericana</title>
+<title>Practice quiz · Academia Norteamericana</title>
 <style>
 :root{font-family:Inter,Segoe UI,Arial,sans-serif;color:#193957;background:#f3f7fc}
 *{box-sizing:border-box}body{margin:0}
@@ -41,18 +41,19 @@
 </style>
 </head>
 <body><main class="wrap">
-<header class="hero"><div><small>ACADEMIA NORTEAMERICANA · PROGRESS CHECK DIGITAL</small><h1 id="heading">Quiz · Básico II</h1><p id="subtitle">Preparando banco original…</p></div><span class="pill" id="pill">Cuestionario digital</span></header>
-<p class="info" role="status" id="notice">Preparando preguntas y matrícula…</p>
-<nav class="tabs" id="tabs" aria-label="Apartados del cuestionario" role="tablist"></nav>
+<header class="hero"><div><small>ACADEMIA NORTEAMERICANA · PROGRESS CHECK DIGITAL</small><h1 id="heading">Quiz</h1><p id="subtitle">Loading…</p></div><span class="pill" id="pill">PRACTICE QUIZ</span></header>
+<p class="info" role="status" id="notice">Loading your quiz…</p>
+<nav class="tabs" id="tabs" aria-label="Quiz sections" role="tablist"></nav>
 <div class="track"><div id="fill"></div></div>
 <section class="panel" id="questions"></section>
 <footer class="controls">
- <span class="status" id="progress">0 respuestas</span><div class="buttons">
- <button type="button" class="btn secondary" id="previous">Anterior</button>
- <button type="button" class="btn secondary" id="save">Guardar avance</button>
- <button type="button" class="btn secondary" id="next">Siguiente sección</button>
- <button type="button" class="btn" id="submit">ENTREGAR QUIZ</button></div>
+ <span class="status" id="progress">0 answered</span><div class="buttons">
+ <button type="button" class="btn secondary" id="previous">Previous</button>
+ <button type="button" class="btn secondary" id="save">Save progress</button>
+ <button type="button" class="btn secondary" id="next">Next section</button>
+ <button type="button" class="btn" id="submit">SUBMIT QUIZ</button></div>
 </footer></main>
+<script src="../src/b1_qz_v3_presentation.js?v=CORE536QZ32_20261216"></script>
 <script>
 (function(){
 'use strict';
@@ -61,26 +62,30 @@ const level=String(qs.get('nivel')||'B2').trim().toUpperCase(),lesson=Number(qs.
  group=String(qs.get('grupo')||'').trim().toUpperCase();
 const preview=qs.get('preview')==='1'||qs.get('teacher_preview')==='1',teacher=qs.get('teacher_preview')==='1';
 const review=qs.get('review')==='1'&&!preview,live=qs.get('live')==='1'&&!review&&!preview;
-const names={B2:'Básico II',I1:'Intermedio I',I2:'Intermedio II'};
+const names={B1:'Basic I',B2:'Basic II',I1:'Intermediate I',I2:'Intermediate II'};
+function subtitleText(){return 'Lesson '+lesson+(data&&data.units?' · Units '+data.units:'')+' · '+points+' points · Practice quiz · does not count toward your grade';}
+const FRIENDLY={sesion_requerida:'Sign in to the Campus again.',sesion_invalida:'Your session has expired. Sign in to the Campus again.',rol_no_permitido:'This account cannot open quizzes.',quiz_no_habilitado_por_docente:'Your teacher has not opened this quiz for your group yet.',quiz_fuera_fecha:'This quiz is not scheduled for today.',qz_prod_fuera_de_alcance:'This quiz is not available for your group yet.',no_autorizado_grupo_nivel:'This quiz is not available for your group.',no_autorizado_pc01_grupo_nivel:'This quiz is not available for your group.',quiz_ocupado_reintentar:'The Campus is busy. Wait a few seconds and try again.',quiz_actualizar_cliente:'Reload the page to use the latest version of the quiz.',respuestas_requeridas:'Answer at least one question before you submit.',respuestas_invalidas:'Some answers could not be read. Check them and try again.',quiz_version_no_habilitada:'This quiz version is not available yet.',quiz_version_no_verificada:'Your saved quiz could not be verified. Tell your teacher.',quiz_version_historica:'Your saved quiz uses an earlier version. Tell your teacher.',qz24_no_habilitado_o_audio_pendiente:'This quiz is not available yet.',audio_original_no_disponible:'The audio for this quiz is not available yet.',codigo_estudiante_no_disponible:'Your student code could not be verified. Tell your teacher.'};
+function friendly(e){const m=String(e&&e.message||e||'').trim();if(/^[a-z0-9_]+$/.test(m))return FRIENDLY[m]||'The quiz service did not respond. Try again in a moment.';if(/failed to fetch|networkerror|load failed/i.test(m))return 'No internet connection, or the Campus did not respond.';return m||'The quiz service did not respond. Try again in a moment.';}
+function audioWhy(e){const m=String(e&&e.message||e||'').trim();if(/failed to fetch|networkerror|load failed/i.test(m))return 'no internet connection, or the Campus did not respond';if(m==='sesion_requerida'||m==='sesion_invalida')return 'your session has expired; sign in again';if(m==='audio_original_no_disponible'||m==='qz24_no_habilitado_o_audio_pendiente')return 'the audio for this quiz is not available yet';if(/^[a-z]/.test(m)&&!/^[a-z0-9_]+$/.test(m))return m;return 'the audio service did not respond';}
 const $=id=>document.getElementById(id),create=(tag,t)=>{const e=document.createElement(tag);if(t!==undefined&&t!==null)e.textContent=t;return e};
-let data=null,sections=[],quizId='',total=0,points=0;
+let data=null,sections=[],quizId='',total=0,points=0,schemaVersion='LEGACY',versionedAudioPlayed=false;
 function acceptBank(reply){
  if(!reply||reply.quiz_id!=='IC5_'+level+'_WQ'+String([4,8,13,16,21,24,28,30].indexOf(lesson)+1).padStart(2,'0')||
     reply.nivel!==level||Number(reply.leccion)!==lesson||reply.grupo!==group||Number(reply.peso_oficial)!==0||((teacher||review)&&reply.solo_docente!==true))
-   throw Error('El servidor devolvió un banco ajeno al grupo o nivel.');
- const item=reply.banco;if(!item||!Number.isInteger(item.quiz)||!Array.isArray(item.sections))throw Error('Banco sin datos');
+   throw Error('This quiz does not match your group or level.');
+ const item=reply.banco;if(!item||!Number.isInteger(item.quiz)||!Array.isArray(item.sections))throw Error('Quiz content is not available.');
  const pts=item.sections.reduce((n,sec)=>n+Number(sec.points||0),0),
        count=item.sections.reduce((n,sec)=>n+(Array.isArray(sec.items)?sec.items.length:0),0);
  if(!names[level]||!group||!count||count>50||![25,26].includes(pts)||pts!==Number(item.points||25))
-   throw Error('Banco editorial de puntos o preguntas inválido.');
+   throw Error('Quiz content could not be verified.');
  data=item;sections=item.sections;quizId=reply.quiz_id;total=count;points=pts;
  document.title='Quiz '+data.quiz+' · '+names[level]+' · Academia Norteamericana';
  $('heading').textContent='Quiz '+data.quiz+' · '+names[level];
- $('subtitle').textContent='Lección '+lesson+' · Unidades '+data.units+' · '+points+' puntos de referencia · 0% oficial';
- $('pill').textContent=live?'CUESTIONARIO DIGITAL':review?'REVISIÓN DOCENTE':'VISTA PREVIA SIN ENTREGA';
+ $('subtitle').textContent=subtitleText();
+ $('pill').textContent=live?'PRACTICE QUIZ':review?'TEACHER REVIEW':'PREVIEW';
 }
 const answers=Object.create(null);
-let active=0,finished=false,busy=false,uncertain=false,dirty=false,saveTimer=null,token='',audioUrl='',audioLoading=false,audioError=false;
+let active=0,finished=false,busy=false,uncertain=false,dirty=false,saveTimer=null,token='',audioUrl='',audioLoading=false,audioError=false,audioReason='',audioAttempt=0;
 const context={cod_grupo:group,nivel:level,leccion:lesson};
 function sessionToken(){try{if(window.parent!==window&&typeof window.parent.getSessionToken==='function')return String(window.parent.getSessionToken()||'')}catch(_){}
  try{return String(JSON.parse(sessionStorage.getItem('an_usuario')||'{}').token||'')}catch(_){return ''}}
@@ -88,11 +93,11 @@ async function api(fn,payload={}){
  // R70: docente y estudiante usan el mismo QUIZ seguro; el servidor determina roles.
  const url=String((window.parent!==window&&window.parent.F111_QZ_API_URL)||
    window.F111_QZ_API_URL||'');
- if(!url||!token)throw Error('Abrí el examen desde el Campus con sesión vigente.');
+ if(!url||!token)throw Error('Open the quiz from the Campus while you are signed in.');
  const resp=await fetch(url+'?fn='+encodeURIComponent(fn),{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},
   body:JSON.stringify({fn,token,...context,...payload})});
- let j;try{j=await resp.json()}catch(_){throw Error('El servidor devolvió una respuesta inválida.')}
- if(!resp.ok||j?.ok!==true)throw Error(String(j?.error||'Servicio no disponible'));
+ let j;try{j=await resp.json()}catch(_){throw Error('The Campus sent an invalid response.')}
+ if(!resp.ok||j?.ok!==true)throw Error(String(j?.error||'Service not available'));
  return j;
 }
 function message(t){$('notice').textContent=t}
@@ -105,19 +110,38 @@ function answerCount(){return sections.reduce((n,s)=>n+s.items.filter(x=>{
  const k=x[0],type=s.type==='compound'?'compound':s.type;
  return isComplete(answers[k],{type,fields:x[2]||[]});
 }).length,0)}
+function applyVersioned(past){
+ const v=past.quiz_schema_version||'LEGACY';if(v==='LEGACY')return;
+ const bank=past.versioned_bank;
+ if(!bank||bank.quiz_id!==quizId||bank.quiz_schema_version!==v||![25,26].includes(bank.points)||!Array.isArray(bank.sections)||!bank.sections.length)throw Error('This quiz version is not available.');
+ const keys=new Set();let pts=0;
+ for(const s of bank.sections){
+  if(s.type!=='versioned'||!Number.isInteger(s.points)||s.points<1||!Array.isArray(s.items)||!s.items.length)throw Error('A quiz section could not be verified.');
+  pts+=s.points;
+  for(const q of s.items){
+   const [key,prompt,d]=q;
+   if(typeof key!=='string'||keys.has(key)||typeof prompt!=='string'||!d||!['T','P','M','L'].includes(d.kind)||!Array.isArray(d.options)||d.options.some(x=>d.kind==='L'?(!x||typeof x.value!=='string'||typeof x.label!=='string'):typeof x!=='string')||(d.kind==='T'?d.options.length!==0:!d.options.length)||!Number.isInteger(d.max)||d.max<1||d.kind==='M'&&d.max>d.options.length)throw Error('A question could not be verified.');
+   keys.add(key);
+  }
+ }
+ if(pts!==bank.points||keys.size>100||Object.keys(past.respuestas||{}).some(k=>!keys.has(k)))throw Error('Your saved answers do not match this quiz version.');
+ schemaVersion=v;sections=bank.sections;points=bank.points;total=keys.size;
+}
+function attemptPayload(values){return schemaVersion==='LEGACY'?{respuestas:values}:{quiz_schema_version:schemaVersion,respuestas:values};}
+function confirmedVersion(rec){return (rec.quiz_schema_version||'LEGACY')===schemaVersion&&Number(rec.peso_oficial)===0;}
 function controlState(){
  $('save').disabled=busy||finished||uncertain||!live;
- $('submit').disabled=busy||finished||uncertain||!live||!audioUrl||answerCount()===0;
+ $('submit').disabled=busy||finished||uncertain||!live||!audioUrl||(schemaVersion!=='LEGACY'&&!versionedAudioPlayed)||answerCount()===0;
 }
 function progress(){
  const n=answerCount();
- $('progress').textContent=n+'/'+total+' reactivos completos · '+Math.round(n/total*100)+'%'+(preview?' (sin guardar)':'');
+ $('progress').textContent=n+'/'+total+' answered · '+Math.round(n/total*100)+'%'+(preview?' (not saved)':'');
  $('fill').style.width=Math.round(n/total*100)+'%';controlState();
 }
 function onChange(key,value){
  if(finished||busy||uncertain||review||!live&& !preview)return;
  answers[key]=String(value);dirty=true;progress();
- if(live){message('Cambios pendientes de guardar.');clearTimeout(saveTimer);saveTimer=setTimeout(()=>void save(),1300)}
+ if(live){message('Saving your changes…');clearTimeout(saveTimer);saveTimer=setTimeout(()=>void save(),1300)}
 }
 function optionField(key,items,kind,value,changed){
  const root=create('div');let n=0;
@@ -132,22 +156,35 @@ function optionField(key,items,kind,value,changed){
  return root;
 }
 function makeQuestion(s,q){
- const key=q[0],box=create('fieldset'),title=create('legend',key+' · '+q[1]);box.className='question';box.append(title);
+ const key=q[0],num=s.items.indexOf(q)+1,box=create('fieldset'),title=create('legend',/^\s*\d+[.)]\s/.test(String(q[1]))?q[1]:num+'. '+q[1]);box.className='question';box.append(title);
  const saved=String(answers[key]||'');
- if(s.type==='compound'){
+ if(level==='B1'&&lesson===24&&s.id==='E'&&s.type==='versioned'){const photo=window.F111_B1_QZ_MEDIA?.(document,6,'E',key,'../');if(!photo)throw Error('Picture card not available.');box.append(photo);}
+ if(s.type==='versioned'){
+  const d=q[2];
+  if(d.arrange?.length){const hint=create('p',d.arrange.join(' / '));box.append(hint);}
+  if(d.kind==='L'){const select=create('select');const empty=create('option','Choose an option');empty.value='';select.append(empty);for(const x of d.options){const opt=create('option',x.label);opt.value=x.value;select.append(opt);}select.value=saved;select.disabled=finished||review;select.onchange=()=>{if(sections.flatMap(s=>s.items).some(x=>x[0]!==key&&x[2]?.kind==='L'&&answers[x[0]]===select.value&&select.value)){select.value=saved;message('Each option can be used only once.');return;}onChange(key,select.value);};box.append(select);
+  }else if(d.kind==='T'){
+   const input=create('textarea');input.maxLength=240;input.value=saved;input.disabled=finished||review;input.oninput=()=>onChange(key,input.value);box.append(input);
+  }else{
+   box.append(optionField(key,d.options,d.kind==='M'?'checkbox':'radio',saved,(field,root)=>{
+    if(d.kind==='M'){const checked=[...root.querySelectorAll('input:checked')].map(x=>x.value);if(checked.length>d.max){field.checked=false;return;}onChange(key,checked.join(','));}
+    else {if(d.unique&&sections.flatMap(s=>s.items).some(x=>x[0]!==key&&x[2]?.unique===d.unique&&answers[x[0]]===field.value)){field.checked=false;message('Each option can be used only once.');return;}onChange(key,field.value);}
+   }));
+  }
+ }else if(s.type==='compound'){
   let previous=[];try{previous=JSON.parse(saved);if(!Array.isArray(previous))previous=[]}catch(_){}
   const all=q[2]||[];
   all.forEach(([subhead,options],index)=>{
    const sub=create('div');sub.className='subfield';sub.append(create('strong',subhead));
    if(Array.isArray(options)){
-    const sel=create('select');sel.append(create('option','Seleccioná una respuesta'));
+    const sel=create('select');sel.append(create('option','Choose an answer'));
     sel.firstChild.value='';
     options.forEach((v,k)=>{const option=create('option',v);option.value=String(k+1);sel.append(option)});
     sel.value=String(previous[index]||'');sel.disabled=finished||review;
     sel.onchange=()=>{previous[index]=sel.value;onChange(key,JSON.stringify(Array.from({length:all.length},(_,i)=>String(previous[i]||''))))};
     sub.append(sel);
    }else{
-    const input=create('input');input.type='text';input.maxLength=500;input.placeholder='Escribí tu respuesta';
+    const input=create('input');input.type='text';input.maxLength=500;input.placeholder='Write your answer';
     input.value=String(previous[index]||'');input.disabled=finished||review;
     input.oninput=()=>{previous[index]=input.value;onChange(key,JSON.stringify(Array.from({length:all.length},(_,i)=>String(previous[i]||''))))};
     sub.append(input);
@@ -161,52 +198,56 @@ function makeQuestion(s,q){
    }else onChange(key,field.value);
   }));
  }else if(s.type==='select'||s.type==='distinct'){
-  const select=create('select');select.append(create('option','Seleccioná una opción'));select.firstChild.value='';
+  const select=create('select');select.append(create('option','Choose an option'));select.firstChild.value='';
   (s.options||[]).forEach(([value,name])=>{const opt=create('option',name);opt.value=String(value);select.append(opt)});
   select.value=saved;select.disabled=finished||review;
   select.onchange=()=>{
    if(s.type==='distinct'&&sections[active].items.some(x=>x[0]!==key&&answers[x[0]]===select.value)){
-    select.value=saved;message('Cada sugerencia debe seleccionarse una sola vez.');return;
+    select.value=saved;message('Each option can be used only once.');return;
    }onChange(key,select.value);
   };box.append(select);
  }else{
-  const input=create('textarea');input.maxLength=800;input.placeholder='Escribí tu respuesta';
+  const input=create('textarea');input.maxLength=800;input.placeholder='Write your answer';
   input.value=saved;input.disabled=finished||review;input.oninput=()=>onChange(key,input.value);box.append(input);
  }
- if(review){const out=create('div',saved||'Sin responder');out.className='result';box.append(create('strong','Respuesta archivada: '),out)}
+ if(review){const out=create('div',saved||'No answer');out.className='result';box.append(create('strong','Saved answer: '),out)}
  return box;
 }
 async function loadAudio(){
  if(audioLoading||audioUrl||(!live&&!teacher)||!token)return;
- audioLoading=true;audioError=false;if(active===0&&sections.length)render();
- try{
-  const r=await api('qzProgressAudio',teacher?{teacher_preview:true}:{});
-  if(r.quiz_id!==quizId||r.mime!=='audio/mpeg'||typeof r.audio_base64!=='string')throw Error('Pista no corresponde al Quiz');
-  const bytes=Uint8Array.from(atob(r.audio_base64),c=>c.charCodeAt(0));
-  if(bytes.length<1024||bytes.length>4*1024*1024)throw Error('Pista de audio incompleta');
-  const id3=bytes[0]===73&&bytes[1]===68&&bytes[2]===51;
-  const mpeg=bytes[0]===255&&(bytes[1]&224)===224;
-  if(!id3&&!mpeg)throw Error('El servidor no entregó un MP3 válido');
-  audioUrl=URL.createObjectURL(new Blob([bytes],{type:'audio/mpeg'}));
-  progress();
-  if(active===0)render();
- }catch(e){audioError=true;message('Listening original no disponible. Reintentá la carga.');progress()}
- finally{audioLoading=false;if(active===0&&sections.length)render()}
+ audioLoading=true;audioError=false;audioReason='';versionedAudioPlayed=false;
+ for(let attempt=1;attempt<=3&&!audioUrl;attempt++){
+  audioAttempt=attempt;if(active===0&&sections.length)render();
+  try{
+   const r=await api('qzProgressAudio',teacher?{teacher_preview:true}:{});
+   if(r.quiz_id!==quizId||r.mime!=='audio/mpeg'||typeof r.audio_base64!=='string')throw Error('the audio file does not match this quiz');
+   const bytes=Uint8Array.from(atob(r.audio_base64),c=>c.charCodeAt(0));
+   if(bytes.length<1024||bytes.length>4*1024*1024)throw Error('the audio file is incomplete');
+   const id3=bytes[0]===73&&bytes[1]===68&&bytes[2]===51;
+   const mpeg=bytes[0]===255&&(bytes[1]&224)===224;
+   if(!id3&&!mpeg)throw Error('the Campus did not send a valid MP3 file');
+   audioUrl=URL.createObjectURL(new Blob([bytes],{type:'audio/mpeg'}));
+  }catch(e){audioReason=audioWhy(e);if(attempt<3)await new Promise(ok=>setTimeout(ok,1500*attempt));}
+ }
+ audioLoading=false;
+ if(!audioUrl){audioError=true;message('The listening audio could not be loaded after 3 attempts: '+audioReason+'. Tap “Try audio again” or tell your teacher.');}
+ progress();if(active===0&&sections.length)render();
 }
 function render(){
  const p=$('questions'),s=sections[active];p.replaceChildren();
- p.append(create('h2','Apartado '+s.id+' · '+s.title+' · '+s.points+' puntos'),create('p',s.help||'Completá las preguntas.','help'));
- if(s.reading){const reading=create('div',s.reading);reading.className='reading';p.append(reading)}
+ p.append(create('h2','Section '+s.id+' · '+s.points+(s.points===1?' point':' points')));if(s.help)p.append(create('p',s.help,'help'));
+ if(s.type==='versioned'&&s.example)p.append(create('p',s.example,'help'));if(s.type==='versioned'&&s.wordBank?.length)p.append(create('p',s.wordBank.join(' | '),'help'));if(s.reading){const reading=create('div',s.reading);reading.className='reading';p.append(reading)}
  if(active===0){
-  const audio=create('div');audio.className='media';audio.append(create('strong','♪ Listening original · Quiz '+data.quiz));
-  if(audioUrl){const player=create('audio');player.controls=true;player.preload='metadata';player.src=audioUrl;player.onerror=()=>{if(audioUrl)URL.revokeObjectURL(audioUrl);audioUrl='';audioError=true;progress();render();};audio.append(player)}
+  const audio=create('div');audio.className='media';audio.append(create('strong','♪ Listening · Quiz '+data.quiz));
+  if(audioUrl){const player=create('audio');player.controls=true;player.preload='metadata';player.src=audioUrl;player.onplaying=()=>{versionedAudioPlayed=true;controlState();};player.onerror=()=>{if(audioUrl)URL.revokeObjectURL(audioUrl);audioUrl='';audioError=true;audioReason='the audio could not be played on this device';message('The listening audio could not be played on this device. Tap “Try audio again” or tell your teacher.');progress();render();};audio.append(player);if(live&&!finished&&schemaVersion!=='LEGACY'&&!versionedAudioPlayed)audio.append(create('p','Play the recording before you submit the quiz. You can listen as many times as you need.','help'))}
   else{
-   if(audioError){const button=create('button','Reintentar audio');button.type='button';button.disabled=!token||(!live&&!teacher)||audioLoading;button.onclick=()=>void loadAudio();audio.append(button);}
-   else audio.append(create('p',token&&(live||teacher)?'Cargando audio original…':'El audio requiere una sesión autorizada.','help'));
+   if(audioError){audio.append(create('p','Audio problem: '+(audioReason||'the audio service did not respond')+'.','help'));const button=create('button','Try audio again');button.type='button';button.disabled=!token||(!live&&!teacher)||audioLoading;button.onclick=()=>void loadAudio();audio.append(button);}
+   else audio.append(create('p',token&&(live||teacher)?'Loading the listening audio…'+(audioAttempt>1?' (attempt '+audioAttempt+' of 3)':''):'Sign in to the Campus to play the audio.','help'));
   }p.append(audio);
  }
+ if(level==='B1'&&lesson===4&&s.id==='F'&&s.type==='versioned'){const photo=window.F111_B1_QZ_MEDIA?.(document,1,'F',null,'../');if(!photo)throw Error('Photo not available.');p.append(photo);}
  s.items.forEach(q=>p.append(makeQuestion(s,q)));
- if(finished)p.append(create('p',review?'Solo lectura: respuestas archivadas.':live?'Examen entregado; ya no puede modificarse.':'Vista previa finalizada.','result'));
+ if(finished)p.append(create('p',review?'Read-only: saved answers.':live?'Quiz submitted. It can no longer be changed.':'End of preview.','result'));
  $('tabs').replaceChildren();
  sections.forEach((entry,index)=>{const btn=create('button',entry.id+' · '+entry.points+' pts');btn.type='button';
   btn.setAttribute('aria-selected',String(active===index));btn.onclick=()=>{active=index;render()};$('tabs').append(btn)});
@@ -217,39 +258,43 @@ function render(){
 async function save(){
  if(!live||busy||finished||uncertain||!dirty)return;
  busy=true;controlState();const vals={...answers};dirty=false;
- try{const r=await api('qzProgressSaveDraft',{respuestas:vals});
-  if(r.quiz_id!==quizId||!['BORRADOR','ENTREGADO','REVISADO'].includes(r.estado))throw Error('Borrador sin confirmar');
+ try{const r=await api('qzProgressSaveDraft',attemptPayload(vals));
+  if(r.quiz_id!==quizId||!confirmedVersion(r)||!['BORRADOR','ENTREGADO','REVISADO'].includes(r.estado))throw Error('Your progress was not confirmed');
   if(r.estado!=='BORRADOR'){finished=true;render()}
-  message(finished?'Prueba ya entregada o revisada.':'✓ Avance guardado.');
- }catch(e){dirty=true;message('No se pudo confirmar el borrador: '+String(e.message||e))}
+  message(finished?'This quiz was already submitted.':'✓ Progress saved.');
+ }catch(e){dirty=true;message('Your progress could not be saved: '+friendly(e)+' Try again.')}
  finally{busy=false;controlState()}
 }
 $('save').onclick=()=>{dirty=true;clearTimeout(saveTimer);void save()};
 $('previous').onclick=()=>{if(active>0){active--;render()}};
 $('next').onclick=()=>{if(active<sections.length-1){active++;render()}};
 $('submit').onclick=async()=>{
- if(!live||busy||finished||uncertain||!audioUrl||answerCount()===0)return;
- if(!confirm('¿Entregar Quiz '+data.quiz+'? Las respuestas no podrán editarse después.'))return;
+ if(!live||busy||finished||uncertain||!audioUrl||(schemaVersion!=='LEGACY'&&!versionedAudioPlayed)||answerCount()===0)return;
+ if(!confirm('Submit Quiz '+data.quiz+'? You will not be able to change your answers after this.'))return;
  clearTimeout(saveTimer);busy=true;controlState();
  try{
-  const sent=await api('qzProgressSubmit',{respuestas:{...answers}});
-  if(sent.quiz_id!==quizId||!['ENTREGADO','REVISADO'].includes(sent.estado))throw Error('Entrega sin confirmar');
+  const sent=await api('qzProgressSubmit',attemptPayload({...answers}));
+  if(sent.quiz_id!==quizId||!confirmedVersion(sent)||!['ENTREGADO','REVISADO'].includes(sent.estado))throw Error('Your submission was not confirmed');
   const read=await api('qzProgressMyAttempt');
-  if(read.quiz_id!==quizId||!['ENTREGADO','REVISADO'].includes(read.estado))throw Error('Verificación posterior falló');
-  finished=true;dirty=false;render();message('✓ ENTREGA CONFIRMADA · Tu respuesta quedó archivada para revisión del profesor.');
- }catch(e){uncertain=true;message('ENTREGA SIN CONFIRMAR. No reenviés. Verificá el intento antes de repetir: '+String(e.message||e))}
+  if(read.quiz_id!==quizId||!confirmedVersion(read)||!['ENTREGADO','REVISADO'].includes(read.estado))throw Error('The submission check failed');
+  finished=true;dirty=false;render();message('✓ SUBMITTED · Your answers were saved for your teacher to review.');
+ }catch(e){uncertain=true;message('SUBMISSION NOT CONFIRMED. Do not submit again yet: reload the page to check your quiz. Reason: '+friendly(e))}
  finally{busy=false;controlState()}
 };
 async function start(){
  token=sessionToken();
  if(!token||!group||!names[level]||![4,8,13,16,21,24,28,30].includes(lesson)){
    finished=true;$('save').hidden=true;$('submit').hidden=true;
-   message('Abrí la evaluación desde el Campus con sesión y grupo autorizado.');return;
+   message('Open this quiz from the Campus, signed in with your student account.');return;
+ }
+ if(level==='B1'){
+  if(!live){finished=true;message('Open this quiz from the Campus.');return;}
+  try{const meta=await api('qzProgressGet'),past=await api('qzProgressMyAttempt');quizId='IC5_B1_WQ'+String([4,8,13,16,21,24,28,30].indexOf(lesson)+1).padStart(2,'0');if(meta.quiz_id!==quizId||meta.nivel!=='B1'||meta.grupo!==group||Number(meta.leccion)!==lesson||meta.peso_oficial!==0||meta.disponible_hoy!==true||meta.listening?.grabacion_disponible!==true||past.quiz_id!==quizId||!['SIN_INICIAR','BORRADOR','ENTREGADO','REVISADO'].includes(past.estado)||!past.quiz_schema_version||past.quiz_schema_version==='LEGACY')throw Error('This quiz is not available yet.');applyVersioned(past);data={quiz:[4,8,13,16,21,24,28,30].indexOf(lesson)+1,units:(meta.unidades||[]).join('–')};for(const s of sections)for(const q of s.items)if(typeof past.respuestas?.[q[0]]==='string')answers[q[0]]=past.respuestas[q[0]];finished=['ENTREGADO','REVISADO'].includes(past.estado);document.title='Quiz '+data.quiz+' · '+names[level]+' · Academia Norteamericana';$('heading').textContent='Quiz '+data.quiz+' · '+names[level];$('subtitle').textContent=subtitleText();$('pill').textContent='PRACTICE QUIZ';message(finished?(past.nota==null?'✓ SUBMITTED · Waiting for your teacher’s review.':'✓ REVIEWED · Practice score: '+past.nota+'/100'+(past.comentario_docente?' · '+String(past.comentario_docente):'')):'Your teacher opened this quiz. Your progress is saved automatically; submit it when you finish.');render();if(!finished)void loadAudio();}catch(e){finished=true;$('save').hidden=true;$('submit').hidden=true;message('This quiz is not available: '+friendly(e));}return;
  }
  try{acceptBank(await api('qzProgressQuestionBank'))}
  catch(e){
    finished=true;$('save').hidden=true;$('submit').hidden=true;
-   message('No se pudo abrir el cuestionario digital.');return;
+   message('The quiz could not be opened. Reload the page or tell your teacher.');return;
  }
  if(review){
   finished=true;token='';$('save').hidden=true;$('submit').hidden=true;
@@ -257,30 +302,31 @@ async function start(){
    if(evt.origin!==location.origin||evt.source!==window.parent||evt.data?.type!=='F111_QZ24_DIGITAL_REVIEW'||evt.data.grupo!==group||
       evt.data.leccion!==lesson||evt.data.nivel!==level||!evt.data.respuestas)return;
    for(const s of sections)for(const q of s.items){if(Object.prototype.hasOwnProperty.call(evt.data.respuestas,q[0]))answers[q[0]]=String(evt.data.respuestas[q[0]]??'').slice(0,4000)}
-   render();message('Respuestas archivadas; vista docente de solo lectura.');
+   render();message('Saved answers · read-only teacher view.');
    window.parent.postMessage({type:'F111_QZ24_REVIEW_LOADED',grupo:group,nivel:level,leccion:lesson},location.origin);
   });
-  message('Revisión docente de solo lectura. Esperando expediente autorizado.');render();
+  message('Read-only teacher review. Waiting for the selected submission…');render();
   window.parent.postMessage({type:'F111_QZ24_REVIEW_READY',grupo:group,nivel:level,leccion:lesson},location.origin);return;
  }
  if(preview){$('save').hidden=true;$('submit').hidden=true;
-  message('Vista previa docente / editorial · No crea intentos ni notas. '+(!token?'Audio protegido requiere iniciar sesión.':''));
+  message('Teacher preview · it does not create attempts or grades.'+(!token?' Sign in to play the audio.':''));
   render();if(teacher&&token)void loadAudio();return;}
- if(!live){finished=true;message('Abrí la evaluación desde Evaluaciones en el Campus.');render();return;}
+ if(!live){finished=true;message('Open this quiz from Evaluations in the Campus.');render();return;}
  try{
-  if(!token||!group)throw Error('Sesión estudiantil y grupo requeridos.');
+  if(!token||!group)throw Error('Sign in with your student account.');
   const meta=await api('qzProgressGet');
   if(meta.quiz_id!==quizId||meta.nivel!==level||Number(meta.leccion)!==lesson||Number(meta.peso_oficial)!==0||
-     meta.disponible_hoy!==true)throw Error('Quiz todavía no habilitado por el docente para tu grupo.');
-  if(meta.listening?.grabacion_disponible!==true)throw Error('Listening Cambridge no verificado. Este Quiz no se puede aplicar ni entregar sin la pista original.');
+     meta.disponible_hoy!==true)throw Error('Your teacher has not opened this quiz for your group yet.');
+  if(meta.listening?.grabacion_disponible!==true)throw Error('The listening audio for this quiz is not available yet, so the quiz cannot be taken. Tell your teacher.');
   const past=await api('qzProgressMyAttempt');
-  if(past.quiz_id!==quizId||!['SIN_INICIAR','BORRADOR','ENTREGADO','REVISADO'].includes(past.estado))throw Error('Expediente de matrícula no verificado.');
+  if(past.quiz_id!==quizId||!['SIN_INICIAR','BORRADOR','ENTREGADO','REVISADO'].includes(past.estado))throw Error('Your enrollment in this group could not be verified.');
+  applyVersioned(past);
   for(const s of sections)for(const q of s.items)if(typeof past.respuestas?.[q[0]]==='string')answers[q[0]]=past.respuestas[q[0]];
   finished=['ENTREGADO','REVISADO'].includes(past.estado);
-  message(finished?past.estado==='REVISADO'?'✓ REVISADO · Diagnóstico: '+String(past.nota??'—')+'/100 · '+String(past.comentario_docente||''):
-   '✓ ENTREGADO · Pendiente de revisión docente.':'Quiz digital habilitado; guardá el avance y entregá al finalizar.');
+  message(finished?past.estado==='REVISADO'?'✓ REVIEWED · Practice score: '+String(past.nota??'—')+'/100'+(past.comentario_docente?' · '+String(past.comentario_docente):''):
+   '✓ SUBMITTED · Waiting for your teacher’s review.':'Your teacher opened this quiz. Your progress is saved automatically; submit it when you finish.');
   render();void loadAudio();
- }catch(e){finished=true;message('Acceso NO habilitado: '+String(e.message||e));render()}
+ }catch(e){finished=true;message('This quiz is not available: '+friendly(e));render()}
 }
 window.addEventListener('beforeunload',()=>{clearTimeout(saveTimer);if(audioUrl)URL.revokeObjectURL(audioUrl)});
 start();
