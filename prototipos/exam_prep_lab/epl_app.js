@@ -30,7 +30,8 @@
 
   function mount(el, opts) {
     // Rutas de audio e imágenes relativas a la carpeta del laboratorio; en el Campus se antepone opts.assetBase.
-    const asset = u => (opts.audioOverrides&&opts.audioOverrides[u])||((!u || /^(?:[a-z]+:|\/)/i.test(String(u))) ? u : (opts.assetBase || '') + u);
+    const photoPath = u => typeof u==='string'&&/^img\/[AB]\/[AB]-P1-0[1-6]\.svg$/.test(u)&&u[4]===u[6]?u.replace(/\.svg$/,'.jpg'):u;
+    const asset = input => {const u=photoPath(input);return (opts.audioOverrides&&opts.audioOverrides[u])||((!u || /^(?:[a-z]+:|\/)/i.test(String(u))) ? u : (opts.assetBase || '') + u);};
     const A = { el, api: opts.api, user: opts.user || null, embedded: !!opts.embedded, view: '', arg: '', me: null, audio: null, timers: [], att: null, live: {}, flags: {} };
     const publicQA = opts.publicQA === true;
     const pilot=opts.privatePilot===true;

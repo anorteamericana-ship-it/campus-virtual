@@ -1,0 +1,89 @@
+{
+  "source": "Canva DAHc699_NOY pages 2-13",
+  "photos": [
+    {
+      "id": "A-P1-01",
+      "file": "img/A/A-P1-01.jpg",
+      "sha256": "bad803b15e4e4b88f4ba10860efab1794a147ee4250e10b57e56acca54e21c30",
+      "width": 1200,
+      "height": 800
+    },
+    {
+      "id": "A-P1-02",
+      "file": "img/A/A-P1-02.jpg",
+      "sha256": "515893f11ac386f3abc9b61afd9af69256ad636a241d22241658031ad3589e97",
+      "width": 1200,
+      "height": 800
+    },
+    {
+      "id": "A-P1-03",
+      "file": "img/A/A-P1-03.jpg",
+      "sha256": "b7b395e6655d232a6c65a14ba1e8ea3a80d334fa521564c0042c72d09fc4bf1b",
+      "width": 1200,
+      "height": 800
+    },
+    {
+      "id": "A-P1-04",
+      "file": "img/A/A-P1-04.jpg",
+      "sha256": "0524654efe31185fb9c90a2c8eded83e72e5e64d1a646b4ad7f5396c2cddb2b2",
+      "width": 1200,
+      "height": 800
+    },
+    {
+      "id": "A-P1-05",
+      "file": "img/A/A-P1-05.jpg",
+      "sha256": "741b2ae992ddb4c9903357e3a6760be8ba2ec702825645b4ad3c3fb9b5bfb3ea",
+      "width": 1200,
+      "height": 800
+    },
+    {
+      "id": "A-P1-06",
+      "file": "img/A/A-P1-06.jpg",
+      "sha256": "edebcdd1ec4b58a9db978d0e11a0637b539607cdd69069aed42565e6b11244b3",
+      "width": 1200,
+      "height": 800
+    },
+    {
+      "id": "B-P1-01",
+      "file": "img/B/B-P1-01.jpg",
+      "sha256": "9a0054f09433395564cb5115b80400e97b6e4ccd48d42a1fd3406650f49ea81b",
+      "width": 1200,
+      "height": 800
+    },
+    {
+      "id": "B-P1-02",
+      "file": "img/B/B-P1-02.jpg",
+      "sha256": "5ad1d587ca041060b3db26322aae42f4a4fec5b81ffb4f581b883444f349e02e",
+      "width": 1200,
+      "height": 800
+    },
+    {
+      "id": "B-P1-03",
+      "file": "img/B/B-P1-03.jpg",
+      "sha256": "20a1cf42efe33a8097b2aa66fdb0663cb111fa79fb47bba526fb4eb80d7e58ad",
+      "width": 1200,
+      "height": 800
+    },
+    {
+      "id": "B-P1-04",
+      "file": "img/B/B-P1-04.jpg",
+      "sha256": "3bea9e9ff0fe2ebda4dd5ecb5b7622299301b1c1a7e089437026f5b50ffe54e5",
+      "width": 1200,
+      "height": 800
+    },
+    {
+      "id": "B-P1-05",
+      "file": "img/B/B-P1-05.jpg",
+      "sha256": "1ffc0c9612e5713da7492de18e0dc17c99597bf4b61f08d6d1484dcb2f987fe9",
+      "width": 1200,
+      "height": 800
+    },
+    {
+      "id": "B-P1-06",
+      "file": "img/B/B-P1-06.jpg",
+      "sha256": "d8e8f9fe0cd7976dc0fd22ae1346a3cbaacdc97f0f352a745b94ca4c8fb0bb0f",
+      "width": 1200,
+      "height": 800
+    }
+  ]
+}
