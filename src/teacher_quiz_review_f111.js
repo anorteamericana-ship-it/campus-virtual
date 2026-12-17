@@ -289,7 +289,9 @@ function buildB1TeacherOpenControls(lesson,preferredGroup,level){
       ['NO_HABILITADO','Matrícula no habilitada'],['VERIFICAR','Expediente por verificar']];
    rosterBox.replaceChildren();
    const valid=students.filter(x=>x.elegible===true);
+   const summary=quizDeliverySummary(data,context(),'IC5_'+lv+'_WQ'+String(LESSONS.findIndex(x=>x[0]===Number(lesson))+1).padStart(2,'0'));
    rosterBox.append(make('strong','Estado real · '+valid.length+' estudiantes habilitados'),
+    make('strong',quizDeliveryText(summary)),make('small',quizRosterText(summary)),
     make('small',students.filter(x=>x.estado==='REVISADO').length+' revisados · '+
       students.filter(x=>x.estado==='ENTREGADO').length+' entregados · '+
       students.filter(x=>x.estado==='BORRADOR').length+' borradores · '+
@@ -523,6 +525,37 @@ function r8PrivatePdfBytes(r,id,material){
  return Uint8Array.from(raw,c=>c.charCodeAt(0));
 }
 
+// Count actual students independently of the schema used to review their answers.
+// Never infer a missing submission from an absent versioned review packet.
+function quizDeliverySummary(data,ctx,id){
+ if(data?.ok!==true||data.quiz_id!==id||Number(data.leccion)!==Number(ctx.leccion)||
+    (data.grupo!==undefined&&data.grupo!==ctx.cod_grupo)||(data.nivel!==undefined&&data.nivel!==ctx.nivel)||
+    !Array.isArray(data.intentos))throw Error('Entregas no verificadas.');
+ const byCode=new Map();
+ for(const row of data.intentos){
+  const code=String(row?.COD_ESTUDIANTE||'').trim();
+  if(!code||row.QUIZ_ID!==id||row.COD_GRUPO!==ctx.cod_grupo||row.NIVEL!==ctx.nivel||
+     Number(row.LECCION)!==Number(ctx.leccion)||!['ENTREGADO','REVISADO'].includes(row.ESTADO))throw Error('Entrega fuera de contexto.');
+  if(!byCode.has(code))byCode.set(code,[]);
+  byCode.get(code).push(row);
+ }
+ const reviewed=[...byCode.values()].filter(rows=>rows.some(r=>r.ESTADO==='REVISADO')).length;
+ const roster=data.padron_verificado===true&&Array.isArray(data.estudiantes)?data.estudiantes:null;
+ const eligible=roster?.filter(x=>x.elegible===true)||[];
+ const eligibleDelivered=eligible.filter(x=>byCode.has(String(x.codigo))).length;
+ const pending=eligible.filter(x=>!byCode.has(String(x.codigo))&&['BORRADOR','SIN_INICIAR'].includes(x.estado)).length;
+ const unknown=eligible.length-eligibleDelivered-pending;
+ return {byCode,roster,total:byCode.size,reviewed,waiting:byCode.size-reviewed,
+  eligible:roster?eligible.length:null,eligibleDelivered,pending,unknown};
+}
+function quizDeliveryText(s){
+ return s.total+(s.total===1?' estudiante ha entregado':' estudiantes han entregado')+' · '+s.reviewed+(s.reviewed===1?' revisado':' revisados')+' · '+s.waiting+' por revisar';
+}
+function quizRosterText(s){
+ return s.eligible===null?'Padrón no verificado; pendientes no determinables.':
+  s.eligibleDelivered+' de '+s.eligible+' estudiantes habilitados han entregado · '+s.pending+' pendientes de entregar'+(s.unknown?' · '+s.unknown+' por verificar':'');
+}
+
 function openR8TeacherReview(lesson,group,level){
  const l=Number(lesson),lv=String(level||'').toUpperCase(),g=String(group||'').trim().toUpperCase(),version=r8QuizVersion(lv,l),pc=LESSONS.findIndex(x=>x[0]===l)+1;
  if(!version||!g||pc<1||!window.getSessionToken?.())return false;
@@ -533,12 +566,41 @@ function openR8TeacherReview(lesson,group,level){
  intro.append(make('small','PROGRESS CHECK | REVISI\u00d3N VERSIONADA'),make('h2',lv+' | Quiz '+pc+' | '+g),make('p','Diagn\u00f3stico por secciones. Peso oficial: 0%.'));
  const close=make('button','Cerrar','f111-tqr-close');close.type='button';header.append(intro,close);
  const cols=make('div',null,'f111-tqr-workspace-columns'),side=make('aside',null,'f111-tqr-students'),detail=make('section',null,'f111-tqr-detail'),status=make('p','Consultando entregas protegidas...');status.setAttribute('role','status');
- side.append(make('h3','Entregas versionadas'),status);cols.append(side,detail);shell.append(header,cols);backdrop.append(shell);document.body.append(backdrop);
+ const totals=make('p','Consultando total de estudiantes que entregaron...');totals.setAttribute('role','status');
+ const rosterTotals=make('p');const historical=make('div');
+ side.append(make('h3','Entregas del grupo'),totals,rosterTotals,make('h4','Entregas versionadas'),status);cols.append(side,detail);shell.append(header,cols);backdrop.append(shell);document.body.append(backdrop);
  let busy=false,uncertain=false,entries=[],chosen=null,docUrl=null;
  const dismiss=()=>{if(busy)return;if(docUrl)URL.revokeObjectURL(docUrl);backdrop.remove();document.removeEventListener('keydown',key);if(previous?.isConnected)previous.focus();};
  const key=e=>{if(e.key==='Escape')dismiss();};close.onclick=dismiss;document.addEventListener('keydown',key);
- const list=make('div',null,'f111-tqr-student-list');side.append(list);
- async function read(){return r8VerifiedList(await postQuiz('qzProgressTeacherList',{...ctx,...opts}),ctx,id,version);}
+ const list=make('div',null,'f111-tqr-student-list');side.append(list,historical);
+ async function read(){
+  const session=window.getSessionToken?.();
+  const data=await postQuiz('qzProgressTeacherList',{...ctx,...opts});
+  if(!session||window.getSessionToken?.()!==session||!backdrop.isConnected)throw Error('Consulta vencida.');
+  const summary=quizDeliverySummary(data,ctx,id);
+  totals.textContent=quizDeliveryText(summary);rosterTotals.textContent=quizRosterText(summary);
+  historical.replaceChildren();
+  let verified=[];
+  try{verified=r8VerifiedList(data,ctx,id,version);}catch(e){renderHistorical(summary,verified);throw e;}
+  renderHistorical(summary,verified);return verified;
+ }
+ function renderHistorical(summary,verified){
+  const codes=new Set(verified.map(x=>x.packet.cod_estudiante));
+  const other=[...summary.byCode].filter(([code])=>!codes.has(code));
+  if(!other.length)return;
+  const box=make('details');box.open=true;
+  box.append(make('summary',other.length+' estudiantes con entregas no compatibles con esta revisión'),
+   make('p','Las entregas se conservan. Consultá Gestionar Quiz para la revisión disponible.'));
+  for(const [code,rows] of other){
+   const person=summary.roster?.find(x=>String(x.codigo)===code);
+   const item=make('div');item.append(make('strong',String(person?.nombre||'Estudiante '+code)));
+   if(rows.length!==1)item.append(make('p','Varias entregas: expediente por verificar.'));
+   else{const row=rows[0];item.append(make('p',row.ESTADO==='REVISADO'?'Revisado · '+String(row.RESULTADO??''):'Entregado · por revisar'));
+    if(row.ESTADO==='REVISADO'&&row.COMENTARIO_DOCENTE)item.append(make('p','Progress Check: '+String(row.COMENTARIO_DOCENTE)));}
+   box.append(item);
+  }
+  historical.append(box);
+ }
  function renderList(){list.replaceChildren();for(const entry of entries){const b=make('button',entry.displayName+' | '+entry.packet.estado,'f111-tqr-student-choice');b.type='button';b.disabled=busy||uncertain;b.onclick=()=>select(entry);list.append(b);}}
  function select(entry){
   chosen=entry;if(docUrl){URL.revokeObjectURL(docUrl);docUrl=null;}detail.replaceChildren();const packet=entry.packet,readonly=packet.estado==='REVISADO'||!entry.eligible||packet.puede_cerrar!==true||uncertain;
@@ -582,12 +644,12 @@ function openR8TeacherReview(lesson,group,level){
    try{const r=await postQuiz('qzProgressTeacherReview',{...ctx,...payload});if(r.quiz_id!==id||r.quiz_schema_version!==version||r.estado!=='REVISADO'||r.peso_oficial!==0||r.nota!==payload.nota||r.comentario_asistencia_modificado!==false)throw Error('Cierre no confirmado.');
     const after=await read(),match=after.find(x=>x.packet.cod_estudiante===packet.cod_estudiante),e=match?.packet.revision;
     if(!match||match.packet.estado!=='REVISADO'||e?.nota!==payload.nota||String(match.row.COMENTARIO_DOCENTE)!==payload.comentario||!Object.keys(payload.campos_revisados).every(k=>e.campos_revisados[k]===true)||!Object.keys(payload.puntos_seccion).every(k=>e.puntos_seccion[k]===payload.puntos_seccion[k]))throw Error('Lectura posterior no coincide.');
-    entries=after;busy=false;status.textContent='Diagn\u00f3stico guardado y verificado.';renderList();select(match);
+    entries=after;busy=false;status.textContent=entries.length+' entregas compatibles · Diagn\u00f3stico guardado y verificado.';renderList();select(match);
    }catch(e){uncertain=true;status.textContent='Cierre no confirmado. Cerr\u00e1 y reabr\u00ed la revisi\u00f3n antes de repetir.';}
    finally{busy=false;close.disabled=false;renderList();}
   };
  }
- read().then(r=>{if(!backdrop.isConnected)return;entries=r;status.textContent=r.length+' entregas de la versi\u00f3n corregida';renderList();if(r.length)select(r[0]);else detail.append(make('p','No hay entregas verificadas para esta versi\u00f3n.'));}).catch(()=>{status.textContent='El servidor no confirm\u00f3 el acceso o la version. No se habilit\u00f3 ninguna acci\u00f3n.';});close.focus();return true;
+ read().then(r=>{if(!backdrop.isConnected)return;entries=r;status.textContent=r.length+' entregas compatibles con la revisión versionada';renderList();if(r.length)select(r[0]);else detail.append(make('p','No hay paquetes compatibles con esta revisión. Consultá el total de entregas del grupo.'));}).catch(()=>{if(totals.textContent.startsWith('Consultando'))totals.textContent='Total de entregas no verificable. Volvé a abrir la consulta.';status.textContent='El servidor no confirmó el acceso o la versión. No se habilitó ninguna acción.';});close.focus();return true;
 }
 window.F111_QZ_openR8Review=openR8TeacherReview;
 
