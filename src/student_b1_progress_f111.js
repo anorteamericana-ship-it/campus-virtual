@@ -1,4 +1,4 @@
-// F111 R10 · B1 Progress Check PC02–PC08 discovery. PC01 remains independent.
+// PM2027: unified quiz list, including the historical PC01 through its own endpoint.
 // No Cambridge keys or files. Session + enrollment + teacher opening resolved by Quiz API.
 (function(){
 'use strict';
@@ -6,6 +6,14 @@ const LESSONS={4:['01','1–2'],8:['02','3–4'],13:['03','5–6'],16:['04','7�
 const INTERVAL=60000;
 const LEVEL_NAMES={B1:'Basic I',B2:'Basic II',I1:'Intermediate I',I2:'Intermediate II'};
 const levelName=x=>LEVEL_NAMES[x&&x.nivel]||'Basic I';
+const STATES=['SIN_INICIAR','BORRADOR','ENTREGADO','REVISADO'];
+const pending=x=>x.open!==false&&['SIN_INICIAR','BORRADOR'].includes(x.state);
+const submitted=x=>['ENTREGADO','REVISADO'].includes(x.state);
+const letter=p=>p>=90?'A':p>=87?'B+':p>=80?'B':p>=77?'C+':p>=70?'C':p>=60?'D':'F';
+const keyFor=x=>[x.grupo,x.nivel,x.quiz_id].join('|');
+const historical='B1-KJ18-C3-0826';
+const unified=!!document.querySelector('script[data-f111-unified-quiz]');
+if(unified)window.F111_UNIFIED_QUIZ_PANEL=true;
 let current=[],inFlight=false,lastToken='',lastAt=0,signature='',modal=null,studentCode='';
 let loading=false,loadError=false,requestId=0;
 const notifiedInPage=Object.create(null);
@@ -48,7 +56,7 @@ function host(){
  return section;
 }
 function openQuiz(item){
- if(modal||!token()||!current.some(x=>x.quiz_id===item.quiz_id&&x.grupo===item.grupo&&['SIN_INICIAR','BORRADOR','DESCONOCIDO'].includes(x.state)))return;
+ if(modal||!token()||!current.some(x=>keyFor(x)===keyFor(item)&&pending(x)))return;
  modal=make('div',undefined,'f111-b1-extra-modal');
  modal.setAttribute('role','dialog');modal.setAttribute('aria-modal','true');
  modal.setAttribute('aria-label',levelName(item)+' progress check quiz');
@@ -79,17 +87,17 @@ function syncMenuBadge(){
  const button=document.querySelector('aside[data-role="student"] button[data-nav-id="evaluaciones"]')||
   document.querySelector('button.student-sb-item[data-nav-id="evaluaciones"]');
  if(!button)return;
- const pending=current.filter(x=>x.state==='SIN_INICIAR'||x.state==='BORRADOR').length;
+ const count=current.filter(pending).length;
  let badge=button.querySelector('[data-f111-quiz-menu-badge]');
- if(!pending){if(badge)badge.remove();return;}
+ if(!count){if(badge)badge.remove();return;}
  if(!badge){badge=make('span',undefined,'f111-quiz-menu-badge');badge.dataset.f111QuizMenuBadge='true';button.append(badge);}
- const label=pending+(pending!==1?' quizzes':' quiz')+' to do';
+ const label=count+(count!==1?' quizzes':' quiz')+' to do';
  if(badge.textContent!==label)badge.textContent=label;
  if(badge.getAttribute('role')!=='status')badge.setAttribute('role','status');
 }
 function maybeInvite(){
  if(modal||!token()||!studentCode||document.querySelector('.f111-b1-extra-invite'))return;
- const item=current.find(x=>(x.state==='SIN_INICIAR'||x.state==='BORRADOR')&&
+ const item=current.find(x=>pending(x)&&
    !notifiedInPage[[studentCode,x.grupo,x.quiz_id,x.invitacion_version||'abierto'].join('|')]&&
    !invitationWasSeen(x));
  if(!item)return;
@@ -151,18 +159,40 @@ function render(){
  reload.type='button';reload.className='f111-b1-extra-refresh';
  reload.onclick=()=>void check(true);
  section.append(reload);
+ const groups=[['Pending quizzes',current.filter(pending)],['Submitted quizzes',current.filter(submitted)],['Checking availability',current.filter(x=>!pending(x)&&!submitted(x))]];
+ for(const [title,items] of groups){
+ if(title==='Checking availability'&&!items.length)continue;
+ section.append(make('h4',title+' ('+items.length+')','f111-quiz-heading'));
+ if(!items.length){section.append(make('p',title==='Pending quizzes'?'No pending quizzes.':'No submitted quizzes in this list.','f111-quiz-empty'));continue;}
  const list=make('div',undefined,'f111-b1-extra-list');
- const firstPending=current.find(x=>['SIN_INICIAR','BORRADOR'].includes(x.state));
- for(const item of current){
+ for(const item of items){
   const card=make('div',undefined,'f111-b1-extra-card');
   card.append(make('strong','Quiz '+Number(item.quiz_id.slice(-2))+' · '+levelName(item)));
   card.append(make('p','Units '+LESSONS[item.leccion][1]+' · Practice quiz · does not count toward your grade'));
-  const label=item.state==='BORRADOR'?'CONTINUE QUIZ':item.state==='SIN_INICIAR'?'START QUIZ':item.state==='DESCONOCIDO'?'CHECK QUIZ':null;
-  if(label){if(firstPending&&item!==firstPending)card.append(make('small','Next in line'));const b=make('button',label);b.type='button';b.addEventListener('click',()=>openQuiz(item));card.append(b)}
-  else card.append(make('small',item.state==='ENTREGADO'?'Submitted · waiting for your teacher’s review':item.state==='REVISADO'?'Reviewed by your teacher':'Checking availability…'));
+  const label=pending(item)?(item.state==='BORRADOR'?'CONTINUE QUIZ':'START QUIZ'):null;
+  if(label){const b=make('button',label);b.type='button';b.addEventListener('click',()=>openQuiz(item));card.append(b)}
+  else if(item.state==='REVISADO'){
+   card.append(make('small','Reviewed by your teacher'));
+   if(item.detail==='ready'){
+    card.append(make('strong',item.grade==null?'Progress Check grade: not recorded':'Progress Check grade: '+item.grade,'f111-quiz-result'));
+    card.append(make('p',item.comment?'Teacher comment: '+item.comment:'No teacher comment recorded.'));
+   }else card.append(make('p',item.detail==='error'?'Result temporarily unavailable. Refresh to retry.':'Loading your Progress Check result.'));
+  }else card.append(make('small',item.state==='ENTREGADO'?"Submitted · waiting for your teacher's review":'Checking availability. Refresh to retry.'));
   list.append(card);
  }
  section.append(list);
+ }
+}
+function readAttempt(item,r){
+ if(r.quiz_id!==item.quiz_id||Number(r.peso_oficial)!==0||!STATES.includes(r.estado))throw Error('Unexpected attempt');
+ item.state=r.estado;item.attemptChecked=true;delete item.grade;delete item.comment;
+ if(item.state==='REVISADO'){
+  const n=r.nota;
+  const score=n!=null&&typeof n!=='boolean'&&String(n).trim()!==''&&Number.isFinite(Number(n))&&Number(n)>=0&&Number(n)<=100?Number(n):null;
+  const result=String(r.resultado??'').trim().toUpperCase();
+  item.grade=score!==null?letter(score):(['A','B+','B','C+','C','D','F'].includes(result)?result:null);
+  item.comment=String(r.comentario_docente||'').trim();item.detail='ready';
+ }
 }
 async function check(force){
  const t=token();
@@ -185,25 +215,41 @@ async function check(force){
   for(const x of (Array.isArray(list.quizzes)?list.quizzes:[])){
    if(!valid(x))continue;
    const key=x.grupo+'|'+x.nivel+'|'+x.quiz_id;
-   if(!dedup.has(key)&&dedup.size<14)dedup.set(key,{...x,state:'DESCONOCIDO'});
+   if(!dedup.has(key))dedup.set(key,{...x,open:x.estado_apertura!=='CERRADO',state:'DESCONOCIDO'});
+  }
+  // The deployed list omits historical PC01; its dedicated endpoint authorizes the exact group.
+  if(unified&&!dedup.has(historical+'|B1|IC5_B1_WQ01')){
+   try{
+    const legacy=await api('qzProgressStudentActive',{});
+    if(id!==requestId||t!==token())return;
+    if(valid(legacy)&&legacy.grupo===historical&&legacy.nivel==='B1'&&Number(legacy.leccion)===4){
+     const x={...legacy,open:legacy.disponible===true,state:'DESCONOCIDO'};
+     const own=await api('qzProgressMyAttempt',{cod_grupo:x.grupo,nivel:x.nivel,leccion:x.leccion});
+     if(id!==requestId||t!==token())return;
+     readAttempt(x,own);
+     if(x.open||submitted(x))dedup.set(keyFor(x),x);
+    }
+   }catch(_){if(id!==requestId||t!==token())return;loadError=true;
+    const old=current.find(x=>x.grupo===historical&&x.quiz_id==='IC5_B1_WQ01');if(old)dedup.set(keyFor(old),{...old});}
   }
   const items=Array.from(dedup.values()).sort((a,b)=>a.grupo.localeCompare(b.grupo)||a.leccion-b.leccion);
   if(id!==requestId||t!==token())return;
   // Keep the authenticated list visible without fanning out unbounded requests.
   const previous=current;
   for(const x of items){
-   if(['SIN_INICIAR','BORRADOR','ENTREGADO','REVISADO'].includes(x.estado_intento))x.state=x.estado_intento;
-   else x.state=previous.find(y=>y.quiz_id===x.quiz_id&&y.grupo===x.grupo)?.state||'DESCONOCIDO';
+   if(!x.attemptChecked&&STATES.includes(x.estado_intento))x.state=x.estado_intento;
+   else if(x.state==='DESCONOCIDO')x.state=previous.find(y=>keyFor(y)===keyFor(x))?.state||'DESCONOCIDO';
   }
   current=items;render();
-  for(const x of items){
-   if(id!==requestId||t!==token()||quizInProgress())break;
-   if(['SIN_INICIAR','BORRADOR','ENTREGADO','REVISADO'].includes(x.estado_intento))continue;
+  const queue=items.filter(x=>!x.attemptChecked&&(x.state==='REVISADO'||!STATES.includes(x.estado_intento)));
+  async function worker(){while(queue.length&&id===requestId&&t===token()&&!quizInProgress()){
+   const x=queue.shift();
    try{const r=await api('qzProgressMyAttempt',{cod_grupo:x.grupo,nivel:x.nivel,leccion:x.leccion});
-    if(id!==requestId||t!==token())break;
-    if(r.quiz_id===x.quiz_id&&['SIN_INICIAR','BORRADOR','ENTREGADO','REVISADO'].includes(r.estado))x.state=r.estado;
-   }catch(_){const old=current.find(y=>y.quiz_id===x.quiz_id&&y.grupo===x.grupo);x.state=old?.state||'DESCONOCIDO'}
-  }
+    if(id!==requestId||t!==token())return;readAttempt(x,r);
+   }catch(_){if(id!==requestId||t!==token())return;if(x.state==='REVISADO')x.detail='error';}
+   render();
+  }}
+  await Promise.all([worker(),worker(),worker()]);
   if(id!==requestId||t!==token())return;
   current=items;render();if(!quizInProgress())maybeInvite();
  }catch(_){if(id===requestId&&t===token()){loading=false;loadError=true;render()}}
@@ -217,6 +263,10 @@ function install(){
    '.f111-b1-extra[hidden]{display:none!important}',
    '.f111-b1-extra>small{color:#8a6211;font-size:10px;font-weight:900;letter-spacing:.07em}',
    '.f111-b1-extra h3{color:#183d63;font-size:17px;margin:5px 0 12px}',
+   '.f111-quiz-heading{font-size:14px;color:#183d63;margin:14px 0 8px}',
+   '.f111-quiz-empty{font-size:12px;color:#61758a}',
+   '.f111-b1-extra-card .f111-quiz-result{color:#176342;font-size:15px}',
+   '.f111-b1-extra-card p{white-space:pre-wrap;overflow-wrap:anywhere}',
    '.f111-b1-extra-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px}',
    '.f111-b1-extra-card{background:#fff;border:1px solid #e4dcbf;border-radius:9px;padding:12px;display:flex;flex-direction:column;gap:5px}',
    '.f111-b1-extra-card strong{color:#183d63;font-size:13px}',

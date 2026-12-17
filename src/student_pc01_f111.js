@@ -165,6 +165,7 @@ function style(){
  ].join('\n');document.head.append(s);
 }
 function install(){
+ if(window.F111_UNIFIED_QUIZ_PANEL)return;
  const root=document.getElementById('root');if(!root)return;
  style();attach();void checkActive(true);
  let queued=false;
