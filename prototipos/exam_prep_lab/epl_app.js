@@ -30,7 +30,7 @@
 
   function mount(el, opts) {
     // Rutas de audio e imágenes relativas a la carpeta del laboratorio; en el Campus se antepone opts.assetBase.
-    const asset = u => (!u || /^(?:[a-z]+:|\/)/i.test(String(u))) ? u : (opts.assetBase || '') + u;
+    const asset = u => (opts.audioOverrides&&opts.audioOverrides[u])||((!u || /^(?:[a-z]+:|\/)/i.test(String(u))) ? u : (opts.assetBase || '') + u);
     const A = { el, api: opts.api, user: opts.user || null, embedded: !!opts.embedded, view: '', arg: '', me: null, audio: null, timers: [], att: null, live: {}, flags: {} };
     const publicQA = opts.publicQA === true;
     // Serializar respuestas del piloto público antes de revelar la corrección.
@@ -244,7 +244,7 @@
     }
     function playerHTML(u, revealed) {
       const used = (A.live.plays || {})[u.unit_id] || 0;
-      return `<div class="player" id="player" data-unit="${u.unit_id}"><button class="btn" data-act="play" ${used >= 3 && !revealed ? 'disabled' : ''} aria-describedby="pl-status">▶ ${used ? 'Escuchar de nuevo' : 'Escuchar'}</button><div class="bar" aria-hidden="true"><i id="pl-bar" style="width:0%"></i></div><span id="pl-status" class="small mute" role="status">${revealed ? 'Podés volver a escuchar con la transcripción.' : `Reproducciones: ${used} de 3`}</span></div>`;
+      return `<div class="player" id="player" data-unit="${u.unit_id}"><button class="btn" data-act="play" ${used >= 3 && !revealed ? 'disabled' : ''} aria-describedby="pl-status">▶ ${used ? 'Escuchar de nuevo' : 'Escuchar'}</button><div class="bar" aria-hidden="true"><i id="pl-bar" style="width:0%"></i></div><span id="pl-status" class="small mute" role="status">${revealed ? 'Podés volver a escuchar con la transcripción.' : `Reproducciones: ${used} de 3`}</span>${opts.azureDraft?`<small>Audio Azure DRAFT · ${e(u.unit_id)} · ${u.items.map(i=>e(i.item_id)).join(', ')}</small>`:''}</div>`;
     }
     function stopAudio() { if (A.audio) { const a = A.audio; A.audio = null; a._dead = true; try { a.pause(); } catch (_) {} a.onended = a.onerror = a.ontimeupdate = null; a.removeAttribute('src'); try { a.load(); } catch (_) {} } }
     function mountPlayer(u, revealed) {
@@ -350,6 +350,8 @@
       if (u.part === 1) body += `<div class="photo"><img src="${e(asset(u.image))}" alt="Fotografía de la pregunta ${n0}"></div>`;
       if (u.graphic) body += graphicHTML(u.graphic);
       body += u.items.map((it, j) => questionHTML(it, (at.answers || {})[it.item_id], null, j, u.items.length, { number: n0 + j })).join('');
+      const azureAt=opts.azureDraft?Number(root.EPL_AUDIO.clips[u.unit_id]?.questions_at||0):0;
+      if(opts.azureDraft)body=`<p class="small mute">Audio Azure DRAFT · ${e(u.unit_id)} · ${u.items.map(i=>e(i.item_id)).join(', ')}</p><div id="epl-azure-questions" ${azureAt>0?'hidden':''}>${body}</div>`;
       frame('simulacros', `<div class="qhead"><div><h1 style="margin:0">${e(at.title)}</h1><div class="small mute">Parte ${u.part} · ${EPL.PART_NAMES[u.part]} · pregunta${u.items.length > 1 ? 's' : ''} ${n0}${u.items.length > 1 ? '–' + (n0 + u.items.length - 1) : ''} de ${at.total_items}</div></div><span class="timer" id="timer"></span></div>
         <div class="player"><span class="small"><b>Audio en curso</b> · no se puede pausar ni repetir</span><div class="bar" aria-hidden="true"><i id="pl-bar"></i></div><span id="pl-status" class="small mute" role="status"></span></div><div id="msg"></div>${u.intro ? `<p class="dir">${e(u.intro)}</p>` : ''}${body}<div class="sticky-actions"><span class="small mute">El simulacro avanza solo al terminar cada audio.</span></div>`);
       const tick = () => { const t = $('#timer'); if (t) t.textContent = fmtTime((Date.now() + (A.skew || 0) - at.created) / 1000); }; tick(); A.timers.push(setInterval(tick, 1000));
@@ -363,7 +365,7 @@
       const st = $('#pl-status'), bar = $('#pl-bar');
       const next = () => { A.live.simUnit = null; at.cursor_started = false; at.listening_cursor = k + 1; A.att = at; return k + 1 >= LU.length ? viewSim(id) : simListening(at, LU); };
       const playMain = () => {
-        a.src = asset(u.audio); a.ontimeupdate = () => { if (!a._dead && bar) bar.style.width = (a.currentTime / (a.duration || 1) * 100) + '%'; };
+        a.src = asset(u.audio); a.ontimeupdate = () => { if (!a._dead && bar) bar.style.width = (a.currentTime / (a.duration || 1) * 100) + '%'; if(!a._dead&&opts.azureDraft&&a.currentTime>=azureAt){const q=$('#epl-azure-questions');if(q)q.hidden=false;} };
         a.onended = () => { if (!a._dead) next(); };
         a.onerror = async () => { if (a._dead || !a.getAttribute('src')) return; if (st) st.textContent = 'Falló la reproducción: estas preguntas quedan interrumpidas.'; await call('cursor', { attempt_id: id, index: k, interrupted: true }); A.live.simUnit = null; at.cursor_started = false; at.listening_cursor = k + 1; setTimeout(() => (k + 1 >= LU.length ? viewSim(id) : simListening(at, LU)), 2000); };
         a.play().then(() => { if (st) st.textContent = 'Reproduciendo…'; }).catch(() => { if (st) st.innerHTML = 'El navegador bloqueó el audio. <button class="btn" data-act="sim-unblock">Reproducir</button>'; });
