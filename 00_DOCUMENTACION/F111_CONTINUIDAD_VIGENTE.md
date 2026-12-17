@@ -1,5 +1,15 @@
 # F111 - continuidad vigente 25-nov-2026
 
+## PM2027-R7.6 - conciliacion multimedia y piloto local Superadmin (16-dic-2026)
+
+- CORE y QUIZ @540 verificados en R7.5; sin cambio de backend necesario para esta revision local. No activar estudiantes ni exponer banco F0.
+- Claude: 112 clips, 28 PASS originales, 66 falsos positivos propuestos, 14 nivel y 5 observaciones de oido (una se solapa); las cinco aprobadas por Direccion. Evidencia humana incorporada al registro existente. Se conservan fuentes.
+- QA4.1: 14/14 remasterizados offline, duracion sin diferencia, -18 +/-0.3 LUFS, pico <= -1.5 dBTP. Manifest nuevo `audio_manifest_azure_qa41.json` SHA256 `00475710B6F80F958E403E40EE30487E960932F3E17DD94F483DD515147F2F75`; 112/112 hashes y guiones originales cotejados. 597 segmentos, 198/198 pausas de letras detectadas; 69 cortes pendientes de repeticion ASR, no confundir con PASS nuevo. Cero TTS.
+- El selector de la revision Superadmin prefiere QA4.1; verifica 112 archivos antes de sustituir audio en el iframe, usa blobs locales y conserva retorno Kokoro. Revisar clip/item ID y questions_at. Elegir audio antes de empezar el simulacro; reinicia el iframe. No almacena audio ni lo publica.
+- Fotos P1: 12 referencias existentes de Canva recuperadas (diseno DAHc699_NOY); exportacion de originales e integracion pendiente. No regenerar ni usar miniaturas como originales. Acceso individual CERT_PREP_ACCESS pendiente de backend protegido; piloto actual exclusivamente Superadmin.
+- Evidencia local en AZURE_TOEIC_BANCO_DRAFT/AUDITORIA_CLAUDE_112 (QA_REPORT_QA41.json, CLASIFICACION_FINAL.csv, QA41_OFFLINE_SEGMENTS.json). Siguiente: 69 ASR sin TTS, exportar 12 fotos, integrar y verificar recorrido completo; continuar otros frentes PM2027 sin alterar notas.
+
+
 ## PM2027-R7.4 - contingencia, historial QUIZ y revision Azure (16-dic-2026)
 
 - Base frontend `9b5a68b441cd8ad280adc232e90b1c0f7cba0dac`. Se conserva el registro oficial existente `registrarNotaComponenteOficial` / `F112_NOTAS_LOTE_1` (CORE @538): profesor del grupo, E1/E2, maxima 5 INA o 15 SIN INA; protege notas previas, intentos digitales, reposiciones. Boton identificado como Contingencia y motivos de no edicion. Campo de comentario solo cuando backend anuncia `comentarios_contingencia:true`; contrato anterior intacto. Cero sigue siendo nota valida. Se verifica respuesta antes de confirmar guardado.

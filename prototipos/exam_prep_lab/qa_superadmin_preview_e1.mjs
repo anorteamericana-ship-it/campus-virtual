@@ -5,6 +5,7 @@ import {createServer} from 'node:http';
 import {readFileSync,existsSync,statSync,mkdtempSync,mkdirSync,writeFileSync,rmSync} from 'node:fs';
 import {createHash} from 'node:crypto';
 import os from 'node:os';
+import vm from 'node:vm';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {chromium} from 'playwright';
@@ -71,16 +72,32 @@ try{
      const ids=['DIR-P1','DIR-P2','DIR-P3','DIR-P4'];
      for(const form of ['A','B'])for(const [part,n] of [['P1',6],['P2',25],['G3',13],['G4',10]])for(let i=1;i<=n;i++)ids.push(`${form}-${part}-${String(i).padStart(2,'0')}`);
      const bytes=Buffer.from('local QA fixture, not production audio'),sha=createHash('sha256').update(bytes).digest('hex');
-     const clips={};ids.forEach((id,i)=>{mkdirSync(path.join(folder,id));writeFileSync(path.join(folder,id,id+'.mp3'),bytes);clips[id]={audio_asset:id+'/'+id+'.mp3',duration:1,status:i<28?'PASS':'FAIL',sha256:sha,draft:true};});
+     const env={window:{}};vm.runInNewContext(readFileSync(path.join(repo,'prototipos/exam_prep_lab/audio_manifest.js'),'utf8'),env);
+     const clips={};ids.forEach((id,i)=>{mkdirSync(path.join(folder,id));writeFileSync(path.join(folder,id,id+'.mp3'),bytes);clips[id]={audio_asset:id+'/'+id+'.mp3',duration:1,status:i<28?'PASS':'FAIL',sha256:sha,draft:true,source_text_sha:env.window.EPL_AUDIO.clips[id].text_sha};});
      writeFileSync(path.join(folder,'audio_manifest_azure_draft.json'),JSON.stringify({schema:'azure-draft-v1',complete:true,clips}));
    }
    try{
     const panel=page.getByRole('region',{name:'Revisión interna de audio Azure'});
     await panel.locator('input[type=file]').setInputFiles(folder);
-    await panel.getByText(/112 pistas localizadas · 28 PASS · 84 FAIL/).waitFor({timeout:30000});
+    await panel.getByText(/112 pistas localizadas · 28 PASS/).waitFor({timeout:30000});
     await panel.getByRole('button',{name:'Verificar y escuchar'}).click();
     await panel.getByText(/SHA-256 coincide/).waitFor();
     assert.match(await panel.locator('audio').getAttribute('src'),/^blob:/);
+    if(process.env.EPL_AZURE_FOLDER){
+      for(const id of ['A-P1-01','A-P2-05','A-G3-01','A-G4-01','B-G3-02','B-G4-01']){
+        await panel.locator('select').selectOption(id);await panel.getByRole('button',{name:'Verificar y escuchar'}).click();
+        await panel.getByText(new RegExp(id+' · .*SHA-256 coincide')).waitFor();
+        await panel.locator('audio').evaluate(a=>new Promise((resolve,reject)=>{if(a.readyState>=1&&a.duration>0)return resolve();a.onloadedmetadata=()=>a.duration>0?resolve():reject(Error('duration'));a.onerror=()=>reject(Error('audio decode'));}));
+      }
+    }
+    await panel.getByRole('button',{name:'Usar Azure DRAFT en simulacro local'}).click();
+    await panel.getByText(/112\/112 huellas verificadas/).waitFor({timeout:60000});
+    const frame=page.frameLocator('iframe[data-epl-preview-frame]');
+    await frame.getByText(/Audio Azure DRAFT · revisión local Superadmin/).waitFor({timeout:30000});
+    assert.equal(await frame.locator('body').evaluate(()=>Object.values(window.EPL_AUDIO.clips).filter(x=>x.azure_draft).length),112);
+    await panel.getByRole('button',{name:'Volver a Kokoro'}).click();
+    await panel.getByText(/Kokoro restaurado/).waitFor();
+    await frame.getByText(/Entorno de demostraci[oó]n/).waitFor({timeout:30000});
    }finally{if(temp&&path.dirname(path.resolve(temp))===path.resolve(os.tmpdir())&&path.basename(temp).startsWith('epl-azure-qa-'))rmSync(temp,{recursive:true,force:true});}
  });
  await t('04 Separación de menú y rutas por rol real',async()=>{
