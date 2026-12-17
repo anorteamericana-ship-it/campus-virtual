@@ -2296,7 +2296,9 @@ function TeacherExamsWorkspaceF111({onNavigate,onWrittenFocus,activeSession,acti
   };
   const batchRows=batch&&!batch.loading?Object.keys(batch.eligible).map(code=>{
     const prior=batch.eligible[code],raw=batch.values[code],puntos=batchParse(raw,batch.max);
-    return {codigo:code,puntos,puntos_previos:prior,invalid:Number.isNaN(puntos)||(puntos===null&&prior!==null),changed:puntos!==prior};
+    const comentario=String(batch.comments?.[code]||'').trim(),comentario_previo=String(batch.priorComments?.[code]||'');
+    const commentChanged=batch.commentEnabled&&comentario!==comentario_previo;
+    return {codigo:code,puntos,puntos_previos:prior,comentario,comentario_previo,invalid:Number.isNaN(puntos)||(puntos===null&&(prior!==null||commentChanged)),changed:puntos!==prior||commentChanged};
   }):[];
   const batchChanges=batchRows.filter(x=>x.changed&&!x.invalid&&x.puntos!==null);
   const batchInvalid=batchRows.some(x=>x.invalid);
@@ -2321,7 +2323,8 @@ function TeacherExamsWorkspaceF111({onNavigate,onWrittenFocus,activeSession,acti
       const q=await postTeacher('registrarNotaComponenteOficial',{notas_lote_version:'F112_NOTAS_LOTE_1',accion:'estado',cod_grupo:groupCode,nivel,tipo_eval:key},60000);
       if(batchScopeRef.current!==scope)return;
       if(q?.ok!==true||q.version!=='F112_NOTAS_LOTE_1'||q.solo_lectura!==true||q.cod_grupo!==groupCode||q.nivel!==nivel||q.tipo_eval!==key||Number(q.max_puntos)!==max||!Array.isArray(q.rows))throw Error('batch_read');
-      const eligible={},values={},reasons={},seen=new Set();
+      const eligible={},values={},reasons={},comments={},priorComments={},seen=new Set();
+      const commentEnabled=key!=='SOCIAL'&&q.comentarios_contingencia===true;
       q.rows.forEach(row=>{
         const code=String(row.codigo||'');
         if(!/^[0-9]+$/.test(code)||seen.has(code))throw Error('batch_identity');seen.add(code);
@@ -2329,9 +2332,10 @@ function TeacherExamsWorkspaceF111({onNavigate,onWrittenFocus,activeSession,acti
         if(row.editable===true){
           if(row.puntos!==null&&(!numeric(row.puntos)||Number(row.puntos)<0||Number(row.puntos)>max))throw Error('batch_points');
           eligible[code]=row.puntos===null?null:Number(row.puntos);values[code]=row.puntos===null?'':String(row.puntos);
+          if(commentEnabled){comments[code]=String(row.comentario||'');priorComments[code]=comments[code];}
         }else reasons[code]=String(row.motivo||'');
       });
-      setBatchEdit({scope,key,max,eligible,values,reasons,loading:false,busy:false});
+      setBatchEdit({scope,key,max,eligible,values,reasons,comments,priorComments,commentEnabled,loading:false,busy:false});
     }catch(_){
       if(batchScopeRef.current===scope){setBatchEdit(null);setBatchNotice(tr('No se pudo habilitar la edición. Volvé a intentar.','Editing could not be enabled. Try again.'));}
     }finally{batchBusyRef.current=false;}
@@ -2339,12 +2343,12 @@ function TeacherExamsWorkspaceF111({onNavigate,onWrittenFocus,activeSession,acti
   const saveBatch=async()=>{
     if(!batch||batch.loading||batch.busy||batchBusyRef.current||batchInvalid||!batchChanges.length||!panelReady)return;
     if(!window.confirm(tr('¿Guardar o actualizar '+batchChanges.length+' notas?','Save or update '+batchChanges.length+' grades?')))return;
-    const scope=batch.scope,rows=batchChanges.map(({codigo,puntos,puntos_previos})=>({codigo,puntos,puntos_previos}));
+    const scope=batch.scope,rows=batchChanges.map(({codigo,puntos,puntos_previos,comentario,comentario_previo})=>batch.commentEnabled?{codigo,puntos,puntos_previos,comentario,comentario_previo}:{codigo,puntos,puntos_previos});
     batchBusyRef.current=true;setBatchEdit(old=>old?{...old,busy:true}:old);setBatchNotice('');
     try{
       const q=await postTeacher('registrarNotaComponenteOficial',{notas_lote_version:'F112_NOTAS_LOTE_1',accion:'guardar',confirmar:true,cod_grupo:groupCode,nivel,tipo_eval:batch.key,rows},120000);
       if(batchScopeRef.current!==scope)return;
-      const valid=q?.ok===true&&q.version==='F112_NOTAS_LOTE_1'&&q.cod_grupo===groupCode&&q.nivel===nivel&&q.tipo_eval===batch.key&&Array.isArray(q.rows)&&q.rows.length===rows.length&&rows.every(x=>q.rows.filter(y=>String(y.codigo)===x.codigo&&y.ok===true&&Number(y.puntos)===x.puntos).length===1);
+      const valid=q?.ok===true&&q.version==='F112_NOTAS_LOTE_1'&&q.cod_grupo===groupCode&&q.nivel===nivel&&q.tipo_eval===batch.key&&Array.isArray(q.rows)&&q.rows.length===rows.length&&rows.every(x=>q.rows.filter(y=>String(y.codigo)===x.codigo&&y.ok===true&&Number(y.puntos)===x.puntos&&(!batch.commentEnabled||y.comentario===x.comentario)).length===1);
       if(!valid){
         if(q?.production_writes===0){
           const blocked=(q.rows||[]).map(x=>String(x.codigo||'')).filter(Boolean).join(', ');
@@ -2358,7 +2362,12 @@ function TeacherExamsWorkspaceF111({onNavigate,onWrittenFocus,activeSession,acti
   };
   const batchCell=(s,key)=>{
     const code=String(s.code);
-    if(!batchActive(key)||!Object.prototype.hasOwnProperty.call(batch.eligible,code))return null;
+    if(!batchActive(key))return null;
+    if(!Object.prototype.hasOwnProperty.call(batch.eligible,code)){
+      const reason=batch.reasons[code];
+      const label=reason==='entrega_digital_o_intento_existente'?tr('Intento digital existente','Digital attempt exists'):reason==='reposicion_existente'?tr('Reposición existente','Make-up exists'):reason==='nota_oficial_existente'?tr('Nota oficial existente','Official grade exists'):tr('No editable por contingencia','Not editable by contingency');
+      return <span style={{fontSize:11,color:'#65748A'}}>{label}</span>;
+    }
     const value=batch.values[code]??'',prior=batch.eligible[code],parsed=batchParse(value,batch.max);
     const invalid=Number.isNaN(parsed)||(parsed===null&&prior!==null);
     const nextInput=e=>{
@@ -2368,8 +2377,9 @@ function TeacherExamsWorkspaceF111({onNavigate,onWrittenFocus,activeSession,acti
       const next=batchInputRefs.current[ordered[ordered.indexOf(code)+1]];
       if(next){next.focus();next.select();}else void saveBatch();
     };
-    return <div style={{display:'flex',gap:4,justifyContent:'center',alignItems:'center',minHeight:46}}>
+    return <div style={{display:'flex',flexWrap:'wrap',gap:4,justifyContent:'center',alignItems:'center',minHeight:46}}>
       <input ref={el=>{if(el)batchInputRefs.current[code]=el;else delete batchInputRefs.current[code];}} type="text" inputMode="decimal" maxLength={5} value={value} aria-label={(s.name||code)+' · '+key+' / '+batch.max} aria-invalid={invalid} disabled={batch.busy} onChange={e=>{const v=e.target.value;setBatchEdit(old=>old?{...old,values:{...old.values,[code]:v}}:old);}} onKeyDown={nextInput} style={{width:56,maxWidth:'100%',padding:'9px 4px',border:'1px solid '+(invalid?'#B42318':parsed!==prior?'#D1A520':'#B9C6D7'),borderRadius:7,fontFamily:'inherit',fontSize:15,fontWeight:800,textAlign:'center',background:parsed!==prior?'#FFF8DF':'#fff',color:'#001E47'}}/><span style={{fontWeight:700,whiteSpace:'nowrap'}}>/ {batch.max}</span>
+      {batch.commentEnabled&&<textarea value={batch.comments[code]||''} maxLength={500} rows={2} aria-label={tr('Comentario docente','Teacher comment')+' · '+(s.name||code)} placeholder={tr('Comentario docente','Teacher comment')} disabled={batch.busy} onChange={e=>{const v=e.target.value;setBatchEdit(old=>old?{...old,comments:{...old.comments,[code]:v}}:old);}} style={{width:'100%',minWidth:100,padding:5,border:'1px solid #B9C6D7',borderRadius:6,fontFamily:'inherit',fontSize:11}}/>}
     </div>;
   };
   const gradeHead={padding:'10px 8px',borderBottom:'1px solid #DCE4F0',borderRight:'1px solid #E5EAF0',background:'#F5F7FA',verticalAlign:'top',textAlign:'center',minWidth:122};
@@ -2494,7 +2504,7 @@ function TeacherExamsWorkspaceF111({onNavigate,onWrittenFocus,activeSession,acti
             <button className="btn btn-ghost" type="button" disabled={writtenAdmission.busy} onClick={()=>setWrittenAdmission(null)}>{tr('Salir','Done')}</button>
           </div>}
           <div data-f112-manual-entry="true" aria-label={tr('Agregar nota manualmente','Enter grade manually')} style={{display:'flex',alignItems:'center',flexWrap:'wrap',gap:8,padding:'10px 12px',marginBottom:10,border:'1px solid #DCE4F0',borderRadius:9}}>
-            <strong style={{fontSize:13}}>{tr('Agregar nota manualmente','Enter grade manually')}</strong>
+            <strong style={{fontSize:13}}>{tr('Contingencia · nota manual','Contingency · manual grade')}</strong>
             {examsInOrder.filter(d=>d.kind==='written').map(d=><button key={d.key} className="btn btn-ghost" type="button" aria-pressed={batch?.key===d.key} disabled={!!batch?.busy||!!batch?.loading} onClick={()=>void openBatch(d.key,examMax(d))}>{tr('Escrito','Written exam')} {d.lesson===18?1:2} - {examMax(d)}%</button>)}
             <span style={{fontSize:11,color:'#52647B'}}>{tr('Solo contingencia: se verifica que no existan entregas digitales ni otras notas oficiales.','Contingency only: digital submissions and other official grades are checked.')}</span>
           </div>

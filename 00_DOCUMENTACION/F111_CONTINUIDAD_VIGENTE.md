@@ -1,5 +1,11 @@
 # F111 - continuidad vigente 25-nov-2026
 
+## PM2027-R7.4 - contingencia, historial QUIZ y revision Azure (16-dic-2026)
+
+- Base frontend `9b5a68b441cd8ad280adc232e90b1c0f7cba0dac`. Se conserva el registro oficial existente `registrarNotaComponenteOficial` / `F112_NOTAS_LOTE_1` (CORE @538): profesor del grupo, E1/E2, maxima 5 INA o 15 SIN INA; protege notas previas, intentos digitales, reposiciones. Boton identificado como Contingencia y motivos de no edicion. Campo de comentario solo cuando backend anuncia `comentarios_contingencia:true`; contrato anterior intacto. Cero sigue siendo nota valida. Se verifica respuesta antes de confirmar guardado.
+- Candidato propietario preparado en rama privada `reconcile/pm2027-r74`, fuentes CORE @538 y QUIZ @539. Deltas: `F112_Notas_Lote.js` comentario docente en log existente, con compare-and-set y readback; `75_F111_WQ_Progress_QA.js` incluye entregas propias ENTREGADO/REVISADO de aperturas cerradas o ausentes, manteniendo autorizacion y gates de grupo/nivel. No ampliar permisos a grupos historicos no autorizados. Publicacion propietario #176. No tocar datos reales.
+- Exam Prep Lab SOLO Superadmin por decision de Direccion. Revision Azure local: carpeta, 112 clips, estado QA, SHA-256 individual antes de oir mediante blob local. Sin subir archivos, habilitar alumnos ni sustituir audio del simulacro. Catalogo real 28 PASS / 84 FAIL, F0 evaluacion interna. Fotos P1: solo descripciones/plan local, sin fotos nuevas verificadas. El acceso privado `certprepapi` no existe en CORE @538, no anunciarlo como productivo. Evidencia y siguiente paso en #150 privado.
+
 ## PM2027-R7.3 - resultados de Progress Check del estudiante (16-dic-2026)
 
 - Base frontend `9feaf239e9c81e3669213def427078a623476133` (PR #871); CORE @538 / QUIZ @539 por ultimo readback. `src/student_b1_progress_f111.js` clasifica los quizzes devueltos por el backend en pendientes (sin iniciar/borrador), entregados (entregado/revisado), y estado por verificar. Solo los pendientes confirmados tienen accion de inicio; los revisados consultan exclusivamente `qzProgressMyAttempt` con sesion propia y muestran letra con escala docente A/B+/B/C+/C/D/F y comentario, como texto. Cero no equivale a ausencia de nota. Peso oficial 0%. Sin escrituras academicas.

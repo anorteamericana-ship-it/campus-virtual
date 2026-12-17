@@ -62,6 +62,50 @@
       </div>
     );
   }
+  // Azure F0: local-only internal review. No uploads, persistent storage or public audio URLs.
+  function AzureMediaReview() {
+    const [clips,setClips]=React.useState([]),[selected,setSelected]=React.useState(''),[url,setUrl]=React.useState(''),[status,setStatus]=React.useState('');
+    const generation=React.useRef(0),playGeneration=React.useRef(0);
+    React.useEffect(()=>()=>{generation.current++;playGeneration.current++;},[]);
+    React.useEffect(()=>()=>{if(url)URL.revokeObjectURL(url);},[url]);
+    const importFolder=async event=>{
+      const files=Array.from(event.target.files||[]),id=++generation.current;
+      playGeneration.current++;setClips([]);setSelected('');setUrl('');setStatus('Verificando catálogo local…');
+      try{
+        const manifests=files.filter(f=>f.name==='audio_manifest_azure_draft.json');
+        if(manifests.length!==1)throw Error('Seleccioná la carpeta AZURE_TOEIC_BANCO_DRAFT completa.');
+        const manifest=JSON.parse(await manifests[0].text());
+        const entries=Object.entries(manifest.clips||{});
+        if(manifest.schema!=='azure-draft-v1'||manifest.complete!==true||entries.length!==112)throw Error('Catálogo Azure incompleto o no reconocido.');
+        const paths=new Map(files.map(f=>[String(f.webkitRelativePath).split('/').slice(1).join('/'),f]));
+        const rows=entries.map(([key,c])=>{
+          if(!/^(DIR-P[1-4]|[AB]-(P[12]|G[34])-\d{2})$/.test(key)||c.audio_asset!==key+'/'+key+'.mp3'||!['PASS','FAIL'].includes(c.status)||!/^[0-9a-f]{64}$/i.test(c.sha256)||c.draft!==true)throw Error('Entrada de catálogo inválida: '+key);
+          const file=paths.get(c.audio_asset);if(!file)throw Error('Falta el archivo '+key);
+          return {key,file,status:c.status,sha:c.sha256,duration:Number(c.duration)};
+        });
+        if(id!==generation.current)return;
+        setClips(rows);setSelected(rows[0].key);setStatus(rows.length+' pistas localizadas · '+rows.filter(x=>x.status==='PASS').length+' PASS · '+rows.filter(x=>x.status==='FAIL').length+' FAIL. La huella de cada pista se verifica al reproducir.');
+      }catch(e){if(id===generation.current)setStatus(String(e.message||e));}
+    };
+    const play=async()=>{
+      const item=clips.find(x=>x.key===selected);if(!item)return;
+      const id=++playGeneration.current;setUrl('');
+      try{
+        const digest=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',await item.file.arrayBuffer())),x=>x.toString(16).padStart(2,'0')).join('');
+        if(id!==playGeneration.current)return;
+        if(digest!==item.sha.toLowerCase())throw Error('El archivo no coincide con la huella del catálogo.');
+        setUrl(URL.createObjectURL(item.file));setStatus(item.key+' · '+item.status+' · SHA-256 coincide. Revisión interna, no publicación.');
+      }catch(e){if(id===playGeneration.current)setStatus(String(e.message||e));}
+    };
+    return <section style={{padding:16,marginBottom:12,border:'1px solid #DCE4F0',borderRadius:12,background:'#fff'}} aria-label="Revisión interna de audio Azure">
+      <h3 style={{margin:'0 0 8px',fontSize:16,color:'#001E47'}}>Listening · audios Azure</h3>
+      <p style={{fontSize:13,margin:'0 0 12px'}}>Importá la carpeta local de evaluación Azure para escuchar las pistas nuevas sin subirlas a internet. Los audios no se publican ni se habilitan para estudiantes.</p>
+      <label style={{display:'block',fontSize:13,fontWeight:700}}>Seleccionar carpeta AZURE_TOEIC_BANCO_DRAFT <input type="file" webkitdirectory="" directory="" multiple onChange={importFolder} style={{display:'block',marginTop:6}}/></label>
+      {clips.length>0&&<div style={{display:'flex',alignItems:'center',flexWrap:'wrap',gap:8,marginTop:12}}><label>Pista <select value={selected} onChange={e=>{playGeneration.current++;setSelected(e.target.value);setUrl('');}}>{clips.map(c=><option key={c.key} value={c.key}>{c.key} · {c.status} · {c.duration}s</option>)}</select></label><button type="button" className="btn btn-primary" onClick={play}>Verificar y escuchar</button></div>}
+      {status&&<p role="status" style={{fontSize:12,margin:'10px 0 0'}}>{status}</p>}
+      {url&&<audio key={url} controls autoPlay src={url} style={{width:'100%',marginTop:10}}/>}
+    </section>;
+  }
   // Revisión E1 dentro del menú Superadmin, reutilizando el prototipo sin copiar contenido.
   function ExamPrepLabReviewView({ usuario, rolReal }) {
     const current = (typeof window.getSesion === 'function' && window.getSesion()) || {};
@@ -78,6 +122,7 @@
           sintéticos. No se registran notas, pagos ni estudiantes reales.
         </p>
       </div>
+      <AzureMediaReview />
       <iframe
         title="Exam Prep Lab · revisión como estudiante ficticia"
         data-epl-preview-frame="true"

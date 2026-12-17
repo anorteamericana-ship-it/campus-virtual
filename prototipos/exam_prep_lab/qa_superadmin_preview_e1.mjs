@@ -2,7 +2,9 @@
 // Ejecuta un servidor HTTP localhost con datos ficticios. Nunca consulta Apps Script ni producción.
 import assert from 'node:assert/strict';
 import {createServer} from 'node:http';
-import {readFileSync,existsSync,statSync} from 'node:fs';
+import {readFileSync,existsSync,statSync,mkdtempSync,mkdirSync,writeFileSync,rmSync} from 'node:fs';
+import {createHash} from 'node:crypto';
+import os from 'node:os';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {chromium} from 'playwright';
@@ -49,6 +51,7 @@ try{
    },role);
    await page.getByText('Acceso restringido').waitFor();
    assert.equal(await page.locator('iframe[data-epl-preview-frame]').count(),0);
+   assert.equal(await page.locator('input[webkitdirectory]').count(),0);
   });
  }
  await t('03 Solo Superadmin abre la vista simulada como estudiante Ana',async()=>{
@@ -60,6 +63,25 @@ try{
    const frame=page.frameLocator('iframe[data-epl-preview-frame]');
    await frame.getByText(/Hola, Ana/).waitFor({timeout:25000});
    await frame.getByText(/Entorno de demostraci[oó]n/).waitFor({timeout:25000});
+ });
+ await t('05 Azure local-only: catalog, SHA-256 and playback URL',async()=>{
+   let folder=process.env.EPL_AZURE_FOLDER, temp;
+   if(!folder){
+     temp=mkdtempSync(path.join(os.tmpdir(),'epl-azure-qa-'));folder=temp;
+     const ids=['DIR-P1','DIR-P2','DIR-P3','DIR-P4'];
+     for(const form of ['A','B'])for(const [part,n] of [['P1',6],['P2',25],['G3',13],['G4',10]])for(let i=1;i<=n;i++)ids.push(`${form}-${part}-${String(i).padStart(2,'0')}`);
+     const bytes=Buffer.from('local QA fixture, not production audio'),sha=createHash('sha256').update(bytes).digest('hex');
+     const clips={};ids.forEach((id,i)=>{mkdirSync(path.join(folder,id));writeFileSync(path.join(folder,id,id+'.mp3'),bytes);clips[id]={audio_asset:id+'/'+id+'.mp3',duration:1,status:i<28?'PASS':'FAIL',sha256:sha,draft:true};});
+     writeFileSync(path.join(folder,'audio_manifest_azure_draft.json'),JSON.stringify({schema:'azure-draft-v1',complete:true,clips}));
+   }
+   try{
+    const panel=page.getByRole('region',{name:'Revisión interna de audio Azure'});
+    await panel.locator('input[type=file]').setInputFiles(folder);
+    await panel.getByText(/112 pistas localizadas · 28 PASS · 84 FAIL/).waitFor({timeout:30000});
+    await panel.getByRole('button',{name:'Verificar y escuchar'}).click();
+    await panel.getByText(/SHA-256 coincide/).waitFor();
+    assert.match(await panel.locator('audio').getAttribute('src'),/^blob:/);
+   }finally{if(temp&&path.dirname(path.resolve(temp))===path.resolve(os.tmpdir())&&path.basename(temp).startsWith('epl-azure-qa-'))rmSync(temp,{recursive:true,force:true});}
  });
  await t('04 Separación de menú y rutas por rol real',async()=>{
    const app=readFileSync(path.join(repo,'src','app.jsx'),'utf8');
