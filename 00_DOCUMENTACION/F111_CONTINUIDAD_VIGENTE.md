@@ -1,5 +1,10 @@
 # F111 - continuidad vigente 25-nov-2026
 
+## PM2027-R7 - contador docente de quizzes (16-dic-2026)
+
+- Base frontend `0d0a40e904a1ad872c51b4c807982fe26febaa38`, CORE @538 y QUIZ @539 segun ultimo readback. Correccion frontend: el total de estudiantes que entregaron se calcula de `qzProgressTeacherList.intentos` por codigo unico y alcance grupo/nivel/leccion; el contador del revisor versionado es independiente. Conserva las entregas sin paquete compatible y muestra resultado/comentario ya registrado, sin habilitar una revision incompatible. Pendientes solo con padron verificado. Se actualiza el recurso en `campus.html`.
+- Validacion especifica: `tests/f111_quiz_teacher_delivery_count.test.cjs` (datos sinteticos), CI dedicado. No cambia el backend ni escribe registros. Detalles operativos privados en `campus_backend#150`. Reversion: revertir el PR de este contador y verificar Pages. La compatibilidad de revision de entregas anteriores y la aceptacion docente autenticada siguen pendientes; no certificar por un contador.
+
 - Base frontend main 09f6d91759a58b3c401882fd48902ec17f0198ec, PR #818. PR #816 CORE @512 claves B2 A 0526 y campos independientes versionados; #817 panel fijo; #818 limpieza de mensajes.
 - CORE @512 53 archivos, QUIZ @510 38, preview @505. No publicar Git main del backend como si fuera PROD. La copia local quiz510/prod tenia 48 archivos y no era identica a @510. Export exacto reconstruido.
 - Candidato `temporal/examenes_docente_ca_20261125/candidate_oral_retry_20261125`: base_512, base_510, core, quiz, RELEASE_GATE.json, qa_oral_quiz.cjs. Un archivo modificado por motor: 02_Auth_Sesiones_Usuarios.js y 75_F111_WQ_Progress_QA.js. No dejar HEAD con motor QUIZ.
