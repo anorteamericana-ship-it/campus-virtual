@@ -1,5 +1,10 @@
 # EXAM PREP LAB · Estado canónico
 
+## Corte PM2027-R7.4 (16-dic-2026)
+
+- Direccion confirma laboratorio exclusivamente Superadmin y audios nuevos Azure, no Kokoro. Se incorpora al modulo de revision existente la carga local del catalogo `AZURE_TOEIC_BANCO_DRAFT`: 112 clips, 28 PASS / 84 FAIL. SHA-256 comprobado al seleccionar cada pista; reproduccion desde blob local, sin subir archivos ni modificar simulacro historico. F0 limitado a evaluacion interna segun `AUTHORIZATION.json`; no publicar el paquete en Pages.
+- Fotos P1: `EXAM_PREP_FOTOS_P1` conserva descripciones y prompt, sin imagenes verificables en esa carpeta. No sustituir SVG de forma silenciosa. `certprepapi` no existe en CORE @538 recuperado; modulos privados 97/98/99 existentes siguen sin desplegar. No modificar permisos ni liberar banco DRAFT a alumnos/candidatos. Siguiente: revisar clips FAIL, conciliar fotografias y preparar liberacion protegida cuando corresponda.
+
 Único archivo de continuidad del módulo de preparación para certificaciones (primera modalidad: TOEIC® Listening and Reading). Se actualiza; no se crean copias. Reglas generales: `AGENTS.md`. Encargos: prompt inicial (19-nov-2026) y “Continuación y desarrollo integral” (19-nov-2026).
 
 ## 0. Línea base

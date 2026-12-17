@@ -1,0 +1,25 @@
+name: PM2027 R7.4 operational contracts
+on:
+  pull_request:
+    paths:
+      - 'src/teacher_views.jsx'
+      - 'src/exam_prep_lab.jsx'
+      - 'src/app.jsx'
+      - 'prototipos/exam_prep_lab/qa_superadmin_preview_e1.mjs'
+      - 'tests/pm2027_contingency_contract.test.cjs'
+      - '.github/workflows/qa-pm2027-r74-operational.yml'
+permissions:
+  contents: read
+jobs:
+  contracts:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm install --no-save --ignore-scripts playwright@1.58.2
+      - run: npx playwright install --with-deps chromium
+      - run: node --test tests/pm2027_contingency_contract.test.cjs
+      - run: node prototipos/exam_prep_lab/qa_superadmin_preview_e1.mjs
