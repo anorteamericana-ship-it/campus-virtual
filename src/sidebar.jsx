@@ -348,7 +348,7 @@ function sidebarPilotTextF111(value) {
   const locale = window.AN_I18N;
   return locale && typeof locale.t === 'function' ? locale.t(value) : value;
 }
-function Sidebar({ role, rolReal, active, setActive, usuario, onLogout }) {
+function Sidebar({ role, rolReal, active, setActive, usuario, onLogout, prepAccess }) {
   // Sesión única — sin fallbacks a claves sueltas.
   const usr = usuario || (typeof getSesion === 'function' ? getSesion() : null);
   const rolEfectivo = rolReal || usr?.rol || role;
@@ -508,6 +508,7 @@ function Sidebar({ role, rolReal, active, setActive, usuario, onLogout }) {
       items: [
         { id: 'dashboard', label: 'Mi Campus', icon: 'home' },
         { id: 'mi_curso', label: 'Mi curso', icon: 'materials' },
+        ...(prepAccess?[{id:'exam_prep_lab',label:'Exam Prep Lab · TOEIC',icon:'check'}]:[]),
         { id: 'evaluaciones', label: 'Evaluaciones', icon: 'check' },
         ...(false && mostrarICAN ? [{ id: 'ican', label: 'Club I CAN', icon: 'ican' }] : []), // F111 student demo: hidden, teacher/admin unaffected.
         ...(mostrarAcademiaPlay ? [

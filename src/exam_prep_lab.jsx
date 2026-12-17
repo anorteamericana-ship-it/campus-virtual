@@ -7,7 +7,7 @@
 // - No escribe en notas, asistencias, ESTATUS, pagos, CONAPE ni certificados.
 (function () {
   const EPL_BASE = 'prototipos/exam_prep_lab/';
-  const EPL_VER = 'EPL20261119B';
+  const EPL_VER = 'PM2027R77B';
   function loadScript(file) {
     return new Promise((resolve, reject) => {
       if (document.querySelector('script[data-epl="' + file + '"]')) return resolve();
@@ -26,8 +26,9 @@
   function ExamPrepLabBackendView(props) {
     const ref = React.useRef(null);
     const [error, setError] = React.useState('');
+    const [source,setSource]=React.useState('azure');
     React.useEffect(() => {
-      let alive = true;
+      let alive = true, mounted=null;
       loadCss();
       (async () => {
         try {
@@ -35,16 +36,17 @@
           if (!alive || !ref.current) return;
           const token = () => (typeof window.getSessionToken === 'function' ? window.getSessionToken() : '');
           const u = props.usuario || {};
+          const api=window.EPLAppsScript.api(token);
           // Solo para mostrar el nombre; los permisos los decide certPrepApi en el servidor.
           const user = { usuario: String(u.usuario || ''), nombre: String(u.nombre || ''), rol: String(u.rol || '').toLowerCase() };
-          window.EPLApp.mount(ref.current, {
-            api: window.EPLAppsScript.api(token), user, embedded: true, assetBase: EPL_BASE,
+          mounted=window.EPLApp.mount(ref.current, {
+            api, user, embedded: true, assetBase: EPL_BASE, privatePilot:true, audioSource:source, privateAudio:id=>window.EPLAppsScript.privateClip(api,id),
             activationBase: location.origin + location.pathname.replace(/[^/]*$/, '') + EPL_BASE + 'index.html?backend=apps-script'
-          }).route();
+          });mounted.route();
         } catch (e) { if (alive) setError(String((e && e.message) || e)); }
       })();
-      return () => { alive = false; };
-    }, []);
+      return () => { alive = false; mounted?.destroy?.(); };
+    }, [source]);
     return (
       <div className="epl-embedded">
         <header className="top"><div className="top-in">
@@ -52,6 +54,7 @@
           <nav className="tabs" id="epl-tabs" aria-label="Secciones de Exam Prep Lab"></nav>
           <div className="who" id="epl-who"></div>
         </div></header>
+        <label>Audio de revisión <select value={source} onChange={e=>setSource(e.target.value)}><option value="azure">Azure</option><option value="kokoro">Kokoro (respaldo)</option></select></label>
         <div id="epl-offline" className="offline" role="status" hidden></div>
         {error ? <div className="note bad">No se pudo abrir Exam Prep Lab: {error}</div> : null}
         <main ref={ref} tabIndex="-1"></main>
@@ -162,9 +165,7 @@
     </section>;
   }
   function ExamPrepLabView(props) {
-    return props.previewMode === 'superadmin'
-      ? <ExamPrepLabReviewView usuario={props.usuario} rolReal={props.rolReal} />
-      : <ExamPrepLabBackendView {...props} />;
+    return <ExamPrepLabBackendView {...props} />;
   }
   window.ExamPrepLabView = ExamPrepLabView;
 })();

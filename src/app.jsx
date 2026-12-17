@@ -69,7 +69,7 @@ const F96_LAZY = {
   student_dashboard: ['src/student_dashboard.jsx?v=F111HERO20261103B&demo=F111STUDENTDEMO20261104&calendar=F111STUDENTCALEN20261104A&support=F111SUPPORTEN20261104A&crday=F111CRDAY20261104A&academic=F111P0RECOVERY20261203'],
   free_student: ['src/prospect_free_student.jsx?v=F98.4Z6CS7B_LITE'],
   academia_play: ['src/academia_play.jsx?v=F98.4Z6CS12_PLAY22'],
-  exam_prep_lab: ['src/exam_prep_lab.jsx?v=EPLSUPERADMIN20261120A&azure=PM2027R76'],
+  exam_prep_lab: ['src/exam_prep_lab.jsx?v=EPLSUPERADMIN20261120A&azure=PM2027R77B'],
   free_user_admin: ['src/free_user_admin.jsx?v=F98.4Z6CS7B_LITE'],
   student_modules: ['src/panel_suspensiones.jsx?v=F99TEACHERPLAN20261008','src/solicitudes_pago.jsx?v=F98.4A','src/solicitudes_unificadas.jsx?v=F111R57B5PDF20261109C&repos=F111R57ONECLICK20261209H','src/student_modules.jsx?v=F111PROFILECANONICAL20261020&four=F111FOURTABSEN20261104A&orallate=F11120261118&oralui=F111R61N19&quiz23=F111R63DIGITAL20261119&quiz48=F111R65B1DIGITAL20261119&oralreg=F111ORALREG20261208&oralqz=F111ORALQZRESTORE20261208&repos=F111NIVELOPERATIVO20261209C&oralload=F112ORALLOAD20261212'],
   syllabus_views: ['src/syllabus_views.jsx?v=F111WELCOMEMOBILE20261023'],
@@ -116,6 +116,7 @@ try { window.F96_LAZY_MAP = F96_LAZY; } catch(_) {}
 
 // F98.4-A · compatibilidad de rutas antiguas del estudiante.
 const STUDENT_ROUTE_ALIASES_F984 = {
+  exam_prep_lab:['exam_prep_lab',null],
   inicio: ['dashboard', null], portal_estudiante: ['dashboard', null], dashboard: ['dashboard', null],
   cronograma_grupo: ['mi_curso', 'cronograma'], materiales: ['mi_curso', 'materiales'], tareas: ['mi_curso', 'tareas'],
   examenes: ['evaluaciones', 'proximas'], notas: ['evaluaciones', 'resultados'], solicitudes_estudiante: ['evaluaciones', 'reposiciones'],
@@ -854,6 +855,8 @@ function App() {
 
   // Rol REAL — viene tal cual del backend (incluye 'superadmin').
   const rolReal = usuario?.rol || 'student';
+  const [prepAccess,setPrepAccess]=useState(false);
+  React.useEffect(()=>{let alive=true;setPrepAccess(false);if(rolReal==='student')appPostF91('certprepapi',{action:'pilotAccess',payload:{}}).then(r=>{if(alive)setPrepAccess(r?.ok===true&&r?.access?.estado==='ACTIVO');}).catch(()=>{});return()=>{alive=false;};},[rolReal,usuario?.usuario]);
 
   // SEC-006-B: mapeo EXPLÍCITO de rol → vista, sin fallback a admin. Para
   // navegación, superadmin y admin usan las vistas de admin; el rol real se
@@ -1095,6 +1098,7 @@ function App() {
   let content = null;
   if (role === 'student') {
     const map = {
+      ...(prepAccess?{exam_prep_lab:<LazyRoute title="Exam Prep Lab" component="ExamPrepLabView" files={F96_LAZY.exam_prep_lab} usuario={usuario} rolReal={rolReal}/>} : {}),
       dashboard: esProspectoGratis
         ? <LazyRoute title="Mi Campus · Prematrícula" component="FreeProspectPortal" files={F96_LAZY.free_student} usuario={usuario} toast={toast} onNavigate={navigateTo} />
         : <LazyRoute title="Mi Campus" component="StudentDashboard" files={F96_LAZY.student_dashboard} toast={toast} onNavigate={navigateTo} />,
@@ -1211,6 +1215,7 @@ function App() {
     <div className="app">
       <Sidebar
         role={role}
+        prepAccess={prepAccess}
         rolReal={rolReal}
         usuario={usuario}
         setRole={setRoleNoop}

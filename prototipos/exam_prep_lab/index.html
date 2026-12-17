@@ -27,7 +27,7 @@
 </footer>
 <script src="audio_manifest.js"></script>
 <script src="epl_engine.js"></script>
-<script src="epl_app.js?v=PM2027R76"></script>
+<script src="epl_app.js?v=PM2027R77B"></script>
 <script>
 /* Dos modos con la MISMA interfaz:
  *  - demo (por defecto): backend simulado en este navegador, usuarios ficticios. Carga el banco completo (solo para la demo).
@@ -108,7 +108,7 @@
     await load('epl_apps_script_adapter.js');
     var AS = window.EPLAppsScript; var s = AS.certSession();
     var app = window.EPLApp.mount(document.getElementById('app'), {
-      api: AS.api(function () { return AS.certToken(); }), user: AS.certToken() && s ? s.user : null,
+      privatePilot:true,privateAudio:function(id){return AS.privateClip(AS.api(function(){return AS.certToken();}),id);},api: AS.api(function () { return AS.certToken(); }), user: AS.certToken() && s ? s.user : null,
       activationBase: location.href.split('#')[0],
       onLogout: function () { AS.logout(); },
       loginView: function (A) { certForm(A, function (u, c) { return AS.login(u, c); }); }
@@ -116,7 +116,7 @@
     app.route();
   }
   (MODE === 'demo'
-    ? ['forms/form_a.js', 'forms/form_b.js', 'epl_server_core.js', 'epl_mock_backend.js'].reduce(function (p, f) { return p.then(function () { return load(f); }); }, Promise.resolve()).then(startDemo)
+    ? Promise.resolve().then(function(){document.getElementById('demo-tools').hidden=true;document.querySelector('.demo-strip').textContent='Piloto privado';document.getElementById('app').innerHTML='<h1>Acceso desde Campus Virtual</h1><p>Usá tu cuenta autorizada. <a href="?backend=apps-script">Cuenta de preparación</a></p>';})
     : startAppsScript()
   ).catch(function (e) { document.getElementById('app').innerHTML = '<div class="note bad">No se pudo iniciar Exam Prep Lab (' + esc(e.message) + ').</div>'; });
 })();

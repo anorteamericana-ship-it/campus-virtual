@@ -18,6 +18,14 @@
   function certSession() { try { return JSON.parse(root.sessionStorage.getItem(CERT_KEY) || 'null'); } catch (_) { return null; } }
   function setCertSession(s) { try { if (s) root.sessionStorage.setItem(CERT_KEY, JSON.stringify(s)); else root.sessionStorage.removeItem(CERT_KEY); } catch (_) {} }
   const Adapter = {
+    async privateClip(api,id) {
+      const r=await api.call('pilotAudio',{clip_id:id});
+      if(!r.ok||r.clip_id!==id||r.mime!=='audio/mpeg'||!r.base64)throw Error(r.error||'audio_no_disponible');
+      const bytes=Uint8Array.from(atob(r.base64),c=>c.charCodeAt(0));
+      const sha=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),x=>x.toString(16).padStart(2,'0')).join('');
+      if(sha!==r.sha256||!Number.isFinite(Number(r.seconds))||Number(r.seconds)<=0||r.questions_at!=null&&(!Number.isFinite(Number(r.questions_at))||Number(r.questions_at)<0||Number(r.questions_at)>=Number(r.seconds)))throw Error('audio_integridad');
+      return {url:URL.createObjectURL(new Blob([bytes],{type:r.mime})),seconds:Number(r.seconds),questions_at:r.questions_at==null?null:Number(r.questions_at)};
+    },
     api(getToken) {
       return { call: (action, payload) => post({ token: getToken() || '', action, payload: payload || {} }), callPublic: (action, payload) => post({ action, payload: payload || {} }) };
     },

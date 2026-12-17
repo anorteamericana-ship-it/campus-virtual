@@ -5,6 +5,10 @@ on:
       - 'src/teacher_views.jsx'
       - 'src/exam_prep_lab.jsx'
       - 'src/app.jsx'
+      - 'src/sidebar.jsx'
+      - 'prototipos/exam_prep_lab/epl_app.js'
+      - 'prototipos/exam_prep_lab/epl_apps_script_adapter.js'
+      - 'tests/pm2027_r77b_private_pilot.test.cjs'
       - 'prototipos/exam_prep_lab/qa_superadmin_preview_e1.mjs'
       - 'tests/pm2027_contingency_contract.test.cjs'
       - '.github/workflows/qa-pm2027-r74-operational.yml'
@@ -22,4 +26,4 @@ jobs:
       - run: npm install --no-save --ignore-scripts playwright@1.58.2
       - run: npx playwright install --with-deps chromium
       - run: node --test tests/pm2027_contingency_contract.test.cjs
-      - run: node prototipos/exam_prep_lab/qa_superadmin_preview_e1.mjs
+      - run: node --test tests/pm2027_r77b_private_pilot.test.cjs

@@ -1,5 +1,13 @@
 # F111 - continuidad vigente 25-nov-2026
 
+## PM2027-R7.7-B - piloto remoto protegido (candidato; no publicado)
+- Direccion autoriza F0 solo para evaluar multimedia y preguntas desde casas; no certifica competencias porque claves historicas estuvieron publicas. Sin ASR/TTS en este corte.
+- Drive institucional restringido: 112/112 MP3 SHA-256 cotejados con manifest QA4.1 y 2 formas; carpeta y hoja QA privadas. IDs y evidencia en #150 privado. No enlaces abiertos.
+- Recuperado motor 97/98 existente; piloto con CERT_PREP_ACCESS individual, sesiones cp1 independientes, respuestas por intento y reportes. Prueba en memoria 200/200, 0/200, siempre A 66/200; 26/26 regresion historica. Candidato de frontend elimina las formas y fuentes publicas, agrega consumo privado por blob, aviso no certificacion y menu por respuesta de backend. No fusionar antes de backend auditado y publicado.
+- Dos rutas publicas diagnostico-ingles y toeic-integrado dependen de las formas con claves; el candidato las pausa explicitamente en vez de dejar errores silenciosos. Claude y Direccion deben validar impacto; no afecta produccion hasta merge.
+- Rehearsal 12z7K9es recuperado; control de congelamiento historico existente y clasp run de lectura devolvio NOT_FOUND. No se hizo push. Pendiente verificar freeze limpio, instalar en rehearsal, pruebas HTTP/QA/movil y revocacion reales. Fotos originales 12 P1 + 5 quiz pendientes. Sin cambio CORE/QUIZ @540 ni otros modulos.
+  
+
 ## PM2027-R7.6 - conciliacion multimedia y piloto local Superadmin (16-dic-2026)
 
 - CORE y QUIZ @540 verificados en R7.5; sin cambio de backend necesario para esta revision local. No activar estudiantes ni exponer banco F0.

@@ -16,7 +16,7 @@
   'use strict';
   const EPL = root.EPL || (typeof require === 'function' ? require('./epl_engine.js') : null);
   const T = { ACCESS: 'CERT_PREP_ACCESS', CAND: 'CERT_CANDIDATES', ACCT: 'CERT_ACCOUNTS', ACTV: 'CERT_ACTIVATIONS', ASSIGN: 'CERT_ASSIGN', EDIT: 'CERT_EDITORS',
-    STATUS: 'CERT_ITEM_STATUS', REVIEWS: 'CERT_REVIEWS', ATT: 'CERT_ATTEMPTS', RESP: 'CERT_RESPONSES', SRS: 'CERT_SRS', AUDIT: 'CERT_AUDIT', CONFIG: 'CERT_CONFIG' };
+    STATUS: 'CERT_ITEM_STATUS', REVIEWS: 'CERT_REVIEWS', ATT: 'CERT_ATTEMPTS', ISSUE: 'EXAM_PREP_REPORTES', RESP: 'CERT_RESPONSES', SRS: 'CERT_SRS', AUDIT: 'CERT_AUDIT', CONFIG: 'CERT_CONFIG' };
   const PK = { CERT_PREP_ACCESS: 'CANDIDATE_ID', CERT_CANDIDATES: 'CANDIDATE_ID', CERT_ACCOUNTS: 'USUARIO', CERT_ACTIVATIONS: 'TOKEN_HASH', CERT_ASSIGN: 'KEY', CERT_EDITORS: 'USUARIO',
     CERT_ITEM_STATUS: 'ITEM_ID', CERT_ATTEMPTS: 'ATTEMPT_ID', CERT_RESPONSES: 'KEY', CERT_SRS: 'KEY', CERT_CONFIG: 'KEY' };
   const SIM_TYPES = ['sim_listening', 'sim_reading', 'sim_full'];
@@ -57,7 +57,7 @@
     const itemById = id => { for (const f of Object.values(forms())) if (f.ix.items[id]) return f.ix.items[id]; return null; };
     const groupById = id => { for (const f of Object.values(forms())) if (f.ix.groups[id]) return f.ix.groups[id]; return null; };
     const formOf = id => { const it = itemById(id) || groupById(id); return it ? it.form : null; };
-    const visibleForCandidate = it => isProd() ? it.review_status === 'PUBLISHED' : it.review_status !== 'ARCHIVED';
+    const visibleForCandidate = it => d.pilot === true ? it.review_status !== 'ARCHIVED' : isProd() ? it.review_status === 'PUBLISHED' : it.review_status !== 'ARCHIVED';
 
     /* ── identidad ── */
     function roleOf(ctx) { return String((ctx && ctx.rol) || '').toLowerCase(); }
@@ -68,7 +68,7 @@
       if (!CANDIDATE_ROLES.includes(rol)) throw { code: 'no_es_candidato' };
       let c = null;
       if (rol === 'cert_candidate') { const a = one(T.ACCT, 'USUARIO', ctx.usuario); c = a && one(T.CAND, 'CANDIDATE_ID', a.CANDIDATE_ID); }
-      else if (ctx.codigo) c = rows(T.CAND).find(x => String(x.CODIGO) === String(ctx.codigo)) || null;
+      else if (ctx.codigo) c = rows(T.CAND).find(x => String(x.CODIGO) === String(ctx.codigo) && (!d.pilot || String(x.USUARIO_CAMPUS).toLowerCase() === String(ctx.usuario).toLowerCase())) || null;
       if (!c) throw { code: 'sin_acceso', msg: 'No tenés acceso a Exam Prep Lab. La Academia lo habilita individualmente.' };
       return c;
     }
@@ -245,7 +245,7 @@
           } else if (r.TIPO === 'sim_full' && !Number(r.READING_STARTED)) throw { code: 'reading_no_iniciado' };
         }
         const key = r.ATTEMPT_ID + '|' + p.item_id;
-        put(T.RESP, { KEY: key, ATTEMPT_ID: r.ATTEMPT_ID, CANDIDATE_ID: r.CANDIDATE_ID, ITEM_ID: p.item_id, OPCION: p.option, CORRECTA: '', CATEGORIA: '', MODO: r.TIPO, GUARDADA: now(), ESTADO: 'GUARDADA' });
+        put(T.RESP, { KEY: key, ATTEMPT_ID: r.ATTEMPT_ID, CANDIDATE_ID: r.CANDIDATE_ID, ITEM_ID: p.item_id, CLIP_ID: units[idx].part<=4?units[idx].id:'', USUARIO:ctx.usuario, OPCION: p.option, CORRECTA: '', CATEGORIA: '', MODO: r.TIPO, GUARDADA: now(), ESTADO: 'GUARDADA' });
         return { ok: true, saved: p.item_id, server_now: now() };
       });
     }
@@ -601,13 +601,56 @@
       }
     };
 
-    const ACTIONS = Object.assign({}, candidateActions, adminActions, editorActions);
+    const pilotActions = {
+      pilotAccess(ctx){if(d.pilot!==true)throw {code:'no_autorizado'};const {a}=requireCandidateAccess(ctx);return {ok:true,access:{estado:a.ESTADO}};},
+      pilotAudio(ctx,p) {
+        if(d.pilot!==true || !d.clip) throw {code:'no_autorizado'};
+        const id=String(p.clip_id||'');
+        if(!/^(DIR-P[1-4]|[AB]-(P[12]|G[34])-\d{2})$/.test(id)) throw {code:'clip_invalido'};
+        if(!isSuper(ctx)) {
+          const {a}=requireCandidateAccess(ctx);
+          if(!id.startsWith('DIR-')&&!a.sim_forms.includes(id[0])) throw {code:'no_autorizado'};
+        }
+        return d.clip(id);
+      },
+      pilotReport(ctx,p) {
+        if(d.pilot!==true) throw {code:'no_autorizado'};
+        const r=ownAttempt(ctx,p.attempt_id), unit=J(r.UNITS_JSON,[]).find(u=>u.item_ids.includes(String(p.item_id)));
+        const msg=String(p.text||'').trim().slice(0,1000);
+        if(!unit || !msg) throw {code:'reporte_invalido'};
+        const record={REPORT_ID:d.uuid(),ATTEMPT_ID:r.ATTEMPT_ID,CANDIDATE_ID:r.CANDIDATE_ID,USUARIO:ctx.usuario,ITEM_ID:String(p.item_id),CLIP_ID:unit.part<=4?unit.id:'',TEXTO:JSON.stringify(msg),FECHA:new Date(now()).toISOString()};
+        db.lock(()=>db.append(T.ISSUE,record));
+        return {ok:true,report_id:record.REPORT_ID};
+      },
+      pilotAdminReport(ctx,p) {
+        if(d.pilot!==true||!isSuper(ctx)) throw {code:'no_autorizado'};
+        const item=String(p.item_id||''); const attempts=rows(T.ATT).filter(r=>!item||J(r.UNITS_JSON,[]).some(u=>u.item_ids.includes(item)));
+        return {ok:true,attempts:attempts.slice(-100),reports:rows(T.ISSUE).filter(r=>!item||r.ITEM_ID===item).slice(-200)};
+      }
+    };
+    const ACTIONS = Object.assign({}, candidateActions, adminActions, editorActions, pilotActions);
     function handle(ctx, action, payload) {
       _forms = null;
       try {
-        if (publicActions[action]) return publicActions[action](payload || {});
-        const fn = ACTIONS[action]; if (!fn) return err('accion_desconocida');
+        if (Object.prototype.hasOwnProperty.call(publicActions, action)) return publicActions[action](payload || {});
+        const fn = Object.prototype.hasOwnProperty.call(ACTIONS, action) ? ACTIONS[action] : null; if (!fn) return err('accion_desconocida');
         requireSession(ctx);
+        if(d.pilot === true) {
+          // Pilot uses only full/section simulations: no solution feedback or editorial routes for testers.
+          if (!isSuper(ctx)) {
+            requireCandidateAccess(ctx);
+            if (!['me','dashboard','start','answer','cursor','startReading','finish','attempt','result','pilotAudio','pilotReport','pilotAccess'].includes(action)) return err('no_autorizado');
+            if (action === 'start' && !SIM_TYPES.includes(String((payload||{}).tipo))) return err('tipo_invalido');
+          }
+          const result = fn(ctx, payload || {});
+          if (!isSuper(ctx) && result && result.ok) {
+            if (result.review) result.review=[];
+            if(result.attempt) result.attempt.feedback=[];
+            const clean = x => Array.isArray(x) ? x.map(clean) : x && typeof x==='object' ? Object.fromEntries(Object.entries(x).filter(([k])=>!['correct','explanation','distractors','transcript','script','feedback'].includes(k)).map(([k,v])=>[k,clean(v)])) : x;
+            return clean(result);
+          }
+          return result;
+        }
         return fn(ctx, payload || {});
       } catch (e) {
         if (e && e.code) return Object.assign(err(e.code, e.msg), e.attempt_id ? { attempt_id: e.attempt_id } : {});

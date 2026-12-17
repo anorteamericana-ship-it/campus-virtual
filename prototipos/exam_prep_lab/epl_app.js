@@ -33,6 +33,12 @@
     const asset = u => (opts.audioOverrides&&opts.audioOverrides[u])||((!u || /^(?:[a-z]+:|\/)/i.test(String(u))) ? u : (opts.assetBase || '') + u);
     const A = { el, api: opts.api, user: opts.user || null, embedded: !!opts.embedded, view: '', arg: '', me: null, audio: null, timers: [], att: null, live: {}, flags: {} };
     const publicQA = opts.publicQA === true;
+    const pilot=opts.privatePilot===true;
+    const loadPrivate=async id=>opts.privateAudio(id);
+    const pilotWarning='Piloto interno para evaluar audio, fotos y preguntas. Las claves estuvieron expuestas; no certifica competencias ni genera notas oficiales.';
+    let pilotUrls=[];
+    const releasePilot=()=>{pilotUrls.forEach(u=>URL.revokeObjectURL(u));pilotUrls=[];};
+    const getPilotClip=async id=>{const c=await loadPrivate(id);pilotUrls.push(c.url);return c;};
     // Serializar respuestas del piloto público antes de revelar la corrección.
     let publicAnswerWrites = Promise.resolve();
     const $ = (s, x) => (x || el).querySelector(s);
@@ -67,21 +73,28 @@
     A.timers.push(setInterval(flushQueue, 4000)); root.addEventListener('online', flushQueue);
 
     /* ── marco y rutas ── */
+    async function viewPilotReports(){
+      if(!pilot||role()!=='superadmin')return go('');
+      const item=String(A.live.pilotFilter||'');
+      const r=await call('pilotAdminReport',{item_id:item});
+      frame('pilot-reportes',`<h1>Reportes del piloto</h1><label>Pregunta <input id="pilot-filter" value="${e(item)}"></label><button class="btn" data-act="pilot-filter">Filtrar</button>${r.ok?`<h2>Intentos</h2>${(r.attempts||[]).map(a=>`<p>${e(a.CANDIDATE_ID)} · ${e(a.FORM)} · ${e(a.ESTADO)} · ${e(a.ATTEMPT_ID)}</p>`).join('')}<h2>Problemas</h2>${(r.reports||[]).map(a=>`<p>${e(a.ITEM_ID)} · ${e(a.CLIP_ID)} · ${e(a.FECHA)} · ${e(a.TEXTO)}</p>`).join('')}`:notice(r)}`);
+    }
     function tabs() {
       if (!A.user) return [];
       const r = role(); const t = [];
-      if (isCand()) t.push(['panel', 'Panel'], ...(publicQA ? [['ruta', 'Mis 400 preguntas']] : []), ['orientacion', 'Orientación'], ['entrenar', 'Entrenar'], ['simulacros', 'Simulacros'], ['errores', 'Errores'], ['reportes', 'Reportes']);
+      if (isCand()&&pilot) t.push(['simulacros','Simulacros']);
+      else if (isCand()) t.push(['panel', 'Panel'], ...(publicQA ? [['ruta', 'Mis 400 preguntas']] : []), ['orientacion', 'Orientación'], ['entrenar', 'Entrenar'], ['simulacros', 'Simulacros'], ['errores', 'Errores'], ['reportes', 'Reportes']);
       if (['superadmin', 'admin'].includes(r)) t.push(['candidatos', 'Candidatos'], ['auditoria', 'Auditoría']);
       if (r === 'teacher') t.push(['mis-candidatos', 'Mis candidatos']);
       if (A.editor && !isCand()) t.push(['banco', 'Banco y revisión']);
-      if (r === 'superadmin') t.push(['config', 'Configuración']);
+      if (r === 'superadmin') {t.push(['config', 'Configuración']);if(pilot)t.push(['pilot-reportes','Reportes del piloto']);}
       return t;
     }
     function frame(active, inner) {
       stopAudio(); A.timers.slice(1).forEach(x => clearInterval(x)); A.timers = A.timers.slice(0, 1);
       const nav = document.getElementById('epl-tabs'); if (nav) nav.innerHTML = tabs().map(([k, l]) => `<a href="#${k}" data-go="${k}" ${k === active ? 'aria-current="page"' : ''}>${l}</a>`).join('');
       const who = document.getElementById('epl-who'); if (who) who.innerHTML = A.user ? `${e(A.user.nombre || A.user.usuario)} · <span class="pill" style="background:rgba(255,255,255,.18);color:#fff">${e(role())}</span> ${A.embedded ? '' : '<a href="#salir" data-go="salir" style="color:#fff">salir</a>'}` : '';
-      el.innerHTML = inner;
+      el.innerHTML = (pilot?'<p class="note warn">'+e(pilotWarning)+'</p>':'')+inner;
       const h = $('h1'); if (h) { h.setAttribute('tabindex', '-1'); h.focus({ preventScroll: true }); }
       if (!A.embedded) root.scrollTo(0, 0);
     }
@@ -111,9 +124,9 @@
       if (v === 'salir') { if (opts.onLogout) opts.onLogout(); A.user = null; A.me = null; A.editor = undefined; return go(''); }
       if (!A.user) return opts.loginView ? opts.loginView(A) : frame('', '<h1>Exam Prep Lab</h1><p>Iniciá sesión en el Campus para continuar.</p>');
       if (A.editor === undefined) { if (isCand()) A.editor = false; else { const r = await call('editorItems', { form: 'A', part: 1, status: '__ninguno__' }, { quiet: true }); A.editor = !!(r && r.ok); if (r && r.ok) A.formsList = r.forms; } }
-      const def = isCand() ? 'panel' : ['superadmin', 'admin'].includes(role()) ? 'candidatos' : role() === 'teacher' ? 'mis-candidatos' : 'sin-acceso';
+      const def = isCand() ? (pilot?'simulacros':'panel') : ['superadmin', 'admin'].includes(role()) ? 'candidatos' : role() === 'teacher' ? 'mis-candidatos' : 'sin-acceso';
       const cand = ['panel', 'orientacion', 'entrenar', 'sesion', 'simulacros', 'simulacro', 'resultado', 'errores', 'reportes', ...(publicQA ? ['ruta'] : [])];
-      const staff = { candidatos: viewAdmin, candidato: () => viewCandidate(A.arg), auditoria: viewAudit, config: viewConfig, 'mis-candidatos': viewTeacher, banco: () => viewBank(A.arg) };
+      const staff = { 'pilot-reportes':viewPilotReports,candidatos: viewAdmin, candidato: () => viewCandidate(A.arg), auditoria: viewAudit, config: viewConfig, 'mis-candidatos': viewTeacher, banco: () => viewBank(A.arg) };
       if (v === '' ) return go(def);
       if (cand.includes(v)) {
         if (!isCand() && !['sesion', 'resultado'].includes(v)) return go(def);
@@ -246,7 +259,7 @@
       const used = (A.live.plays || {})[u.unit_id] || 0;
       return `<div class="player" id="player" data-unit="${u.unit_id}"><button class="btn" data-act="play" ${used >= 3 && !revealed ? 'disabled' : ''} aria-describedby="pl-status">▶ ${used ? 'Escuchar de nuevo' : 'Escuchar'}</button><div class="bar" aria-hidden="true"><i id="pl-bar" style="width:0%"></i></div><span id="pl-status" class="small mute" role="status">${revealed ? 'Podés volver a escuchar con la transcripción.' : `Reproducciones: ${used} de 3`}</span>${opts.azureDraft?`<small>Audio Azure DRAFT · ${e(u.unit_id)} · ${u.items.map(i=>e(i.item_id)).join(', ')}</small>`:''}</div>`;
     }
-    function stopAudio() { if (A.audio) { const a = A.audio; A.audio = null; a._dead = true; try { a.pause(); } catch (_) {} a.onended = a.onerror = a.ontimeupdate = null; a.removeAttribute('src'); try { a.load(); } catch (_) {} } }
+    function stopAudio() { releasePilot(); if (A.audio) { const a = A.audio; A.audio = null; a._dead = true; try { a.pause(); } catch (_) {} a.onended = a.onerror = a.ontimeupdate = null; a.removeAttribute('src'); try { a.load(); } catch (_) {} } }
     function mountPlayer(u, revealed) {
       const st = $('#pl-status'), bar = $('#pl-bar');
       const a = A.audio = new Audio(); a._dead = false; a.preload = 'auto'; a.src = asset(u.audio); a._unit = u.unit_id; a._revealed = revealed;
@@ -295,7 +308,7 @@
           ${!f.ok ? `<details class="more"><summary>Por qué fallan las otras opciones</summary>${order.filter(x => x !== f.correct).map(x => `<p class="small"><b>${LETTERS[order.indexOf(x)]}.</b> ${e((f.distractors[x] || {}).why)}</p>`).join('')}</details>` : ''}
           ${f.strategy ? `<div class="small" style="margin-top:6px"><b>Estrategia:</b> ${e(f.strategy)}</div>` : ''}<div class="small mute" style="margin-top:4px">Habilidad: ${e(f.subskill || '')}</div></div>`;
       }
-      return `<div class="q" data-item-id="${e(it.item_id)}" role="group" aria-labelledby="st-${it.item_id}"><div class="stem" id="st-${it.item_id}">${num}${e(stem).replace(/\n/g, '<br>')}</div><div class="opts ${lettersOnly ? 'letters' + (order.length === 3 ? ' n3' : '') : ''}">${btns}</div>${fbh}${publicQA ? `<button type="button" class="btn ghost qa-report" data-act="qa-report" data-item="${e(it.item_id)}" data-part="${it.part}" data-form="${e(it.item_id.split('-')[0])}">¿Algo está mal? Reportalo</button>` : ''}</div>`;
+      return `<div class="q" data-item-id="${e(it.item_id)}" role="group" aria-labelledby="st-${it.item_id}"><div class="stem" id="st-${it.item_id}">${num}${e(stem).replace(/\n/g, '<br>')}</div><div class="opts ${lettersOnly ? 'letters' + (order.length === 3 ? ' n3' : '') : ''}">${btns}</div>${fbh}${pilot ? `<button type="button" class="btn ghost" data-act="pilot-report" data-item="${e(it.item_id)}">Reportar problema</button>` : ''}${publicQA ? `<button type="button" class="btn ghost qa-report" data-act="qa-report" data-item="${e(it.item_id)}" data-part="${it.part}" data-form="${e(it.item_id.split('-')[0])}">¿Algo está mal? Reportalo</button>` : ''}</div>`;
     }
     function afterHTML(f) {
       let h = '';
@@ -350,8 +363,8 @@
       if (u.part === 1) body += `<div class="photo"><img src="${e(asset(u.image))}" alt="Fotografía de la pregunta ${n0}"></div>`;
       if (u.graphic) body += graphicHTML(u.graphic);
       body += u.items.map((it, j) => questionHTML(it, (at.answers || {})[it.item_id], null, j, u.items.length, { number: n0 + j })).join('');
-      const azureAt=opts.azureDraft?Number(root.EPL_AUDIO.clips[u.unit_id]?.questions_at||0):0;
-      if(opts.azureDraft)body=`<p class="small mute">Audio Azure DRAFT · ${e(u.unit_id)} · ${u.items.map(i=>e(i.item_id)).join(', ')}</p><div id="epl-azure-questions" ${azureAt>0?'hidden':''}>${body}</div>`;
+      let azureAt=opts.azureDraft?Number(root.EPL_AUDIO.clips[u.unit_id]?.questions_at||0):0;
+      if(opts.azureDraft||pilot)body=`<p class="small mute">Audio Azure DRAFT · ${e(u.unit_id)} · ${u.items.map(i=>e(i.item_id)).join(', ')}</p><div id="epl-azure-questions" ${azureAt>0||pilot?'hidden':''}>${body}</div>`;
       frame('simulacros', `<div class="qhead"><div><h1 style="margin:0">${e(at.title)}</h1><div class="small mute">Parte ${u.part} · ${EPL.PART_NAMES[u.part]} · pregunta${u.items.length > 1 ? 's' : ''} ${n0}${u.items.length > 1 ? '–' + (n0 + u.items.length - 1) : ''} de ${at.total_items}</div></div><span class="timer" id="timer"></span></div>
         <div class="player"><span class="small"><b>Audio en curso</b> · no se puede pausar ni repetir</span><div class="bar" aria-hidden="true"><i id="pl-bar"></i></div><span id="pl-status" class="small mute" role="status"></span></div><div id="msg"></div>${u.intro ? `<p class="dir">${e(u.intro)}</p>` : ''}${body}<div class="sticky-actions"><span class="small mute">El simulacro avanza solo al terminar cada audio.</span></div>`);
       const tick = () => { const t = $('#timer'); if (t) t.textContent = fmtTime((Date.now() + (A.skew || 0) - at.created) / 1000); }; tick(); A.timers.push(setInterval(tick, 1000));
@@ -364,13 +377,16 @@
       const a = A.audio = simAudio; a._dead = false; a.onended = a.onerror = a.ontimeupdate = null;
       const st = $('#pl-status'), bar = $('#pl-bar');
       const next = () => { A.live.simUnit = null; at.cursor_started = false; at.listening_cursor = k + 1; A.att = at; return k + 1 >= LU.length ? viewSim(id) : simListening(at, LU); };
-      const playMain = () => {
-        a.src = asset(u.audio); a.ontimeupdate = () => { if (!a._dead && bar) bar.style.width = (a.currentTime / (a.duration || 1) * 100) + '%'; if(!a._dead&&opts.azureDraft&&a.currentTime>=azureAt){const q=$('#epl-azure-questions');if(q)q.hidden=false;} };
+      const playMain = async () => {
+        if(pilot&&opts.audioSource!=='kokoro'){
+          try{const c=await getPilotClip(u.unit_id);if(a._dead)return;azureAt=c.questions_at||0;a.src=c.url;}catch(err){if(st)st.textContent='Audio no disponible o permiso retirado. Volvé a cargar para continuar.';return;}
+        }else{a.src=asset(u.audio);if(pilot){azureAt=Number(root.EPL_AUDIO.clips[u.unit_id]?.questions_at||0);}}
+        const q=$('#epl-azure-questions');if(q&&azureAt<=0)q.hidden=false; a.ontimeupdate = () => { if (!a._dead && bar) bar.style.width = (a.currentTime / (a.duration || 1) * 100) + '%'; if(!a._dead&&(opts.azureDraft||pilot)&&a.currentTime>=azureAt){const q=$('#epl-azure-questions');if(q)q.hidden=false;} };
         a.onended = () => { if (!a._dead) next(); };
         a.onerror = async () => { if (a._dead || !a.getAttribute('src')) return; if (st) st.textContent = 'Falló la reproducción: estas preguntas quedan interrumpidas.'; await call('cursor', { attempt_id: id, index: k, interrupted: true }); A.live.simUnit = null; at.cursor_started = false; at.listening_cursor = k + 1; setTimeout(() => (k + 1 >= LU.length ? viewSim(id) : simListening(at, LU)), 2000); };
         a.play().then(() => { if (st) st.textContent = 'Reproduciendo…'; }).catch(() => { if (st) st.innerHTML = 'El navegador bloqueó el audio. <button class="btn" data-act="sim-unblock">Reproducir</button>'; });
       };
-      if (dirClip) { a.src = asset(dirClip.file); if (st) st.textContent = `Instrucciones de la Parte ${u.part}…`; a.onended = () => { if (!a._dead) playMain(); }; a.onerror = () => { if (!a._dead) playMain(); }; a.play().catch(() => playMain()); }
+      if (dirClip) { if(pilot&&opts.audioSource!=='kokoro'){try{const c=await getPilotClip('DIR-P'+u.part);if(a._dead)return;a.src=c.url;}catch(err){if(st)st.textContent='Instrucción no disponible. Revisá sesión y conexión.';return;}} else a.src = asset(dirClip.file); if (st) st.textContent = `Instrucciones de la Parte ${u.part}…`; a.onended = () => { if (!a._dead) playMain(); }; a.onerror = () => { if (!a._dead) playMain(); }; a.play().catch(() => playMain()); }
       else playMain();
     }
     function simReading(at) {
@@ -404,7 +420,7 @@
       const s = r.result; const sim = isSim(s.tipo);
       const parts = Object.entries(s.byPart || {}), cats = Object.entries(s.byCat || {}).sort((a, b) => b[1] - a[1]);
       const subs = Object.entries(s.bySubskill || {}).filter(([, v]) => v.n >= 2).sort((a, b) => a[1].ok / a[1].n - b[1].ok / b[1].n).slice(0, 6);
-      const review = r.review;
+      const review = r.review||[];
       const all = review.flatMap(x => x.unit.items.map(i => i.item_id)); const numOf = iid => (s.tipo === 'sim_reading' ? 101 : 1) + all.indexOf(iid);
       frame(sim ? 'simulacros' : (isCand() ? 'entrenar' : 'banco'), `<h1>${s.tipo === 'diagnostic' ? 'Resultado del diagnóstico' : 'Resultado'}</h1>
         <div class="grid g3"><div class="card"><div class="mute small">${e(s.title)}</div><div class="kpi">${s.ok}/${s.n} <small>${s.n ? pct(s.ok, s.n) + ' % de aciertos' : ''}</small></div><div class="small mute">${fmtDT(s.finished)} · ${fmtDur(s.seconds)}</div>${s.timeout ? '<div class="pill bad">Terminado por tiempo</div>' : ''}${s.unanswered ? `<div class="small">Sin responder: ${s.unanswered}</div>` : ''}${s.interrupted ? `<div class="small">Interrumpidas (no cuentan): ${s.interrupted}</div>` : ''}</div>
@@ -536,6 +552,13 @@
       if (g && (A.embedded || g.dataset.arg !== undefined)) { ev.preventDefault(); return go(g.dataset.go, g.dataset.arg); }
       const t = ev.target.closest('[data-act]'); if (!t || !el.contains(t) || t.disabled || t.getAttribute('aria-disabled') === 'true') return;
       const act = t.dataset.act; const out = $('#act-out');
+      if(act==='pilot-filter'&&pilot){A.live.pilotFilter=$('#pilot-filter').value.trim();return viewPilotReports();}
+      if(act==='pilot-report'&&pilot){
+        const msg=prompt('Describí el problema de esta pregunta (máx. 1000 caracteres).');
+        if(!msg||!A.att)return;
+        const r=await call('pilotReport',{attempt_id:A.att.attempt_id,item_id:t.dataset.item,text:msg});
+        alert(r.ok?'Reporte guardado':'No se pudo guardar: '+(r.error||'error'));return;
+      }
       if (act === 'start-next-qa' && publicQA) return startNextPublicBlock();
       if (act === 'qa-report' && publicQA && typeof opts.onReport === 'function') return opts.onReport({ item_id: t.dataset.item, part: Number(t.dataset.part), attempt_id: A.att && A.att.attempt_id || null, form: t.dataset.form || (A.att && A.att.form) || null });
       if (act === 'start') { if (t.dataset.tipo === 'sim_listening' || t.dataset.tipo === 'sim_full') unlockAudio(); return startAttempt({ tipo: t.dataset.tipo, part: t.dataset.part, form: t.dataset.form, only_due: !!t.dataset.due }); }
@@ -591,7 +614,9 @@
       if (act === 'play') return play();
       if (act === 'sim-begin') {
         unlockAudio(); t.disabled = true; const m = $('#pre-msg'); if (m) m.textContent = 'Comprobando audios…';
-        const at = A.att; const urls = at.units.filter(u => u.part <= 4).map(u => asset(u.audio)).concat(['P1', 'P2', 'P3', 'P4'].map(p => ((root.EPL_AUDIO || {}).clips || {})['DIR-' + p]).filter(Boolean).map(c => asset(c.file)));
+        const at = A.att;
+        if(pilot&&opts.audioSource!=='kokoro'){A.live['pre:'+at.attempt_id]=1;return simListening(at,at.units.filter(u=>u.part<=4));}
+        const urls = at.units.filter(u => u.part <= 4).map(u => asset(u.audio)).concat(['P1', 'P2', 'P3', 'P4'].map(p => ((root.EPL_AUDIO || {}).clips || {})['DIR-' + p]).filter(Boolean).map(c => asset(c.file)));
         const fails = await preload([...new Set(urls)]);
         if (fails.length) { t.disabled = false; if (m) m.innerHTML = `<div class="note bad" role="alert">${fails.length} audio(s) no cargaron. El simulacro no empieza con audio incompleto. Revisá la conexión e intentá de nuevo.</div>`; return; }
         A.live['pre:' + at.attempt_id] = 1; return simListening(at, at.units.filter(u => u.part <= 4));
@@ -636,6 +661,7 @@
     el.addEventListener('click', onClick); document.addEventListener('keydown', onKey);
     // Incrustado en el Campus: las pestañas viven fuera de `el` y no deben cambiar el hash del Campus.
     const navEl = document.getElementById('epl-tabs'); if (A.embedded && navEl && !el.contains(navEl)) navEl.addEventListener('click', onClick);
+    A.destroy=()=>{stopAudio();A.timers.forEach(clearInterval);el.removeEventListener('click',onClick);document.removeEventListener('keydown',onKey);if(navEl)navEl.removeEventListener('click',onClick);};
     A.go = go; A.route = route; A.setUser = u => { A.user = u; A.editor = undefined; A.me = null; A.att = null; A.live = {}; };
     return A;
   }
