@@ -40,7 +40,12 @@ must(src.split(hiddenStudentOnly).length-1===1,'Only the student I CAN menu is h
 // La prueba NO ignora cambios: revierte esta única línea y exige el blob histórico exacto.
 const examPrepMenu="        ...(esSuperadmin ? [{ id: 'exam_prep_lab', label: 'Exam Prep Lab · TOEIC', icon: 'check', badge: 'Revisión' }] : []),\n";
 must(src.split(examPrepMenu).length===2,'El menú TOEIC debe existir solo una vez y con gate Superadmin exacto.');
-const restored=src.replace(examPrepMenu,'').replace(hiddenStudentOnly,studentMenuOriginal).replace(attendanceMenu,'').replace(NEW,OLD);
+const prepStudentMenu="        ...(prepAccess?[{id:'exam_prep_lab',label:'Exam Prep Lab · TOEIC',icon:'check'}]:[]),\n";
+const prepSignature="function Sidebar({ role, rolReal, active, setActive, usuario, onLogout, prepAccess })";
+const oldSignature="function Sidebar({ role, rolReal, active, setActive, usuario, onLogout })";
+must(src.split(prepStudentMenu).length===2,'El nuevo menu de piloto debe aparecer una sola vez y depender de prepAccess.');
+must(src.split(prepSignature).length===2,'El permiso de piloto debe llegar por prop explicita.');
+const restored=src.replace(prepStudentMenu,'').replace(prepSignature,oldSignature).replace(examPrepMenu,'').replace(hiddenStudentOnly,studentMenuOriginal).replace(attendanceMenu,'').replace(NEW,OLD);
 must(restored!==src,'No se pudo revertir AF en memoria.');
 // F111 i18n review: permit ONLY the exact known sidebar preview blob after AF reversal.
  // This is a hash allowlist, not a broad exception: any unrelated byte change still fails.
