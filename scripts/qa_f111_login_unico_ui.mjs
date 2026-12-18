@@ -48,11 +48,13 @@ assert(enrollment.includes('delete payload.clave'),
 const legacyEnrollmentEntry='src/inscripcion.jsx?v=F111LOGINUNICO20261015"';
 const noCtaEnrollmentEntry='src/inscripcion.jsx?v=INS830-EMERGENCY-NOCTA-20261203"';
 const compatEnrollmentEntry='src/inscripcion.jsx?v=INS830-COMPAT-CONAPE-20261203"';
-if(enrollmentHtml.includes(compatEnrollmentEntry)){
+const matEntry='src/inscripcion.jsx?v=MAT2027-HORARIOS-ICAN-20261218"';
+const compatEnrollment=enrollmentHtml.includes(compatEnrollmentEntry)||enrollmentHtml.includes(matEntry);
+if(compatEnrollment){
   assert(!enrollment.includes('Contactar a Admisiones'),'No volver a introducir CTA de Admisiones');
   assert(enrollment.includes('Actualizar horarios')&&enrollment.includes('reloadGroups'),'Conservar recuperación de carga de horarios');
 }
-assert(enrollmentHtml.includes(legacyEnrollmentEntry)||enrollmentHtml.includes(noCtaEnrollmentEntry)||enrollmentHtml.includes(compatEnrollmentEntry),
+assert(enrollmentHtml.includes(legacyEnrollmentEntry)||enrollmentHtml.includes(noCtaEnrollmentEntry)||compatEnrollment,
   'Invalidar cache del formulario sin contraseña');
 if(enrollmentHtml.includes(noCtaEnrollmentEntry)){
   assert(!enrollment.includes('Contactar a Admisiones'),'No volver a introducir CTA de Admisiones');
