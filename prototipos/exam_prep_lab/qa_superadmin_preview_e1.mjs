@@ -31,7 +31,8 @@ async function t(name,fn){
 try{
  await t('01 La entrada directa de revisión no muestra preguntas',async()=>{
   await page.goto(origin+'/prototipos/exam_prep_lab/index.html?review=superadmin');
-  await page.getByText('Acceso desde Campus Virtual').waitFor();
+  await page.getByText(/banco de práctica público ha sido retirado/).waitFor();
+  for(const name of ['form_a.json','form_b.json']){const response=await page.request.get(origin+'/prototipos/exam_prep_lab/forms/'+name);assert.equal(response.status(),404,'public bank must remain removed');}
   assert.equal(await page.locator('button[data-demo]').count(),0);
  });
  await page.goto(origin+'/login.html');
@@ -55,15 +56,15 @@ try{
    assert.equal(await page.locator('input[webkitdirectory]').count(),0);
   });
  }
- await t('03 Solo Superadmin abre la vista simulada como estudiante Ana',async()=>{
+ await t('03 Superadmin conserva únicamente el aviso de vista retirada',async()=>{
    await page.evaluate(()=>{
     window.getSesion=()=>({rol:'superadmin'});
     ReactDOM.render(React.createElement(ExamPrepLabView,{usuario:{rol:'superadmin'},rolReal:'superadmin',previewMode:'superadmin'}),document.getElementById('root'));
    });
    await page.locator('iframe[data-epl-preview-frame]').waitFor();
    const frame=page.frameLocator('iframe[data-epl-preview-frame]');
-   await frame.getByText(/Hola, Ana/).waitFor({timeout:25000});
-   await frame.getByText(/Entorno de demostraci[oó]n/).waitFor({timeout:25000});
+   await frame.getByText(/banco de práctica público ha sido retirado/).waitFor({timeout:25000});
+   assert.equal(await frame.locator('button[data-demo], input, audio').count(),0);
  });
  await t('05 Azure local-only: catalog, SHA-256 and playback URL',async()=>{
    let folder=process.env.EPL_AZURE_FOLDER, temp;
@@ -93,11 +94,13 @@ try{
     await panel.getByRole('button',{name:'Usar Azure DRAFT en simulacro local'}).click();
     await panel.getByText(/112\/112 huellas verificadas/).waitFor({timeout:60000});
     const frame=page.frameLocator('iframe[data-epl-preview-frame]');
-    await frame.getByText(/Audio Azure DRAFT · revisión local Superadmin/).waitFor({timeout:30000});
-    assert.equal(await frame.locator('body').evaluate(()=>Object.values(window.EPL_AUDIO.clips).filter(x=>x.azure_draft).length),112);
+    await frame.getByText(/banco de práctica público ha sido retirado/).waitFor({timeout:30000});
+    assert.equal(await page.evaluate(()=>Object.keys(window.EPL_AZURE_LOCAL_REVIEW||{}).length),112);
+    assert.equal(await frame.locator('audio, input, button[data-demo]').count(),0);
     await panel.getByRole('button',{name:'Volver a Kokoro'}).click();
     await panel.getByText(/Kokoro restaurado/).waitFor();
-    await frame.getByText(/Entorno de demostraci[oó]n/).waitFor({timeout:30000});
+    await frame.getByText(/banco de práctica público ha sido retirado/).waitFor({timeout:30000});
+    assert.equal(await page.evaluate(()=>Object.keys(window.EPL_AZURE_LOCAL_REVIEW||{}).length),0);
    }finally{if(temp&&path.dirname(path.resolve(temp))===path.resolve(os.tmpdir())&&path.basename(temp).startsWith('epl-azure-qa-'))rmSync(temp,{recursive:true,force:true});}
  });
  await t('04 Separación de menú y rutas por rol real',async()=>{
