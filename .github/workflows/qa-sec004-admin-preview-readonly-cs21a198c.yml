@@ -22,4 +22,12 @@ jobs:
       - name: Regress CS21A198
         run: node scripts/qa_sec004_session_demo_isolation_cs21a198.mjs
       - name: Diff hygiene against stacked base
-        run: git diff --check origin/fix/sec004-matriculas-preview-readonly-cs21a198b...HEAD -- ':!00_DOCUMENTACION/**'
+        shell: bash
+        env:
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          if [ -n "$PR_BASE" ]; then
+            git diff --check "$PR_BASE...HEAD" -- ':!00_DOCUMENTACION/**'
+          else
+            git diff --check origin/fix/sec004-matriculas-preview-readonly-cs21a198b...HEAD -- ':!00_DOCUMENTACION/**'
+          fi
