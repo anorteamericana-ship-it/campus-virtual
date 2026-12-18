@@ -346,7 +346,7 @@ function normalizeGroup(g){
     toeic_disponible: isTruthy(g.toeic_disponible),
     toeic_monto: Number(g.toeic_monto || 0),
     ican_aplica: isTruthy(g.ican_aplica),
-    ican_dias_label: clean(g.ican_dias_label || g.ican_dias || ''),
+    ican_dias_label: ({V:'viernes',S:'sábado',L:'lunes',K:'martes',M:'miércoles',J:'jueves',D:'domingo'})[upper(g.ican_dias_label || g.ican_dias)] || clean(g.ican_dias_label || g.ican_dias || ''),
     ican_horario: clean(g.ican_horario || '')
   };
   return group;
@@ -1005,7 +1005,7 @@ function GroupCard({group,selected,onSelect,disabled=false}){
     <h3>{group.dias_label || 'Por confirmar'} · {group.hora_label || 'Por confirmar'}</h3>
     {disabled && <small>Los cursos con INA requieren cédula costarricense</small>}
     {(withINA || group.ican_aplica) && <small className="ins-group-ican-day">Club iCAN: {icanDay || 'Por confirmar'}{group.ican_horario ? ' · '+group.ican_horario : ''}</small>}
-    <p>{group.modalidad_label || 'Por confirmar'}</p>
+    <p>{group.modalidad_label || 'Por confirmar'}{group.horas_ican_semana > 0 && <small> · {group.horas_clase_semana} h de clase + {group.horas_ican_semana} h iCAN</small>}</p>
     {withINA && <div className="ins-group-ina"><b>CON INA</b></div>}
     <dl>
       <div><dt>Inicio</dt><dd>{group.fecha_inicio_label}</dd></div>
@@ -1092,7 +1092,7 @@ function GroupStep({groups,loading,error,form,setForm,selectedGroup,setSelectedG
     {requirementError && <Alert type="error">{requirementError}</Alert>}
     {selectedGroup && insGroupEligible(selectedGroup,form) && upper(selectedGroup.programa)==='INA' && <RequirementCard req={INS_REQUIREMENTS[2]} form={form} setForm={setForm} onChange={()=>setRequirementError('')}/> }
     {selectedGroup && insGroupEligible(selectedGroup,form) && <div className="ins-selected-box">
-      <div><span>Horario seleccionado</span><strong>{selectedGroup.nivel} · {selectedGroup.schedule_short}</strong><small>Inicio {selectedGroup.fecha_inicio_label} · {groupStatusLabel(selectedGroup)}</small></div>
+      <div><span>Horario seleccionado</span><strong>{selectedGroup.nivel} · {selectedGroup.schedule_short}</strong>{selectedGroup.ican_aplica && <small>Club iCAN: {selectedGroup.ican_dias_label} {selectedGroup.ican_horario || 'Horario por confirmar'} · {selectedGroup.modalidad_label}</small>}<small>Inicio {selectedGroup.fecha_inicio_label} · {groupStatusLabel(selectedGroup)}</small></div>
       <button type="button" className="ins-btn primary" onClick={()=>{if(upper(selectedGroup?.programa)==='INA' && form.confirm_ina!==true){setRequirementError('Para este programa acreditado por el INA, confirmá la autorización de acreditación INA.');return;}setRequirementError('');setStep(2);}}>Continuar</button>
     </div>}
   </section>;
