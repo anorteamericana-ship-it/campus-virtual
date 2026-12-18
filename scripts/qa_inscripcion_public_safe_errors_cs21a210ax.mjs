@@ -28,7 +28,7 @@ const entryRefs=html.match(/src="src\/inscripcion\.jsx\?v=[^"]+"/g) || [];
 if(entryRefs.length!==1) throw new Error(`expected exactly one effective inscripcion.jsx entry, got ${entryRefs.length}`);
 
 const helper=`\nfunction inscripcionSafeUserError(raw, fallback, context){\n  const detail=String(raw&&raw.message||raw||'').trim();\n  if(detail) console.warn('[inscripcion] '+context, detail);\n  return fallback;\n}\n`;
-const compat=entryRefs[0]==='src="src/inscripcion.jsx?v=INS830-COMPAT-CONAPE-20261203"';
+const compat=['src="src/inscripcion.jsx?v=INS830-COMPAT-CONAPE-20261203"','src="src/inscripcion.jsx?v=MAT2027-HORARIOS-ICAN-20261218"'].includes(entryRefs[0]);
 if(!compat) exactly(src,helper);
 
 const replacements=[
