@@ -3,7 +3,7 @@
 // Revisión orientada a experiencia comercial, guiado visual y mobile-first.
 
 const CONAPE_INSCRIPCION_ACTIVA = true;
-const INS_VERSION = 'PM2027-R11-HORARIO';
+const INS_VERSION = 'PM2027-R12-REGLAS';
 const INS_STORAGE_KEY = 'anorteam_inscripcion_ip5_draft';
 const INS_LEGACY_STORAGE_KEYS = Object.freeze(['anorteam_inscripcion_ip3_draft']);
 const INS_DRAFT_FIELDS = Object.freeze([
@@ -394,9 +394,10 @@ function useDraft(initial){
   const setForm=React.useCallback((patch)=>{
     setFormRaw(prev=>{
       const next=typeof patch==='function' ? patch(prev) : {...prev,...patch};
-      const age=insAge(next.fecha_nac);next.es_menor=age!==null&&age>=15&&age<18;
+      const age=insAge(next.fecha_nac);next.es_menor=age!==null&&age>=0&&age<18;
       if(!next.es_menor||['fecha_nac','tutor_nombre','tutor_cedula','tutor_tel'].some(k=>next[k]!==prev[k]))next.confirm_encargado=false;
       if(next.financiamiento==='CONAPE' && !insConapeEligible(next)) next.financiamiento='PROPIO';
+      if(next.financiamiento!==prev.financiamiento)next.confirm_academico=false;
       if(prev.financiamiento==='CONAPE' && next.financiamiento!=='CONAPE'){
         Object.assign(next,{conape_equipo:'NINGUNO',conape_sostenimiento:'NO',conape_toeic:false,conape_toeic_monto:0,toeic_monto:0,conape_resp_equipo:false,conape_resp_sost:false,conape_resp_toeic:false});
       }
@@ -870,6 +871,7 @@ const INS_REQUIREMENTS = [
   {key:'confirm_crediticio',title:'Requisito de financiamiento',text:'Confirmo que no cuento con manchas crediticias (aplica para quienes soliciten financiamiento).',hint:'Se requiere si solicitás financiamiento CONAPE.'},
   {key:'confirm_ina',title:'Requisito acreditación INA',text:'Autorizo que mis datos personales y resultados del curso sean compartidos con el INA para fines de acreditación, conforme a la Ley N.º 8968.',hint:'Se requiere para un curso acreditado por el INA.'}
 ];
+function insAcademicRequirement(form){return upper(form.financiamiento)==='CONAPE'?{...INS_REQUIREMENTS[0],text:'Confirmo que cuento con bachillerato aprobado'}:INS_REQUIREMENTS[0];}
 function insAge(value){
   const m=/^(\d{4})-(\d{2})-(\d{2})$/.exec(clean(value));if(!m)return null;
   const y=+m[1],mo=+m[2],day=+m[3],date=new Date(Date.UTC(y,mo-1,day));
@@ -887,15 +889,14 @@ function insValidPhone(v){return /^(?:\d{8}|\+\d{8,15})$/.test(insNormPhone(v));
 function insPhonePayload(v){const n=insNormPhone(v);return /^\+506\d{8}$/.test(n)?n.slice(4):onlyDigits(n);}
 function insPersonalError(form){
   const age=insAge(form.fecha_nac);
-  if(age===null||age>100)return 'Ingresá una fecha de nacimiento válida.';
-  if(age<15)return 'La edad mínima para inscribirte es de 15 años cumplidos.';
+  if(age===null||age<0||age>100)return 'Ingresá una fecha de nacimiento válida.';
   if(!insValidEmail(form.correo))return 'Ingresá un correo electrónico válido.';
   if(!insValidPhone(form.whatsapp))return 'Ingresá un WhatsApp válido: 8 dígitos o + seguido de 8 a 15 dígitos.';
   if(clean(form.telefono)&&!insValidPhone(form.telefono))return 'Ingresá un teléfono adicional válido.';
   if(age<18&&(!clean(form.tutor_nombre)||!insValidTutorId(form.tutor_cedula)||!insValidPhone(form.tutor_tel)||form.confirm_encargado!==true))return 'Completá los datos válidos del encargado legal y confirmá su autorización.';
   return '';
 }
-function insConapeEligible(form){const age=insAge(form.fecha_nac);return CONAPE_INSCRIPCION_ACTIVA&&form.tipo_id==='CEDULA_NACIONAL'&&age!==null&&age>=18&&age<=100;}
+function insConapeEligible(form){return CONAPE_INSCRIPCION_ACTIVA&&form.tipo_id==='CEDULA_NACIONAL';}
 function insGroupEligible(g,form){return !!g&&(upper(g.programa)!=='INA'||form.tipo_id==='CEDULA_NACIONAL');}
 function RequirementCard({req,form,setForm,onChange}){
  return <label className={'ins-requirement '+(form[req.key]===true?'confirmed':'')}><input type="checkbox" checked={form[req.key]===true} onChange={e=>{setForm({[req.key]:e.target.checked});onChange?.();}}/><span className="ins-requirement-copy"><strong>{req.title}</strong><span>{req.text}</span>{req.hint&&<small>{req.hint}</small>}</span><span className="ins-requirement-state" aria-hidden="true">{form[req.key]===true?'✓ Confirmado':'Pendiente'}</span></label>;
@@ -978,7 +979,7 @@ function CedulaStep({form,setForm,cedulaStatus,setCedulaStatus,setStep,setPadron
     {identityNotice && <Alert>{identityNotice}</Alert>}
     {pendingIdentity && <div className="ins-subcard" role="alert" aria-label="Confirmar cambio de identificación"><strong>Esta identificación es distinta a la que ya verificaste. Si continuás, se borrarán los datos y documentos cargados.</strong><div className="ins-actions"><button type="button" className="ins-btn ghost" onClick={()=>setPendingIdentity(null)}>Cancelar</button><button type="button" className="ins-btn primary" onClick={()=>verify(pendingIdentity)} disabled={busy}>Sí, borrar y continuar</button></div></div>}
     <fieldset className="ins-requirements"><legend>Confirmaciones de requisitos</legend><p>Marcá las declaraciones que correspondan a tu solicitud.</p>
-      {INS_REQUIREMENTS.map(req=><RequirementCard key={req.key} req={req} form={form} setForm={setForm} onChange={()=>setErr('')}/>)}
+      {INS_REQUIREMENTS.map(req=><RequirementCard key={req.key} req={req.key==='confirm_academico'?insAcademicRequirement(form):req} form={form} setForm={setForm} onChange={()=>setErr('')}/>)}
     </fieldset>
     {cedulaStatus && !cedulaStatus.puedeContinuar && <Alert type="error">
       {motivo==='ESTUDIANTE_EXISTE' && 'Esta cédula ya aparece como estudiante activo. Iniciá sesión o contactá a la academia.'}
@@ -1286,6 +1287,7 @@ function FinanceStep({form,setForm,setStep,selectedGroup,becas,asesores}){
 
   function next(){
     const missing=[];
+    if(form.confirm_academico!==true){setErr('Confirmá el requisito académico correspondiente a tu forma de pago.');return;}
     if(conape && canConape){
       const unanswered=conapeMissing(form);
       if(unanswered.length){setErr('Falta responder: '+unanswered.map(q=>q.label).join(', ')+'.');setQuestion(CONAPE_QUESTIONS.indexOf(unanswered[0]));return;}
@@ -1304,9 +1306,10 @@ function FinanceStep({form,setForm,setStep,selectedGroup,becas,asesores}){
     <div className="ins-card-head"><span>Paso 4</span><h2>Opciones de pago</h2><p>{canConape && conape ? 'Armá tu propuesta de financiamiento CONAPE.' : 'Revisá el costo de matrícula y mensualidad del horario seleccionado.'}</p></div>
     <div className="ins-choice-grid finance-grid">
       <button type="button" className={`ins-choice finance academy-pay ${propio?'selected':''}`} onClick={()=>setForm({financiamiento:'PROPIO',beca:'',beca_propio:''})}><i>🎓</i><strong>Matrícula con la Academia</strong><span>Pago directo.</span></button>
-      <button type="button" className={'ins-choice finance conape-pay '+(!canConape?'is-disabled':conape?'selected':'')} disabled={!canConape} aria-disabled={!canConape} onClick={()=>{if(!conape){const i=CONAPE_QUESTIONS.findIndex(q=>form[q.flag]!==true);setQuestion(i<0?null:i);setLastChange('');}setForm({financiamiento:'CONAPE'});}}><i>🏦</i><strong>Financiamiento CONAPE</strong><span>{form.tipo_id!=='CEDULA_NACIONAL'?'CONAPE requiere cédula costarricense':!CONAPE_INSCRIPCION_ACTIVA?'Temporalmente no disponible':!canConape?'CONAPE requiere mayoría de edad':'Armá tu propuesta de financiamiento.'}</span></button>
+      <button type="button" className={'ins-choice finance conape-pay '+(!canConape?'is-disabled':conape?'selected':'')} disabled={!canConape} aria-disabled={!canConape} onClick={()=>{if(!conape){const i=CONAPE_QUESTIONS.findIndex(q=>form[q.flag]!==true);setQuestion(i<0?null:i);setLastChange('');}setForm({financiamiento:'CONAPE'});}}><i>🏦</i><strong>Financiamiento CONAPE</strong><span>{form.tipo_id!=='CEDULA_NACIONAL'?'CONAPE requiere cédula costarricense':!CONAPE_INSCRIPCION_ACTIVA?'Temporalmente no disponible':'Armá tu propuesta de financiamiento.'}</span></button>
     </div>
 
+    <RequirementCard req={insAcademicRequirement(form)} form={form} setForm={setForm} onChange={()=>setErr('')}/>
     {canConape && conape && <RequirementCard req={INS_REQUIREMENTS[1]} form={form} setForm={setForm} onChange={()=>setErr('')}/>}
     {canConape && conape && <ConapeWizard form={form} setForm={setForm} group={selectedGroup} question={question} setQuestion={setQuestion} lastChange={lastChange} setLastChange={setLastChange} toeicAvailable={toeicAvailable} toeicAmount={toeicAmount}/>}
 
@@ -1569,7 +1572,7 @@ function InscripcionApp(){
     if(!selectedGroup?.codigo || selectedGroup.codigo!==form.grupo_tentativo) return 'Seleccioná un horario.';
     if(!insGroupEligible(selectedGroup,form))return 'Los cursos con INA requieren cédula costarricense.';
     const invalid=insPersonalError(form);if(invalid)return invalid;
-    if(form.confirm_academico!==true) return 'Confirmá el requisito académico en el Paso 1.';
+    if(form.confirm_academico!==true) return 'Confirmá el requisito académico correspondiente a tu forma de pago.';
     if(upper(selectedGroup.programa)==='INA' && form.confirm_ina!==true) return 'Confirmá la autorización INA.';
     if(!clean(form.nombre) || !clean(form.cedula)) return 'Faltan nombre o cédula.';
     if(!clean(form.correo) || !clean(form.whatsapp)) return 'Faltan correo o WhatsApp.';
@@ -1579,7 +1582,7 @@ function InscripcionApp(){
     if(form.es_menor && (!clean(form.tutor_nombre) || !clean(form.tutor_cedula) || !clean(form.tutor_tel))) return 'Completá los datos del representante legal.';
     if(upper(form.financiamiento)==='CONAPE'){
       if(form.conape_toeic&&!conapeToeicAvailable(selectedGroup))return 'TOEIC no disponible para este grupo.';
-      if(!insConapeEligible(form)) return 'CONAPE requiere cédula costarricense y mayoría de edad.';
+      if(!insConapeEligible(form)) return 'CONAPE requiere cédula costarricense.';
       if(form.confirm_crediticio!==true) return 'Confirmá el requisito de financiamiento.';
       const unanswered=conapeMissing(form);
       if(unanswered.length) return 'Falta responder: '+unanswered.map(q=>q.label).join(', ')+'.';
