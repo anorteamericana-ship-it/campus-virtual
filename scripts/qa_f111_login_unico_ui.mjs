@@ -49,7 +49,7 @@ const legacyEnrollmentEntry='src/inscripcion.jsx?v=F111LOGINUNICO20261015"';
 const noCtaEnrollmentEntry='src/inscripcion.jsx?v=INS830-EMERGENCY-NOCTA-20261203"';
 const compatEnrollmentEntry='src/inscripcion.jsx?v=INS830-COMPAT-CONAPE-20261203"';
 const matEntry='src/inscripcion.jsx?v=MAT2027-HORARIOS-ICAN-20261218"';
-const compatEnrollment=enrollmentHtml.includes(compatEnrollmentEntry)||enrollmentHtml.includes(matEntry);
+const compatEnrollment=enrollmentHtml.includes(compatEnrollmentEntry)||enrollmentHtml.includes(matEntry)||enrollmentHtml.includes('src/inscripcion.jsx?v=PM2027-R11-HORARIO"');
 if(compatEnrollment){
   assert(!enrollment.includes('Contactar a Admisiones'),'No volver a introducir CTA de Admisiones');
   assert(enrollment.includes('Actualizar horarios')&&enrollment.includes('reloadGroups'),'Conservar recuperación de carga de horarios');

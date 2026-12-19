@@ -3,7 +3,7 @@
 // Revisión orientada a experiencia comercial, guiado visual y mobile-first.
 
 const CONAPE_INSCRIPCION_ACTIVA = true;
-const INS_VERSION = 'F98.4-Z6-IP5C-HOTFIX-SUPER94';
+const INS_VERSION = 'PM2027-R11-HORARIO';
 const INS_STORAGE_KEY = 'anorteam_inscripcion_ip5_draft';
 const INS_LEGACY_STORAGE_KEYS = Object.freeze(['anorteam_inscripcion_ip3_draft']);
 const INS_DRAFT_FIELDS = Object.freeze([
@@ -30,6 +30,9 @@ function insUrl(){
 
 const INS_TIMEOUT_MSG='El servicio tardó demasiado. Revisá tu conexión e intentá de nuevo.';
 const INS_ERROR_MESSAGES={
+ horario_confirmacion_requerida:'El horario cambió o no está confirmado. Volvé a cargar los horarios y confirmá de nuevo.',
+ horario_no_disponible:'Este horario no está completo o ya no está disponible. Elegí otro grupo.',
+ inscripcion_ocupada:'Hay otra inscripción en proceso. Intentá nuevamente.',
  cedula_duplicada_prospecto:'Ya existe una solicitud o matrícula con esta identificación. Admisiones te va a contactar; si tenés dudas escribinos por WhatsApp.',
  grupo_cerrado:'El horario ya no está disponible. Volvé a elegir un grupo.',
  grupo_no_disponible:'El horario ya no está disponible. Volvé a elegir un grupo.',
@@ -1427,7 +1430,10 @@ function ReviewPanel({title,editLabel,onEdit,children}){
 function ReviewStep({form,selectedGroup,setStep,onSubmit,submitting,error,becas}){
   const conape = upper(form.financiamiento)==='CONAPE';
   const wait = selectedGroup?.estado_cupo === 'LISTA_ESPERA';
+  const [confirmed,setConfirmed]=React.useState('');
+  const horarioToken=selectedGroup?.horario_confirmacion || '';
   const canSubmit = !wait || form.aceptar_lista_espera;
+  const horarioReady=!!horarioToken && confirmed===horarioToken;
   return <section className="ins-card ins-step-card">
     <div className="ins-card-head"><span>Paso 6</span><h2>Revisá antes de enviar</h2><p>Confirmá tus datos antes de registrar la solicitud. Aún no es matrícula activa.</p></div>
     <div className="ins-review-grid">
@@ -1441,6 +1447,7 @@ function ReviewStep({form,selectedGroup,setStep,onSubmit,submitting,error,becas}
       <ReviewPanel title="Curso" onEdit={()=>setStep(1)}>
         <SummaryRow label="Nivel" value={selectedGroup?.nivel}/>
         <SummaryRow label="Horario" value={selectedGroup?.schedule_short}/>
+        {selectedGroup?.ican_aplica && <div className="ins-group-ican-day"><strong>Club iCAN:</strong> {selectedGroup.ican_dias_label} · {selectedGroup.ican_horario}</div>}
         <SummaryRow label="Inicio" value={selectedGroup?.fecha_inicio_label}/>
         <SummaryRow label="Código" value={selectedGroup?.codigo}/>
       </ReviewPanel>
@@ -1456,9 +1463,11 @@ function ReviewStep({form,selectedGroup,setStep,onSubmit,submitting,error,becas}
       </ReviewPanel>
     </div>
     <div className="ins-legal"><strong>Importante:</strong> tu solicitud queda sujeta a revisión de admisiones. La matrícula se confirma cuando el proceso quede validado.</div>
+    <label className="ins-legal" style={{display:"flex",gap:"12px",alignItems:"center"}}><input type="checkbox" checked={horarioReady} disabled={!horarioToken} onChange={e=>setConfirmed(e.target.checked?horarioToken:"")}/> Confirmo el horario completo de clases{selectedGroup?.ican_aplica ? " y Club iCAN" : ""} mostrado arriba.</label>
+    {!horarioToken && <Alert type="error">Este horario no está completo. Volvé a elegirlo o recargá la página.</Alert>}
     {!canSubmit && <Alert type="error">Este horario está en lista de espera. Marcá la aceptación en el paso anterior o elegí otra opción.</Alert>}
     {error && <Alert type="error">{error}</Alert>}
-    <div className="ins-actions"><button type="button" className="ins-btn ghost" onClick={()=>setStep(4)}>Atrás</button><button type="button" className="ins-btn primary" onClick={onSubmit} disabled={submitting || !canSubmit}>{submitting?'Enviando…':'Enviar solicitud'}</button></div>
+    <div className="ins-actions"><button type="button" className="ins-btn ghost" onClick={()=>setStep(4)}>Atrás</button><button type="button" className="ins-btn primary" onClick={()=>onSubmit(confirmed)} disabled={submitting || !canSubmit || !horarioReady}>{submitting?'Enviando…':'Enviar solicitud'}</button></div>
   </section>;
 }
 
@@ -1584,7 +1593,8 @@ function InscripcionApp(){
     return '';
   }
 
-  async function submit(){
+  async function submit(confirmed){
+    if(!confirmed || confirmed!==selectedGroup?.horario_confirmacion){setSubmitError("Confirmá el horario completo.");return;}
     if(submittingRef.current)return;
     const msg = validateBeforeSubmit();
     if(msg){ setSubmitError(msg); return; }
@@ -1607,6 +1617,8 @@ function InscripcionApp(){
         programa: selectedGroup.programa || form.programa,
         modalidad: selectedGroup.modalidad || form.modalidad,
         grupo_tentativo: selectedGroup.codigo,
+        confirmar_horario: true,
+        horario_confirmacion: confirmed,
         conape_toeic: !!form.conape_toeic,
         conape_toeic_monto: form.conape_toeic && conapeToeicAvailable(selectedGroup) ? conapeToeicAmount(selectedGroup) : 0,
         toeic_monto: form.conape_toeic && conapeToeicAvailable(selectedGroup) ? conapeToeicAmount(selectedGroup) : 0,
