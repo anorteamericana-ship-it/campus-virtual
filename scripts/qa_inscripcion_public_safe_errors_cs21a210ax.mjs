@@ -28,7 +28,7 @@ const entryRefs=html.match(/src="src\/inscripcion\.jsx\?v=[^"]+"/g) || [];
 if(entryRefs.length!==1) throw new Error(`expected exactly one effective inscripcion.jsx entry, got ${entryRefs.length}`);
 
 const helper=`\nfunction inscripcionSafeUserError(raw, fallback, context){\n  const detail=String(raw&&raw.message||raw||'').trim();\n  if(detail) console.warn('[inscripcion] '+context, detail);\n  return fallback;\n}\n`;
-const compat=['src="src/inscripcion.jsx?v=INS830-COMPAT-CONAPE-20261203"','src="src/inscripcion.jsx?v=MAT2027-HORARIOS-ICAN-20261218"','src="src/inscripcion.jsx?v=PM2027-R11-HORARIO"'].includes(entryRefs[0]);
+const compat=['src="src/inscripcion.jsx?v=INS830-COMPAT-CONAPE-20261203"','src="src/inscripcion.jsx?v=MAT2027-HORARIOS-ICAN-20261218"','src="src/inscripcion.jsx?v=PM2027-R11-HORARIO"','src="src/inscripcion.jsx?v=PM2027-R12-REGLAS"'].includes(entryRefs[0]);
 if(!compat) exactly(src,helper);
 
 const replacements=[
@@ -98,7 +98,8 @@ if(compat){
   assert(eligibility,'CONAPE eligibility function exists');
   const policy=vm.createContext({CONAPE_INSCRIPCION_ACTIVA:true,insAge:v=>v});
   vm.runInContext(eligibility+'\nthis.eligible=insConapeEligible;',policy);
-  for(const [id,age,expected] of [['CEDULA_NACIONAL',18,true],['CEDULA_NACIONAL',40,true],['CEDULA_NACIONAL',17,false],['CEDULA_NACIONAL',null,false],['CEDULA_NACIONAL',101,false],['DIMEX',30,false],['PASAPORTE',30,false]]) assert.equal(policy.eligible({tipo_id:id,fecha_nac:age}),expected);
+  const r12=entryRefs[0].includes('PM2027-R12-REGLAS');
+  for(const [id,age,expected] of [['CEDULA_NACIONAL',18,true],['CEDULA_NACIONAL',40,true],['CEDULA_NACIONAL',17,r12],['CEDULA_NACIONAL',13,r12],['CEDULA_NACIONAL',null,r12],['CEDULA_NACIONAL',101,r12],['DIMEX',30,false],['PASAPORTE',30,false]]) assert.equal(policy.eligible({tipo_id:id,fecha_nac:age}),expected);
   assert(src.includes('const CONAPE_INSCRIPCION_ACTIVA = true;'),'CONAPE enabled');
   for(const token of ['LAPTOP_319','LAPTOP_360','conape_sostenimiento_monto','conape_toeic_monto','form.confirm_crediticio!==true']) assert(src.includes(token),'Preserve '+token);
 }
