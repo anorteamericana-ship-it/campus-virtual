@@ -28,7 +28,7 @@ const entryRefs=html.match(/src="src\/inscripcion\.jsx\?v=[^"]+"/g) || [];
 if(entryRefs.length!==1) throw new Error(`expected exactly one effective inscripcion.jsx entry, got ${entryRefs.length}`);
 
 const helper=`\nfunction inscripcionSafeUserError(raw, fallback, context){\n  const detail=String(raw&&raw.message||raw||'').trim();\n  if(detail) console.warn('[inscripcion] '+context, detail);\n  return fallback;\n}\n`;
-const compat=['src="src/inscripcion.jsx?v=INS830-COMPAT-CONAPE-20261203"','src="src/inscripcion.jsx?v=MAT2027-HORARIOS-ICAN-20261218"'].includes(entryRefs[0]);
+const compat=['src="src/inscripcion.jsx?v=INS830-COMPAT-CONAPE-20261203"','src="src/inscripcion.jsx?v=MAT2027-HORARIOS-ICAN-20261218"','src="src/inscripcion.jsx?v=PM2027-R11-HORARIO"'].includes(entryRefs[0]);
 if(!compat) exactly(src,helper);
 
 const replacements=[
@@ -92,7 +92,7 @@ if(compat){
   const finance=src.slice(src.indexOf('function FinanceStep('),src.indexOf('function DocsStep('));
   assert(finance.includes('Pago directo')&&finance.includes('selectedGroup.precio_cuota'),'Direct payment uses group price');
   absent(finance,'Beca Impacta');
-  const submit=src.slice(src.indexOf('async function submit(){'),src.indexOf('if(loading) return <LoadingPage/>;'));
+  const submit=src.slice(src.search(/async function submit\((?:confirmed)?\)\{/),src.indexOf('if(loading) return <LoadingPage/>;'));
   assert(submit.includes("beca: '',")&&submit.includes("beca_propio: '',"),'Writer always sends empty scholarship fields');
   const eligibility=src.match(/^function insConapeEligible\(form\)\{[^\n]+\}$/m)?.[0];
   assert(eligibility,'CONAPE eligibility function exists');
