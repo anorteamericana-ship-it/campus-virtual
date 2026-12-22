@@ -1,0 +1,37 @@
+/* F98.4-Z6-CS21A132 · Estabilización visual previa a entrega.
+   Conserva un único fondo institucional en Mi Campus y elimina solamente
+   la segunda composición anidada que producía el efecto duplicado. */
+
+/*
+ * Fuente conservada:
+ * - student_unified.css / shell principal (.main)
+ *
+ * Fuente anulada:
+ * - campus_d_compact.css / contenedor interno (.campus-d-root)
+ *
+ * El resultado mantiene campus_bg_art.svg visible una sola vez.
+ */
+.app:has(.student-sb) .main:has(.campus-d-root)::before {
+  background:
+    url('../assets/campus_bg_art.svg') center top / 100% auto repeat-y,
+    linear-gradient(180deg, #f3eee5 0%, #eee7dc 100%) !important;
+  opacity: .72 !important;
+}
+
+.app:has(.student-sb) .main:has(.campus-d-root)::after {
+  background:
+    url('../assets/virtual_pattern.svg') left top / 220px 74px repeat,
+    linear-gradient(180deg, rgba(255,255,255,.18), rgba(255,255,255,.08)) !important;
+  opacity: .08 !important;
+}
+
+.app:has(.student-sb) .campus-d-root {
+  background: transparent !important;
+}
+
+.app:has(.student-sb) .campus-d-root::before,
+.app:has(.student-sb) .campus-d-root::after {
+  content: none !important;
+  display: none !important;
+  background: none !important;
+}

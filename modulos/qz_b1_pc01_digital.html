@@ -1,0 +1,397 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Quiz 1 · Basic I · Academia Norteamericana</title>
+<style>
+:root{font-family:Inter,Segoe UI,Arial,sans-serif;color:#193958;background:#f3f7fc}*{box-sizing:border-box}
+body{margin:0}.wrap{max-width:1050px;margin:auto;padding:19px}.hero{background:#063c7a;color:white;border-radius:15px;padding:23px;display:flex;justify-content:space-between;gap:14px;flex-wrap:wrap}
+.hero h1{margin:4px 0;font-size:clamp(24px,4vw,32px)}.hero p{font-size:13px;opacity:.85;margin:5px 0}.pill{background:#f4c53e;color:#57400a;padding:11px;border-radius:11px;font-size:12px;font-weight:800;align-self:flex-start}
+.note{background:#eff4fa;color:#55708d;border:1px solid #dde7f1;padding:9px 12px;border-radius:9px;margin:9px 0;font-size:11px;line-height:1.4}
+.tabs{display:flex;flex-wrap:wrap;gap:7px;margin:14px 0}.tabs button{background:white;border:1px solid #cfdae6;color:#25476d;border-radius:9px;padding:11px 15px;font-weight:800;cursor:pointer}.tabs button[aria-selected=true]{background:#f4c53e;border-color:#dca828}
+.track{background:#dce6ef;border-radius:99px;height:8px;overflow:hidden;margin-bottom:14px}.fill{height:100%;width:0;background:#e8b52d}
+.card{background:white;border:1px solid #dce5f0;border-radius:14px;padding:22px;box-shadow:0 9px 27px #17395b09}.card h2{margin:0 0 8px;font-size:22px}.help{font-size:13px;color:#64748b;line-height:1.55}
+.question{background:#fafcff;border:1px solid #dde6ef;padding:14px 16px;border-radius:12px;margin:13px 0}
+.question strong{display:block;font-size:14px;margin-bottom:12px;line-height:1.55}.question label{display:flex;align-items:center;gap:10px;border:1px solid #d3deeb;background:white;border-radius:9px;padding:10px 12px;margin:7px 0;cursor:pointer;font-size:13px}
+.question label:has(input:checked){background:#e8f3ff;border-color:#2470b5}.question input[type=radio]{accent-color:#0d5aa9}
+.question input[type=text]{width:100%;max-width:560px;padding:12px;border-radius:9px;border:1px solid #bccbdd;font-size:15px}
+.foot{display:flex;gap:14px;justify-content:space-between;align-items:center;flex-wrap:wrap;margin:17px 0}.foot>div{display:flex;flex-wrap:wrap;gap:8px}
+button.action{border:none;background:#073b78;color:white;border-radius:9px;padding:12px 15px;font-weight:800;cursor:pointer}.action.secondary{background:#fff;color:#073b78;border:1px solid #b7cadf}.action:disabled{opacity:.4;cursor:default}
+.progress{font-size:12px;color:#4d6583;font-weight:700}.drawing{background:#ebf4fa;padding:13px;border:1px solid #d6e6f3;border-radius:12px}.drawing img{display:block;width:100%;height:auto;max-width:680px;margin:auto;border-radius:9px}.f111-audio{margin:8px 0 18px;padding:15px;border:1px solid #bdd4eb;background:#eff7ff;border-radius:12px}.f111-audio strong{display:block;color:#164e87;margin-bottom:7px}.f111-audio audio{width:100%;max-width:500px;margin:8px 0}.f111-audio-note{font-size:11px;color:#59708b;margin:7px 0 0}.f111-audio{padding:12px 14px}.done{background:#e7f5e7;border:1px solid #b4d6ba;color:#256036;padding:12px;border-radius:10px;margin-bottom:12px;font-size:13px}
+.f111-delivery-receipt{position:fixed;inset:0;z-index:30;display:grid;place-items:center;background:rgba(7,28,57,.78);padding:20px}
+.f111-delivery-receipt[hidden]{display:none!important}
+.f111-delivery-sheet{width:min(520px,100%);background:white;border-radius:20px;border:2px solid #b5dcbd;padding:32px;box-shadow:0 22px 80px #09284b55;text-align:center}
+.f111-delivery-sheet .check{font-size:35px;color:#26734c;display:block;margin-bottom:8px}
+.f111-delivery-sheet h2{color:#175438;font-size:clamp(26px,5vw,36px);margin:0 0 12px}
+.f111-delivery-sheet p{color:#43637c;line-height:1.6;font-size:14px}
+.f111-delivery-sheet button{background:#073b78;color:white;border:0;border-radius:9px;padding:12px 20px;font-weight:800;cursor:pointer;margin-top:12px}
+body.f111-review-only .foot{display:none}body.f111-review-only .hero .pill{background:#dce9f9;color:#244b73}
+body.f111-review-only .note{background:#eaf2fc;border-color:#bdd4eb;color:#204e7c}
+.f111-mark{margin-top:12px;border:1px solid #cbdcec;border-radius:11px;padding:11px;background:#f1f7ff;display:grid;gap:8px}
+.f111-mark strong{margin:0!important;font-size:13px!important;color:#134571}
+.f111-mark .f111-student-answer{background:white;border-radius:7px;padding:9px 11px;border:1px solid #d8e6ef;color:#153c5d;overflow-wrap:anywhere;font-weight:700}
+body.f111-review-only .f111-mark[data-review-state="incorrecta"] .f111-student-answer{background:#fff0ef;border-color:#e6a6a0;border-left:4px solid #bf302b;color:#982420}
+body.f111-review-only .f111-mark[data-review-state="correcta"] .f111-student-answer{background:#e8f7ed;border-color:#a2d6b2;border-left:4px solid #24814a;color:#155a32}
+body.f111-review-only .f111-mark[data-review-state="parcial"] .f111-student-answer{background:#fff6df;border-color:#ecd093;border-left:4px solid #c48c20;color:#835814}
+body.f111-review-only .f111-mark[data-review-state="sin-responder"] .f111-student-answer{background:#f1f4f8;border-color:#cbd5df;color:#5e6d7e}
+body.f111-review-only .question[data-review-state="incorrecta"] label:has(input:checked){background:#fff0ef;border:2px solid #bf302b;color:#982420}
+body.f111-review-only .question[data-review-state="correcta"] label:has(input:checked){background:#e8f7ed;border:2px solid #24814a;color:#155a32}
+body.f111-review-only .question[data-review-state="parcial"] label:has(input:checked){background:#fff6df;border:2px solid #c48c20;color:#835814}
+body.f111-review-only .question[data-review-state="incorrecta"] input[type=radio]{accent-color:#bf302b}
+body.f111-review-only .question[data-review-state="correcta"] input[type=radio]{accent-color:#24814a}
+body.f111-review-only .question[data-review-state="parcial"] input[type=radio]{accent-color:#b77e10}
+.f111-mark .f111-correct{background:#e8f6ec;border-radius:7px;padding:9px 11px;border-left:3px solid #27864c;color:#195236;overflow-wrap:anywhere}
+.f111-mark .f111-mark-actions{display:flex;align-items:center;gap:7px;flex-wrap:wrap;font-size:12px;color:#2c4e71}
+.f111-mark-actions button{border:1px solid #bfd0e1;padding:8px 12px;border-radius:8px;background:white;color:#21496d;cursor:pointer;font-weight:800}
+.f111-mark-actions button[aria-pressed=true]{background:#0d477e;color:white;border-color:#0d477e}
+.f111-review-score{margin:10px 0;padding:13px;border-radius:11px;background:#e6f2ff;border:1px solid #bbd7f0;color:#154773;font-size:15px;font-weight:800}
+.f111-review-score[data-ready=false]{background:#fff5e3;border-color:#ecd29b;color:#8a5515}
+@media(max-width:620px){.wrap{padding:8px}.card{padding:14px}.hero{padding:17px}}
+.notice:empty,.note:empty{display:none}
+</style></head>
+<body><main class="wrap">
+<header class="hero"><div><small>ACADEMIA NORTEAMERICANA · PROGRESS CHECK</small><h1>Quiz 1 · Basic I</h1><p>Lesson 4 · Units 1–2 · Practice quiz · does not count toward your grade</p></div><span class="pill">PRACTICE QUIZ</span></header>
+<div class="note" id="note" role="status"></div>
+<nav class="tabs" id="tabs" role="tablist"></nav><div class="track"><div class="fill" id="fill"></div></div>
+<section id="page" class="card" aria-live="polite"></section>
+<footer class="foot"><span class="progress" id="progress"></span><div>
+<button type="button" class="action secondary" id="prev">Previous</button>
+<button type="button" class="action secondary" id="save">Save</button>
+<button type="button" class="action" id="next">Next section</button>
+<button type="button" class="action" id="submit">Finish</button>
+</div></footer>
+
+</main>
+<script>
+(function(){
+'use strict';
+var sections=[
+{id:'A',title:'Listening',help:'Listen to the conversations. Check the correct answers.',items:[
+['A1',"The boy’s first name is _____.",['Z-A-C-K-A-R-Y','Z-A-C-H-A-R-Y','Z-A-C-H-E-R-Y']],
+['A2',"Sue’s phone number is _____.",['718-555-8781','718-555-8881','718-555-8871']],
+['A3',"The _____ is in Brendon’s bag.",['tablet','cell phone','camera']],
+['A4',"The man’s wallet is _____.",['under his desk','in his pocket','in his book bag']]]},
+{id:'B',title:'Possessive adjectives',help:'Complete the conversation with my, your, his or her.',items:[
+['B1','Jake: Rico, this is a new student. _____ name is Sandra Kinsley.',['my','your','his','her']],
+['B2','Jake: Sandra is in _____ English class.',['my','your','his','her']],
+['B3',"Rico: Nice to meet you. What’s _____ last name again?",['my','your','his','her']]]},
+{id:'C',title:'Complete the conversations',help:'Write the missing words; contractions and their full forms are reviewed by the teacher.',items:[
+['C1','A: Excuse me. _____ you Ms. Brown?',null],['C2','B: No, _____ not.',null],
+['C3','B: _____ over there. My name is Nicole Parker.',null],['C4',"A: Oh, I’m sorry. Well, _____ nice to meet you.",null]]},
+{id:'D',title:'Correct responses',help:'Check the correct response.',items:[
+['D1','Good-bye. Have a great weekend.',["I’m just fine. Thank you.","It’s nice to meet you.","Thanks. You, too."]],
+['D2','See you later.',["I’m OK. Thank you.","OK. Bye-bye.","I’m just fine. How are you?"]],
+['D3','Hi. How are you?',['Pretty good, thanks.','Good night.','Nice to meet you, too.']],
+['D4','Good evening, Beth.',['Hello. How are you, Mr. Smith?','Great. How about you, Mr. Smith?','Good night. See you tomorrow, Mr. Smith.']]]},
+{id:'E',title:'Correct words',help:'Circle the correct words. Two responses per conversation, six total.',items:[
+['E1a','1 · A: What are (_____) ?', ['it','this','these']],
+['E1b','1 · B: (_____) headphones.', ['This','They’re','It’s']],
+['E2a','2 · A: (_____) your sunglasses?', ['Is this','This is','Are these']],
+['E2b','2 · B: No, (_____) not.', ['is','it’s','they’re']],
+['E3a','3 · A: Is (_____) a tablet?', ['the','this','they']],
+['E3b',"3 · B: No, it isn’t. It’s (_____) laptop.", ['this','a','an']]]},
+{id:'F',title:'Prepositions of place',help:'Use the correct prepositions: in front of, next to, on, under.',items:[
+['F1',"1 · A: Where are the keys? B: They’re _____ the backpack.",['in front of','next to','on','under']],
+['F2',"2 · A: Is the cell phone behind the backpack? B: No, it’s not. It’s _____ the backpack.",['in front of','next to','on','under']],
+['F3',"3 · A: Where is the newspaper? B: It’s _____ the backpack.",['in front of','next to','on','under']],
+['F4',"4 · A: Are the books _____ the cell phone? B: Yes, they are.",['in front of','next to','on','under']]]}
+];
+var total=sections.reduce(function(n,s){return n+s.items.length},0);
+if(total!==25)throw new Error('Bank integrity: expected 25 responses');
+var storage='F111_B1_PC01_DIGITAL_PREVIEW_20261022';
+var params=new URLSearchParams(location.search);
+var reviewMode=params.get('review')==='1';
+var teacherPreviewMode=params.get('teacher_preview')==='1'&&!reviewMode;
+var liveMode=params.get('live')==='1'&&!reviewMode&&!teacherPreviewMode;
+var saved={};if(!liveMode&&!reviewMode&&!teacherPreviewMode){try{saved=JSON.parse(sessionStorage.getItem(storage)||'{}')}catch(_){saved={}}}
+var answers=saved.answers||{},sent=!!saved.sent||reviewMode,active=0;
+var reviewKey=null,reviewMarks={},reviewNonce='',reviewReady=false,reviewLocked=false;
+function reviewNorm(value){return String(value==null?'':value).toLowerCase()
+  .normalize('NFD').replace(/[\u0300-\u036f]/g,'')
+  .replace(/[\u2018\u2019]/g,"'").replace(/\s+/g,' ').replace(/[.!?]+$/,'').trim();}
+function reviewDefaultMark(id){
+ var value=reviewNorm(answers[id]),accepted=reviewKey&&reviewKey[id];
+ return value&&Array.isArray(accepted)&&accepted.some(function(k){return reviewNorm(k)===value})?1:0;
+}
+function reviewPoints(){
+ var out=0;sections.forEach(function(x){x.items.forEach(function(q){
+  out+=Object.prototype.hasOwnProperty.call(reviewMarks,q[0])?Number(reviewMarks[q[0]]):reviewDefaultMark(q[0]);
+ })});return Math.round(out*2)/2;
+}
+function reviewLetter(pct){return pct>=90?'A':pct>=87?'B+':pct>=80?'B':pct>=77?'C+':pct>=70?'C':pct>=60?'D':'F';}
+function reviewNotify(){
+ if(!reviewMode||!reviewReady||!reviewKey||reviewLocked)return;
+ var points=reviewPoints(),pct=points/25*100;
+ if(window.parent!==window)window.parent.postMessage({
+  type:'F111_PC01_TEACHER_GRADE',nonce:reviewNonce,points:points,total:25,
+  percentage:pct,letter:reviewLetter(pct),marks:reviewMarks,weight_official:0
+ },location.origin);
+}
+
+var byId=function(s){return document.getElementById(s)};
+var node=function(t,txt,cl){var x=document.createElement(t);if(txt!==null&&txt!==undefined)x.textContent=txt;if(cl)x.className=cl;return x};
+var persist=function(){if(reviewMode||teacherPreviewMode)return;if(!liveMode)sessionStorage.setItem(storage,JSON.stringify({answers:answers,sent:sent}))};
+var filled=function(){return Object.keys(answers).filter(function(k){return String(answers[k]||'').trim()}).length};
+sections.forEach(function(s,i){var tab=node('button',s.id+' · '+s.items.length);tab.type='button';tab.setAttribute('role','tab');tab.addEventListener('click',function(){active=i;render()});byId('tabs').append(tab)});
+function diagram(){
+var box=node('div',null,'drawing');
+var img=node('img');
+img.src='../media/qz32/b1_pc01_prepositions_photo.jpg?v=CORE536QZ32_20261216';
+img.alt="Photo: a red backpack, keys, a cell phone, a newspaper, two books and a desk.";
+ img.width=1200;img.height=800;img.style.maxWidth='680px';img.style.aspectRatio='3 / 2';img.loading='eager';
+box.append(img);
+return box;
+}
+var f111Pc01TeacherAudioUrl='',f111Pc01TeacherAudioPending=false;
+async function f111Pc01LoadTeacherAudio(player,status,button){
+ if(!teacherPreviewMode||f111Pc01TeacherAudioPending)return;
+ f111Pc01TeacherAudioPending=true;button.disabled=true;status.textContent='Loading the listening audio…';
+ try{
+  var group=String(params.get('grupo')||'').trim().toUpperCase(), token='',base='';
+  if(window.parent!==window&&window.parent.location.origin===location.origin){token=String(window.parent.getSessionToken?window.parent.getSessionToken():'');base=String(window.parent.F111_QZ_API_URL||'');}
+  if(!token||!base||!group)throw Error('Teacher session required');
+  var resp=await fetch(base+'?fn=qzProgressAudio',{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({fn:'qzProgressAudio',token,cod_grupo:group,nivel:'B1',leccion:4,teacher_preview:true})});
+  var r=await resp.json();if(!resp.ok||r.ok!==true||r.quiz_id!=='IC5_B1_WQ01'||r.mime!=='audio/mpeg'||typeof r.audio_base64!=='string')throw Error(r.error||'Pista no corresponde al Quiz');
+  var bytes=Uint8Array.from(atob(r.audio_base64),c=>c.charCodeAt(0));if(bytes.length<1024||bytes.length>4*1024*1024||!((bytes[0]===73&&bytes[1]===68&&bytes[2]===51)||(bytes[0]===255&&(bytes[1]&224)===224)))throw Error('MP3 invalido');
+  if(f111Pc01TeacherAudioUrl)URL.revokeObjectURL(f111Pc01TeacherAudioUrl);f111Pc01TeacherAudioUrl=URL.createObjectURL(new Blob([bytes],{type:'audio/mpeg'}));player.src=f111Pc01TeacherAudioUrl;status.textContent='Audio original cargado.';button.hidden=true;
+ }catch(e){status.textContent='The listening audio could not be loaded: '+String(e.message||e);button.disabled=false;}
+ finally{f111Pc01TeacherAudioPending=false;}
+}
+window.addEventListener('beforeunload',function(){if(f111Pc01TeacherAudioUrl)URL.revokeObjectURL(f111Pc01TeacherAudioUrl)});
+function listening(){
+var box=node('div',null,'f111-audio');
+var label=node('strong','♪ Listening');
+var player=node('audio');
+player.controls=true;player.preload='metadata';player.id='b1Pc01Player';
+if(!teacherPreviewMode)player.src='../media/qz32/b1_pc01_listening_track01.mp3?v=20261022-wq1';
+else if(f111Pc01TeacherAudioUrl)player.src=f111Pc01TeacherAudioUrl;
+player.setAttribute('aria-label','Listening · Quiz 1 · Basic I');
+var status=node('p','', 'f111-audio-note');
+player.addEventListener('error',function(){
+ status.textContent='The audio could not be played. Reload the page or tell your teacher.';
+});
+box.append(label,player,status);
+if(teacherPreviewMode&&!f111Pc01TeacherAudioUrl){var load=node('button','Cargar audio autenticado');load.type='button';load.addEventListener('click',function(){void f111Pc01LoadTeacherAudio(player,status,load)});box.append(load);}
+return box;
+}
+function status(){var n=filled();byId('progress').textContent=n+'/'+total+' answered · '+Math.round(n/total*100)+' %';byId('fill').style.width=Math.round(n/total*100)+'%'}
+function render(){
+var s=sections[active],page=byId('page');page.replaceChildren();
+page.append(node('h2','Section '+s.id+' · '+s.items.length+(s.items.length===1?' point':' points')),node('p',s.help,'help'));
+if(sent)page.append(node('p',reviewMode?'Teacher review · the student’s saved answers.':liveMode?'SUBMITTED · Waiting for your teacher’s review.':'End of quiz.','done'));
+if(reviewMode){
+ var summary=node('div',reviewLocked?'Review closed · see the final score in the teacher panel.':reviewReady&&reviewKey?'Practice score · '+reviewPoints()+'/25 · '+(reviewPoints()*4)+'% · '+reviewLetter(reviewPoints()*4):
+  'Loading the answer key to grade the 25 points…','f111-review-score');
+ summary.dataset.ready=String(!!(reviewReady&&reviewKey));page.append(summary);
+}
+if(s.id==='A')page.append(listening());
+if(s.id==='F')page.append(diagram());
+s.items.forEach(function(q){var card=node('div',null,'question');card.append(node('strong',q[0]+' · '+q[1]));
+if(q[2]===null){var t=node('input');t.type='text';t.value=answers[q[0]]||'';t.placeholder='Type your answer';t.autocomplete='off';t.disabled=sent;t.setAttribute('aria-label',q[1]);t.addEventListener('input',function(){answers[q[0]]=t.value;persist();status()});card.append(t)}
+else q[2].forEach(function(v){var label=node('label'),radio=node('input');radio.type='radio';radio.name=q[0];radio.value=v;radio.checked=answers[q[0]]===v;radio.disabled=sent;radio.addEventListener('change',function(){answers[q[0]]=v;persist();status()});label.append(radio,node('span',v));card.append(label)});
+if(reviewMode){
+ var answerId=q[0],markBox=node('div',null,'f111-mark');
+ var studentAnswer=String(answers[answerId]||'').trim();
+ var hasKey=reviewReady&&reviewKey&&Array.isArray(reviewKey[answerId]);
+ var assignedPoints=hasKey?(Object.prototype.hasOwnProperty.call(reviewMarks,answerId)?
+  reviewMarks[answerId]:reviewDefaultMark(answerId)):null;
+ // Colores exclusivos de la vista docente. La nota ya cerrada no implica
+ // recuperar ajustes granulares que el backend todavía no almacena.
+ var reviewState=!hasKey?'sin-clave':!studentAnswer?'sin-responder':
+  assignedPoints===1?'correcta':assignedPoints===0.5?'parcial':'incorrecta';
+ var reviewMessage=reviewState==='correcta'?'✓ Correct · 1/1':
+  reviewState==='parcial'?'◐ Partial credit · 0.5/1':
+  reviewState==='incorrecta'?'✗ Incorrect · 0/1':
+  reviewState==='sin-responder'?'— No answer · 0/1':'Answer key pending';
+ markBox.dataset.reviewState=reviewState;
+ card.dataset.reviewState=reviewState;
+ markBox.append(node('strong','TEACHER CORRECTION · '+answerId),
+  node('div',reviewMessage+' · Student answer: '+(studentAnswer||'No answer'),'f111-student-answer'));
+ if(hasKey){
+  markBox.append(node('div','✓ Correct answer: '+reviewKey[answerId].join(' / '),'f111-correct'));
+  var actionBox=node('div',null,'f111-mark-actions');
+  actionBox.append(node('span','Puntos:'));
+  if(!reviewLocked)[0,0.5,1].forEach(function(pts){
+   var btn=node('button',String(pts));btn.type='button';
+   btn.setAttribute('aria-pressed',String(assignedPoints===pts));
+   btn.onclick=function(){reviewMarks[answerId]=pts;render();reviewNotify()};
+   actionBox.append(btn);
+  });
+  markBox.append(actionBox);
+ }else{
+  markBox.append(node('p','Answer key not available. This answer cannot be graded yet.','help'));
+ }
+ card.append(markBox);
+}
+page.append(card)});
+Array.from(byId('tabs').children).forEach(function(x,i){x.setAttribute('aria-selected',String(i===active))});
+byId('prev').disabled=active===0;byId('next').hidden=active===sections.length-1;
+byId('submit').hidden=teacherPreviewMode||active!==sections.length-1||sent;byId('save').hidden=teacherPreviewMode;byId('save').disabled=sent;status();
+}
+
+byId('prev').onclick=function(){if(active>0){active--;render();window.scrollTo(0,0)}};
+byId('next').onclick=function(){if(active<sections.length-1){active++;render();window.scrollTo(0,0)}};
+byId('save').onclick=function(){persist();byId('note').textContent=''};
+byId('submit').onclick=function(){var missing=total-filled();if(!confirm('Finish the quiz'+(missing?' with '+missing+' unanswered questions':'')+'?'))return;sent=true;persist();render();byId('note').textContent='End of quiz.'};
+render();
+if(reviewMode){
+ document.body.classList.add('f111-review-only');
+ byId('note').textContent='Teacher review · Choose a student from the list. Answers are locked and no submission is changed.';
+ document.querySelector('.hero .pill').textContent='Solo lectura';
+ byId('page').replaceChildren(node('p','Choose a submission to see the 25 questions and answers.','help'));
+ // Los datos solo se reciben del Campus padre, nunca de un parámetro URL.
+ window.addEventListener('message',function(event){
+  if(event.origin!==location.origin||event.source!==window.parent||window.parent===window)return;
+  var message=event.data;
+  if(!message||message.type!=='F111_PC01_TEACHER_REVIEW'||!message.answers||
+     typeof message.answers!=='object'||Array.isArray(message.answers))return;
+  var allowed={};sections.forEach(function(section){section.items.forEach(function(item){allowed[item[0]]=true})});
+  var clean={};Object.keys(message.answers).forEach(function(key){
+   if(allowed[key])clean[key]=String(message.answers[key]||'').slice(0,4000);
+  });
+  var keys=message.keys,allowedKeys={};
+  if(keys&&typeof keys==='object'&&!Array.isArray(keys)&&Object.keys(keys).length===25){
+   Object.keys(allowed).forEach(function(id){
+    if(Array.isArray(keys[id])&&keys[id].length>0&&keys[id].every(function(v){return typeof v==='string'&&v.length<200}))
+     allowedKeys[id]=keys[id].slice();
+   });
+  }
+  reviewReady=Object.keys(allowedKeys).length===25;
+  reviewLocked=message.locked===true;
+  reviewKey=reviewReady?allowedKeys:null;reviewNonce=String(message.nonce||'');
+  reviewMarks={};answers=clean;sent=true;active=0;render();reviewNotify();
+  byId('note').textContent=reviewReady?'Student answers and Cambridge key. Grade out of 25 points (0, 0.5 or 1 per question); practice quiz, 0% of the grade.':
+    'The full answer key was not received. Grading is locked to avoid an incorrect score.';
+ });
+}
+if(liveMode){
+ var group=String((new URLSearchParams(location.search)).get('grupo')||'').toUpperCase();
+ var context={cod_grupo:group,nivel:'B1',leccion:4},sessionToken='',apiBase='';
+ var liveBusy=false,liveUncertain=false,dirty=false,lastSaved='',saveTimer=null;
+ var statusEl=byId('note'),saveBtn=byId('save'),submitBtn=byId('submit');
+ var verifyBtn=node('button','Check submission','action secondary');verifyBtn.type='button';verifyBtn.hidden=true;
+ submitBtn.after(verifyBtn);
+ function liveShow(message){statusEl.textContent=message;}
+ function showDeliveryReceipt(){
+  var overlay=byId('f111-delivery-receipt');
+  if(!overlay){
+   overlay=node('div',null,'f111-delivery-receipt');overlay.id='f111-delivery-receipt';
+   overlay.setAttribute('role','dialog');overlay.setAttribute('aria-modal','true');
+   overlay.setAttribute('aria-label','Prueba entregada');
+   var sheet=node('section',null,'f111-delivery-sheet');
+   sheet.append(node('strong','✓','check'),node('h2','PRUEBA ENTREGADA'),
+    node('p','Your Quiz 1 was submitted and saved in the Campus. You can no longer change your answers.'),
+    node('p','Your teacher will review it and add a comment.'));
+   var done=node('button','VER MI PRUEBA');done.type='button';
+   done.onclick=function(){overlay.hidden=true;byId('note').focus();};
+   sheet.append(done);overlay.append(sheet);document.body.append(overlay);
+  }
+  overlay.hidden=false;
+  var focusTarget=overlay.querySelector('button');if(focusTarget)focusTarget.focus();
+ }
+ function markDelivered(state){
+  sent=true;dirty=false;liveUncertain=false;render();
+  var hasReviewNote=state.estado==='REVISADO'&&state.nota!=null&&typeof state.nota!=='boolean'&&String(state.nota).trim()!==''&&Number.isFinite(Number(state.nota))&&Number(state.nota)>=0&&Number(state.nota)<=100;
+  liveShow(hasReviewNote?'SUBMITTED · Practice review '+(Number(state.nota)/4)+'/25 · '+Number(state.nota)+'% · '+reviewLetter(Number(state.nota))+' · practice quiz, 0% of the grade.':'SUBMITTED · Saved and confirmed by the Campus.');
+  showDeliveryReceipt();
+ }
+ function liveLock(){
+  saveBtn.disabled=liveBusy||sent||liveUncertain;
+  submitBtn.disabled=liveBusy||sent||liveUncertain||filled()===0;
+  verifyBtn.hidden=!liveUncertain;
+  var els=byId('page').querySelectorAll('input');
+  els.forEach(function(el){el.disabled=sent||liveUncertain||liveBusy});
+ }
+ async function call(fn,body){
+  if(!apiBase||!sessionToken)throw Error('Session not available.');
+  var res=await fetch(apiBase+'?fn='+encodeURIComponent(fn),{
+   method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},
+   body:JSON.stringify(Object.assign({fn:fn,token:sessionToken},body||{}))
+  });
+  var data;try{data=await res.json()}catch(_){throw Error('No confirmation was received.')}
+  if(!res.ok||!data||data.ok!==true)throw Error((data&&(data.error||data.mensaje))||'Operation not available.');
+  return data;
+ }
+ async function saveLive(){
+  if(liveBusy||sent||liveUncertain||!dirty)return;
+  liveBusy=true;liveLock();liveShow('Saving your progress…');
+  var snapshot=JSON.stringify(answers);
+  try{
+   var result=await call('qzProgressSaveDraft',Object.assign({},context,{respuestas:Object.assign({},answers)}));
+   if(result.estado==='ENTREGADO'||result.estado==='REVISADO'){sent=true;render();liveShow('Quiz already submitted.');}
+   else if(snapshot===JSON.stringify(answers)){dirty=false;lastSaved=snapshot;liveShow('Progress saved. You can continue now or come back later.')}
+   else{dirty=true;liveShow('You have unsaved answers.')}
+  }catch(e){dirty=true;liveShow('Could not save: '+e.message);}
+  finally{liveBusy=false;liveLock();}
+ }
+ async function checkSubmission(){
+  if(liveBusy)return;
+  liveBusy=true;liveLock();
+  try{
+   var state=await call('qzProgressMyAttempt',context);
+   if(state.estado==='ENTREGADO'||state.estado==='REVISADO'){
+    markDelivered(state);
+   }else{liveShow('Submission not confirmed. Ask your teacher before trying again.')}
+  }catch(e){liveShow('The submission could not be verified. Ask your teacher.')}
+  finally{liveBusy=false;liveLock();}
+ }
+ function validSession(){
+  try{
+   if(window.parent===window||window.parent.location.origin!==location.origin)throw Error();
+   // API del Quiz B1 separada del login estable del Campus.
+   apiBase=String(window.parent.F111_QZ_API_URL||window.parent.APPS_SCRIPT_URL||'');
+   sessionToken=String(window.parent.getSessionToken?window.parent.getSessionToken():'');
+  }catch(_){apiBase='';sessionToken='';}
+  return !!apiBase&&!!sessionToken&&!!group;
+ }
+ async function startLive(){
+  byId('save').textContent='Save progress';byId('submit').textContent='SUBMIT NOW';
+  document.querySelector('.pill').textContent='Class quiz';
+  if(!validSession()){liveShow('Open the quiz from My Campus with your student account.');saveBtn.disabled=true;submitBtn.disabled=true;return}
+  liveBusy=true;liveLock();liveShow('Checking the quiz…');
+  try{
+   var q=await call('qzProgressGet',context);
+   if(q.quiz_id!=='IC5_B1_WQ01'||q.grupo!==group||q.peso_oficial!==0||q.nivel!=='B1'||q.leccion!==4)
+    throw Error('This quiz does not match your group.');
+   var allowed={};(q.secciones||[]).forEach(function(sec){
+    var ids=sec.items&&sec.items.length>1?sec.items:[null];
+    ids.forEach(function(item){allowed[sec.id+(item===null?'':item)]=true});
+   });
+   var expected=[];sections.forEach(function(sec){sec.items.forEach(function(item){expected.push(item[0])})});
+   if(expected.length!==25||Object.keys(allowed).length!==25||expected.some(function(x){return !allowed[x]}))
+    throw Error('The 25 questions do not match the quiz content.');
+   var prior=await call('qzProgressMyAttempt',context);
+   if(prior.quiz_schema_version&&prior.quiz_schema_version!=='LEGACY'){if(!prior.versioned_bank||prior.versioned_bank.quiz_id!=='IC5_B1_WQ01'||prior.versioned_bank.quiz_schema_version!==prior.quiz_schema_version)throw Error('Version not verified');var target=new URL('qz_levels_digital.html',location.href);target.search=new URLSearchParams({nivel:'B1',leccion:'4',grupo:group,live:'1',v:'CORE536QZ32_20261216'}).toString();location.replace(target.href);return;}
+   if(group!=='B1-KJ18-C3-0826'){var legacy=new URL('quiz_progress.html',location.href);legacy.search=new URLSearchParams({grupo:group,nivel:'B1',leccion:'4'}).toString();location.replace(legacy.href);return;}
+   answers=prior.respuestas&&typeof prior.respuestas==='object'?prior.respuestas:{};
+   sent=prior.estado==='ENTREGADO'||prior.estado==='REVISADO';
+   lastSaved=JSON.stringify(answers);dirty=false;render();
+   liveShow(sent?'SUBMITTED · You can see your answers; they cannot be changed.':'Your teacher opened this quiz. Answer the questions and save your progress.');
+   if(sent)showDeliveryReceipt();
+  }catch(e){sent=true;render();liveShow('Quiz not available: '+e.message);}
+  finally{liveBusy=false;liveLock();}
+ }
+ // Mantener los datos solo en memoria; en live nunca escribir a sessionStorage.
+ byId('page').addEventListener('input',function(){if(sent)return;dirty=true;clearTimeout(saveTimer);saveTimer=setTimeout(saveLive,1300);});
+ byId('page').addEventListener('change',function(){if(sent)return;dirty=true;clearTimeout(saveTimer);saveTimer=setTimeout(saveLive,900);});
+ // El input de respuestas se actualiza antes del evento que llega a page.
+ saveBtn.onclick=function(){dirty=true;clearTimeout(saveTimer);saveLive()};
+ submitBtn.onclick=async function(){
+  if(liveBusy||sent||liveUncertain||filled()===0)return;
+  clearTimeout(saveTimer);
+  if(!confirm('Submit Quiz 1 now? After you confirm, you will not be able to change your answers.'))return;
+  liveBusy=true;liveLock();liveShow('Entregando…');
+  try{
+   var r=await call('qzProgressSubmit',Object.assign({},context,{respuestas:Object.assign({},answers)}));
+   if(r.estado!=='ENTREGADO'&&r.estado!=='REVISADO')throw Error('Not confirmed.');
+   // Certificar la escritura leyendo el expediente; no felicitar por un POST sin readback.
+   var confirmed=await call('qzProgressMyAttempt',context);
+   if(confirmed.estado!=='ENTREGADO'&&confirmed.estado!=='REVISADO')throw Error('The saved quiz could not be read back.');
+   markDelivered(confirmed);
+  }catch(e){liveUncertain=true;liveShow('The submission was not confirmed. Use “Check submission” before trying again.');}
+  finally{liveBusy=false;liveLock();}
+ };
+ verifyBtn.onclick=checkSubmission;
+ startLive();
+}
+
+})();
+</script></body></html>

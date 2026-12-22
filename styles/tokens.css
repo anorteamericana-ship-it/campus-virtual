@@ -1,0 +1,62 @@
+/* ========================================================================
+   Academia Norteamericana — Design Tokens
+   ======================================================================== */
+:root {
+  /* Brand — OFICIAL Academia Norteamericana (navy + rojo) */
+  /* Navy es el rey: estructura, texto, encabezados, botones primarios, sidebar */
+  --an-navy:        #002F6C;       /* navy oficial — color rey */
+  --an-navy-ink:    #001E47;       /* navy más oscuro para texto sobre claro */
+  /* Rojo es el acento, con moderación */
+  --an-red:         #DA291C;       /* rojo oficial — acción, destacados */
+  --an-red-bright:  #DA291C;       /* mantenido para compatibilidad */
+
+  /* Granate y dorado ELIMINADOS de la marca oficial.
+     Aliases re-apuntados al navy/rojo para que el campus se repinte solo
+     donde usa los tokens centrales. Lo que quede inline lo cazamos después. */
+  --an-granate:     var(--an-navy);
+  --an-granate-ink: var(--an-navy-ink);
+  --an-gold:        var(--an-red);
+  --an-gold-soft:   var(--an-red);
+
+  /* Neutrals — fondo crema cálido oficial */
+  --bg:        #F3EEE6;            /* fondo base crema cálido oficial */
+  --bg-deep:   #EAE3D5;            /* sunken cálido */
+  --surface:   #FFFFFF;            /* tarjetas/superficies blancas */
+  --surface-2: #FAF6EE;            /* tarjetas suaves */
+  --ink:       #1A1613;            /* primary text */
+  --ink-2:     #4A413A;            /* secondary text */
+  --ink-3:     #6B7280;            /* labels / metadatos */
+  --line:      #E5DECF;            /* bordes cálidos coherentes con crema */
+  --line-2:    #D4C9B6;
+
+  /* Interchange level tokens (consistent with calendar) */
+  --lvl-basic1: #E5A823;           /* yellow / intro */
+  --lvl-basic2: #E8372A;           /* red / book 1 */
+  --lvl-inter1: #2B7FC1;           /* blue / book 2 */
+  --lvl-inter2: #4CAF50;           /* green / book 3 */
+
+  /* Semantic */
+  --ok:     #2E7D32;
+  --warn:   #C67100;
+  --danger: #B3261E;
+  --info:   #0C447C;
+
+  /* Radius, shadow */
+  --r-xs: 6px;
+  --r-sm: 10px;
+  --r-md: 14px;
+  --r-lg: 20px;
+  --r-xl: 28px;
+  --r-pill: 999px;
+
+  --sh-1: 0 1px 2px rgba(26,22,19,0.06), 0 2px 6px rgba(26,22,19,0.04);
+  --sh-2: 0 2px 4px rgba(26,22,19,0.06), 0 12px 24px -8px rgba(26,22,19,0.10);
+  --sh-3: 0 8px 40px -12px rgba(26,22,19,0.18);
+  --sh-press: inset 0 -3px 0 rgba(0,0,0,0.12);
+
+  /* Type — Poppins oficial (sans pesada). Fraunces eliminada de la marca.
+     --f-serif se mantiene como alias por compatibilidad pero apunta a Poppins. */
+  --f-sans:  'Poppins', -apple-system, system-ui, sans-serif;
+  --f-serif: 'Poppins', -apple-system, system-ui, sans-serif;
+  --f-mono:  'JetBrains Mono', 'Courier New', monospace;
+}

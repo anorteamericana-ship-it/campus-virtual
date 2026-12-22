@@ -1,0 +1,44 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="240" height="80" viewBox="0 0 240 80" fill="none">
+  <g stroke="#8B91A1" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" opacity="0.55">
+    <!-- laptop -->
+    <rect x="18" y="14" width="24" height="15" rx="2.5"/>
+    <path d="M12 33h36"/>
+    <!-- book -->
+    <path d="M74 17c-5 0-8 2-10 4v24c2-2 5-4 10-4s8 2 10 4V21c-2-2-5-4-10-4Z"/>
+    <path d="M74 17c5 0 8 2 10 4v24c-2-2-5-4-10-4s-8 2-10 4V21c2-2 5-4 10-4Z" transform="translate(20 0)"/>
+    <!-- headphones -->
+    <path d="M132 28a10 10 0 0 1 20 0"/>
+    <rect x="129" y="28" width="4.5" height="12" rx="2.2"/>
+    <rect x="150" y="28" width="4.5" height="12" rx="2.2"/>
+    <!-- mouse -->
+    <rect x="182" y="14" width="12" height="20" rx="6"/>
+    <path d="M188 17v5"/>
+    <!-- pencil -->
+    <path d="M30 58l14-14 4 4-14 14-5 1 1-5Z"/>
+    <path d="M42 46l3-3 4 4-3 3"/>
+    <!-- mic -->
+    <rect x="92" y="48" width="9" height="15" rx="4.5"/>
+    <path d="M86 57a10 10 0 0 0 20 0"/>
+    <path d="M96.5 66v6"/>
+    <path d="M92 72h9"/>
+    <!-- glasses -->
+    <circle cx="150" cy="58" r="7"/>
+    <circle cx="168" cy="58" r="7"/>
+    <path d="M157 58h4"/>
+    <path d="M143 54l-3-2"/>
+    <path d="M175 54l3-2"/>
+    <!-- mouse second -->
+    <rect x="210" y="48" width="11" height="18" rx="5.5"/>
+    <path d="M215.5 51v4"/>
+  </g>
+  <g fill="#8B91A1" opacity="0.35">
+    <circle cx="56" cy="12" r="1.8"/>
+    <circle cx="120" cy="10" r="2"/>
+    <circle cx="174" cy="44" r="1.8"/>
+    <circle cx="226" cy="20" r="1.9"/>
+    <circle cx="9" cy="53" r="1.7"/>
+    <circle cx="64" cy="61" r="1.9"/>
+    <circle cx="113" cy="39" r="1.8"/>
+    <circle cx="198" cy="67" r="2"/>
+  </g>
+</svg>

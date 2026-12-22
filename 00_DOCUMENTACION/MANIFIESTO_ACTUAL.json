@@ -1,0 +1,87 @@
+{
+  "project": "CAMPUS VIRTUAL ACADEMIA NORTEAMERICANA",
+  "version": "F98.4-Z6-CS21A66",
+  "cut": "2026-07-12",
+  "repository": "anorteamericana-ship-it/campus-virtual",
+  "branch": "main",
+  "production_deployment_confirmed": false,
+  "backend": {
+    "canonical_version": "F98.4-Z6-CS21A64",
+    "canonical_drive_file_id": "1j9ps9kzNg1cGioytJyy8ohAzrnOis9f3",
+    "backup_drive_folder_id": "1OHyjrubHJfeBOxx0kfYm0cWrM5xtyOZr",
+    "pre_cs21a65_backup_file_id": "1AzAJIIsJvyU_CiHPbYEs3PwKMBF8_xxt",
+    "canonical_size_bytes": 2923949,
+    "canonical_sha256": "d5217ceb90a4716c9161284a81c242a238649ed034bb97a36657716c6593feda",
+    "canonical_newline_count": 51362,
+    "candidate_cs21a66": {
+      "prepared": true,
+      "installed": false,
+      "deployed": false,
+      "filename": "Code_F98_4_Z6_CS21A66_COMPLETO.gs",
+      "size_bytes": 2934064,
+      "sha256": "2622098888eb4c408916b084b19b75ef27a61935810d4bcb1d386686a42c20fa",
+      "newline_count": 51625,
+      "syntax_checked": true,
+      "changes": [
+        "freeUserEnglishLabAccess endpoint",
+        "PROSPECTOS.INICIO_GRATUITO_AUTORIZADO as single permission source",
+        "free prospect gate in _aplayAuth_",
+        "iniciarSesion access metadata",
+        "freeUserMiPerfil access-aware response",
+        "CS21A65 exact-superadmin Drive refresh protection preserved"
+      ]
+    },
+    "production_deployment_confirmed": false
+  },
+  "frontend": {
+    "version": "F98.4-Z6-CS21A66",
+    "base_version": "F98.4-Z6-CS21A65",
+    "files": [
+      "src/admin_resources_cs21a59.jsx",
+      "src/admin_resources_superadmin_cs21a60.jsx",
+      "src/book_unit_starts_cs21a60.jsx",
+      "src/admin_resources_runtime_cs21a61.jsx",
+      "src/book_page_turn_cs21a62.js",
+      "src/book_inline_audio_cs21a63.js",
+      "src/book_unit_propagation_cs21a64.js",
+      "src/resources_panel_cs21a65.jsx",
+      "src/resources_panel_state_cs21a65.js",
+      "src/english_lab_free_access_cs21a66.js",
+      "campus.html"
+    ],
+    "git_blobs": {
+      "english_lab_free_access": "9d6ebd971fc990d9405710177fa22c4c5ff3bd7e",
+      "campus": "9a2fa465042fe861b9c8cf0e680638f6e5965c8d"
+    },
+    "english_lab_free_access": {
+      "source_sheet": "PROSPECTOS",
+      "source_field": "INICIO_GRATUITO_AUTORIZADO",
+      "commercial_request_status_is_not_permission": true,
+      "menu_hidden_until_authorized": true,
+      "direct_route_message": true,
+      "backend_api_guard_required": true,
+      "matriculated_students_preserved": true,
+      "staff_access_preserved": true
+    },
+    "resources_panel_cs21a65_preserved": {
+      "single_sidebar_section": true,
+      "menu_label": "Libros y Audios",
+      "student_without_tb": true,
+      "teacher_without_edit_controls": true,
+      "superadmin_only_edit_controls": true
+    },
+    "production_deployment_confirmed": false
+  },
+  "preserved": {
+    "book_visual_layout": true,
+    "page_turn_effect": true,
+    "unit_start_propagation": true,
+    "pdf_controls": true,
+    "zoom_and_fullscreen": true,
+    "payments_untouched": true,
+    "certificates_untouched": true,
+    "conape_untouched": true,
+    "calendar_untouched": true,
+    "no_new_conape_triggers": true
+  }
+}

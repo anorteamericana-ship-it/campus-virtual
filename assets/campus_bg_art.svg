@@ -1,0 +1,102 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="3200" viewBox="0 0 1600 3200" fill="none">
+  <defs>
+    <linearGradient id="navyGrad" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#0d3a84"/>
+      <stop offset="1" stop-color="#002f6c"/>
+    </linearGradient>
+    <linearGradient id="lightGrad" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#dbdbdb"/>
+      <stop offset="1" stop-color="#c9c9c9"/>
+    </linearGradient>
+    <linearGradient id="redAGrad" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#92294f"/>
+      <stop offset="1" stop-color="#da2d34"/>
+    </linearGradient>
+    <g id="waterA" opacity="0.055">
+      <path d="M82 184 156 26h59l78 158h-53l-18-40H153l-18 40H82Zm74-68h63l-31-72-32 72Z" fill="#98a0ae"/>
+      <path d="M94 115c73 11 133 14 188 7" stroke="#c54f4f" stroke-width="2.4" stroke-linecap="round"/>
+    </g>
+    <g id="slats" opacity="0.72" stroke="#ffffff" stroke-width="6" stroke-linecap="round">
+      <path d="M0 0h320"/>
+      <path d="M0 24h320"/>
+      <path d="M0 48h320"/>
+      <path d="M0 72h320"/>
+      <path d="M0 96h320"/>
+      <path d="M0 120h320"/>
+      <path d="M0 144h320"/>
+    </g>
+    <g id="accentLines" opacity="0.55" stroke="#7a74ca" stroke-width="4" stroke-linecap="round">
+      <path d="M0 0h128"/>
+      <path d="M0 18h128"/>
+      <path d="M0 36h128"/>
+      <path d="M0 54h128"/>
+    </g>
+    <g id="waves" opacity="0.82" stroke="#7a74ca" stroke-width="5" stroke-linecap="round">
+      <path d="M0 0c17 13 35 13 52 0s35-13 52 0"/>
+      <path d="M0 24c17 13 35 13 52 0s35-13 52 0"/>
+      <path d="M0 48c17 13 35 13 52 0s35-13 52 0"/>
+    </g>
+  </defs>
+
+  <!-- abstract base shapes -->
+  <ellipse cx="-70" cy="520" rx="340" ry="480" fill="url(#navyGrad)" opacity="0.97"/>
+  <circle cx="815" cy="410" r="430" fill="url(#lightGrad)" opacity="0.48"/>
+
+  <!-- supporting youthful shapes across full page -->
+  <ellipse cx="1510" cy="640" rx="220" ry="260" fill="url(#lightGrad)" opacity="0.28"/>
+  <ellipse cx="-120" cy="1780" rx="260" ry="360" fill="url(#navyGrad)" opacity="0.88"/>
+  <circle cx="1010" cy="1830" r="300" fill="url(#lightGrad)" opacity="0.24"/>
+
+  <!-- watermark As distributed through the page -->
+  <use href="#waterA" x="88" y="110"/>
+  <use href="#waterA" x="430" y="190"/>
+  <use href="#waterA" x="812" y="132"/>
+  <use href="#waterA" x="1145" y="240"/>
+  <use href="#waterA" x="228" y="520"/>
+  <use href="#waterA" x="630" y="575"/>
+  <use href="#waterA" x="1045" y="510"/>
+  <use href="#waterA" x="1290" y="760"/>
+  <use href="#waterA" x="120" y="1330"/>
+  <use href="#waterA" x="452" y="1480"/>
+  <use href="#waterA" x="845" y="1388"/>
+  <use href="#waterA" x="1218" y="1555"/>
+  <use href="#waterA" x="210" y="1885"/>
+  <use href="#waterA" x="615" y="1970"/>
+  <use href="#waterA" x="1048" y="1880"/>
+  <use href="#waterA" x="1322" y="2140"/>
+  <use href="#waterA" x="72" y="2470"/>
+  <use href="#waterA" x="445" y="2610"/>
+  <use href="#waterA" x="835" y="2505"/>
+  <use href="#waterA" x="1182" y="2700"/>
+
+  <!-- top poster-like accents -->
+  <g transform="translate(355 58)">
+    <use href="#slats"/>
+  </g>
+  <circle cx="120" cy="620" r="104" stroke="#ffffff" stroke-width="5" stroke-dasharray="2 18" stroke-linecap="round" opacity="0.88"/>
+  <g transform="translate(122 650)">
+    <use href="#accentLines"/>
+  </g>
+  <g transform="translate(16 980)">
+    <use href="#waves"/>
+  </g>
+
+  <!-- additional mid-page accents to keep background alive -->
+  <g opacity="0.7" stroke="#ffffff" stroke-width="6" stroke-linecap="round">
+    <path d="M430 1760h230"/>
+    <path d="M430 1790h230"/>
+    <path d="M430 1820h230"/>
+    <path d="M430 1850h230"/>
+  </g>
+  <path d="M1506 1608c-14 8-24 20-29 35" stroke="#7a74ca" stroke-width="6" stroke-linecap="round" opacity="0.72"/>
+  <path d="M1460 1652c-18 2-33 11-43 27" stroke="#7a74ca" stroke-width="6" stroke-linecap="round" opacity="0.72"/>
+  <path d="M1425 1700c-11 9-18 20-21 34" stroke="#7a74ca" stroke-width="6" stroke-linecap="round" opacity="0.72"/>
+
+  <g transform="translate(112 1430)">
+    <use href="#waves"/>
+  </g>
+  <g transform="translate(1220 2060)">
+    <use href="#accentLines"/>
+  </g>
+  <circle cx="214" cy="2088" r="92" stroke="#ffffff" stroke-width="4" stroke-dasharray="2 14" stroke-linecap="round" opacity="0.55"/>
+</svg>

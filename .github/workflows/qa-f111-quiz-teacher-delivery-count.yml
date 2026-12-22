@@ -1,0 +1,24 @@
+name: F111 quiz teacher delivery count
+on:
+  pull_request:
+    paths:
+      - 'src/teacher_quiz_review_f111.js'
+      - 'tests/f111_quiz_teacher_delivery_count.test.cjs'
+      - '.github/workflows/qa-f111-quiz-teacher-delivery-count.yml'
+permissions:
+  contents: read
+jobs:
+  delivery-count:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm install --no-save --ignore-scripts playwright@1.58.2
+      - run: npx playwright install --with-deps chromium
+      - run: node --check src/teacher_quiz_review_f111.js
+      - run: node --test tests/f111_quiz_teacher_delivery_count.test.cjs
+        env:
+          QA_BROWSER_CHANNEL: chromium
