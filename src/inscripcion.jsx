@@ -33,7 +33,7 @@ const INS_ERROR_MESSAGES={
  horario_confirmacion_requerida:'El horario cambió o no está confirmado. Volvé a cargar los horarios y confirmá de nuevo.',
  horario_no_disponible:'Este horario no está completo o ya no está disponible. Elegí otro grupo.',
  inscripcion_ocupada:'Hay otra inscripción en proceso. Intentá nuevamente.',
- cedula_duplicada_prospecto:'Ya existe una solicitud o matrícula con esta identificación. Admisiones te va a contactar; si tenés dudas escribinos por WhatsApp.',
+ cedula_duplicada_prospecto:'Ya tenemos un registro con esta identificación. Escribinos por WhatsApp o ingresá al Campus.',
  grupo_cerrado:'El horario ya no está disponible. Volvé a elegir un grupo.',
  grupo_no_disponible:'El horario ya no está disponible. Volvé a elegir un grupo.',
  lista_espera:'Este horario está en lista de espera. Confirmá la aceptación o elegí otro horario.',
@@ -903,7 +903,7 @@ function RequirementCard({req,form,setForm,onChange}){
 }
 const INS_GUARDIAN_REQUIREMENT={key:'confirm_encargado',title:'Confirmación del encargado legal',text:'Como encargado legal, confirmo las declaraciones y autorizaciones del Paso 1'};
 
-function CedulaStep({form,setForm,cedulaStatus,setCedulaStatus,setStep,setPadronName,lastVerified}){
+function CedulaStep({form,setForm,cedulaStatus,setCedulaStatus,setStep,setPadronName,lastVerified,groups,groupsLoading}){
   const [busy,setBusy]=React.useState(false);
   const [err,setErr]=React.useState('');
   const busyRef=React.useRef(false),latest=React.useRef(form),mounted=React.useRef(true);
@@ -929,6 +929,7 @@ function CedulaStep({form,setForm,cedulaStatus,setCedulaStatus,setStep,setPadron
   }
   async function verify(confirmedKey=null){
     if(busyRef.current)return;
+    if(form.tipo_id!=='CEDULA_NACIONAL' && !groupsLoading && !(groups||[]).some(g=>insGroupEligible(g,form))){setErr('No hay un grupo disponible para esta identificación. Contactá a Admisiones por WhatsApp.');return;}
     const cedula=insNormId(form.tipo_id,form.cedula),type=form.tipo_id,key=identityKey(type,cedula);
     if(!insValidId(type,cedula)){setErr('Ingresá una identificación válida para el tipo seleccionado.');return;}
     if(form.confirm_academico!==true){setErr('Confirmá el requisito académico para continuar.');return;}
@@ -963,6 +964,7 @@ function CedulaStep({form,setForm,cedulaStatus,setCedulaStatus,setStep,setPadron
   const motivo = upper(cedulaStatus?.motivo);
   return <section className="ins-card ins-step-card" id="inscripcion-form">
     <div className="ins-card-head"><span>Paso 1</span><h2>Verificá tu identificación</h2><p>Antes de seguir comprobamos que no exista una matrícula o una solicitud activa con la misma cédula.</p></div>
+    <div className="ins-subcard"><strong>Horarios disponibles</strong>{groupsLoading && <p>Cargando horarios…</p>}{(groups||[]).map(g=><p key={g.codigo}>{g.schedule_short} · Inicio {g.fecha_inicio_label}{g.ican_aplica && <> · Club iCAN {g.ican_dias_label} {g.ican_horario}</>} · Matrícula {fmtMoney(g.precio_matricula)} · Mensualidad {fmtMoney(g.precio_cuota)}</p>)}<a href="https://wa.me/50686860097">Consultá por WhatsApp</a></div>
     <div className="ins-grid two">
       <Field label="Tipo de identificación" required>
         <SelectInput value={form.tipo_id} disabled={busy} onChange={v=>changeIdentity({tipo_id:v})}>
@@ -982,12 +984,11 @@ function CedulaStep({form,setForm,cedulaStatus,setCedulaStatus,setStep,setPadron
       {INS_REQUIREMENTS.map(req=><RequirementCard key={req.key} req={req.key==='confirm_academico'?insAcademicRequirement(form):req} form={form} setForm={setForm} onChange={()=>setErr('')}/>)}
     </fieldset>
     {cedulaStatus && !cedulaStatus.puedeContinuar && <Alert type="error">
-      {motivo==='ESTUDIANTE_EXISTE' && 'Esta cédula ya aparece como estudiante activo. Iniciá sesión o contactá a la academia.'}
-      {motivo==='PROSPECTO_ACTIVO' && <>Esta cédula ya tiene una inscripción en proceso. {cedulaStatus.asesorNombre ? <>Asesor asignado: <strong>{cedulaStatus.asesorNombre}</strong>.</> : 'Contactá a admisiones para continuar.'}</>}
-      {!['ESTUDIANTE_EXISTE','PROSPECTO_ACTIVO'].includes(motivo) && (cedulaStatus.mensaje || cedulaStatus.error || 'No se puede continuar con esta cédula.')}
+      Ya tenemos un registro con esta identificación. Escribinos por <a href="https://wa.me/50686860097">WhatsApp</a> o <a href="login.html">ingresá al Campus</a>.
     </Alert>}
     {cedulaStatus && cedulaStatus.puedeContinuar && <Alert type="ok">Identificación validada. Ahora elegí tu curso y horario.</Alert>}
-    <div className="ins-actions right"><button type="button" className="ins-btn primary" onClick={()=>verify()} disabled={busy||!!pendingIdentity}>{busy?'Verificando…':'Verificar y continuar'}</button></div>
+    {form.tipo_id!=='CEDULA_NACIONAL' && !groupsLoading && !(groups||[]).some(g=>insGroupEligible(g,form)) && <p><a href="https://wa.me/50686860097">Continuá con Admisiones por WhatsApp</a>.</p>}
+    <div className="ins-actions right"><button type="button" className="ins-btn primary" onClick={()=>verify()} disabled={busy||!!pendingIdentity||(form.tipo_id!=='CEDULA_NACIONAL'&&(groupsLoading||!(groups||[]).some(g=>insGroupEligible(g,form))))}>{busy?'Verificando…':'Verificar y continuar'}</button></div>
   </section>;
 }
 
@@ -1167,7 +1168,7 @@ function DatosStep({form,setForm,setStep,padronName}){
 
 const CONAPE_QUESTIONS = [
   {flag:'conape_resp_equipo',label:'Laptop',title:'¿Querés financiar una laptop?',help:'Elegí el paquete de equipo que querés incluir.'},
-  {flag:'conape_resp_sost',label:'Sostenimiento',title:'¿Querés solicitar sostenimiento mensual?',help:'Elegí el monto mensual que necesitás.'},
+  {flag:'conape_resp_sost',label:'Internet y sostenimiento',title:'¿Querés financiar internet y otros gastos mensuales?',help:'Para cursos virtuales, CONAPE publica un máximo de ₡65.000 al mes.'},
   {flag:'conape_resp_toeic',label:'TOEIC',title:'¿Querés incluir la certificación TOEIC?',help:'Elegí si querés agregar la certificación a tu propuesta.'}
 ];
 function conapeMissing(form){
@@ -1462,7 +1463,7 @@ function ReviewStep({form,selectedGroup,setStep,onSubmit,submitting,error,becas}
         {conape && <SummaryRow label="Extras pago único" value={conapeExtrasMoney(conapeExtrasTotal(form,selectedGroup))}/>}
         {!conape && <SummaryRow label="Mensualidad" value={Number(selectedGroup?.precio_cuota)>0 ? fmtMoney(selectedGroup.precio_cuota) : "Por confirmar con Admisiones"}/>}
         {!conape && <SummaryRow label="Matrícula" value={Number(selectedGroup?.precio_matricula)>0 ? fmtMoney(selectedGroup.precio_matricula) : "Por confirmar con Admisiones"}/>}
-        <SummaryRow label="Experiencia" value={form.conocimientos_previos}/>
+        <SummaryRow label="Certificado por nivel" value={Number(selectedGroup?.precio_certificado)>0 ? fmtMoney(selectedGroup.precio_certificado) : "Por confirmar con Admisiones"}/><SummaryRow label="Título" value={Number(selectedGroup?.precio_titulo)>0 ? fmtMoney(selectedGroup.precio_titulo) : "Por confirmar con Admisiones"}/><SummaryRow label="Experiencia" value={form.conocimientos_previos}/>
       </ReviewPanel>
     </div>
     <div className="ins-legal"><strong>Importante:</strong> tu solicitud queda sujeta a revisión de admisiones. La matrícula se confirma cuando el proceso quede validado.</div>
@@ -1490,7 +1491,7 @@ function SuccessTicket({result,form,selectedGroup}){
         <SummaryRow label="Opción de pago" value={paymentLabel(form.financiamiento)}/>
       </div>
       <div className="ins-success-actions">
-        <a className="ins-btn primary" href="index.html">Volver al inicio</a>
+        <a className="ins-btn primary" href="/">Volver al inicio</a>
         <button type="button" className="ins-btn ghost" onClick={()=>window.print()}>Guardar comprobante</button>
       </div>
     </div>
@@ -1658,7 +1659,7 @@ function InscripcionApp(){
     {globalError && <div className="ins-main"><Alert type="error">{globalError}</Alert></div>}
     {!success && <div className="ins-main">
       <Stepper step={step} />
-      {step===0 && <CedulaStep form={form} setForm={setForm} cedulaStatus={cedulaStatus} setCedulaStatus={setCedulaStatus} setStep={setStep} setPadronName={setPadronName} lastVerified={lastVerified}/>}
+      {step===0 && <CedulaStep form={form} setForm={setForm} cedulaStatus={cedulaStatus} setCedulaStatus={setCedulaStatus} setStep={setStep} setPadronName={setPadronName} lastVerified={lastVerified} groups={groups} groupsLoading={groupsLoading}/>}
       {step===1 && <GroupStep groups={groups} loading={groupsLoading} error={groupsError} form={form} setForm={setForm} selectedGroup={selectedGroup} setSelectedGroup={setSelectedGroup} setStep={setStep} reloadGroups={reloadGroups}/>}
       {step===2 && <DatosStep form={form} setForm={setForm} setStep={setStep} padronName={padronName}/>}
       {step===3 && <FinanceStep form={form} setForm={setForm} setStep={setStep} selectedGroup={selectedGroup} becas={becas} asesores={asesores}/>}

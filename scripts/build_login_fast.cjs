@@ -9,6 +9,8 @@ const root = path.resolve(__dirname, '..');
 const pairs = [
   ['src/data.jsx', 'src/data.login.compiled.js'],
   ['src/login.jsx', 'src/login.compiled.js'],
+  ['src/recovery.jsx', 'src/recovery.compiled.js'],
+  ['src/inscripcion.jsx', 'src/inscripcion.compiled.js'],
 ];
 const banner = '// GENERATED: scripts/build_login_fast.cjs; edit the .jsx source, not this file.\n';
 const check = process.argv.includes('--check');
@@ -20,6 +22,7 @@ for (const [input, output] of pairs) {
   const result = Babel.transform(original, {
     filename: input,
     presets: ['react'],
+    plugins: input === 'src/inscripcion.jsx' ? ['transform-block-scoping'] : [],
     comments: false,
     compact: true,
   });
