@@ -56,7 +56,6 @@ const ROLE_LABEL = {
 
 const HERO_SCENES = [
   { image: 'assets/login_hero_1.jpg', alt: 'Estudiantes aprendiendo inglés en línea' },
-  { image: 'assets/login_hero_2.jpg', alt: 'Estudiante en una clase virtual de inglés' },
   { image: 'assets/login_hero_3.jpg', alt: 'Estudiante participando en una sesión virtual' },
   { image: 'assets/login_hero_4.jpg', alt: 'Grupo de estudiantes trabajando con una computadora' },
 ];
@@ -225,8 +224,14 @@ function App() {
   const [usuario, setUsuario] = useState('');
   const [pass, setPass] = useState('');
   const [showPass, setShowPass] = useState(false);
-  const [remember, setRemember] = useState(true);
   const [loading, setLoading] = useState(false);
+  const [delayed, setDelayed] = useState(false);
+  useEffect(() => {
+    setDelayed(false);
+    if (!loading) return;
+    const t = setTimeout(() => setDelayed(true), 8000);
+    return () => clearTimeout(t);
+  }, [loading]);
   const [err, setErr] = useState('');
   const [activationNeeded, setActivationNeeded] = useState(false);
   const [pendingMulti, setPendingMulti] = useState(null);
@@ -384,6 +389,7 @@ function App() {
         <HeroCarousel />
         <section className="login-panel">
           <div className={'login-card' + (shaking ? ' shake' : '')}>
+            <a className="login-home" href="/" aria-label="Inicio Academia Norteamericana"><img src="assets/logo.png" alt="Academia Norteamericana" /></a>
             <h2>Bienvenido de nuevo</h2>
             <p className="login-subtitle">Ingresá con tu número de cédula</p>
 
@@ -391,7 +397,7 @@ function App() {
               <div className="field">
                 <label htmlFor="usuario">Cédula o usuario</label>
                 <div className="ctrl">
-                  <input id="usuario" type="text" autoComplete="off" placeholder="Ej: 1-2345-6789"
+                  <input id="usuario" type="text" autoComplete="username" placeholder="Ej: 1-2345-6789"
                          value={usuario} disabled={busy} onChange={event => { setUsuario(event.target.value); setErr(''); setActivationNeeded(false); }} autoFocus />
                 </div>
               </div>
@@ -411,29 +417,19 @@ function App() {
                 {err && <div className="field-error"><WarnIcon /> {err}</div>}
               </div>
 
-              <label className="remember">
-                <input type="checkbox" checked={remember} disabled={busy} onChange={event => setRemember(event.target.checked)} />
-                <span className="box" />
-                Recordar sesión
-              </label>
-
               <div className="btns">
                 <button type="submit" className="btn btn-primary" disabled={busy}>
                   {busy
                     ? <><span className="spinner" /> {account ? 'Redirigiendo…' : 'Verificando…'}</>
                     : <>Ingresar al Campus <ArrowIcon /></>}
                 </button>
+                {loading && delayed && <p role="status">Estamos verificando tu acceso. Puede tardar unos segundos.</p>}
+                <a className="btn btn-secondary activation-link" href="recovery.html?modo=activar" onClick={() => { try { sessionStorage.setItem('an_recovery_id', String(usuario || '').trim().toLowerCase()); } catch (_) {} }}>Activar cuenta</a>
                 <button type="button" className="btn btn-secondary" onClick={() => { window.location.href = 'inscripcion.html'; }}>
                   ¡Matricúlate aquí!
                 </button>
               </div>
             </form>
-
-            <div className="forgot">
-              <a aria-label="Activar cuenta y crear mi contraseña personal" href={'recovery.html?cedula=' + encodeURIComponent(String(usuario || '').trim().toLowerCase())}>
-                Activar cuenta · Crear mi contraseña
-              </a>
-            </div>
             <div className="forgot"><a href="recovery.html">¿Olvidaste tu contraseña?</a></div>
           </div>
         </section>

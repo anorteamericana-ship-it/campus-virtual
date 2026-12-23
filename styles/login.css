@@ -451,3 +451,6 @@ button { -webkit-tap-highlight-color: transparent; }
   }
   .hero-photo { transform: none !important; }
 }
+
+/* R24-D: accesibilidad y pantalla móvil */
+.login-home{display:block;text-align:center;margin-bottom:14px}.login-home img{max-height:48px;max-width:100%}.activation-link{text-decoration:none;text-align:center;justify-content:center}.forgot a{display:inline-flex;align-items:center;min-height:44px;color:#631d2b;text-decoration:underline}.ctrl input{font-size:16px!important}@media(max-width:760px){.hero-carousel{height:220px!important;max-height:220px!important}.hero-progress button{width:12px!important;height:12px!important;border-radius:50%}.hero-progress button.is-active{width:12px!important}}

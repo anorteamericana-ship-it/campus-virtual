@@ -3,9 +3,11 @@
 const RECOVERY_API = window.APPS_SCRIPT_URL || 'https://script.google.com/macros/s/AKfycbx8O8dxCNhHQQLdRFd4vqOY_yIzE0KUG7ljk7vkieHf9hKWeund_WC0ZpuKU-Toj8sYHQ/exec';
 
 async function recoveryPost(payload) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 30000);
   try {
     const response = await fetch(RECOVERY_API, {
-      method: 'POST',
+      method: 'POST', signal:controller.signal,
       headers: { 'Content-Type':'text/plain;charset=utf-8' },
       body: JSON.stringify(payload),
     });
@@ -14,7 +16,7 @@ async function recoveryPost(payload) {
     return JSON.parse(text);
   } catch (_) {
     return { ok:false, error:'conexion', mensaje:'No se pudo conectar con el Campus. Intentá de nuevo.' };
-  }
+  } finally { clearTimeout(timer); }
 }
 
 const card = {
@@ -23,7 +25,7 @@ const card = {
   border:'1px solid var(--line, rgba(15,23,42,0.08))',
 };
 const field = {
-  width:'100%', marginTop:6, padding:'11px 14px', borderRadius:10, fontSize:14,
+  width:'100%', marginTop:6, padding:'11px 14px', borderRadius:10, fontSize:16,
   border:'1.5px solid var(--line, rgba(15,23,42,0.15))',
   background:'var(--surface-2, #FBF8F2)', fontFamily:'inherit',
   outline:'none', boxSizing:'border-box',
@@ -52,8 +54,9 @@ const EyeIcon = ({ off }) => (
 
 function RecoveryApp() {
   const [step, setStep] = React.useState('request');
+  const activating = new URLSearchParams(window.location.search).get('modo') === 'activar';
   const [identificador, setIdentificador] = React.useState(() => {
-    try { return String(new URLSearchParams(window.location.search).get('cedula') || '').trim().slice(0,64); }
+    try { const id = sessionStorage.getItem('an_recovery_id') || ''; sessionStorage.removeItem('an_recovery_id'); return String(id).trim().slice(0,64); }
     catch (_) { return ''; }
   });
   const [codigo, setCodigo] = React.useState('');
@@ -121,7 +124,7 @@ function RecoveryApp() {
 
           {step === 'request' && <>
             <h2 style={{ margin:'0 0 8px', fontFamily:'var(--f-serif)', fontSize:26, fontWeight:500 }}>
-              Recuperar <em>acceso</em>
+              {activating ? 'Activá tu cuenta' : <>Recuperar <em>acceso</em></>}
             </h2>
             <p style={{ margin:'0 0 22px', fontSize:13, color:'#6B7280', lineHeight:1.55 }}>
               Ingresá tu cédula o usuario. Si la cuenta tiene un correo registrado, podés solicitar un código para crear o recuperar tu contraseña.
@@ -205,6 +208,7 @@ function RecoveryApp() {
             background:'#FFF1F2', color:'#9F1239', fontSize:12, lineHeight:1.45 }}>{error}</div>}
         </div>
 
+        <p style={{textAlign:'center'}}><a href="https://wa.me/50686860097">Ayuda por WhatsApp · 8686-0097</a></p>
         {step !== 'done' && <div style={{ textAlign:'center', marginTop:20 }}>
           <a href="login.html" style={{ fontSize:12, color:'#6B7280', textDecoration:'none' }}>← Volver al login</a>
         </div>}
