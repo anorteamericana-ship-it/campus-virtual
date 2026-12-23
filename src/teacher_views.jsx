@@ -318,6 +318,7 @@ function useTeacherSession(activeSessionGroup='') {
   const [panelPrograma, setPanelPrograma] = React.useState('');
   const [leccionHoy, setLeccionHoy] = React.useState(null);
   const [sesionClase, setSesionClase] = React.useState(null);
+  const [proyectados, setProyectados] = React.useState([]);
   const [loadingGroups, setLoadingGroups] = React.useState(true);
   const [loadingPanel, setLoadingPanel] = React.useState(false);
   const [errorGroups, setErrorGroups] = React.useState(null);
@@ -340,6 +341,7 @@ function useTeacherSession(activeSessionGroup='') {
 
   React.useEffect(() => {
     let cancel = false;
+    setProyectados([]);
     setLoadingGroups(true);
     setErrorGroups(null);
     // No bloquear por 30s el panel cuando ya existe un grupo de la sesión.
@@ -348,6 +350,7 @@ function useTeacherSession(activeSessionGroup='') {
         if (cancel) return;
         if (!d?.ok) throw new Error(d?.error || d?.mensaje || 'No se pudieron cargar los grupos del docente.');
         const grupos = Array.isArray(d.grupos) ? d.grupos.filter(g => tvGroupCode(g)) : [];
+        setProyectados(Array.isArray(d.todos) ? d.todos.filter(g => tvGroupCode(g) && String(g.comentario || '').trim().toUpperCase() === 'PROYECTADO') : []);
         setGruposMeta(grupos);
         if (!grupos.length) {
           setCodGrupo('');
@@ -445,7 +448,7 @@ function useTeacherSession(activeSessionGroup='') {
 
   return {
     usuario, nombre, programa:panelPrograma || meta?.programa || programa,
-    codGrupo, grupos:gruposMeta, meta, nivel, grupoInfo:meta,
+    codGrupo, grupos:gruposMeta, proyectados, meta, nivel, grupoInfo:meta,
     roster, lecciones, asistenciaGrupo, asistenciaDetalle, comentariosDetalle,
     notasGrupo, resumenGrupo, icanResumen, leccionHoy, sesionClase, panelScopeF111,
     loading:(loadingGroups && !gruposMeta.length) || loadingPanel,
@@ -2680,8 +2683,13 @@ function TeacherExamsWorkspaceF111({onNavigate,onWrittenFocus,activeSession,acti
   </div>;
 }
 
+function ProyectadosDocente({grupos=[]}) {
+  if(!grupos.length) return null;
+  return <section className="card" style={{padding:16,marginBottom:16}} aria-label="Grupos proyectados"><h3>Grupos proyectados</h3><p>Consulta informativa. No están habilitados para asistencia ni agenda.</p><ul>{grupos.map((g,i)=><li key={tvGroupCode(g)+'|'+tvNivelId(g)+'|'+i} style={{padding:'6px 0'}}><strong>{tvGroupCode(g)} · {tvNivelLabel(g)}</strong> · Inicio {g.fecha_inicio || 'Por definir'} · {g.dias || ''} {g.hora_i || ''}–{g.hora_f || ''} · Club iCAN: {g.docente_ican || 'Por definir'}{g.dias_ican && <> · {g.dias_ican} {g.hora_i_ican || ''}–{g.hora_f_ican || ''}</>}</li>)}</ul></section>;
+}
+
 function GruposView({ onNavigate, activeSession, activeSessionReady=true, activeSessionError=false }) {
-  const { codGrupo, grupos, meta, nivel, nombre, programa, roster, loading, error, asistenciaGrupo, asistenciaDetalle, comentariosDetalle, notasGrupo, resumenGrupo, lecciones, leccionHoy, cambiarGrupo, recargarPanel } = useTeacherSession(activeSession?.COD_GRUPO || activeSession?.cod_grupo || '');
+  const { codGrupo, grupos, proyectados, meta, nivel, nombre, programa, roster, loading, error, asistenciaGrupo, asistenciaDetalle, comentariosDetalle, notasGrupo, resumenGrupo, lecciones, leccionHoy, cambiarGrupo, recargarPanel } = useTeacherSession(activeSession?.COD_GRUPO || activeSession?.cod_grupo || '');
   const lista=grupos||[];
   const [contactos,setContactos]=React.useState({});
   React.useEffect(()=>{
@@ -2695,7 +2703,7 @@ function GruposView({ onNavigate, activeSession, activeSessionReady=true, active
   },[codGrupo,nivel]);
   const sessionCode=String(activeSession?.COD_GRUPO||activeSession?.cod_grupo||'');
   React.useEffect(()=>{if(sessionCode&&sessionCode!==String(codGrupo||'')&&lista.some(g=>tvGroupCode(g)===sessionCode))cambiarGrupo(sessionCode);},[sessionCode,codGrupo,lista.length]);
-  if(!lista.length&&!loading)return <div><PageHeader kicker={tvF111Translate("Gestión académica")} title={<>{tvF111Translate("Mis")} <em>{tvF111Translate("Grupos")}</em></>} sub={tvF111Translate("Grupos asignados")}/><ErrorState message={error||'No hay grupos activos asignados en este momento.'} onRetry={recargarPanel}/></div>;
+  if(!lista.length&&!loading)return <div><PageHeader kicker={tvF111Translate("Gestión académica")} title={<>{tvF111Translate("Mis")} <em>{tvF111Translate("Grupos")}</em></>} sub={tvF111Translate("Grupos asignados")}/><ProyectadosDocente grupos={proyectados}/><ErrorState message={error||'No hay grupos activos asignados en este momento.'} onRetry={recargarPanel}/></div>;
   const promedioGrupo=resumenGrupo?.promedioGrupo,promedioAsistencia=resumenGrupo?.promedioAsistencia;
   const totalMatriculados = Number(resumenGrupo?.totalCA ?? roster.length ?? 0) || 0;
   const cerradas = Number(resumenGrupo?.cerradas || 0) || 0;
@@ -2712,6 +2720,7 @@ function GruposView({ onNavigate, activeSession, activeSessionReady=true, active
     <div className="card" style={{padding:'15px 18px',margin:'-6px 0 14px',background:'#FFF',borderRadius:14,border:'1px solid rgba(15,23,42,.07)',boxShadow:'0 10px 24px rgba(12,27,53,.05)'}}>
       <div style={{fontSize:14,fontWeight:900,color:'var(--ink-2)',letterSpacing:'.01em'}}>{tvF111Translate('Elegí el grupo que querés visualizar.')}</div>
     </div>
+    <ProyectadosDocente grupos={proyectados}/>
     <MisGruposSwitcher grupos={lista} activo={codGrupo} onSelect={cambiarGrupo} activeSession={activeSession} lecciones={lecciones}/>
     {error&&!loading&&<div style={{marginBottom:14}}><ErrorState message={error} onRetry={recargarPanel}/></div>}
     {loading?<LoadingState title="Cargando grupo…" subtitle="Preparando estudiantes, cronograma, asistencia y notas oficiales"/>:<>
