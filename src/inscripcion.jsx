@@ -1168,7 +1168,7 @@ function DatosStep({form,setForm,setStep,padronName}){
 
 const CONAPE_QUESTIONS = [
   {flag:'conape_resp_equipo',label:'Laptop',title:'¿Querés financiar una laptop?',help:'Elegí el paquete de equipo que querés incluir.'},
-  {flag:'conape_resp_sost',label:'Internet y sostenimiento',title:'¿Querés financiar internet y otros gastos mensuales?',help:'Para cursos virtuales, CONAPE publica un máximo de ₡65.000 al mes.'},
+  {flag:'conape_resp_sost',label:'Internet y sostenimiento',title:'¿Querés financiar internet y otros gastos mensuales?',help:'CONAPE define el monto máximo según su reglamento vigente.'},
   {flag:'conape_resp_toeic',label:'TOEIC',title:'¿Querés incluir la certificación TOEIC?',help:'Elegí si querés agregar la certificación a tu propuesta.'}
 ];
 function conapeMissing(form){
