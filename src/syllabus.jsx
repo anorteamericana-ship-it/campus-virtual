@@ -85,12 +85,13 @@ const SYLLABUS_BASICO_I = {
 // (posiciones: después de L2, L4, L6, L8, L10, L12, L14, L16, L18, L20, L22, L24, L26, L28, L30, L31 → 16 sesiones)
 const ICAN_SLOTS_AFTER = [2, 4, 6, 8, 10, 12, 14, 16, 18, 20, 22, 24, 26, 28, 30, 31];
 
+// R34: falta el objetivo oficial de B2, I1 e I2; no se copia el de Básico I.
 // ── Other levels: reuse structure but different book/content ─────────────
 const SYLLABUS_BY_LEVEL = {
   b1: SYLLABUS_BASICO_I,
-  b2: { ...SYLLABUS_BASICO_I, levelId:'b2', levelName:'Básico II',    cefr:'A2', book:'Student Book Interchange 1', lessons: SYLLABUS_BASICO_I.lessons.map(l => ({ ...l })) },
-  i1: { ...SYLLABUS_BASICO_I, levelId:'i1', levelName:'Intermedio I', cefr:'B1', book:'Student Book Interchange 2', lessons: SYLLABUS_BASICO_I.lessons.map(l => ({ ...l })) },
-  i2: { ...SYLLABUS_BASICO_I, levelId:'i2', levelName:'Intermedio II',cefr:'B2', book:'Student Book Interchange 3', lessons: SYLLABUS_BASICO_I.lessons.map(l => ({ ...l })) },
+  b2: { ...SYLLABUS_BASICO_I, levelId:'b2', objective:'', levelName:'Básico II',    cefr:'A2', book:'Student Book Interchange 1', lessons: SYLLABUS_BASICO_I.lessons.map(l => ({ ...l })) },
+  i1: { ...SYLLABUS_BASICO_I, levelId:'i1', objective:'', levelName:'Intermedio I', cefr:'B1', book:'Student Book Interchange 2', lessons: SYLLABUS_BASICO_I.lessons.map(l => ({ ...l })) },
+  i2: { ...SYLLABUS_BASICO_I, levelId:'i2', objective:'', levelName:'Intermedio II',cefr:'B2', book:'Student Book Interchange 3', lessons: SYLLABUS_BASICO_I.lessons.map(l => ({ ...l })) },
 };
 
 // ── Day pattern parsing: 'Mar/Jue 6–9pm' → [2,4] ────────────────────────

@@ -923,6 +923,7 @@ function CronogramaGrupo({ rol = 'admin', onNavigate, grupoInicial, seguimientoI
     const stillExists = currentKey && leccionesVista.some(l => (l.agenda_event_id || `${l.cod_grupo||codGrupo}|${l.nivel||nivel}|${l.fecha}|${l.leccion}`) === currentKey);
     if (stillExists) return;
     const sel = leccionesVista.find(l => l.estado === 'HOY')
+             || leccionesVista.find(l => (l.estado === 'PROGRAMADA' || l.estado === 'CALCULADA') && diasEntre(l.fecha) >= 0)
              || leccionesVista.find(l => l.estado === 'PROGRAMADA')
              || leccionesVista.find(l => l.estado === 'CALCULADA')
              || leccionesVista[0];
@@ -961,7 +962,8 @@ function CronogramaGrupo({ rol = 'admin', onNavigate, grupoInicial, seguimientoI
     const feriados     = leccionesVista.filter(l => l.estado === 'FERIADO').length;
     const calculadas   = leccionesVista.filter(esFutura).length;
     const hoy          = leccionesVista.filter(l => l.estado === 'HOY').length;
-    const proxima      = leccionesVista.find(l => esFutura(l) || l.estado === 'HOY');
+    // R34: una clase sin cerrar de días pasados no es la próxima.
+    const proxima      = leccionesVista.find(l => (esFutura(l) || l.estado === 'HOY') && (diasEntre(l.fecha) == null || diasEntre(l.fecha) >= 0));
     const primera      = leccionesVista[0];
     const ultima       = [...leccionesVista].reverse()
                           .find(l => l.estado === 'CERRADA' || esFutura(l) || l.estado === 'HOY');
@@ -1741,6 +1743,7 @@ function VistaProxima({ lecciones, mapaLecciones, stats, nivel, meta, codGrupo, 
   const accent = NIVEL_COLOR_CG[nivel] || '#1565C0';
   const proxExamen = safeLecciones.find(l =>
     (l.estado === 'CALCULADA' || l.estado === 'PROGRAMADA' || l.estado === 'HOY') &&
+    (diasEntre(l.fecha) == null || diasEntre(l.fecha) >= 0) &&
     (l.tipo === 'EVAL_ORAL' || l.tipo === 'EVAL_ESCRITO'));
 
   if (!prox) {

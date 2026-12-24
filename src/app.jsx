@@ -492,7 +492,8 @@ function appStudentEvaluationRowsF984N(defs,state,level,activeRepos){
       else if(['JUSTIFICADA_GRATUITA','PAGADA_AUTORIZADA','AUTORIZADA','PROGRAMADA'].includes(st)){label=rep.FECHA_PROGRAMADA?`${f111StudentExamT('Fecha tentativa:')} ${f111StudentExamDate(rep.FECHA_PROGRAMADA)}`:f111StudentExamT('Autorizada · pendiente de coordinar');tone='#0C4F86';bg='#E7F1FA';}
       else if(sol==='ENVIADA'||sol==='PAGO_REPORTADO'){label=f111StudentExamT('Solicitud en proceso');tone='#805500';bg='#FFF4D6';}
       else {label=f111StudentExamT('Reposición pendiente');tone='#805500';bg='#FFF4D6';}
-    } else if(ev.fecha){label=`${f111StudentExamT('Programado:')} ${f111StudentExamDate(ev.fecha)}`;tone='#40516A';bg='#EEF2F7';}
+    } else if(ev.fecha&&String(ev.fecha).slice(0,10)<new Date().toLocaleDateString('en-CA',{timeZone:'America/Costa_Rica'})){label=f111StudentExamT('Ya pasó · nota pendiente');tone='#40516A';bg='#EEF2F7';}
+    else if(ev.fecha){label=`${f111StudentExamT('Programado:')} ${f111StudentExamDate(ev.fecha)}`;tone='#40516A';bg='#EEF2F7';}
     return {...def,ev,rep,label,tone,bg};
   });
 }

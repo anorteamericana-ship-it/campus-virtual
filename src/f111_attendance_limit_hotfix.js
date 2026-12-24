@@ -96,7 +96,7 @@
     return{kind,by,limits,status,available,known:known.length,sourceRows:list.length};
   }
   const h=(tag,props,...children)=>root.React.createElement(tag,props,...children);
-  const readableHours=b=>b.absent===0?'0 h':b.hoursKnown?Number(b.hours.toFixed(2)).toLocaleString('es-CR')+' h':'horas por confirmar';
+  const readableHours=b=>b.absent===0?'0 h':b.hoursKnown?Number(b.hours.toFixed(2)).toLocaleString('es-CR')+' h':(window.AN_I18N?.t('horas por confirmar')||'horas por confirmar');
   function Rail({name,stats,limit,kind}){
     if(!stats.events&&!stats.recorded)return h('span',{className:'f111-al-muted'},name+': sin registros verificables');
     const dots=limit!=null?Array.from({length:limit},(_,i)=>{

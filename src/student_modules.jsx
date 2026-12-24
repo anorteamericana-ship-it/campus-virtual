@@ -470,7 +470,8 @@ function _smCanonicalRows_(evaluaciones, reposRows, nivel) {
       leccion:def.leccion, orden:def.orden, nivel,
       nota:registered ? Number(found.nota) : null,
       max:found?.max!==''&&found?.max!=null&&Number.isFinite(Number(found.max))?Number(found.max):null,
-      pct:registered ? Number(found.nota)/Number(found.max)*100 : null,
+      // R34: mientras iCAN sigue en curso, el % es sobre las sesiones ya dadas, no sobre las 16.
+      pct:registered ? (def.key==='ICAN' && estado==='EN_CURSO' && Number.isFinite(Number(found.pct)) ? Number(found.pct) : Number(found.nota)/Number(found.max)*100) : null,
       registrada:registered, faltante:!registered, estado,
       es_reposicion:!!rep,
       reposicion_id:rep?.REPOSICION_ID || '',
@@ -607,7 +608,7 @@ function NotasContenido({ data, operational, evaluaciones, evalErr, reposRows, r
     <section className="card" style={{padding:0,overflow:'hidden'}}>
       <div style={{padding:'16px 18px 12px',borderBottom:'1px solid var(--line)',display:'flex',justifyContent:'space-between',gap:12,alignItems:'center',flexWrap:'wrap'}}><div className="card-title">{studentGradesT('Detalle de evaluaciones')}</div><div className="tabs" style={{margin:0}}>{[['all','Todo'],['oral','Orales'],['esc','Escritos'],['prog','Progress Check']].map(([k,l])=><button key={k} className={`tab ${filter===k?'active':''}`} onClick={()=>setFilter(k)}>{studentGradesT(l)}</button>)}</div></div>
       <div style={{overflowX:'auto'}}><table className="table-soft" style={{minWidth:940}}><thead><tr><th style={{width:72}}>{studentGradesT('Lec.')}</th><th>{studentGradesT('Evaluación')}</th><th style={{width:190}}>{studentGradesT('Fecha')}</th><th style={{width:160}}>{studentGradesT('Estado')}</th><th style={{textAlign:'right',width:120}}>{studentGradesT('Puntaje')}</th><th style={{textAlign:'right',width:80}}>%</th><th style={{textAlign:'center',width:80}}>{studentGradesT('Nota')}</th></tr></thead><tbody>
-        {evaluaciones===null?<tr><td colSpan={7} style={{padding:24,textAlign:'center'}}>{studentGradesT('Cargando…')}</td></tr>:visibleRows.map(row=>{const pct=Number(row.pct||0),grade=gradeLetter(pct),tone=_smStatusTone_(row),scoreView=_smRowScoreF108_(row);const statusUpper=String(row.estado||'').toUpperCase(),rowBg=(statusUpper==='SIN_NOTA'||statusUpper==='VENCIDA_0')?'color-mix(in srgb, var(--danger) 3%, white)':statusUpper==='PROGRAMADA'?'#F8FAFE':'#fff';return <tr key={row.key} style={{background:rowBg}}><td style={{fontFamily:'var(--f-mono)',color:'var(--ink-3)'}}>{row.leccion?`L${String(row.leccion).padStart(2,'0')}`:'—'}</td><td><div style={{fontWeight:750}}>{row.titulo}</div><div style={{fontSize:11,color:'var(--ink-3)',marginTop:3}}>{studentGradesLevel(selected)}{row.es_reposicion?' · '+studentGradesT('Reposición'):''}</div></td><td style={{fontSize:12,color:'var(--ink-2)'}}>{_smEvalDateText_(row)}</td><td><span style={{display:'inline-flex',padding:'5px 9px',borderRadius:999,background:tone.bg,color:tone.color,fontSize:10,fontWeight:900}}>{studentGradesT(_smStatusLabel_(row))}</span></td><td style={{textAlign:'right',fontFamily:'var(--f-mono)',fontWeight:750}}>{scoreView.score}</td><td style={{textAlign:'right',fontWeight:750}}>{scoreView.percent}</td><td style={{textAlign:'center'}}><span style={{display:'inline-flex',alignItems:'center',justifyContent:'center',minWidth:38,height:38,borderRadius:10,background:row.registrada?`color-mix(in srgb, ${gradeColor(grade)} 14%, white)`:statusUpper==='VENCIDA_0'?'#FDECEA':'#EEF2F7',color:row.registrada?gradeColor(grade):statusUpper==='VENCIDA_0'?'#991B1B':'#40516A',fontWeight:800}}>{row.registrada?grade:scoreView.badge}</span></td></tr>})}
+        {evaluaciones===null?<tr><td colSpan={7} style={{padding:24,textAlign:'center'}}>{studentGradesT('Cargando…')}</td></tr>:visibleRows.map(row=>{const pct=Number(row.pct||0),grade=gradeLetter(pct),tone=_smStatusTone_(row),scoreView=_smRowScoreF108_(row);const statusUpper=String(row.estado||'').toUpperCase(),rowBg=(statusUpper==='SIN_NOTA'||statusUpper==='VENCIDA_0')?'color-mix(in srgb, var(--danger) 3%, white)':statusUpper==='PROGRAMADA'?'#F8FAFE':'#fff';return <tr key={row.key} style={{background:rowBg}}><td style={{fontFamily:'var(--f-mono)',color:'var(--ink-3)'}}>{row.leccion?`L${String(row.leccion).padStart(2,'0')}`:'—'}</td><td><div style={{fontWeight:750}}>{studentGradesT(row.titulo)}</div><div style={{fontSize:11,color:'var(--ink-3)',marginTop:3}}>{studentGradesLevel(selected)}{row.es_reposicion?' · '+studentGradesT('Reposición'):''}</div></td><td style={{fontSize:12,color:'var(--ink-2)'}}>{_smEvalDateText_(row)}</td><td><span style={{display:'inline-flex',padding:'5px 9px',borderRadius:999,background:tone.bg,color:tone.color,fontSize:10,fontWeight:900}}>{studentGradesT(_smStatusLabel_(row))}</span></td><td style={{textAlign:'right',fontFamily:'var(--f-mono)',fontWeight:750}}>{scoreView.score}</td><td style={{textAlign:'right',fontWeight:750}}>{scoreView.percent}</td><td style={{textAlign:'center'}}><span style={{display:'inline-flex',alignItems:'center',justifyContent:'center',minWidth:38,height:38,borderRadius:10,background:row.registrada?`color-mix(in srgb, ${gradeColor(grade)} 14%, white)`:statusUpper==='VENCIDA_0'?'#FDECEA':'#EEF2F7',color:row.registrada?gradeColor(grade):statusUpper==='VENCIDA_0'?'#991B1B':'#40516A',fontWeight:800}}>{row.registrada?grade:scoreView.badge}</span></td></tr>})}
       </tbody><tfoot><tr style={{background:'#F7F3EC',borderTop:'2px solid var(--an-navy)'}}><td colSpan={4} style={{fontWeight:900,color:'var(--an-navy)',textAlign:'right'}}>{studentGradesT('SUMA TOTAL DEL NIVEL')}</td><td style={{textAlign:'right',fontFamily:'var(--f-mono)',fontSize:16,fontWeight:900,color:'var(--an-navy)'}}>{completedLevel.length&&totalMax?`${totalPuntos}/${totalMax}`:'—'}</td><td style={{textAlign:'right',fontWeight:900,color:'var(--an-navy)'}}>{completedLevel.length&&totalMax?`${Math.round(totalPuntos/totalMax*100)}%`:'—'}</td><td style={{textAlign:'center',fontWeight:900,color:estatusNivel==='APR'?'var(--ok)':estatusNivel==='REP'?'var(--danger)':'var(--ink-3)'}}>{studentGradesT(_smFooterStatusF108_(estatusNivel))}</td></tr></tfoot></table></div>
       {(evalErr||reposErr)&&<div style={{padding:'10px 18px',fontSize:11,color:'var(--danger)',borderTop:'1px solid var(--line)'}}>{studentGradesT('Algunos datos no pudieron actualizarse. Recargá la vista.')}</div>}
     </section>
@@ -717,13 +718,10 @@ function PagosContenido({ data }) {
   const nivelColor  = NIVEL_COLOR_SM[nivelActivo] || 'var(--an-granate)';
 
   // v4.15: campos reales del GS
-  const matPend    = (pendientes.matricula   || 0) > 0;
-  const certPend   = (pendientes.certificado || 0) > 0;
-  const cuotaMonto = pendientes.cuotas_pendiente || 0;
-  const cuotaMens  = pendientes.cuota_mensual    || 0;
-  const nCuotasPer = pendientes.n_cuotas_periodo || 4;
-  const cuotasPend = cuotaMens > 0 ? Math.round(cuotaMonto / cuotaMens) : (cuotaMonto > 0 ? 1 : 0);
-  const totalPendientes = (matPend ? 1 : 0) + cuotasPend + (certPend ? 1 : 0);
+  const saldo      = window.anSaldoEstudiante(pendientes);
+  const matPend    = saldo.matricula > 0;
+  const certPend   = saldo.certificado > 0;
+  const totalPendientes = saldo.conceptos;
 
   const saldoVerificado = ['matricula','cuotas_pendiente','certificado'].every(k => pendientes[k] != null && Number.isFinite(Number(pendientes[k])));
   // F106.4: el estado académico oficial prevalece cuando el flag financiero llega desalineado.
@@ -805,11 +803,11 @@ function PagosContenido({ data }) {
                 accent="warn"
               />
             )}
-            {cuotasPend > 0 && (
+            {saldo.cuotas > 0 && (
               <FilaConcepto
-                label={`${cuotasPend} ${studentGradesT(cuotasPend===1?'cuota':'cuotas')} ${studentGradesT('del plan')}`}
+                label={saldo.numCuotas ? `${saldo.numCuotas} ${studentGradesT(saldo.numCuotas===1?'cuota':'cuotas')} ${studentGradesT('del plan')}` : studentGradesT('Saldo de cuotas')}
                 sub={nivelActivo ? `${studentGradesT('Mensualidades de')} ${studentGradesT(NIVEL_NOMBRE_SM[nivelActivo])} · ${studentGradesT('vencimientos por verificar')}` : `${studentGradesT('Mensualidades')} · ${studentGradesT('vencimientos por verificar')}`}
-                monto={fmt(cuotaMens != null ? cuotaMens * cuotasPend : null)}
+                monto={fmt(saldo.cuotas)}
                 estado={studentGradesT('Por cubrir')}
                 fecha={pendientes.cuota_vence || ''}
                 color={nivelColor}
@@ -827,6 +825,16 @@ function PagosContenido({ data }) {
                 accent="neutral"
               />
             )}
+            {saldo.titulo > 0 && (
+              <FilaConcepto label={studentGradesT('Título de Programa Completo')} sub={studentGradesT('Programa completo')} monto={fmt(saldo.titulo)} estado={studentGradesT('Por cubrir')} fecha="" color={nivelColor} accent="warn" />
+            )}
+            {saldo.toeic > 0 && (
+              <FilaConcepto label="TOEIC" sub={studentGradesT('Examen TOEIC')} monto={fmt(saldo.toeic)} estado={studentGradesT('Por cubrir')} fecha="" color={nivelColor} accent="warn" />
+            )}
+            <div className="student-payment-total" style={{ display:'flex', justifyContent:'space-between', alignItems:'baseline', gap:14, padding:'14px 20px', background:'var(--surface-2)' }}>
+              <strong style={{ fontSize:14 }}>{studentGradesT('Total por cubrir')}</strong>
+              <strong style={{ fontFamily:'var(--f-mono)', fontSize:17 }}>{fmt(saldo.total)}</strong>
+            </div>
           </div>
         )}
       </div>
@@ -942,8 +950,8 @@ function FilaConcepto({ label, sub, monto, fecha, color, accent, estado = 'Por c
     }}>
       <span style={{
         width:10, height:10, borderRadius:'50%',
-        background: color, border:`2px solid ${color}`,
-        boxShadow:`0 0 0 3px color-mix(in srgb, ${color} 20%, transparent)`,
+        background:'var(--warn)',
+        boxShadow:'0 0 0 3px color-mix(in srgb, var(--warn) 20%, transparent)',
       }} />
       <div className="student-payment-concept-description" style={{minWidth:0,overflowWrap:'anywhere'}}>
         <div style={{ fontWeight:600, fontSize:14 }}>{studentGradesT(label)}</div>
@@ -1139,7 +1147,7 @@ function CertificadoEstadoCardF984({ row, codigo }) {
     ['Estado académico', row.estatus || 'Sin registro'],
     ['Nota', row.nota != null ? `${row.nota}/100` : 'Sin dato'],
     ['Asistencia', row.asistencia_pct != null ? `${row.asistencia_pct}%` : 'Sin dato verificable'],
-    ['Morosidad', row.morosidad_verificada ? (row.morosidad ? 'Registra morosidad' : 'Al Día') : 'Sin dato verificable'],
+    ['Morosidad', row.morosidad_verificada ? (row.morosidad ? (estatusAcademico === 'CA' ? 'Saldo por cubrir' : 'Registra morosidad') : 'Al Día') : 'Sin dato verificable'],
     ['Pago de certificado', row.certificado_pagado ? 'Registrado' : 'No registrado'],
     ['Número oficial', row.registro || 'Sin asignar'],
   ] : docMeta.tipo === 'PROGRAMA_COMPLETO' ? [

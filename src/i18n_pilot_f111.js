@@ -1040,8 +1040,30 @@
   }
   function t(value) {
     if (getLang() !== 'en' || typeof value !== 'string') return value;
-    return Object.prototype.hasOwnProperty.call(DICTIONARY, value)
-      ? DICTIONARY[value] : value;
+    if (Object.prototype.hasOwnProperty.call(DICTIONARY, value)) return DICTIONARY[value];
+    return ui(value);
+  }
+  function ui(value) {
+    const map = root.AN_I18N_UI || {};
+    const key = value.trim();
+    return key && Object.prototype.hasOwnProperty.call(map, key) ? value.replace(key, () => map[key]) : value;
+  }
+  // R34: para el estudiante en inglés, traduce solo textos de interfaz exactos al dibujar cada elemento.
+  function translateStudentUi() {
+    const React = root.React;
+    if (!React || role() !== 'student' || getLang() !== 'en') return;
+    const create = React.createElement;
+    const text = value => typeof value === 'string' ? ui(value) : value;
+    React.createElement = function(type, props, ...children) {
+      if (typeof type !== 'string') return create.call(this, type, props, ...children);
+      let next = props;
+      ['placeholder','title','aria-label'].forEach(name => {
+        if (!props || typeof props[name] !== 'string') return;
+        const translated = t(props[name]);
+        if (translated !== props[name]) next = Object.assign({}, next, { [name]:translated });
+      });
+      return create.call(this, type, next, ...children.map(text));
+    };
   }
   function setLang(next) {
     if ((next !== 'en' && next !== 'es') || role() === 'other') return false;
@@ -1056,6 +1078,7 @@
   }
   const api = Object.freeze({ available, requestedPreview, role, getLang, setLang, t, level });
   root.AN_I18N = api;
+  translateStudentUi();
   root.document.documentElement.lang = getLang();
   if (getLang() === 'en') root.document.title = 'My Campus · Academia Norteamericana';
 })(window);

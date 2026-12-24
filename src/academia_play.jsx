@@ -98,7 +98,7 @@ const AP_GAMES = [
   },
   {
     id: 'listening', title: 'Listening Boost', type: 'Escucha', category: 'Escucha', skill: 'Listening', unit: 'B2 · Diálogos',
-    desc: 'Práctica de escucha guiada. En CS3 usa transcripción demo hasta definir audio real.',
+    desc: 'Práctica de escucha guiada con transcripción.',
     duration: '5 escenas · ≈6 min', level: 'Desde Básico II', status: 'matriculated', accent: 'blue',
   },
   {
@@ -118,7 +118,7 @@ const AP_GAMES = [
   },
   {
     id: 'pronunciation_lab', title: 'Pronunciation Lab', type: 'Pronunciación', category: 'Speaking', skill: 'Pronunciation', unit: 'Voz',
-    desc: 'Módulo reservado para audio/voz. No se simula producción sin definir tecnología y permisos.',
+    desc: 'Práctica de pronunciación. Todavía no está disponible.',
     duration: 'Próximamente', level: 'Todos los niveles', status: 'soon', accent: 'muted',
   },
 ];
@@ -218,7 +218,7 @@ const AP_FLOWS = {
   },
   listening: {
     kind: 'choice', title: 'Listening Boost', badge: 'Matrícula activa', unit: 'Transcripción demo',
-    intro: 'En CS3 no hay audio real. Se muestra la idea de escucha con guion/transcripción para no simular tecnología inexistente.',
+    intro: 'Leé la transcripción del diálogo y respondé.',
     how: ['Leé el mini diálogo como si fuera audio.', 'Respondé detalle o idea principal.', 'Cuando haya audio real se cambia la fuente, no la UI.'],
     questions: [
       { type: 'Escucha demo', prompt: 'Mini diálogo:', stem: 'A: What time is class? B: It is at six p.m.', options: ['At 6 p.m.', 'At 9 a.m.', 'On Saturday', 'In Costa Rica'], correct: 0, explain: 'La respuesta dice “at six p.m.”.' },
@@ -1318,7 +1318,7 @@ function APBankGameRunner({ game, isFreeUser, onBack, onComplete, soundOn, onNex
           <APBadge tone="red">Banco curricular</APBadge>
           <h3>No se pudo abrir este juego</h3>
           <p>{error || 'Juego no disponible.'}</p>
-          <p className="ap-demo-note">Revisá que CS14 haya importado ACADEMIA_PLAY_BANK y que el GAME_ID exista.</p>
+          <p className="ap-demo-note">Este juego no está disponible por ahora.</p>
         </div>
       </div>
     );
@@ -1604,7 +1604,7 @@ function APStudentView({ usuario, role, rolReal, onNavigate }) {
         <div className="ap-panel ap-live-preview ap-cascade ap-cascade-2">
           <APBadge tone={bankCatalog.length ? 'ok' : 'navy'}>{bankStatus}</APBadge>
           <h3>{bankCatalog.length || unlockedGames} juegos visibles</h3>
-          <p>{bankCatalog.length ? bankCompleted + ' juegos del banco al 100%.' : 'Importá el banco desde admin para activar la ruta real.'}</p>
+          <p>{bankCatalog.length ? bankCompleted + ' juegos del banco al 100%.' : 'Esta ruta todavía no está disponible.'}</p>
           <button type="button" className="ap-btn ap-btn-light" onClick={() => { apPlaySound('click', soundOn); loadBankCatalog(); }}>Actualizar banco</button>
         </div>
       </div>
@@ -1661,7 +1661,7 @@ function APStudentView({ usuario, role, rolReal, onNavigate }) {
           <span>{bankVisible.length} juego(s) visibles · {bankVisible.filter(g => apSafePct(playState?.games?.[g.id]?.percent || 0) >= 100).length} al 100% · unidad {selectedUnitProgress ? selectedUnitProgress.completed + '/' + (selectedUnitProgress.total || 12) : '0/12'}</span>
         </div>
         <div className="ap-card-grid ap-card-grid-catalog ap-bank-card-grid">
-          {bankVisible.length ? bankVisible.map(g => <APGameCard key={g.id} game={g} isFreeUser={isFreeUser} onOpen={openGame} playState={playState} soundOn={soundOn} />) : <div className="ap-empty-bank"><strong>Sin juegos para este filtro.</strong><span>Validá e importá cada nivel desde Admin → Banco curricular. Si ya importaste, tocá Actualizar.</span></div>}
+          {bankVisible.length ? bankVisible.map(g => <APGameCard key={g.id} game={g} isFreeUser={isFreeUser} onOpen={openGame} playState={playState} soundOn={soundOn} />) : <div className="ap-empty-bank"><strong>Sin juegos para este filtro.</strong><span>Probá con otro filtro.</span></div>}
         </div>
       </div>
 

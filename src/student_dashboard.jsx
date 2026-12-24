@@ -402,13 +402,24 @@ function buildICANEventoDesdeDataSD(data) {
     .find(s => diasEntreSD(s.__fecha) != null && diasEntreSD(s.__fecha) >= 0);
   return futura ? buildEventoConsultaSD({ ...futura, tipo:'ICAN', fecha:futura.__fecha }, 'ICAN') : null;
 }
+function esAsistenciaIcanSD(a) {
+  return [a?.riel, a?.RIEL, a?.tipo_leccion, a?.TIPO_LECCION, a?.tipo, a?.TIPO].some(v => /^(CLUB)?ICAN$/.test(String(v || '').toUpperCase().replace(/[\s_-]/g, '')));
+}
 function buildRegistroAcademicoSD({ asistenciaRows, lecciones, evaluaciones, retroData, icanData, nivel, codGrupo, notaActiva, asistPct, asistPresentes, asistTotal }) {
   const todayIso = fechaHoyAcademiaF111();
   const retroItems = Array.isArray(retroData?.retroalimentacion) ? retroData.retroalimentacion : [];
   const leccionesArr = Array.isArray(lecciones) ? lecciones : [];
   const evalArr = Array.isArray(evaluaciones) ? evaluaciones : [];
-  const asistenciaArr = Array.isArray(asistenciaRows) ? asistenciaRows : [];
-  const sesionesICAN = Array.isArray(icanData?.sesiones) ? icanData.sesiones : Array.isArray(icanData?.historial) ? icanData.historial : Array.isArray(icanData?.registros) ? icanData.registros : [];
+  // R34: la lección 5 del curso y la sesión 5 de iCAN son registros distintos.
+  const asistenciaTodas = Array.isArray(asistenciaRows) ? asistenciaRows : [];
+  const asistenciaArr = asistenciaTodas.filter(a => !esAsistenciaIcanSD(a));
+  const icanPorSesion = new Map();
+  asistenciaTodas.filter(esAsistenciaIcanSD).forEach(a => {
+    const n = extraerLeccionNumSD(a);
+    if (n > 0 && n <= 16) icanPorSesion.set(n, a);
+  });
+  const sesionesICAN = icanPorSesion.size ? Array.from(icanPorSesion.keys()).sort((a,b) => a - b).map(n => icanPorSesion.get(n))
+    : Array.isArray(icanData?.sesiones) ? icanData.sesiones : Array.isArray(icanData?.historial) ? icanData.historial : Array.isArray(icanData?.registros) ? icanData.registros : [];
 
   const lessonByNum = new Map();
   leccionesArr.forEach(l => {
@@ -438,6 +449,7 @@ function buildRegistroAcademicoSD({ asistenciaRows, lecciones, evaluaciones, ret
   retroItems.forEach(r => {
     const rg = String(r?.cod_grupo || r?.COD_GRUPO || '').toUpperCase();
     if (codGrupo && rg && rg !== String(codGrupo).toUpperCase()) return;
+    if (esAsistenciaIcanSD(r)) return;
     const n = extraerLeccionNumSD(r);
     if (n <= 0 || n > 32) return;
     if (!retroByNum.has(n)) retroByNum.set(n, []);
@@ -491,7 +503,7 @@ function buildRegistroAcademicoSD({ asistenciaRows, lecciones, evaluaciones, ret
     key:`ICAN-${idx + 1}-${fechaDeItemSD(s) || idx}`,
     fecha:fechaDeItemSD(s),
     leccion:0,
-    actividad:`I CAN ${idx + 1}`,
+    actividad:`I CAN ${extraerLeccionNumSD(s) || idx + 1}`,
     tipo:'I CAN',
     kind:'ICAN',
     asistencia:estadoAsistenciaLabelSD(s),
@@ -704,8 +716,9 @@ function StudentDashboard({ toast, onNavigate }) {
   let asistPresentes = null, asistTotal = null, asistPct = null;
   const asistenciaVista = registrosAsistenciaNivelSD(asistencia, nivelSeleccionado, codGrupoSeleccionado);
   if (Array.isArray(asistenciaVista)) {
-    asistTotal     = asistenciaVista.length;
-    asistPresentes = asistenciaVista.filter(esPresente).length;
+    const asistCurso = asistenciaVista.filter(a => !esAsistenciaIcanSD(a));
+    asistTotal     = asistCurso.length;
+    asistPresentes = asistCurso.filter(esPresente).length;
     asistPct       = asistTotal ? Math.round((asistPresentes / asistTotal) * 100) : null;
   }
 
@@ -1913,21 +1926,23 @@ function ResumenAcademico({ nivelReal, programa }) {
   const sylKey = nivelReal ? nivelReal.toLowerCase() : '';
   const syl = (typeof SYLLABUS_BY_LEVEL !== 'undefined' && sylKey) ? (SYLLABUS_BY_LEVEL[sylKey] || {}) : {};
   // Fallbacks NEUTROS — nunca quemar Básico I / Interchange Intro.
-  const objetivo  = syl.objective || studentDashT('El objetivo de tu nivel aparecerá cuando tu matrícula esté procesada.');
+  // R34: sin texto oficial para el nivel no se muestra el de otro nivel.
+  const objetivo  = syl.objective || '';
+  const esINA     = programa === 'INA' || programa === 'CON_INA';
   const libro     = nivelReal ? (NIVEL_LIBRO[nivelReal] || syl.book || studentDashT('Libro del curso')) : studentDashT('Libro del curso');
   const cefr      = syl.cefr || '';
-  const duracion  = syl.totalHours ? `${syl.totalHours} h` : '—';
+  const duracion  = nivelReal ? (esINA ? '128 h' : '96 h') : '—';
   const plataforma= syl.platform || 'Zoom';
   const nivelLbl  = nivelReal ? studentDashT(NIVEL_NOMBRE[nivelReal] || 'Nivel actual') : studentDashT('Nivel actual');
-  const programaLbl = studentDashT(programa === 'INA' || programa === 'CON_INA' ? 'Programa INA' : 'Programa propio');
+  const programaLbl = studentDashT(esINA ? 'Programa INA' : 'Programa propio');
 
   return (
     <div className="card" style={{ padding:'18px 22px', marginBottom:18 }}>
-      <div style={{ display:'grid', gridTemplateColumns:'2fr 1fr 1fr 1fr', gap:20, alignItems:'start' }}>
-        <div>
+      <div style={{ display:'grid', gridTemplateColumns:objetivo ? '2fr 1fr 1fr 1fr' : '1fr 1fr 1fr', gap:20, alignItems:'start' }}>
+        {objetivo && <div>
           <Kicker>{studentDashT('Objetivo general')} · {nivelLbl}</Kicker>
           <div style={{ fontSize:12.5, color:'var(--ink-2)', marginTop:5, lineHeight:1.5 }}>{objetivo}</div>
-        </div>
+        </div>}
         <div>
           <Kicker>{studentDashT('Libro')}</Kicker>
           <div style={{ fontFamily:'var(--f-serif)', fontSize:16, fontWeight:500, color:'var(--an-navy-ink)', marginTop:4, lineHeight:1.2 }}>{libro}</div>
@@ -2065,12 +2080,9 @@ function ModMensajes({ onNavigate }) {
 }
 
 function ModEstadoCuenta({ pendientes, niveles = {}, esConape, conapeEstado, onNavigate }) {
-  const matPend  = (pendientes?.matricula   || 0) > 0;
-  const certPend = (pendientes?.certificado || 0) > 0;
-  const cuotaMonto = pendientes?.cuotas_pendiente || 0;
-  const cuotaMens  = pendientes?.cuota_mensual    || 0;
-  const cuotasPend = cuotaMens > 0 ? Math.round(cuotaMonto / cuotaMens) : (cuotaMonto > 0 ? 1 : 0);
-  const total = (matPend ? 1 : 0) + cuotasPend + (certPend ? 1 : 0);
+  const saldo = window.anSaldoEstudiante(pendientes);
+  const matPend = saldo.matricula > 0, certPend = saldo.certificado > 0;
+  const total = saldo.conceptos;
   const saldoVerificado = ['matricula','cuotas_pendiente','certificado'].every(k => pendientes && Number.isFinite(Number(pendientes[k])) && pendientes[k] != null);
   const certNivel = String(pendientes?.nivel_activo || '');
   const certEstado = String(niveles?.[certNivel]?.estatus || niveles?.[certNivel]?.ESTATUS || '').trim().toUpperCase();
@@ -2089,8 +2101,11 @@ function ModEstadoCuenta({ pendientes, niveles = {}, esConape, conapeEstado, onN
       ) : (
         <div style={{ display:'flex', flexDirection:'column', gap:2 }}>
           {matPend && <div>{studentDashT('Matrícula')} — {fmt(pendientes.matricula)}</div>}
-          {cuotasPend > 0 && <div>{cuotasPend} {studentDashT(cuotasPend===1?'cuota':'cuotas')} {studentDashT('del plan')} — {fmt(cuotaMonto)} ({studentDashT('vencimientos por verificar')})</div>}
+          {saldo.cuotas > 0 && <div>{saldo.numCuotas ? `${saldo.numCuotas} ${studentDashT(saldo.numCuotas===1?'cuota':'cuotas')} ${studentDashT('del plan')}` : studentDashT('Saldo de cuotas')} — {fmt(saldo.cuotas)} ({studentDashT('vencimientos por verificar')})</div>}
           {certPend && <div>{studentDashT('Certificado')} — {fmt(pendientes.certificado)}{!certExigible?' ('+studentDashT('futuro; aún no exigible')+')':''}</div>}
+          {saldo.titulo > 0 && <div>{studentDashT('Título de Programa Completo')} — {fmt(saldo.titulo)}</div>}
+          {saldo.toeic > 0 && <div>TOEIC — {fmt(saldo.toeic)}</div>}
+          <div style={{fontWeight:700}}>{studentDashT('Total por cubrir')} — {fmt(saldo.total)}</div>
           <div style={{marginTop:5,fontSize:11,color:'var(--ink-3)'}}>{studentDashT('Saldo contractual por cubrir; no equivale necesariamente a morosidad.')}</div>
         </div>
       )}
