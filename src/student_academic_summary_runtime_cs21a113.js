@@ -37,13 +37,7 @@
   }
   function loadComponent(){
     if(typeof window.StudentAcademicSummaryView==='function')return Promise.resolve(true);
-    if(window.anLazyCampus&&typeof window.anLazyCampus.loadOne==='function')return window.anLazyCampus.loadOne(COMPONENT_SRC).then(function(){return typeof window.StudentAcademicSummaryView==='function';});
-    return fetch(COMPONENT_SRC,{cache:'no-cache'}).then(function(r){if(!r.ok)throw new Error('No se pudo cargar Resumen Académico.');return r.text();}).then(function(code){
-      if(!window.Babel||typeof window.Babel.transform!=='function')throw new Error('Babel no está disponible.');
-      const js=window.Babel.transform(code,{presets:['react'],plugins:['transform-block-scoping']}).code;
-      const s=document.createElement('script');s.type='text/javascript';s.text=js+'\n//# sourceURL='+COMPONENT_SRC;document.head.appendChild(s);
-      return typeof window.StudentAcademicSummaryView==='function';
-    });
+    return window.anLazyCampus.loadOne(COMPONENT_SRC).then(function(){return typeof window.StudentAcademicSummaryView==='function';});
   }
   function host(){
     let node=document.getElementById('an-academic-summary-host');

@@ -32,8 +32,8 @@ must(EFFECTIVE_BLOCK.replace(NEW,OLD)===PRE_AS_BLOCK,'AS local route reversal is
 must(app.includes('<LazyRoute title="Importar Banco" component="ImportadorBancario" files={F96_LAZY.banco} />'),'Bank route component contract changed.');
 must(!app.includes("banco: ['src/importador_banco.jsx?v=F96.5G','src/importador_banco_loader_cs21a114.js"),'Async loader must not be placed in route dependency list.');
 
-// LazyModuleView loads dependencies sequentially, so SAFE executes before component resolution/render.
-must(lazy.includes('for (const f of (files || [])) await loadOne(f);'),'Lazy loader is no longer sequential.');
+// R33: se descargan a la vez pero se ejecutan en orden (async=false), so SAFE executes before component resolution/render.
+must(lazy.includes('await Promise.all((files || []).map(loadOne));') && lazy.includes('s.async = false;'),'Lazy loader no longer executes in order.');
 must(lazy.includes("return 'src/importador_banco.jsx?v=F98.4Z6CS21A124';"),'Canonical base importer normalization changed.');
 must(base.includes('function ImportadorBancario()'),'Base importer component contract missing.');
 must(safe.includes('function ImportadorBancarioCS21A114()'),'Integrity importer component missing.');

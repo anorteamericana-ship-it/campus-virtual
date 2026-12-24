@@ -29,7 +29,7 @@ must(src.includes("{ asesor_filtro: asesor, con_tendencia: false }"),'Contrato s
 must(src.includes("{ asesor_filtro: asesor, mes: mesISO, con_tendencia: false }"),'Contrato mensual cambió.');
 must(src.includes('function mmConstruirSemanas(') && src.includes('function mmExtraerPorFecha('),'Agrupación mensual cambió.');
 must(src.includes('Object.assign(window, { MiCalendarioSemanal });') && src.includes('Object.assign(window, { MiMatriculasMes });'),'Exports calendario Ventas cambiaron.');
-must(html.includes('<script type="text/babel" src="src/ventas_calendario.jsx"></script>'),'ventas.html dejó de cargar el módulo efectivo.');
+must(/<script defer src="dist\/ventas_calendario\.js\?v=[0-9a-f]+" data-src="src\/ventas_calendario\.jsx"><\/script>/.test(html),'ventas.html dejó de cargar el módulo efectivo.');
 must(dash.includes('<window.MiMatriculasMes asesor={scopeAsesor} />'),'Dashboard dejó de montar la vista mensual vigente.');
 
 let restored=src;
