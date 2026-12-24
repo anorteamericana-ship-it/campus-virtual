@@ -1,0 +1,2 @@
+# Pruebas históricas: comprobaron una entrega puntual (huellas, versiones o puntos del historial que ya no existen).
+# No corren en la revisión general. Para verlas: node scripts/pruebas_vigentes.mjs --historicas

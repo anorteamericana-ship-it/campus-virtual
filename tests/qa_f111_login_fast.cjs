@@ -16,8 +16,8 @@ const loginCompiled = read('src/login.compiled.js');
 test('login carga React, DOM y dos scripts compilados, nunca Babel en runtime', () => {
   const scripts = [...html.matchAll(/<script[^>]+src="([^"]+)"/g)].map(m => m[1].split('?')[0]);
   assert.deepEqual(scripts, [
-    'vendor/react.js',
-    'vendor/react-dom.js',
+    'vendor/react.production.min.js',
+    'vendor/react-dom.production.min.js',
     'src/data.login.compiled.js',
     'src/login.compiled.js',
   ]);

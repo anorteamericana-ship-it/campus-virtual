@@ -14,19 +14,13 @@ check(drawer.includes("vxSafeUserError(r && (r.mensaje || r.error), msgFalla"), 
 check(drawer.includes("vxSafeUserError(r && (r.mensaje || r.error)") && drawer.includes("'subir_matricula_firmada'"), 'subida firmada sanea mensaje backend');
 check(drawer.includes("vxSafeUserError(r?.mensaje || r?.error") && drawer.includes("'abrir_matricula_firmada'"), 'apertura firmada sanea c?digos privados');
 check(drawer.includes("vxSafeUserError(r?.mensaje || r?.error, 'No se pudo abrir el documento.'"), 'documento extra sanea códigos privados');
-check(drawer.includes("vxSafeUserError(r && r.error, 'No se pudo registrar el cobro. Intentá de nuevo.'"), 'cobro sanea error backend');
 check(drawer.includes("vxSafeUserError(res && res.error, 'No se pudo reportar el pago. Intentá de nuevo.'"), 'reporte de pago sanea error backend');
 check(drawer.includes("vxSafeUserError(d && d.error, 'No se pudo cargar el prospecto.'"), 'detalle prospecto sanea error backend');
 check(drawer.includes("vxSafeUserError(r && (r.mensaje || r.error), 'No se pudo generar la proforma.'"), 'proforma sanea error backend');
 check(!drawer.includes("msg:e?.message || 'No se pudo abrir el documento.'"), 'toast privado no expone e.message directo');
 check(!drawer.includes("msg: (err && err.message) || 'Error de conexión.'"), 'proforma no expone err.message directo');
 
-const demoFallbacks = drawer.match(/setGrupos\(window\.DEMO_GRUPOS\)/g) || [];
-check(demoFallbacks.length === 1, 'DEMO_GRUPOS queda solo en rama demo explícita');
-check(drawer.includes("catch (err) {\n        console.error('[Ventas CS21A173] Falló la carga real de grupos disponibles.', err);\n        if (!cancel) setGrupos([]);\n      }"), 'fallo real de grupos queda fail-closed sin demo');
-check(drawer.includes("if (!grupos.some(g => g.codigo === value)) onChange('');"), 'grupo tentativo obsoleto se limpia si no existe en lista real');
-check(drawer.includes("disabled={grupos.length === 0}"), 'selector se deshabilita si no hay grupos reales');
-check(drawer.includes("grupos.length ? 'Seleccioná un grupo…' : 'No hay grupos disponibles'"), 'selector explica ausencia de grupos sin datos demo');
+check(!/DEMO_GRUPOS|CobrarModal|ActivarModal/.test(drawer), 'R35: sin cobro ni activación antiguos ni grupos de demostración');
 
 check(dashboard.includes("console.error('[Ventas CS21A173] No se pudo cargar el dashboard real.'"), 'dashboard conserva diagnóstico técnico en consola');
 check(!dashboard.includes("throw new Error((data && data.error) || 'No se pudo cargar el panel.')"), 'dashboard no arroja data.error visible');

@@ -8,13 +8,13 @@ includes("draftBtn.textContent='GUARDAR BORRADOR'",'un botón para guardar digit
 includes("finalizeSaved.textContent=status==='PDF_GENERADO'||status==='CERRADO'?'DESCARGAR PDF':'GUARDAR NOTA OFICIAL'",'cambio automático de botón oficial a descarga');
 includes("const j=await api('oralSaveDraft',payload)",'persistencia individual');
 includes("cierreDocenteOriginal?'r50CerrarOralConciliado':'oralFinalizarBorradorHistoricoR47'",'confirmación servidor: ruta ordinaria o R52 guardada');
-includes("const res=await api('oralGeneratePdf',ident)",'PDF institucional existente');
+includes("const res=await api('oralGeneratePdf',Object.assign({},ident,{pdf_storage_contract:'F112_SINGLE_CANONICAL'}))",'PDF institucional existente');
 includes("if(estado!=='BORRADOR')downloadArchivedOralF111(res,res.evaluacion)", 'descarga explícita, no obligatoria al cerrar');
 assert.ok(!html.includes('id="pdf-modal"'),'sin modal PDF adicional');
 assert.ok(!script.includes('individualDownload.click()'),'sin descarga automática obligatoria');
 includes("if(state.dirty)return toast('Guardá primero", 'obliga guardar cambios antes de cierre');
 includes("state.reviewConflicts[String(student.codigo)]=true",'no duplicar nota');
-includes("if(st==='BORRADOR')return['draft','◷ Borrador guardado']", 'borrador nunca presentado como nota oficial');
+includes("if(st==='BORRADOR')return['draft','◷ Por cerrar · borrador']", 'borrador nunca presentado como nota oficial');
 includes("async function r50RefreshTeacherF111()", 'estado individual R50 desde el servidor');
 includes('if(r52CierreDocenteOriginalF111())', 'flujo directo no depende de consulta R50');
 includes("button.textContent='GUARDAR NOTA OFICIAL'", 'un botón para guardar nota oficial');

@@ -11,8 +11,7 @@ const check = (ok, msg) => ok ? console.log(`PASS: ${msg}`) : failures.push(msg)
 
 // CS21A173 · Ventas fail-closed + user-safe errors.
 check(ventasDrawer.includes('function vxSafeUserError('), 'Ventas conserva filtro de errores seguros');
-check((ventasDrawer.match(/setGrupos\(window\.DEMO_GRUPOS\)/g) || []).length === 1, 'DEMO_GRUPOS solo existe en preview explícito');
-check(ventasDrawer.includes("if (!grupos.some(g => g.codigo === value)) onChange('');"), 'grupo tentativo obsoleto se limpia');
+check(!ventasDrawer.includes('DEMO_GRUPOS'), 'R35: la ficha de Ventas ya no usa grupos de demostración');
 check(ventasDash.includes("setErrorCarga('No pudimos cargar tu panel. Recargá la página e intentá nuevamente.')"), 'dashboard usa copy estable');
 
 // CS21A174 · identidad histórica inventariada y sin recomendación de ACL pública.
