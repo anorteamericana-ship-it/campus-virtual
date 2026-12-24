@@ -68,6 +68,7 @@ function LazyRoute({ title, component, files, ...props }) {
 const F96_LAZY = {
   student_dashboard: ['src/student_dashboard.jsx?v=F111HERO20261103B&demo=F111STUDENTDEMO20261104&calendar=F111STUDENTCALEN20261104A&support=F111SUPPORTEN20261104A&crday=F111CRDAY20261104A&academic=F111P0RECOVERY20261203'],
   free_student: ['src/prospect_free_student.jsx?v=F98.4Z6CS7B_LITE'],
+  toeic_lab: ['src/toeic_lab.jsx?v=20261224A'],
   academia_play: ['src/academia_play.jsx?v=F98.4Z6CS12_PLAY22'],
   exam_prep_lab: ['src/exam_prep_lab.jsx?v=EPLSUPERADMIN20261120A&azure=PM2027R76'],
   free_user_admin: ['src/free_user_admin.jsx?v=F98.4Z6CS7B_LITE'],
@@ -121,6 +122,7 @@ const STUDENT_ROUTE_ALIASES_F984 = {
   examenes: ['evaluaciones', 'proximas'], notas: ['evaluaciones', 'resultados'], solicitudes_estudiante: ['evaluaciones', 'reposiciones'],
   info_programa: ['documentos_ayuda', 'programa'], mensajes: ['documentos_ayuda', 'avisos'], perfil: ['dashboard', null], perfil_estudiante: ['dashboard', null],
   pagos: ['pagos', null], certificados: ['certificados', null], ican: ['ican', null],
+  toeic_lab: ['toeic_lab', null],
   academia_play: ['academia_play', null], play: ['academia_play', null],
   mi_curso: ['mi_curso', null], evaluaciones: ['evaluaciones', null], documentos_ayuda: ['documentos_ayuda', null],
 };
@@ -1110,6 +1112,7 @@ function App() {
       documentos_ayuda: <LazyRoute title="Documentos y ayuda" component="StudentDocumentsHelpView" files={F96_LAZY.student_documents}
         initialTab={studentDocsTab} onTabChange={(tab)=>cambiarPestanaEstudianteF984('documentos_ayuda', tab)} />,
       academia_play: <LazyRoute title="English LAB" component="AcademiaPlayView" files={F96_LAZY.academia_play} usuario={usuario} rolReal={rolReal} role={role} onNavigate={navigateTo} />,
+      toeic_lab: <LazyRoute title="TOEIC Lab" component="ToeicLabView" files={F96_LAZY.toeic_lab} />,
       english_lab_live: <LazyRoute title="English LAB Live" component="EnglishLabLiveStudentView" files={F96_LAZY.english_lab_live} usuario={usuario} rolReal={rolReal} role={role} onNavigate={navigateTo} />,
     };
     // CS3: usuario gratis solo puede montar Mi Campus prematrícula y Academia Play.

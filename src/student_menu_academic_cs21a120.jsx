@@ -437,7 +437,22 @@
   const sectionStyle={padding:'14px 14px 7px',color:'var(--an-navy-ink,#001E47)',fontSize:14,fontWeight:950,letterSpacing:'.04em',textTransform:'none'};
   function iconNode(name){try{return typeof Icon==='function'?<Icon name={name} size={18}/>:<span/>;}catch(_){return <span/>;}}
 
+  // TOEIC Lab: el servidor decide por el pago registrado; aquí solo se pregunta.
+  window.anToeicLab=async extra=>{
+    const url=window.APPS_SCRIPT_URL||'';
+    const token=typeof window.getSessionToken==='function'?window.getSessionToken():'';
+    if(!url||!token)return {ok:false};
+    const res=await fetch(url,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({...extra,fn:'getToeicLab',token})});
+    return res.json();
+  };
+
   function StudentSidebarCS21A120(props){
+    const [tieneToeic,setTieneToeic]=React.useState(false);
+    React.useEffect(()=>{
+      let cancel=false;
+      const timer=setTimeout(()=>{window.anToeicLab({solo_menu:true}).then(r=>{if(!cancel)setTieneToeic(r?.ok===true&&r.disponible===true);}).catch(()=>{});},1200);
+      return()=>{cancel=true;clearTimeout(timer);};
+    },[]);
     const user=props.usuario||session();
     // The URL is shared by native routes and both academic renderers.
     const readRoute=()=>{
@@ -473,6 +488,7 @@
         {id:'evaluaciones',label:'Evaluaciones',icon:'check'},
         ...(F111_HIDE_UNREADY_STUDENT_MODULES ? [] : [{id:'ican',label:'Club I CAN',icon:'ican'}]),
         {id:'academia_play',label:'English LAB',icon:'english_lab'},
+        ...(tieneToeic?[{id:'toeic_lab',label:'TOEIC Lab',icon:'check'}]:[]),
       ]},
       {section:'Planificación Académica',items:[
         {id:'syllabus_estudiante',label:'Syllabus',icon:'materials',custom:true},
