@@ -76,7 +76,7 @@ const F99_REVERSALS = [
 ];
 // F101: deshacer las tres modificaciones de comentarios antes de auditar F100 y F99.
 const F101_REVERSALS=[
-  ["initialAttendance={}, initialComments={}, requireExplicitAttendance=false",
+  ["initialAttendance={}, initialComments={}, requireExplicitAttendance=true",
    "initialAttendance={}, requireExplicitAttendance=false"],
   ["initial[e.code]={presente:status==='P'?true:status==='A'?false:(requireExplicitAttendance?null:true),retro:typeof initialComments?.[e.code]==='string'?initialComments[e.code]:'',pc:''};",
    "initial[e.code]={presente:status==='P'?true:status==='A'?false:(requireExplicitAttendance?null:true),retro:'',pc:''};"],

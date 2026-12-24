@@ -5,7 +5,7 @@ const VERSION='F98.4-Z6-CS21A109';
 const URLS={
  sort:'src/admin_master_conape_multisort_cs21a109.jsx?v=F98.4Z6CS21A109R',
  data:'src/admin_master_conape_data_cs21a96.jsx?v=F98.4Z6CS21A109R',
- panel:'src/admin_master_conape_panel_cs21a96.jsx?v=F98.4Z6CS21A109R'
+ panel:'src/admin_master_conape_panel_cs21a96.jsx?v=F98.4Z6CS21A109R&r27=A'
 };
 let loading=null;
 async function load(url){if(!window.anLazyCampus?.loadOne)return false;await window.anLazyCampus.loadOne(url);return true}
