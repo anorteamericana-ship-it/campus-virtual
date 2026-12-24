@@ -1,13 +1,8 @@
 name: QA Examenes Admin Effective Boundary CS21A210BB
+# R35: revisión histórica, solo a mano. La general es pruebas_vigentes.yml.
 on:
-  push:
-    branches: [audit/examenes-admin-effective-boundary-cs21a210bb]
-  pull_request:
-    paths:
-      - 'src/examenes_modes.jsx'
-      - 'src/examenes_bundle.jsx'
-      - 'scripts/qa_examenes_admin_effective_boundary_cs21a210bb.mjs'
-      - '.github/workflows/qa-examenes-admin-effective-boundary-cs21a210bb.yml'
+  workflow_dispatch:
+
 permissions:
   contents: read
 jobs:

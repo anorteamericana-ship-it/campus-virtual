@@ -1,12 +1,8 @@
 name: QA Consolidation Spine CS21A210BK
+# R35: revisión histórica, solo a mano. La general es pruebas_vigentes.yml.
 on:
-  push:
-    branches: [audit/consolidation-spine-cs21a210bk]
-  pull_request:
-    paths:
-      - 'scripts/qa_consolidation_spine_cs21a210bk.mjs'
-      - '00_DOCUMENTACION/CONSOLIDATION_SPINE_CS21A210BK_2026-09-01.md'
-      - '.github/workflows/qa-consolidation-spine-cs21a210bk.yml'
+  workflow_dispatch:
+
 permissions:
   contents: read
 jobs:

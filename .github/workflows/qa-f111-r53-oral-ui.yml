@@ -1,12 +1,8 @@
 name: F111 R53 - estado docente y descarga R51
+# R35: revisión histórica, solo a mano. La general es pruebas_vigentes.yml.
 on:
-  pull_request:
-    paths:
-      - 'modulos/examen_oral.html'
-      - 'src/teacher_quiz_review_f111.js'
-      - 'campus.html'
-      - 'tests/qa_f111_r53_oral_live_readback_pdf.cjs'
-      - '.github/workflows/qa-f111-r53-oral-ui.yml'
+  workflow_dispatch:
+
 permissions:
   contents: read
 jobs:

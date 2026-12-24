@@ -1,18 +1,8 @@
 name: QA Inscripcion Public Safe Errors CS21A210AX
 
+# R35: revisión histórica, solo a mano. La general es pruebas_vigentes.yml.
 on:
-  push:
-    branches:
-      - fix/inscripcion-public-safe-errors-cs21a210ax
-  pull_request:
-    paths:
-      - 'src/inscripcion.jsx'
-      - 'inscripcion.html'
-      - 'scripts/qa_inscripcion_public_safe_errors_cs21a210ax.mjs'
-      - '.github/workflows/qa-inscripcion-public-safe-errors-cs21a210ax.yml'
-      - 'scripts/audit_raw_user_error_surface_v3_cs21a210s.mjs'
-      - 'scripts/qa_app_shared_safe_errors_cs21a210at.mjs'
-      - 'scripts/qa_importador_bcr_wiring_cs21a210as.mjs'
+  workflow_dispatch:
 
 permissions:
   contents: read

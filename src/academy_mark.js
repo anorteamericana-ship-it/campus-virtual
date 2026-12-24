@@ -32,8 +32,8 @@
   global.AcademyIdentityHeader = function AcademyIdentityHeader({kind='student',photo,details}) {
     return e('div',{className:'academy-id-header academy-id-'+kind},
       e('div',{className:'academy-id-brand'},
-        e('span',{className:'academy-id-brand-full'},'ACADEMIA NORTEAMERICANA · MI CAMPUS'),
-        e('span',{className:'academy-id-brand-mobile'},'MI CAMPUS')),
+        e('span',{className:'academy-id-brand-full'},'ACADEMIA NORTEAMERICANA · '+(global.AN_I18N?.t('Mi Campus')||'Mi Campus').toUpperCase()),
+        e('span',{className:'academy-id-brand-mobile'},(global.AN_I18N?.t('Mi Campus')||'Mi Campus').toUpperCase())),
       e('div',{className:'academy-id-main'},photo,details),
       e(global.AcademyMark,{variant:'watermark',className:'academy-id-mark'})
     );

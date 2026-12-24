@@ -602,7 +602,7 @@ function ExecutiveProgressRingD({ pct, cerradas, total }) {
       </svg>
       <div className="campus-d-progress-center">
         <div className="campus-d-progress-pct">{safePct}<sup>%</sup></div>
-        <div className="campus-d-progress-sub">{total ? `${cerradas}/${total} lec.` : 'Pendiente'}</div>
+        <div className="campus-d-progress-sub">{total ? `${cerradas}/${total} ${window.AN_I18N?.getLang?.() === 'en' ? 'les.' : 'lec.'}` : studentDashT('Pendiente')}</div>
       </div>
     </div>
   );

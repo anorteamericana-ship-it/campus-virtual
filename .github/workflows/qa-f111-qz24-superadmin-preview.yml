@@ -1,18 +1,8 @@
 name: F111 R30 · superadmin QZ24 preview entry (synthetic)
+# R35: revisión histórica, solo a mano. La general es pruebas_vigentes.yml.
 on:
-  pull_request:
-    paths:
-      - 'modulos/examenes.html'
-      - 'src/f111_qz24_superadmin_preview.js'
-      - 'scripts/qa_f111_qz24_superadmin_preview_e1.mjs'
-      - '.github/workflows/qa-f111-qz24-superadmin-preview.yml'
-  push:
-    branches: [main]
-    paths:
-      - 'modulos/examenes.html'
-      - 'src/f111_qz24_superadmin_preview.js'
-      - 'scripts/qa_f111_qz24_superadmin_preview_e1.mjs'
-      - '.github/workflows/qa-f111-qz24-superadmin-preview.yml'
+  workflow_dispatch:
+
 permissions:
   contents: read
 jobs:

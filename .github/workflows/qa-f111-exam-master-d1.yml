@@ -1,13 +1,8 @@
 name: F111 Exam Master PR-D1 QA (no production)
+# R35: revisión histórica, solo a mano. La general es pruebas_vigentes.yml.
 on:
-  push:
-    branches:
-      - feat/f111-exam-master-pr-d1-centro-qa-20261017
-  pull_request:
-    paths:
-      - "src/examenes_*.jsx"
-      - "scripts/qa_f111_exam_master_d1.mjs"
-      - ".github/workflows/qa-f111-exam-master-d1.yml"
+  workflow_dispatch:
+
 permissions:
   contents: read
 jobs:

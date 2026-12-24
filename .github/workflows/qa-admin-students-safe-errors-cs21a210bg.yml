@@ -1,13 +1,8 @@
 name: QA Admin Students Safe Errors CS21A210BG
+# R35: revisión histórica, solo a mano. La general es pruebas_vigentes.yml.
 on:
-  push:
-    branches: [fix/admin-students-safe-errors-cs21a210bg]
-  pull_request:
-    paths:
-      - 'src/admin_students.jsx'
-      - '00_DOCUMENTACION/ADMIN_STUDENTS_SAFE_ERRORS_CS21A210BG_2026-09-01.md'
-      - 'scripts/qa_admin_students_safe_errors_cs21a210bg.mjs'
-      - '.github/workflows/qa-admin-students-safe-errors-cs21a210bg.yml'
+  workflow_dispatch:
+
 permissions:
   contents: read
 jobs:

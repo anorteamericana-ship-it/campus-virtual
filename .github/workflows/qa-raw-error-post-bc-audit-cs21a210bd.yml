@@ -1,13 +1,8 @@
 name: QA Raw Error Post BC Audit CS21A210BD
+# R35: revisión histórica, solo a mano. La general es pruebas_vigentes.yml.
 on:
-  push:
-    branches: [audit/raw-error-post-bc-cs21a210bd]
-  pull_request:
-    paths:
-      - '00_DOCUMENTACION/RAW_USER_ERROR_SURFACE_POST_BC_CS21A210BD_2026-09-01.md'
-      - '00_DOCUMENTACION/RAW_USER_ERROR_ROUTE_CLASSIFICATION_CS21A210BD_2026-09-01.md'
-      - 'scripts/qa_raw_error_post_bc_audit_cs21a210bd.mjs'
-      - '.github/workflows/qa-raw-error-post-bc-audit-cs21a210bd.yml'
+  workflow_dispatch:
+
 permissions:
   contents: read
 jobs:

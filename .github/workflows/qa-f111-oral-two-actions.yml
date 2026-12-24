@@ -1,15 +1,8 @@
 name: F111 — Dos acciones en examen oral docente
+# R35: revisión histórica, solo a mano. La general es pruebas_vigentes.yml.
 on:
-  pull_request:
-    paths:
-      - 'modulos/examen_oral.html'
-      - 'tests/qa_f111_oral_two_actions_e1.cjs'
-      - '.github/workflows/qa-f111-oral-two-actions.yml'
-  push:
-    branches: [main]
-    paths:
-      - 'modulos/examen_oral.html'
-      - 'tests/qa_f111_oral_two_actions_e1.cjs'
+  workflow_dispatch:
+
 permissions:
   contents: read
 jobs:

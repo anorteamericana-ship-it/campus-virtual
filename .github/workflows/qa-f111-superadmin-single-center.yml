@@ -1,25 +1,8 @@
 name: F111 D1 HOTFIX · centro superadmin único
+# R35: revisión histórica, solo a mano. La general es pruebas_vigentes.yml.
 on:
-  pull_request:
-    paths:
-      - 'src/app.jsx'
-      - 'src/cronograma_grupo.jsx'
-      - 'src/student_academic_summary_dom_cs21a113.js'
-      - 'scripts/qa_f111_0826_student_canonical.mjs'
-      - 'scripts/qa_f111_superadmin_single_center_20261017.mjs'
-      - 'scripts/qa_f111_r57_d1_single_center_selective.mjs'
-      - '.github/workflows/qa-f111-superadmin-single-center.yml'
-  push:
-    branches: [main]
-    paths:
-      - 'src/app.jsx'
-      - 'src/cronograma_grupo.jsx'
-      - 'src/student_academic_summary_dom_cs21a113.js'
-      - 'scripts/qa_f111_0826_student_canonical.mjs'
-      - 'scripts/qa_f111_superadmin_single_center_20261017.mjs'
-      - 'scripts/qa_f111_r57_d1_single_center_selective.mjs'
-      - '.github/workflows/qa-f111-superadmin-single-center.yml'
   workflow_dispatch:
+
 permissions:
   contents: read
 jobs:

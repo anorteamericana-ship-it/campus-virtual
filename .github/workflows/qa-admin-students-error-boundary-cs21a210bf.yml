@@ -1,12 +1,8 @@
 name: QA Admin Students Error Boundary CS21A210BF
+# R35: revisión histórica, solo a mano. La general es pruebas_vigentes.yml.
 on:
-  push:
-    branches: [audit/admin-students-error-boundary-cs21a210bf]
-  pull_request:
-    paths:
-      - '00_DOCUMENTACION/ADMIN_STUDENTS_ERROR_BOUNDARY_CS21A210BF_2026-09-01.md'
-      - 'scripts/qa_admin_students_error_boundary_cs21a210bf.mjs'
-      - '.github/workflows/qa-admin-students-error-boundary-cs21a210bf.yml'
+  workflow_dispatch:
+
 permissions:
   contents: read
 jobs:
