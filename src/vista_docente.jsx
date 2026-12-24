@@ -988,7 +988,7 @@ function ModalCompletarProgressCheck({ pendiente, docenteNombre, onClose, onSucc
 }
 
 
-function ModalCierreLeccion({ lec, docenteNombre, registradoPor, onClose, onSuccess, onSolicitudEnviada, submitFn, submitLabel='Guardar asistencia y cerrar clase', initialAttendance={}, initialComments={}, requireExplicitAttendance=false }) {
+function ModalCierreLeccion({ lec, docenteNombre, registradoPor, onClose, onSuccess, onSolicitudEnviada, submitFn, submitLabel='Guardar asistencia y cerrar clase', initialAttendance={}, initialComments={}, requireExplicitAttendance=true }) {
   // ── B1: el panel admin reusa este modal para cerrar lecciones de otro
   // docente.  docente_real = dueño de la lección; registrado_por = admin
   // logueado.  Si no se pasa registradoPor, asumimos que el dueño se

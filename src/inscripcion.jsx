@@ -34,6 +34,7 @@ const INS_ERROR_MESSAGES={
  horario_no_disponible:'Este horario no está completo o ya no está disponible. Elegí otro grupo.',
  inscripcion_ocupada:'Hay otra inscripción en proceso. Intentá nuevamente.',
  cedula_duplicada_prospecto:'Ya tenemos un registro con esta identificación. Escribinos por WhatsApp o ingresá al Campus.',
+ grupo_lleno:'Este grupo está lleno. Elegí otro horario.',
  grupo_cerrado:'El horario ya no está disponible. Volvé a elegir un grupo.',
  grupo_no_disponible:'El horario ya no está disponible. Volvé a elegir un grupo.',
  lista_espera:'Este horario está en lista de espera. Confirmá la aceptación o elegí otro horario.',
@@ -241,6 +242,7 @@ function modalityKey(group){
   return 'INTENSIVO';
 }
 function groupStatusLabel(g){
+  if(upper(g?.estado_cupo) === 'LLENO') return 'Lleno';
   return upper(g?.estado_cupo) === 'LISTA_ESPERA' ? 'Lista de espera' : 'Disponible';
 }
 
@@ -897,7 +899,7 @@ function insPersonalError(form){
   return '';
 }
 function insConapeEligible(form){return CONAPE_INSCRIPCION_ACTIVA&&form.tipo_id==='CEDULA_NACIONAL';}
-function insGroupEligible(g,form){return !!g&&(upper(g.programa)!=='INA'||form.tipo_id==='CEDULA_NACIONAL');}
+function insGroupEligible(g,form){if(upper(g?.estado_cupo)==='LLENO')return false;return !!g&&(upper(g.programa)!=='INA'||form.tipo_id==='CEDULA_NACIONAL');}
 function RequirementCard({req,form,setForm,onChange}){
  return <label className={'ins-requirement '+(form[req.key]===true?'confirmed':'')}><input type="checkbox" checked={form[req.key]===true} onChange={e=>{setForm({[req.key]:e.target.checked});onChange?.();}}/><span className="ins-requirement-copy"><strong>{req.title}</strong><span>{req.text}</span>{req.hint&&<small>{req.hint}</small>}</span><span className="ins-requirement-state" aria-hidden="true">{form[req.key]===true?'✓ Confirmado':'Pendiente'}</span></label>;
 }
@@ -964,7 +966,7 @@ function CedulaStep({form,setForm,cedulaStatus,setCedulaStatus,setStep,setPadron
   const motivo = upper(cedulaStatus?.motivo);
   return <section className="ins-card ins-step-card" id="inscripcion-form">
     <div className="ins-card-head"><span>Paso 1</span><h2>Verificá tu identificación</h2><p>Antes de seguir comprobamos que no exista una matrícula o una solicitud activa con la misma cédula.</p></div>
-    <div className="ins-subcard"><strong>Horarios disponibles</strong>{groupsLoading && <p>Cargando horarios…</p>}{(groups||[]).map(g=><p key={g.codigo}>{g.schedule_short} · Inicio {g.fecha_inicio_label}{g.ican_aplica && <> · Club iCAN {g.ican_dias_label} {g.ican_horario}</>} · Matrícula {fmtMoney(g.precio_matricula)} · Mensualidad {fmtMoney(g.precio_cuota)}</p>)}<a href="https://wa.me/50686860097">Consultá por WhatsApp</a></div>
+    <div className="ins-subcard"><strong>Horarios disponibles</strong>{groupsLoading && <p>Cargando horarios…</p>}{(groups||[]).map(g=><p key={g.codigo}>{g.schedule_short} · Inicio {g.fecha_inicio_label}{g.ican_aplica && <> · Club iCAN {g.ican_dias_label} {g.ican_horario}</>} · Matrícula {fmtMoney(g.precio_matricula)} · Mensualidad {fmtMoney(g.precio_cuota)}{g.estado_cupo==='LLENO' && <b> · Lleno</b>}</p>)}<a href="https://wa.me/50686860097">Consultá por WhatsApp</a></div>
     <div className="ins-grid two">
       <Field label="Tipo de identificación" required>
         <SelectInput value={form.tipo_id} disabled={busy} onChange={v=>changeIdentity({tipo_id:v})}>
@@ -1008,13 +1010,13 @@ function GroupCard({group,selected,onSelect,disabled=false}){
   return <button type="button" className={`ins-group-card ${levelClass(group)} ${selected?'selected':''}`} disabled={disabled} aria-disabled={disabled} onClick={()=>{if(!disabled)onSelect(group);}}>
     <div className="ins-group-top"><span>{group.nivel}</span><b>{groupStatusLabel(group)}</b></div>
     <h3>{group.dias_label || 'Por confirmar'} · {group.hora_label || 'Por confirmar'}</h3>
-    {disabled && <small>Los cursos con INA requieren cédula costarricense</small>}
+    {disabled && group.estado_cupo!=='LLENO' && <small>Los cursos con INA requieren cédula costarricense</small>}
     {(withINA || group.ican_aplica) && <small className="ins-group-ican-day">Club iCAN: {icanDay || 'Por confirmar'}{group.ican_horario ? ' · '+group.ican_horario : ''}</small>}
     <p>{group.modalidad_label || 'Por confirmar'}{group.horas_ican_semana > 0 && <small> · {group.horas_clase_semana} h de clase + {group.horas_ican_semana} h iCAN</small>}</p>
     {withINA && <div className="ins-group-ina"><b>CON INA</b></div>}
     <dl>
       <div><dt>Inicio</dt><dd>{group.fecha_inicio_label}</dd></div>
-      <div><dt>Cupos</dt><dd>{group.cupo_disponible > 0 ? group.cupo_disponible : (group.estado_cupo === 'LISTA_ESPERA'?'Reserva':'Por confirmar')}</dd></div>
+      <div><dt>Cupos</dt><dd>{group.estado_cupo==='LLENO' ? 'Lleno' : group.cupo_disponible > 0 ? group.cupo_disponible : (group.estado_cupo === 'LISTA_ESPERA'?'Reserva':'Por confirmar')}</dd></div>
     </dl>
     <small>Código: {group.codigo}</small>
   </button>;
@@ -1026,7 +1028,7 @@ function GroupStep({groups,loading,error,form,setForm,selectedGroup,setSelectedG
   const onlyINA = groups.length > 0 && groups.every(g => upper(g.programa) === 'INA');
   const counts = React.useMemo(()=>{
     const acc = {INTENSIVO:0, SUPERINTENSIVO:0};
-    groups.forEach(g=>{ const key = modalityKey(g); acc[key] = (acc[key] || 0) + 1; });
+    groups.forEach(g=>{ if(g.estado_cupo==='LLENO')return; const key = modalityKey(g); acc[key] = (acc[key] || 0) + 1; });
     return acc;
   }, [groups]);
   const filtered = React.useMemo(()=>{
@@ -1093,7 +1095,7 @@ function GroupStep({groups,loading,error,form,setForm,selectedGroup,setSelectedG
       <div className="ins-groups-grid">{grouped[level].map(g=><GroupCard key={g.codigo} group={g} selected={selectedGroup?.codigo===g.codigo} onSelect={chooseGroup} disabled={!insGroupEligible(g,form)} />)}</div>
     </div>)}
     <button type="button" className="ins-btn ghost" disabled={loading} onClick={reloadGroups}>Actualizar horarios</button>
-    {!loading && groups.length>0 && !groups.some(g=>insGroupEligible(g,form)) && <Alert>Los cursos con INA requieren cédula costarricense. No hay horarios elegibles; contactá a admisiones.</Alert>}
+    {!loading && groups.some(g=>g.estado_cupo!=='LLENO') && !groups.some(g=>insGroupEligible(g,form)) && <Alert>Los cursos con INA requieren cédula costarricense. No hay horarios elegibles; contactá a admisiones.</Alert>}
     {requirementError && <Alert type="error">{requirementError}</Alert>}
     {selectedGroup && insGroupEligible(selectedGroup,form) && upper(selectedGroup.programa)==='INA' && <RequirementCard req={INS_REQUIREMENTS[2]} form={form} setForm={setForm} onChange={()=>setRequirementError('')}/> }
     {selectedGroup && insGroupEligible(selectedGroup,form) && <div className="ins-selected-box">
@@ -1545,11 +1547,11 @@ function InscripcionApp(){
     setGroupsLoading(true); setGroupsError('');
     try{
       const r = await insPost('getGruposDisponibles', {});
-      const list = (Array.isArray(r.grupos) ? r.grupos : []).map(normalizeGroup);
+      const list = [...(Array.isArray(r.grupos)?r.grupos:[]),...(Array.isArray(r.grupos_llenos)?r.grupos_llenos:[])].map(normalizeGroup);
       setGroups(list);
       const groupCode = form.grupo_tentativo;
       if(groupCode){
-        const found = list.find(g=>g.codigo === groupCode);
+        const found = list.find(g=>g.codigo === groupCode && g.estado_cupo!=='LLENO');
         setSelectedGroup(found||null);
       }
     }catch(e){ setGroupsError(inscripcionSafeUserError(e, 'No pudimos cargar los grupos disponibles. Intentá nuevamente.', 'getGruposInscripcion')); }
