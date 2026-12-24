@@ -18,6 +18,9 @@ const { useState, useEffect, useMemo, useCallback } = React;
 const sleepV = ms => new Promise(r => setTimeout(r, ms));
 
 // Roles con acceso al panel de ventas.
+// R30: prospectos sin asesora o de alguien que ya no está activo (solo administración).
+const VX_SIN_ASESOR = '__SIN_ASESOR__';
+
 const VX_ROLES_PERMITIDOS = ['superadmin', 'admin', 'ventas'];
 
 // Redirección dura al login. No crea ni toca ninguna sesión.
@@ -87,6 +90,10 @@ function VentasApp({ sesion }) {
     ? (asesorView || (previewKey ? usuario.nombre : ''))
     : usuario.nombre;
 
+  const sinAsesor = esSupervisor && scopeAsesor === VX_SIN_ASESOR;
+  // Nunca firmar una nota o un cambio con la clave de la vista.
+  const asesorAccion = sinAsesor ? usuario.nombre : scopeAsesor;
+
   useEffect(() => {
     if (!esSupervisor || previewKey) return undefined;
     let cancel = false;
@@ -147,7 +154,7 @@ function VentasApp({ sesion }) {
 
         const bridge = window.CONAPE_PORTAL_BRIDGE_V3 || window.CONAPE_PORTAL_BRIDGE_C37 || window.CONAPE_PORTAL_BRIDGE_C36;
         const conapeV2 = data.conape_motor_version === 'PROSPECTACION_V2';
-        if (!conapeV2 && bridge && typeof bridge.salesStatuses === 'function') {
+        if (scopeAsesor !== VX_SIN_ASESOR && !conapeV2 && bridge && typeof bridge.salesStatuses === 'function') {
           try {
             const conape = await bridge.salesStatuses(scopeAsesor);
             if (!cancel && conape?.ok && Array.isArray(conape.rows)) {
@@ -283,6 +290,7 @@ function VentasApp({ sesion }) {
                 {!previewKey && asesoresEstado === 'error' ? <option value="">No disponibles</option> : null}
                 {!previewKey && asesoresEstado === 'ok' && asesoresSelector.length === 0 ? <option value="">Sin asesores activos</option> : null}
                 {asesoresSelector.map(a => <option key={a} value={a}>{a}</option>)}
+                {!previewKey && asesoresEstado === 'ok' ? <option value={VX_SIN_ASESOR}>Sin asesora activa</option> : null}
               </select>
               {!previewKey && asesoresEstado === 'error' ? (
                 <span style={{ fontSize: 11, color: 'var(--v-danger, #B42318)' }}>No pudimos cargar los asesores.</span>
@@ -318,7 +326,7 @@ function VentasApp({ sesion }) {
           <window.ResumenSkeleton />
         ) : (
           <React.Fragment>
-            {window.ConapeProspectacionPanelV1 ? (
+            {window.ConapeProspectacionPanelV1 && !sinAsesor ? (
               <div className="vx-sec">
                 <window.ConapeProspectacionPanelV1
                   asesor={scopeAsesor}
@@ -342,7 +350,7 @@ function VentasApp({ sesion }) {
                     <div className="vx-empty-icon">🔍</div>
                     <div style={{ fontWeight: 600, color: 'var(--v-ink-2)' }}>
                       {prospectos.length === 0
-                        ? 'No tenés prospectos en esta vista todavía.'
+                        ? (sinAsesor ? 'Todos los prospectos tienen una asesora activa.' : 'No tenés prospectos en esta vista todavía.')
                         : 'Ningún prospecto coincide con los filtros.'}
                     </div>
                   </div>
@@ -362,9 +370,9 @@ function VentasApp({ sesion }) {
             </div>
 
             {/* 3 · MIS MATRÍCULAS (mes actual, por semanas — VENTAS-DASHBOARD-002) */}
-            <div className="vx-sec vx-sec-week">
+            {sinAsesor ? null : <div className="vx-sec vx-sec-week">
               <window.MiMatriculasMes asesor={scopeAsesor} />
-            </div>
+            </div>}
 
             {/* 4 · MI EMBUDO */}
             <div className="vx-sec">
@@ -381,7 +389,7 @@ function VentasApp({ sesion }) {
         <window.ProspectoDrawer
           cedula={drawerCed}
           seed={prospectos ? prospectos.find(p => p.cedula === drawerCed) : null}
-          asesor={scopeAsesor}
+          asesor={asesorAccion}
           usuario={usuario}
           demo={!!previewKey}
           esSuperadmin={rolReal === 'superadmin'}

@@ -310,3 +310,11 @@ body {
   .vx-sec-h { font-size: 17px; }
   .vx-grpc { flex-wrap: wrap; }
 }
+
+/* R30: en celular, botones que se puedan tocar con el dedo */
+@media (max-width: 760px) {
+  .vx-wa-mini { width: 40px; height: 40px; }
+  .vx-dr-body .vx-copy { display: inline-flex; align-items: center; min-height: 36px; padding: 4px 10px; font-size: 12.5px; }
+  .vx-dr-body .vx-kv dt, .vx-dr-body .vx-kv dd { align-self: center; }
+  .vx-dr-close { width: 40px; height: 40px; }
+}

@@ -30,7 +30,7 @@ for (const name of [
 
 check(dashboard.includes('<window.MiMatriculasMes asesor={scopeAsesor} />'), 'MiMatriculasMes usa scopeAsesor');
 check(!dashboard.includes('<window.MiMatriculasMes asesor={usuario.nombre} />'), 'MiMatriculasMes no usa identidad de supervisor');
-check(dashboard.includes('asesor={scopeAsesor}\n          usuario={usuario}'), 'ProspectoDrawer recibe scopeAsesor');
+check(dashboard.includes('const asesorAccion = sinAsesor ? usuario.nombre : scopeAsesor;') && dashboard.includes('asesor={asesorAccion}\n          usuario={usuario}'), 'ProspectoDrawer recibe scopeAsesor (o la persona real en la vista sin asesora)');
 check(!dashboard.includes('asesor={usuario.nombre}\n          usuario={usuario}'), 'ProspectoDrawer no usa identidad de supervisor');
 
 check(dashboard.includes("const VX_ROLES_PERMITIDOS = ['superadmin', 'admin', 'ventas'];"), 'roles de acceso Ventas no se amplían');
