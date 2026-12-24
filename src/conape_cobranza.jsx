@@ -109,6 +109,7 @@ function ConapeCobranzaView({ onNavigate }) {
   const [data, setData] = React.useState(null);
   const [loading, setLoading] = React.useState(true);
   const [syncing, setSyncing] = React.useState(false);
+  const [moraBusy, setMoraBusy] = React.useState(false);
   const [error, setError] = React.useState('');
   const [msg, setMsg] = React.useState('');
   const [filtro, setFiltro] = React.useState('prioridad');
@@ -171,6 +172,19 @@ function ConapeCobranzaView({ onNavigate }) {
     } finally { setSyncing(false); }
   };
 
+  const recalcularMora = async () => {
+    setMoraBusy(true); setMsg(''); setError('');
+    try {
+      const r = await postConapeCobranza('actualizarMoraCache', {});
+      if (!r || r.ok === false) throw new Error(r?.error || 'No se pudo recalcular la mora');
+      const d = await postConapeCobranza('getPanelConapeCobranza', { detalle: true });
+      if (d?.ok) setData(d);
+      setMsg('Mora recalculada con los pagos de hoy.');
+    } catch (e) {
+      setError(ccSafeUserError(e?.message || String(e), 'No se pudo recalcular la mora. Intentá de nuevo.', 'recalcular_mora'));
+    } finally { setMoraBusy(false); }
+  };
+
   const exportar = () => {
     const rows = [[
       'Tipo','Prioridad','Cédula','Código','Nombre','Teléfono','Asesor','Grupo','Nivel','Etapa','Estado de cuenta','Novedad CONAPE','Último desembolso','Acción sugerida'
@@ -218,6 +232,7 @@ function ConapeCobranzaView({ onNavigate }) {
           <div style={{ display:'flex', gap:8, flexWrap:'wrap' }}>
             <CCToolButton onClick={cargar} disabled={loading}>Actualizar</CCToolButton>
             <CCToolButton onClick={sincronizar} primary disabled={syncing || loading}>{syncing ? 'Sincronizando…' : 'Sincronizar CONAPE'}</CCToolButton>
+            <CCToolButton onClick={recalcularMora} disabled={moraBusy || loading}>{moraBusy ? 'Recalculando…' : 'Recalcular mora'}</CCToolButton>
             <CCToolButton onClick={copiar} disabled={!data}>Copiar seguimiento</CCToolButton>
             <CCToolButton onClick={exportar} disabled={!data}>Exportar CSV</CCToolButton>
           </div>
@@ -235,7 +250,7 @@ function ConapeCobranzaView({ onNavigate }) {
             <CCCard title="Aprobado sin desembolso" value={ccNum(k.aprobado_sin_desembolso)} status="MEDIA" sub="Acompañar firma/desembolso." onClick={() => setFiltro('aprobado')} />
             <CCCard title="Solicitud / documentos" value={ccNum(k.solicitud_documentos)} status="DOCUMENTOS" sub="Prospectos CONAPE todavía en trámite." onClick={() => setFiltro('documentos')} />
             <CCCard title="Activos CONAPE" value={ccNum(k.activos_conape)} status="ACTIVO" sub="Estudiantes activos con convenio CONAPE." onClick={() => setFiltro('activos')} />
-            <CCardMora gruposConMora={ccNum(k.grupos_con_mora)} moraTotal={ccNum(k.mora_cache_total)} onClick={() => setFiltro('mora')} />
+            <CCardMora gruposConMora={ccNum(k.grupos_con_mora)} moraTotal={ccNum(k.mora_cache_total)} fecha={k.mora_actualizado} onClick={() => setFiltro('mora')} />
           </section>
 
           <section style={{ display:'grid', gridTemplateColumns:'minmax(260px, 1.1fr) minmax(260px, .9fr)', gap:14 }}>
@@ -347,8 +362,12 @@ function ConapeCobranzaView({ onNavigate }) {
   );
 }
 
-function CCardMora({ gruposConMora, moraTotal, onClick }) {
-  return <CCCard title="Mora por grupo" value={gruposConMora} status={gruposConMora ? 'MORA' : 'OK'} sub={`${moraTotal || 0} estudiantes en mora según caché de grupos.`} onClick={onClick} />;
+function ccFechaCorta(v) {
+  const m = String(v || '').match(/^(\d{4})-(\d{2})-(\d{2})(?:[ T](\d{2}:\d{2}))?/);
+  return m ? `${m[3]}/${m[2]}/${m[1]}${m[4] ? ` a las ${m[4]}` : ''}` : String(v || '');
+}
+function CCardMora({ gruposConMora, moraTotal, fecha, onClick }) {
+  return <CCCard title="Mora por grupo" value={gruposConMora} status={gruposConMora ? 'MORA' : 'OK'} sub={`${moraTotal || 0} estudiantes en mora. ${fecha ? `Calculada el ${ccFechaCorta(fecha)}.` : 'Todavía no se ha calculado.'}`} onClick={onClick} />;
 }
 
 window.ConapeCobranzaView = ConapeCobranzaView;

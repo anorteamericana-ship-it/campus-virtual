@@ -382,14 +382,16 @@ function MasterCollectionsTable({rows=[]}) {
 }
 function MasterCobranza({data,year,compareYear,filters,onRefresh}) {
   const rows=masterCollectionFiltered(data,filters),sum=masterCollectionSummary(rows);
-  const current=masterCollectionMonthly(rows,year,'total'),compare=masterCollectionMonthly(rows,compareYear,'total'),yearCollected=masterYearTotal(current),monthIndex=new Date().getMonth(),monthCollected=Number(current[monthIndex]||0);
+  // R31: sin filtros se muestra todo lo cobrado por la Academia; con filtros, lo de esos estudiantes.
+  const filtrado=Object.values(filters||{}).some(v=>String(v||'').trim()),cobradoMes=y=>filtrado?masterCollectionMonthly(rows,y,'total'):(data.collections?.monthlyByYear?.[y]?.total||Array(12).fill(0)).map(Number);
+  const current=cobradoMes(year),compare=cobradoMes(compareYear),yearCollected=masterYearTotal(current),monthIndex=new Date().getMonth(),monthCollected=Number(current[monthIndex]||0);
   const levelItems=['B1','B2','I1','I2'].map(k=>({label:{B1:'Básico I',B2:'Básico II',I1:'Intermedio I',I2:'Intermedio II'}[k],value:rows.filter(r=>r.level===k).reduce((a,r)=>a+Number(r.pendingTotal||0),0),color:MASTER_LEVEL_COLORS[k]}));
   const agingItems=[{label:'Al día',value:sum.aging.current,color:'#2f8a5b'},{label:'0–30 días',value:sum.aging.d0_30,color:'#7da0c7'},{label:'31–60 días',value:sum.aging.d31_60,color:'#c49a40'},{label:'61–90 días',value:sum.aging.d61_90,color:'#d8783c'},{label:'+90 días',value:sum.aging.d90_plus,color:'#c8302a'},{label:'Sin pagos',value:sum.aging.no_payment,color:'#7b8494'}];
   const convenios=masterCollectionConvenioRanking(rows),groups=masterCollectionGroupRanking(rows),global=data.collections?.summary||{};
   const alerts=rows.filter(r=>r.mora||Number(r.daysSinceLastPayment||0)>90||Number(r.certificatesBlocked||0)>0).sort((a,b)=>(b.mora-a.mora)||Number(b.pendingTotal||0)-Number(a.pendingTotal||0)).slice(0,14);
   return <>
     <div className="master-kpi-grid">
-      <MasterKpi label={`Cobrado ${year}`} value={MasterFmtMoney(yearCollected)} sub="pagos aplicados de estudiantes activos filtrados" tone="#16294f" icon="payments" values={current}/>
+      <MasterKpi label={`Cobrado ${year}`} value={MasterFmtMoney(yearCollected)} sub={filtrado?'pagos de los estudiantes filtrados':'todos los pagos registrados'} tone="#16294f" icon="payments" values={current}/>
       <MasterKpi label="Cobrado este mes" value={MasterFmtMoney(monthCollected)} sub={`${MASTER_MONTHS[monthIndex]} del año seleccionado`} trend={masterPercent(monthCollected,Number(compare[monthIndex]||0))} tone="#2f8a5b" icon="chart" values={current}/>
       <MasterKpi label="Cartera activa" value={MasterFmtMoney(sum.portfolio)} sub={`${sum.debtors} estudiantes con rubros pendientes`} tone="#c49a40" icon="payments" values={levelItems.map(x=>x.value)}/>
       <MasterKpi label="Monto identificado en mora" value={MasterFmtMoney(sum.moraPortfolio)} sub={`${sum.moraStudents} estudiantes · ${sum.moraRate}% del filtro`} tone="#c8302a" icon="bell" values={[sum.portfolio-sum.moraPortfolio,sum.moraPortfolio]}/>
