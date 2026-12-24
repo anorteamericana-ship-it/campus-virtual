@@ -4,7 +4,7 @@
 // CALGRUPO_F49_20260617_CHECKLIST_QA_FINAL_EXAMENES_UI
 // CALGRUPO_F48_20260617_CENTRO_DIAGNOSTICO_EXAMENES_UI
 // CALGRUPO_F47_20260617_SENALES_ANTIFRAUDE_EXAMENES_UI
-/* global React, NIVEL_TEMA, CATALOGO, EXAM_I2_T1_A, SUBMISSION_DEMO,
+/* global React, NIVEL_TEMA, CATALOGO,
    ExamShell, examQuestions, evalQuestion, getMatchVal */
 // ──────────────────────────────────────────────────────────────────────────
 // examenes_modes.jsx — Estudiante / Profesor / Administrador + barra de
@@ -21,13 +21,6 @@ function planValor(pp, plan) {
   if (plan === 'con_ina') return `${pp.con_ina}% (CON INA)`;
   if (plan === 'sin_ina') return `${pp.sin_ina}% (SIN INA)`;
   return `${pp.con_ina}% / ${pp.sin_ina}%`;
-}
-
-// El examen real, re-pintado según el nivel seleccionado para tema (auditoría).
-function themedExam(nivel) {
-  if (nivel === 'I2') return EXAM_I2_T1_A;
-  // Auditar el color en otro nivel: mismo contenido, distinto tema (solo demo).
-  return Object.assign({}, EXAM_I2_T1_A, { nivel });
 }
 
 // ════════════════════════════════════════════════════════════════════════
@@ -508,27 +501,6 @@ const ESTADOS = {
   listo:       { t:'Listo para cerrar',      c:'#1F6B25', bg:'#E4F3E5' },
   cerrado:     { t:'Cerrado',                c:'#4A413A', bg:'#EAE3D5' },
 };
-
-// Bandeja con entregas simuladas. Exámenes oficiales revisables:
-// las 16 entradas del catálogo (B1/B2/I1/I2 · Test 1/2 · Opción A/B).
-const INBOX = [
-  Object.assign({}, SUBMISSION_DEMO),
-  Object.assign({}, window.SUBMISSION_DEMO_I2_T1_B),
-  Object.assign({}, SUBMISSION_DEMO_T2),
-  Object.assign({}, window.SUBMISSION_DEMO_I2_T2_B),
-  Object.assign({}, window.SUBMISSION_DEMO_I1_T1),
-  Object.assign({}, window.SUBMISSION_DEMO_I1_T1_B),
-  Object.assign({}, window.SUBMISSION_DEMO_I1_T2),
-  Object.assign({}, window.SUBMISSION_DEMO_I1_T2_B),
-  Object.assign({}, window.SUBMISSION_DEMO_B2_T1),
-  Object.assign({}, window.SUBMISSION_DEMO_B2_T1_B),
-  Object.assign({}, window.SUBMISSION_DEMO_B2_T2),
-  Object.assign({}, window.SUBMISSION_DEMO_B2_T2_B),
-  Object.assign({}, window.SUBMISSION_DEMO_B1_T1),
-  Object.assign({}, window.SUBMISSION_DEMO_B1_T2),
-  Object.assign({}, window.SUBMISSION_DEMO_B1_T1_B),
-  Object.assign({}, window.SUBMISSION_DEMO_B1_T2_B),
-];
 
 // CALGRUPO_F64_20260618_DOCENTE_EXAMENES_ESCRITOS_SIN_DEMO
 function examTeacherSessionGroups() {
@@ -1089,96 +1061,6 @@ function TeacherWrittenLiveInbox() {
   );
 }
 
-function TeacherReview({ sub, shell, density, onBack }) {
-  const exam = (window.EXAMS || {})[sub.examen] || EXAM_I2_T1_A;
-  const tema = NIVEL_TEMA[exam.nivel];
-  const answers = sub.respuestas;
-  const all = examQuestions(exam);
-
-  // Auto-grade preliminar
-  const autoEval = useMemo(() => all.map(({ section, q, kind }) => {
-    const val = kind==='match' ? getMatchVal(answers, q.n, section.letter) : answers[q.id];
-    const ev = evalQuestion(section, q, val);
-    return { id: kind==='match' ? section.letter+q.n : q.id, ev };
-  }), []);
-  const autoScore = autoEval.filter(x => x.ev.verdict==='ok').length;
-  const needReview = autoEval.filter(x => x.ev.verdict==='review').length;
-
-  const [marks, setMarks] = useState({});       // id -> 0 / 0.5 / 1 (override)
-  const [comments, setComments] = useState({});
-  const [openComment, setOpenComment] = useState(null);
-  const [feedback, setFeedback] = useState('');
-  const [closed, setClosed] = useState(false);
-
-  const setMark = (id, p) => setMarks(m => Object.assign({}, m, { [id]: p }));
-  const setComment = (id, t) => setComments(c => Object.assign({}, c, { [id]: t }));
-
-  // Nota actual = override si existe, si no auto (1 si ok, 0 resto)
-  const finalScore = autoEval.reduce((sum, x) => {
-    const m = marks[x.id];
-    return sum + (m == null ? (x.ev.verdict==='ok' ? 1 : 0) : m);
-  }, 0);
-  const adjusted = Object.keys(marks).length;
-  const note100 = Math.round((finalScore / all.length) * 100);
-
-  const review = { marks, setMark, comments, setComment, openComment, setOpenComment };
-
-  const [scriptSec, setScriptSec] = useState(null);
-
-  return (
-    <div className="tchrev" style={{ '--lvl':tema.color, '--lvl-soft':tema.soft, '--lvl-ink':tema.ink }}>
-      <ScriptModal section={scriptSec} exam={exam} onClose={()=>setScriptSec(null)} />
-      {/* sidebar de control */}
-      <aside className="rev-side">
-        <button type="button" className="rev-back" onClick={onBack}>← Bandeja</button>
-        <div className="rev-stud">
-          <h3>{sub.estudiante}</h3>
-          <div className="rev-meta"><span>Código</span>{sub.codigo}</div>
-          <div className="rev-meta"><span>Cédula</span>{sub.cedula}</div>
-          <div className="rev-meta"><span>Grupo</span>{sub.grupo}</div>
-          <div className="rev-meta"><span>Examen</span>{sub.examen}</div>
-          <div className="rev-meta"><span>Opción</span><span className={`mini-opt opt-${sub.opcion}`}>{sub.opcion}</span></div>
-          <div className="rev-meta"><span>Enviado</span>{sub.enviado}</div>
-          <div className="rev-meta"><span>Tiempo</span>{sub.tiempo}</div>
-        </div>
-
-        <div className="rev-prelim">
-          <div className="rev-prelim-h">Corrección preliminar</div>
-          <div className="rev-prelim-row"><span>Auto correctas</span><b>{autoScore}/{all.length}</b></div>
-          <div className="rev-prelim-row warn"><span>Requieren revisión</span><b>{needReview}</b></div>
-          <div className="rev-prelim-row"><span>Ajustes docente</span><b>{adjusted}</b></div>
-          <div className="rev-note">La nota automática es preliminar — nunca es nota final sin docente.</div>
-        </div>
-
-        <div className="rev-score">
-          <div className="rev-score-num" style={{ color:tema.ink }}>{note100}</div>
-          <div className="rev-score-lbl">Nota actual · {finalScore}/{all.length} pts</div>
-        </div>
-
-        <textarea className="rev-fb" placeholder="Retroalimentación final para el estudiante…" value={feedback} onChange={e=>setFeedback(e.target.value)} />
-
-        <button className="btn-ghost" disabled title="Pendiente de backend">Guardar borrador · pendiente backend</button>
-        <button className={`btn-close${closed?' done':''}`} disabled={closed} onClick={()=>setClosed(true)}>
-          {closed ? '✓ Cierre local previsualizado' : 'Previsualizar cierre local'}
-        </button>
-        {closed && <div className="rev-closed">Nota <b>{note100}</b> previsualizada localmente. No se guardó, no se cerró en servidor y no se envió a <b>Mis Notas</b>.</div>}
-      </aside>
-
-      {/* examen con clave + corrección por pregunta */}
-      <div className="rev-main">
-        <ExamShell exam={exam} answers={answers} mode="review" showKey={true}
-                   shell={shell} density={density} review={review}
-                   onOpenScript={setScriptSec}
-                   meta={{ nombre:sub.estudiante, fecha:sub.enviado, grupo:sub.grupo, opcion:sub.opcion, scoreLabel:`${note100} / 100` }} />
-      </div>
-    </div>
-  );
-}
-
-// ════════════════════════════════════════════════════════════════════════
-// ADMINISTRADOR — catálogo maestro
-// ════════════════════════════════════════════════════════════════════════
-// Modelo de ponderación por plan (referencia administrativa)
 function PonderacionModelo() {
   const [open, setOpen] = useState(false);
   const rows = window.PONDERACION_MODELO();
@@ -1321,7 +1203,7 @@ function ActivationBackendPanel({ onPreview }) {
 
   const leccion = leccionFromTestCode(test);
   const entry = CATALOGO.find(e => e.nivel === nivel && e.leccion === leccion && e.opcion === opcion) || null;
-  const exam = entry && window.EXAMS ? window.EXAMS[entry.id] : null;
+  const exam = entry && entry.contenido_real ? entry : null;
   const tema = NIVEL_TEMA[nivel];
   const valor = entry ? planValor(entry.ponderacion_por_plan, plan.toLowerCase()) : '—';
 
@@ -2515,8 +2397,6 @@ function F111LegacyAdminMode({ shell, density, onPreview }) {
                 <div><span>Units</span>{e.units}</div>
                 <div><span>Lección</span>{e.leccion}</div>
                 <div><span>Valor (plan)</span>{e.ponderacion_por_plan.con_ina}% / {e.ponderacion_por_plan.sin_ina}%</div>
-                <div><span>Listening A</span><code className="vid-id">{e.videos.listening_A}</code></div>
-                <div><span>Listening B</span><code className="vid-id">{e.videos.listening_B}</code></div>
                 <div><span>Opción examen</span>{e.opcion}</div>
                 <div><span>Answer key</span>{e.estado==='real'?'incluida':'pendiente'}</div>
               </div>
@@ -2601,8 +2481,6 @@ function F111SuperadminCenterMode({ shell, density, onPreview }) {
   const [selectedLevel, setSelectedLevel] = useState('B1');
   const [selectedOral, setSelectedOral] = useState(9);
   const selected = CATALOGO.find(e => e.id === selectedId) || CATALOGO[0];
-  const selectedExam = selected ? getExam(selected.nivel, selected.leccion === 18 ? 'TEST1' : 'TEST2', selected.opcion) : null;
-  const selectedSections = selectedExam && Array.isArray(selectedExam.sections) ? selectedExam.sections : [];
   const real = CATALOGO.filter(e => e.estado === 'real').length;
   const levelTheme = NIVEL_TEMA[selectedLevel] || NIVEL_TEMA.B1;
   const columns = [
@@ -2664,7 +2542,7 @@ function F111SuperadminCenterMode({ shell, density, onPreview }) {
           <dl className="d1-detail-grid">
             <div><dt>Lección</dt><dd>{selected.leccion}</dd></div>
             <div><dt>Unidades</dt><dd>{selected.units}</dd></div>
-            <div><dt>Secciones</dt><dd>{selectedSections.length || '—'}</dd></div>
+            <div><dt>Secciones</dt><dd>{selected.secciones || '—'}</dd></div>
             <div><dt>Puntaje</dt><dd>{selected.puntos_totales || '—'} puntos</dd></div>
             <div><dt>Duración operativa</dt><dd>Según activación</dd></div>
             <div><dt>Valor académico</dt><dd>5 % INA · 15 % sin INA</dd></div>
@@ -2693,11 +2571,7 @@ function F111SuperadminCenterMode({ shell, density, onPreview }) {
 
 function MetaModal({ e, onClose }) {
   const t = NIVEL_TEMA[e.nivel];
-  const exam = (window.EXAMS || {})[e.id] || null;
-  const secs = exam ? exam.sections : [];
-  const secLetters = secs.map(s => s.letter);
-  const secRange = secLetters.length ? `${secLetters[0]}–${secLetters[secLetters.length-1]} (${secLetters.length})` : '—';
-  const revSecs = secs.filter(s => s.needsReview).map(s => s.letter);
+  const secRange = e.secciones || '—';
   const meta = {
     id_examen:e.id, nivel:e.nivel, nombre_nivel:e.nombre_nivel, libro:e.libro,
     test:e.test, units:e.units, leccion:e.leccion, tipo:e.tipo,
@@ -2709,7 +2583,6 @@ function MetaModal({ e, onClose }) {
     ponderacion_por_plan:e.ponderacion_por_plan,  // { con_ina, sin_ina }
     fuente_original:e.fuente_original, answer_key_fuente:e.answer_key_fuente,
     audio_script_fuente:e.audio_script_fuente,
-    videos:e.videos,  // listening_A / listening_B (sección del audio)
   };
   return (
     <div className="exov" onClick={onClose}>
@@ -2724,9 +2597,7 @@ function MetaModal({ e, onClose }) {
             <li>Nivel final usado: <b>{e.nombre_nivel} ({e.nivel})</b> — el libro {t.libro} manda sobre el título</li>
             <li>Test: {e.test} · {e.units} · Lección {e.leccion}</li>
             <li>Total de puntos: {e.puntos_totales} · Secciones: {secRange}</li>
-            <li>Videos: listening_A <code className="vid-id">{e.videos.listening_A}</code> · listening_B <code className="vid-id">{e.videos.listening_B}</code></li>
             <li>Ponderación: {e.ponderacion_por_plan.con_ina}% CON INA / {e.ponderacion_por_plan.sin_ina}% SIN INA (configurable por plan)</li>
-            <li>Dudas detectadas: {revSecs.length ? `secciones ${revSecs.join(', ')} marcadas "requiere revisión docente" (respuestas con variación)` : 'ninguna'}</li>
             <li>Contenido inventado: <b>ninguno</b> — transcripción 1:1 del original. Sin mezclar otros exámenes.</li>
           </ul>
         </div>
@@ -2735,4 +2606,4 @@ function MetaModal({ e, onClose }) {
   );
 }
 
-Object.assign(window, { StudentMode, TeacherMode, AdminMode, themedExam, getExam, examIdDe });
+Object.assign(window, { StudentMode, TeacherMode, AdminMode, getExam, examIdDe });
