@@ -1,6 +1,6 @@
 /* F111 Attendance limits · UI-only, three roles.
-   INA: 4 ordinary absences and 2 I CAN absences. SIN INA: 70% attendance rule
-   shown as reference, not misrepresented as the INA absence cap.
+   INA: 4 ordinary absences and 2 I CAN absences. SIN INA (R32): only the grade
+   counts, so absences are shown as a plain count with no limit or alert.
    Never infer absences from missing records, future sessions or absent backend data. */
 (function(root){
   'use strict';
@@ -81,12 +81,7 @@
       if(x.hours===null)b.hoursKnown=false;else b.hours+=x.hours;
     });
     const available=known.length>0;
-    // SIN INA requires >=70% attendance. Derive an absence cap only when the
-    // official scheduled course has an entire known 16- or 32-lesson rail.
-    // Do not use the count of completed rows as a fake full-course denominator.
-    const fullCourse=[16,32].includes(by.course.events)?by.course.events:null;
-    const maxNonINA=fullCourse===null?null:fullCourse-Math.ceil(fullCourse*.70);
-    const limits=kind==='INA'?maxINA:{course:kind==='SIN_INA'?maxNonINA:null,ican:null};
+    const limits=kind==='INA'?maxINA:{course:null,ican:null};
     let status=available?'other':'unknown';
     if(kind==='INA'&&available){
       const {course,ican}=by;
@@ -95,14 +90,6 @@
       else if(used.some((n,i)=>n===[limits.course,limits.ican][i]))status='at';
       else if(used.some((n,i)=>n>=[limits.course-1,limits.ican-1][i]))status='near';
       else if(course.absent+ican.absent===0)status='good';
-      else status='safe';
-    }
-    if(kind==='SIN_INA'&&available&&maxNonINA!==null){
-      const n=by.course.absent,max=maxNonINA;
-      if(n>max)status='over';
-      else if(n===max)status='at';
-      else if(n===max-1)status='near';
-      else if(n===0)status='good';
       else status='safe';
     }
     // No success banner if the entire course has no attendance records.
@@ -133,15 +120,15 @@
       h('span',{className:'f111-al-top'},
         h('span',{className:'f111-al-title'},inEnglish()?'ABSENCES · STATUS':'AUSENCIAS · SEGUIMIENTO'),
         h('span',{className:'f111-al-program'},s.kind==='INA'?(inEnglish()?'INA · 4 lessons / 2 I CAN':'INA · 4 lecciones / 2 I CAN'):
-          s.kind==='SIN_INA'?(inEnglish()?'NON-INA · min. 70% attendance':'SIN INA · asistencia mínima 70%'):(inEnglish()?'Program not confirmed':'Programa por confirmar'))),
+          s.kind==='SIN_INA'?(inEnglish()?'NON-INA':'SIN INA'):(inEnglish()?'Program not confirmed':'Programa por confirmar'))),
       h('span',{className:'f111-al-rails'},
         h(Rail,{name:'Lecciones',stats:s.by.course,limit:s.limits.course,kind:'course'}),
         s.kind==='INA'?h(Rail,{name:'I CAN',stats:s.by.ican,limit:s.limits.ican,kind:'ican'}):
           hasIcan?h(Rail,{name:'I CAN',stats:s.by.ican,limit:null,kind:'ican'}):null),
       h('span',{className:'f111-al-state',style:{background:c.bg,color:c.fg,borderColor:c.border}},
         h('span',{className:'f111-al-status-dot',style:{background:c.dot},'aria-hidden':true}),
-        (s.kind==='INA'||s.kind==='SIN_INA'&&s.limits.course!==null)?(inEnglish()?englishStatus[s.status]:c.label):s.available?
-          s.kind==='SIN_INA'?(inEnglish()?'Min. attendance 70% · schedule pending':'Asistencia mínima 70% · calendario por confirmar'):(inEnglish()?'No verified program threshold':'Programa sin regla de límite verificada'):
+        s.kind==='INA'?(inEnglish()?englishStatus[s.status]:c.label):s.available?
+          s.kind==='SIN_INA'?(inEnglish()?'No absence limit · the grade decides':'Sin límite de faltas · cuenta la nota'):(inEnglish()?'No verified program threshold':'Programa sin regla de límite verificada'):
           (inEnglish()?'Not enough records · absence not assumed':'Sin registro suficiente · no se asume ausencia')),
       !s.by.ican.events&&s.kind==='INA'?h('span',{className:'f111-al-smallnote'},inEnglish()?'I CAN: no records in this view yet':'I CAN: aún sin registros en esta consulta'):null
     );

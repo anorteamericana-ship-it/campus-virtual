@@ -5068,7 +5068,20 @@ function TeacherPreviewLiveApp() {
   const [showKey, setShowKey] = React.useState(false);
   const [scriptSec, setScriptSec] = React.useState(null);
   const model = useExamModel(window.examIdDe(cfg.nivel, cfg.test, cfg.opcion), { plan:cfg.plan, cod_grupo:cfg.grupo || undefined });
-  const exam = model.exam;
+  // R32: las respuestas se piden al servidor solo cuando el docente las abre.
+  const [keyState, setKeyState] = React.useState({ exam:null, busy:false, error:'' });
+  const toggleKey = async () => {
+    if (showKey) { setShowKey(false); return; }
+    if (keyState.exam) { setShowKey(true); return; }
+    setKeyState({ exam:null, busy:true, error:'' });
+    const id = window.examIdDe(cfg.nivel, cfg.test, cfg.opcion);
+    let r = null;
+    try { r = await examPostLive('examGetPublicExamPayload', { exam_id:id, plan:cfg.plan, cod_grupo:cfg.grupo || undefined, include_answers:true }); } catch (_) {}
+    if (r && r.ok === true && r.exam_id === id && r.model_exam && Array.isArray(r.model_exam.sections)) {
+      setKeyState({ exam:r.model_exam, busy:false, error:'' }); setShowKey(true);
+    } else setKeyState({ exam:null, busy:false, error:r && r.mensaje || 'No se pudieron cargar las respuestas. Intentá de nuevo.' });
+  };
+  const exam = showKey && keyState.exam ? keyState.exam : model.exam;
   // Los IDs públicos del listening para opción B no están certificados.
   // Solo se ocultan en el MODELO; nunca marcar audio B como listo.
   const safeModel = exam && cfg.opcion==='B'?{...exam,videos:{}}:exam;
@@ -5084,8 +5097,9 @@ function TeacherPreviewLiveApp() {
           <div style={{fontSize:15,fontWeight:900,color:'#001E47',marginTop:2}}>{cfg.grupo || 'Grupo'} · {cfg.nivel} · {cfg.test==='TEST2'?'2.º examen escrito':'1.er examen escrito'} · Opción {cfg.opcion}</div>
           <div style={{fontSize:11.5,color:'#667085',marginTop:2}}>{showKey?'Las respuestas y guiones están visibles. No proyectés esta vista al estudiante.':'Así lo ve el estudiante, sin respuestas correctas ni guiones.'}</div>
         </div>
-        <button type="button" onClick={()=>setShowKey(v=>!v)} style={{border:`1.5px solid ${showKey?'#7A1E2C':'#003B7A'}`,background:showKey?'#F7E8E9':'#E7F1FA',color:showKey?'#7A1E2C':'#003B7A',padding:'10px 14px',borderRadius:10,fontWeight:900,cursor:'pointer',fontFamily:'inherit'}}>{showKey?'OCULTAR RESPUESTAS':'VER RESPUESTAS'}</button>
+        <button type="button" onClick={toggleKey} disabled={keyState.busy} style={{border:`1.5px solid ${showKey?'#7A1E2C':'#003B7A'}`,background:showKey?'#F7E8E9':'#E7F1FA',color:showKey?'#7A1E2C':'#003B7A',padding:'10px 14px',borderRadius:10,fontWeight:900,cursor:'pointer',fontFamily:'inherit'}}>{keyState.busy?'CARGANDO…':showKey?'OCULTAR RESPUESTAS':'VER RESPUESTAS'}</button>
       </div>
+      {keyState.error&&<div role="alert" style={{margin:'10px 14px',padding:'10px 13px',background:'#FBE5E8',borderRadius:10,color:'#8B1F1F',fontSize:12.5,fontWeight:700}}>{keyState.error}</div>}
       <div className="pv-banner" style={{'--lvl':tema.color,'--lvl-soft':tema.soft,'--lvl-ink':tema.ink,marginTop:12}}>
         <span className="pv-tag">{showKey?'CLAVE DOCENTE':'VISTA ESTUDIANTE'}</span>
         <span>{exam.id}</span>

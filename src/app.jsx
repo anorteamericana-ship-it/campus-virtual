@@ -1125,8 +1125,8 @@ function App() {
     // TeacherDashboard se eliminó (bloque 2). 'dashboard' queda como
     // alias por compatibilidad con an_active viejo en localStorage.
     const map = {
-      dashboard:        <LazyRoute title="Mis pendientes" component="VistaDocente" files={F96_LAZY.vista_docente} />,
-      mi_panel_docente: <LazyRoute title="Mis pendientes" component="VistaDocente" files={F96_LAZY.vista_docente} />,
+      dashboard:        <LazyRoute title="Mis pendientes" component="VistaDocente" files={F96_LAZY.vista_docente} onNavigate={navigateTo} />,
+      mi_panel_docente: <LazyRoute title="Mis pendientes" component="VistaDocente" files={F96_LAZY.vista_docente} onNavigate={navigateTo} />,
       // CALGRUPO_F35_20260617_DOCENTE_OPERATIVO_ROUTER
       docente_operativo: <LazyRoute title="Mis Grupos" component="GruposView" files={F96_LAZY.teacher_views} onNavigate={navigateTo} activeSession={activeTeacherSession} activeSessionReady={activeTeacherCheck.ready} activeSessionError={activeTeacherCheck.error} />,
       grupos:      <LazyRoute title="Mis Grupos" component="GruposView" files={F96_LAZY.teacher_views} onNavigate={navigateTo} activeSession={activeTeacherSession} activeSessionReady={activeTeacherCheck.ready} activeSessionError={activeTeacherCheck.error} />,

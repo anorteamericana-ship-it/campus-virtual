@@ -1451,8 +1451,8 @@ function NotaDetalleDrawerF79({ estudiante, nota, attendance, commentsSummary, c
         <div style={{ display:'grid', gridTemplateColumns:'repeat(3,minmax(0,1fr))', gap:10, marginBottom:16 }}>
           <div style={{ border:'1px solid var(--line)', borderRadius:'var(--r-md)', padding:'10px 12px', background:'#F9FBFD' }}>
             <div style={{ ...vdLabelStyle, marginBottom:6 }}>Asistencia</div>
-            <div style={{ fontSize:22, fontWeight:900, color:'var(--an-navy)' }}>{Number.isFinite(Number(attendance?.pct)) ? `${Math.round(Number(attendance.pct))}%` : '—'}</div>
-            <div style={{ fontSize:10, color:'var(--ink-3)', marginTop:2 }}>{Number(attendance?.presentes||0)} presentes · {Number(attendance?.ausentes||0)} ausencias</div>
+            <div style={{ fontSize:22, fontWeight:900, color:'var(--an-navy)' }}>{Number(attendance?.total)>0 && Number.isFinite(Number(attendance?.pct)) ? `${Math.round(Number(attendance.pct))}%` : '—'}</div>
+            <div style={{ fontSize:10, color:'var(--ink-3)', marginTop:2 }}>{Number(attendance?.presentes||0)} presentes · {Math.max(0,Number(attendance?.total||0)-Number(attendance?.presentes||0))} ausencias</div>
           </div>
           <div style={{ border:'1px solid var(--line)', borderRadius:'var(--r-md)', padding:'10px 12px', background:'#F9FBFD' }}>
             <div style={{ ...vdLabelStyle, marginBottom:6 }}>Comentarios</div>
@@ -2388,7 +2388,7 @@ function TeacherExamsWorkspaceF111({onNavigate,onWrittenFocus,activeSession,acti
   const gradeHead={padding:'10px 8px',borderBottom:'1px solid #DCE4F0',borderRight:'1px solid #E5EAF0',background:'#F5F7FA',verticalAlign:'top',textAlign:'center',minWidth:122};
   const gradeBody={borderBottom:'1px solid #E5EAF0',borderRight:'1px solid #E5EAF0',padding:'8px',verticalAlign:'middle',textAlign:'center'};
   const gradeButton={fontSize:10,padding:'5px 7px',whiteSpace:'nowrap'};
-  return <div data-f111-exams-workspace="20261110" style={{display:'grid',gap:16,minWidth:0}}>
+  return <div data-f111-exams-workspace="20261110" style={{display:'grid',gridTemplateColumns:'minmax(0,1fr)',gap:16,minWidth:0}}>
     <header style={{padding:'22px 24px',border:'1px solid #E8DFD2',borderRadius:18,background:'#FFF'}}>
       <div style={{fontSize:11,fontWeight:900,letterSpacing:'.13em',textTransform:'uppercase',color:'#8B1E3F'}}>
         {tr('Evaluación y comunicación · Docente','Assessment & communication · Teacher')}
@@ -2410,7 +2410,7 @@ function TeacherExamsWorkspaceF111({onNavigate,onWrittenFocus,activeSession,acti
        </div>}
     </section>
     {!!groupCode&&<section style={{padding:'20px 22px 24px',border:'1px solid #E8DFD2',borderRadius:18,
-      background:'#FFF',display:'grid',gap:20,minWidth:0}} aria-label={tr('Exámenes del grupo','Exams of this group')}>
+      background:'#FFF',display:'grid',gridTemplateColumns:'minmax(0,1fr)',gap:20,minWidth:0}} aria-label={tr('Exámenes del grupo','Exams of this group')}>
       <div style={{display:'flex',justifyContent:'space-between',gap:12,flexWrap:'wrap',alignItems:'center'}}>
         <div>
           <div style={{fontSize:11,fontWeight:900,letterSpacing:'.12em',color:'#6B6259'}}>
@@ -2521,7 +2521,7 @@ function TeacherExamsWorkspaceF111({onNavigate,onWrittenFocus,activeSession,acti
           <div style={{overflowX:'auto',maxWidth:'100%',border:'1px solid #DCE4F0',borderRadius:12}}>
             <table style={{borderCollapse:'separate',borderSpacing:0,width:'100%',minWidth:1115,fontSize:12,color:'#183653'}}>
               <thead><tr>
-                <th scope="col" style={{...gradeHead,textAlign:'left',position:'sticky',left:0,zIndex:3,minWidth:210}}>{tr('Estudiante','Student')}</th>
+                <th scope="col" style={{...gradeHead,textAlign:'left',position:'sticky',left:0,zIndex:3,minWidth:'min(210px,34vw)'}}>{tr('Estudiante','Student')}</th>
                 {examsInOrder.map(d=><th scope="col" key={d.key} style={gradeHead}>
                   <div style={{fontWeight:900,fontSize:13}}>{renderLabel(d)}</div>
                   <div style={{fontSize:10,color:'#64748B',margin:'3px 0'}}>{tr('Lec.','Lesson')} {d.lesson} · {examDate(d)}</div>
@@ -2547,7 +2547,7 @@ function TeacherExamsWorkspaceF111({onNavigate,onWrittenFocus,activeSession,acti
                 {[...roster].sort((a,b)=>String(a.name||a.code).localeCompare(String(b.name||b.code),'es')).map(s=>{
                   const note=notasGrupo?.[s.code];
                   return <tr key={s.code}>
-                    <th scope="row" style={{...gradeBody,textAlign:'left',position:'sticky',left:0,zIndex:1,background:'#FFF',minWidth:210,fontWeight:700}}>
+                    <th scope="row" style={{...gradeBody,textAlign:'left',position:'sticky',left:0,zIndex:1,background:'#FFF',minWidth:'min(210px,34vw)',fontWeight:700}}>
                       <div>{s.name||s.code}</div><div style={{fontSize:10,color:'#64748B',fontWeight:400,marginTop:3}}>{s.code}</div>
                     </th>
                     {examsInOrder.map(d=>{
