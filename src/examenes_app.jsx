@@ -3,7 +3,7 @@
 // CALGRUPO_F50_20260617_CIERRE_TECNICO_EXAMENES_APP
 // CALGRUPO_F49_20260617_CHECKLIST_QA_FINAL_EXAMENES_APP
 // CALGRUPO_F48_20260617_CENTRO_DIAGNOSTICO_EXAMENES_APP
-/* global React, ReactDOM, NIVEL_TEMA, StudentMode, TeacherMode, AdminMode, ExamShell, EXAM_I2_T1_A, themedExam */
+/* global React, ReactDOM, NIVEL_TEMA, StudentMode, TeacherMode, AdminMode, ExamShell */
 // examenes_app.jsx — shell + barra de control (auditoría / tweaks)
 // F95.0: no destructurar hooks en el ámbito global. examenes_modes.jsx ya
 // declara esos nombres y los scripts clásicos comparten el mismo entorno léxico.
@@ -526,15 +526,41 @@ function StudentLiveExamApp() {
   />;
 }
 
+// R29: el examen se pide al servidor con la sesión; nunca viaja en este archivo público.
+function useExamModel(id, extra) {
+  const [state, setState] = React.useState({ id:'', exam:null, loading:true, error:'' });
+  const [attempt, setAttempt] = React.useState(0);
+  const key = JSON.stringify(extra || {});
+  React.useEffect(() => {
+    let alive = true;
+    if (!id) { setState({ id:'', exam:null, loading:false, error:'' }); return; }
+    if (EXAMS[id]) { setState({ id, exam:EXAMS[id], loading:false, error:'' }); return; }
+    setState({ id, exam:null, loading:true, error:'' });
+    examPostLive('examGetPublicExamPayload', Object.assign({ exam_id:id }, JSON.parse(key))).then(r => {
+      if (!alive) return;
+      const exam = r && r.ok === true && r.exam_id === id && r.public_exam && Array.isArray(r.public_exam.sections) ? r.public_exam : null;
+      if (exam) EXAMS[id] = exam;
+      else console.warn('[R29][modelo]', r && (r.error || r.mensaje) || 'respuesta sin examen');
+      setState({ id, exam, loading:false, error:exam ? '' : (/^(no_autorizado|sin_permiso)/.test(String(r && r.error)) ? 'No tenés acceso a este examen desde tu cuenta.' : 'No se pudo cargar el examen. Revisá tu conexión y volvé a intentar.') });
+    });
+    return () => { alive = false; };
+  }, [id, key, attempt]);
+  const same = state.id === id;
+  return { exam:same ? state.exam : null, loading:!same || state.loading, error:same ? state.error : '', retry:() => setAttempt(n => n + 1) };
+}
+
 function TeacherPreviewLiveApp() {
   const cfg = React.useMemo(() => readTeacherPreviewParams(), []);
   const [showKey, setShowKey] = React.useState(false);
   const [scriptSec, setScriptSec] = React.useState(null);
-  const exam = window.getExam ? window.getExam(cfg.nivel, cfg.test, cfg.opcion) : null;
+  const model = useExamModel(window.examIdDe(cfg.nivel, cfg.test, cfg.opcion), { plan:cfg.plan, cod_grupo:cfg.grupo || undefined });
+  const exam = model.exam;
   // Los IDs públicos del listening para opción B no están certificados.
   // Solo se ocultan en el MODELO; nunca marcar audio B como listo.
   const safeModel = exam && cfg.opcion==='B'?{...exam,videos:{}}:exam;
   const tema = NIVEL_TEMA[cfg.nivel] || NIVEL_TEMA.B1;
+  if (model.loading) return <StudentLiveStatusCard title="Cargando el examen" badge="Un momento">Estamos trayendo el modelo desde el Campus.</StudentLiveStatusCard>;
+  if (model.error) return <StudentLiveStatusCard title="No se pudo cargar el examen" badge="Reintentar" tone="red" onRefresh={model.retry}>{model.error}</StudentLiveStatusCard>;
   if (!exam) return <StudentLiveStatusCard title="Modelo no disponible" badge="Revisar catálogo" tone="red">No existe contenido para {cfg.nivel} · {cfg.test} · Opción {cfg.opcion}.</StudentLiveStatusCard>;
   return (
     <div className="pvwrap" style={{paddingTop:0}}>
@@ -766,31 +792,15 @@ function PreviewMode({ shell, density, nivel, test='TEST1', opcion, showKey, ent
   const eTest  = entry ? (entry.leccion === 18 ? 'TEST1' : 'TEST2') : test;
   const eOpcion = entry ? entry.opcion : opcion;
   const tema = NIVEL_TEMA[eNivel];
-  const publicExam = window.getExam ? window.getExam(eNivel, eTest, eOpcion) : null;
   const requestedId = entry ? entry.id : window.examIdDe(eNivel, eTest, eOpcion);
+  const model = useExamModel(requestedId, { plan });
+  const publicExam = model.exam;
   const exam = showKey && privateExam && privateExam.id === requestedId ? privateExam : publicExam;
   const esReal = !!exam;
   const esDemoTema = eNivel !== 'I2' && eNivel !== 'I1' && eNivel !== 'B2' && eNivel !== 'B1'; // tema visual de otro nivel
-  const SAMPLES = {
-    'I2_WRITTEN_L18_TEST1_A': window.SUBMISSION_DEMO,
-    'I2_WRITTEN_L18_TEST1_B': window.SUBMISSION_DEMO_I2_T1_B,
-    'I2_WRITTEN_L32_TEST2_A': window.SUBMISSION_DEMO_T2,
-    'I2_WRITTEN_L32_TEST2_B': window.SUBMISSION_DEMO_I2_T2_B,
-    'I1_WRITTEN_L18_TEST1_A': window.SUBMISSION_DEMO_I1_T1,
-    'I1_WRITTEN_L18_TEST1_B': window.SUBMISSION_DEMO_I1_T1_B,
-    'I1_WRITTEN_L32_TEST2_A': window.SUBMISSION_DEMO_I1_T2,
-    'I1_WRITTEN_L32_TEST2_B': window.SUBMISSION_DEMO_I1_T2_B,
-    'B2_WRITTEN_L18_TEST1_A': window.SUBMISSION_DEMO_B2_T1,
-    'B2_WRITTEN_L18_TEST1_B': window.SUBMISSION_DEMO_B2_T1_B,
-    'B2_WRITTEN_L32_TEST2_A': window.SUBMISSION_DEMO_B2_T2,
-    'B2_WRITTEN_L32_TEST2_B': window.SUBMISSION_DEMO_B2_T2_B,
-    'B1_WRITTEN_L18_TEST1_A': window.SUBMISSION_DEMO_B1_T1,
-    'B1_WRITTEN_L32_TEST2_A': window.SUBMISSION_DEMO_B1_T2,
-    'B1_WRITTEN_L18_TEST1_B': window.SUBMISSION_DEMO_B1_T1_B,
-    'B1_WRITTEN_L32_TEST2_B': window.SUBMISSION_DEMO_B1_T2_B,
-  };
-  const sample = ((exam && SAMPLES[exam.id]) || window.SUBMISSION_DEMO).respuestas;
-  const id = entry ? entry.id : window.examIdDe(eNivel, eTest, eOpcion);
+  const id = requestedId;
+  if (!exam && model.loading) return <StudentLiveStatusCard title="Cargando el examen" badge="Un momento">Estamos trayendo el modelo desde el Campus.</StudentLiveStatusCard>;
+  if (!exam && model.error) return <StudentLiveStatusCard title="No se pudo cargar el examen" badge="Reintentar" tone="red" onRefresh={model.retry}>{model.error}</StudentLiveStatusCard>;
   return (
     <div className="pvwrap">
       <div className="pv-banner" style={{ '--lvl':tema.color, '--lvl-soft':tema.soft, '--lvl-ink':tema.ink }}>
@@ -816,7 +826,7 @@ function PreviewMode({ shell, density, nivel, test='TEST1', opcion, showKey, ent
       </div>}
       {esReal
         ? <>
-            <ExamShell exam={exam} answers={showKey ? sample : interactive ? practiceAnswers : {}} mode={interactive&&!showKey?'student':'preview'} onAnswer={interactive&&!showKey?(id,v)=>setPracticeAnswers(a=>({...a,[id]:v})):undefined} showKey={showKey}
+            <ExamShell exam={exam} answers={interactive&&!showKey ? practiceAnswers : {}} mode={interactive&&!showKey?'student':'preview'} onAnswer={interactive&&!showKey?(id,v)=>setPracticeAnswers(a=>({...a,[id]:v})):undefined} showKey={showKey}
                        shell={shell} density={density} plan={plan}
                        onOpenScript={setScriptSec}
                        meta={{ nombre:'— muestra —', fecha:'preview', grupo:'I2-LM-0625', opcion:eOpcion, scoreLabel:`muestra` }} />
