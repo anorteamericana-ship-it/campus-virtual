@@ -20,7 +20,7 @@
       #${ID}-bar[data-state="CONNECTED"] #${ID}-dot{background:#12a150;box-shadow:0 0 0 3px rgba(18,161,80,.14)}
       #${ID}-bar[data-state="CONNECTING"] #${ID}-dot{background:#f59e0b;box-shadow:0 0 0 3px rgba(245,158,11,.14)}
       #${ID}-bar[data-state="ERROR"] #${ID}-dot{background:#d92d20;box-shadow:0 0 0 3px rgba(217,45,32,.14)}
-      @media(max-width:720px){#${ID}-bar{top:70px;right:8px}}
+      @media(max-width:720px){#${ID}-bar{position:static;width:max-content;margin:0 auto 24px;box-shadow:none}}
     `;
     document.head.appendChild(s);
   }

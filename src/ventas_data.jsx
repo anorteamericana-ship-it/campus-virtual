@@ -596,6 +596,14 @@ function normalizarDocsExtraVentas(docs) {
   });
 }
 
+// R30: el servidor guarda las notas en su propia hoja (FECHA, ASESOR, TEXTO).
+function normalizarNotasVentas(notas) {
+  return (Array.isArray(notas) ? notas : []).map(n => ({
+    fecha: String(n?.FECHA || n?.fecha || '').slice(0, 10),
+    autor: String(n?.ASESOR || n?.autor || ''),
+    texto: String(n?.TEXTO || n?.texto || ''),
+  })).filter(n => n.texto);
+}
 async function getProspectoDetalle(cedula) {
   // FIX-VENTAS-DOC-001: ahora va por POST text/plain (mismo patrón que postVentas),
   // NO por GET con query string. El backend v4.39.6 soporta getProspectoDetalle por
@@ -614,6 +622,7 @@ async function getProspectoDetalle(cedula) {
     const mfRaw = d?.matricula_firmada || p.matricula_firmada || {};
     const norm = {
       ...normalizarProspecto(p),
+      notas: normalizarNotasVentas(Array.isArray(d?.notas) ? d.notas : p.notas),
       docs_extra: docsExtra,
       matricula_firmada: {
         existe: mfRaw?.existe === true || String(mfRaw?.existe || '').toUpperCase() === 'TRUE',

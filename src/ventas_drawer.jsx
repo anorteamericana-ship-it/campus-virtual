@@ -1208,7 +1208,7 @@ function ProspectoDrawer({ cedula, seed, asesor, usuario, demo, esSuperadmin, on
                     <window.WaLink tel={d.whatsapp || d.telefono} className="vx-copy" >abrir chat</window.WaLink>
                     <button className="vx-copy" onClick={() => copy(d.whatsapp || d.telefono)}>copiar</button>
                   </dd>
-                  <dt>Provincia</dt><dd>{d.provincia || '—'}{d.canton ? `, ${d.canton}` : ''}</dd>
+                  <dt>Ubicación</dt><dd>{[d.provincia, d.canton, d.distrito].filter(Boolean).join(', ') || '—'}</dd>
                   <dt>Dirección</dt><dd>{d.direccion || '—'}</dd>
                   <dt>Nacimiento</dt><dd>{window.fmtFechaCorta(d.fecha_nac)}</dd>
                   <dt>Sexo</dt><dd>{d.sexo === 'F' ? 'Femenino' : d.sexo === 'M' ? 'Masculino' : '—'}</dd>
