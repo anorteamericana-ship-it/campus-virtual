@@ -1256,9 +1256,9 @@ function MatriculasView({ onNavigate }) {
       <div style={{ display:'grid', gridTemplateColumns:'repeat(4,1fr)', gap:12, marginBottom:20 }}>
         {[
           ['Total prospectos', prospectos.length, 'registros'],
-          ['Activos', prospectos.filter(p=>p.ESTADO==='ACTIVO').length, 'estudiantes'],
-          ['Pago pendiente', prospectos.filter(p=>p.ESTADO==='PENDIENTE_PAGO').length, 'por activar'],
-          ['CONAPE', prospectos.filter(p=>p.ESTADO==='PENDIENTE_CONAPE').length, 'en proceso'],
+          ['Activos', prospectos.filter(p=>p.ESTADO_CUENTA==='ACTIVO').length, 'estudiantes'],
+          ['Pago pendiente', prospectos.filter(p=>p.ESTADO_CUENTA==='PENDIENTE_PAGO').length, 'por activar'],
+          ['CONAPE', prospectos.filter(p=>p.ESTADO_CUENTA==='PENDIENTE_CONAPE').length, 'en proceso'],
         ].map(([l,n,s],i) => (
           <div key={i} className="card" style={{ padding:16 }}>
             <div style={{ fontSize:10, fontWeight:700, letterSpacing:'0.1em', textTransform:'uppercase', color:'var(--ink-3)' }}>{l}</div>

@@ -756,6 +756,8 @@ async function postVentasData(fn, payload = {}) {
 const agregarNotaProspecto    = (cedula, asesor, texto)               => { ventasDashCacheClear(); return postVentas({ fn:'agregarNotaProspecto', cedula, asesor, texto }); };
 const subirDocumentoExtra     = (cedula, nombre_archivo, mime_type, base64) => { ventasDashCacheClear(); return postVentasData('subirDocumentoExtra', { cedula, nombre_archivo, mime_type, base64 }); };
 const marcarEtapaProspecto    = (cedula, etapa, asesor)               => { ventasDashCacheClear(); return postVentas({ fn:'marcarEtapaProspecto', cedula, etapa, asesor }); };
+const getGruposParaCambioV    = ()                                    => postVentasData('getGruposDisponibles', {});
+const actualizarProspectoGrupo= (payload)                             => { ventasDashCacheClear(); return postVentas({ ...payload, fn:'actualizarProspectoGrupo' }); };
 const cobrarMatriculaProspecto= (cedula, grupo, monto, comprobante, asesor) => { ventasDashCacheClear(); return postVentas({ fn:'cobrarMatriculaProspecto', cedula, grupo, monto, comprobante, asesor }); };
 const activarEstudiante       = (cedula, grupo, asesor)               => { ventasDashCacheClear(); return postVentas({ fn:'activarEstudiante', cedula, grupo, asesor }); };
 
@@ -1154,6 +1156,7 @@ Object.assign(window, {
   getDashboardVentas, adaptProspectoDash,
   getProspectosAsesor, getProspectoDetalle, descargarDocumentoExtraPrivado, descargarDocumentoProspectoPrivado, getResumenVentas, getGruposVentas, ventasDashCacheClear,
   agregarNotaProspecto, subirDocumentoExtra, marcarEtapaProspecto,
+  getGruposParaCambioV, actualizarProspectoGrupo,
   cobrarMatriculaProspecto, activarEstudiante, fileToBase64V,
   generarDocumentoVentasSeguro, subirMatriculaFirmadaVentasSeguro, notificarMatriculaFirmadaVentasSeguro, descargarMatriculaFirmadaPrivadaVentasSeguro,
   getBecasDisponiblesV, generarProformaProspecto, aprobarBecaProspecto,

@@ -276,7 +276,7 @@
 
     const cupoBadge = (g) => {
       const disp = Number(g.cupo_disponible);
-      if (disp === 0) return ['Cerrado', 'mat-gb-red'];
+      if (disp === 0) return ['Lleno', 'mat-gb-red'];
       if (disp <= 3) return ['Pocos cupos', 'mat-gb-yellow'];
       return ['Disponible', 'mat-gb-green'];
     };
@@ -880,6 +880,7 @@
     const [becasActivas, setBecasActivas] = useState([]); // Fase 3.8: % dinámicos
     const [becasEstado, setBecasEstado] = useState('loading'); // loading | ok | error
     const [submitting, setSubmitting] = useState(false);
+    const [sobrecupo, setSobrecupo] = useState(''); // R28: aviso de grupo lleno por confirmar
 
     // Carga del prospecto (self-contained, igual que los otros modales admin).
     useEffect(() => {
@@ -938,11 +939,11 @@
     );
 
     // Defaults una vez cargado el detalle: grupo = GRUPO_TENTATIVO (si es compatible),
-    // si no el primero compatible; estado de beca = el original del prospecto.
+    // si no ninguno: lo elige quien matricula; estado de beca = el original del prospecto.
     useEffect(() => {
       if (!detalle) return;
       setBecaEstadoLocal(becaEstadoOrig);
-      const def = compat.find(g => g.codigo === grupoTentativo) || compat[0];
+      const def = compat.find(g => g.codigo === grupoTentativo);
       setGrupoCod(def ? def.codigo : '');
     }, [detalle]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -1000,13 +1001,17 @@
           grupo: grupoSel.codigo,
           beca: beca || '',
           beca_estado: becaEstadoLocal || '',
+          ...(sobrecupo ? { confirmar_sobrecupo: true } : {}),
         });
         // Respuesta válida y exitosa → seguimos el flujo (padre redirige a Aplicar Pago).
         if (data && typeof data === 'object' && data.ok === true) {
           onSuccess(data);
+        } else if (data && data.error === 'grupo_lleno') {
+          setSobrecupo(data.mensaje || 'Este grupo está lleno.');
+          setSubmitting(false);
         } else if (data && typeof data === 'object' && 'ok' in data) {
           // Error tipado del backend { ok:false, error:'...' } → toast controlado.
-          onToast(data.error || 'No se pudo generar la matrícula.', 'err');
+          onToast(data.mensaje || data.error || 'No se pudo generar la matrícula.', 'err');
           setSubmitting(false);
         } else {
           // Respuesta inesperada (null, texto, HTML, sin ok) → NUNCA pantalla blanca.
@@ -1028,7 +1033,7 @@
         <button className="btn btn-primary" onClick={generar}
           disabled={submitting || !grupoSel || becaAprobadaSinConfig}
           style={{ background: 'var(--an-navy)', borderColor: 'var(--an-navy)' }}>
-          {submitting ? 'Generando…' : 'Generar matrícula'}
+          {submitting ? 'Generando…' : sobrecupo ? 'Matricular con sobrecupo' : 'Generar matrícula'}
         </button>
       </>
     );
@@ -1065,12 +1070,17 @@
                 </div>
               ) : (
                 <>
-                  <select className="gm-select" value={grupoCod} onChange={e => setGrupoCod(e.target.value)}>
+                  <select className="gm-select" value={grupoCod} onChange={e => { setGrupoCod(e.target.value); setSobrecupo(''); }}>
+                    <option value="">Elegí un grupo…</option>
                     {compat.map(g => (
                       <option key={g.codigo} value={g.codigo}>{labelGrupo(g)}</option>
                     ))}
                   </select>
-                  {!tienePrecios && (
+                  {sobrecupo && <div className="gm-warn" role="alert">{sobrecupo} Para matricular de todos modos, usá «Matricular con sobrecupo».</div>}
+                  {!grupoSel && grupoTentativo && (
+                    <div className="gm-note">El grupo tentativo {grupoTentativo} ya no está abierto o no coincide con el programa. Elegí otro.</div>
+                  )}
+                  {grupoSel && !tienePrecios && (
                     <div className="gm-note">
                       ⚠️ El grupo seleccionado no trae precios desde el backend. El preview mostrará ₡0;
                       verificá los precios del grupo en APOLLO antes de generar.

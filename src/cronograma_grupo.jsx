@@ -490,6 +490,8 @@ function CronogramaGrupo({ rol = 'admin', onNavigate, grupoInicial, seguimientoI
               hora_i:g.hora_i||g.hora_inicio||'',
               hora_f:g.hora_f||g.hora_fin||'',
               programa:g.programa||ficha.grupo?.PROGRAMA||'SIN_INA',
+              fecha_inicio:g.fecha_inicio||g.startDate||'',
+              estado_calculado:g.estado_calculado||'',
               lecciones:Array.isArray(g.lecciones)?g.lecciones:[]
             }];
           });
@@ -1056,6 +1058,25 @@ function CronogramaGrupo({ rol = 'admin', onNavigate, grupoInicial, seguimientoI
           <button onClick={cargarGrupos} className="btn btn-ghost"
                   style={{ padding:'6px 12px', fontSize:12 }}>{cgStudentUiT('Reintentar')}</button>
         </div>
+      </div>
+    );
+  }
+
+  // R28: un grupo Proyectado todavía no tiene lecciones que mostrar; no es un curso
+  // finalizado ni un error. Se muestra cuándo empieza.
+  const grupoPorIniciar = esStudent && !studentAccountOnly ? gruposReales[0] : null;
+  const inicioGrupo = grupoPorIniciar ? parseISO(String(grupoPorIniciar.fecha_inicio || '').slice(0, 10)) : null;
+  if (inicioGrupo && !isNaN(inicioGrupo) && inicioGrupo > new Date()
+      && String(grupoPorIniciar.estado_calculado).toUpperCase() === 'PROYECTADO') {
+    const en = cgStudentEnglish();
+    const fechaInicio = inicioGrupo.toLocaleDateString(en ? 'en-US' : 'es-CR', { weekday:'long', day:'numeric', month:'long', year:'numeric' });
+    return (
+      <div data-screen-label="Cronograma de grupo" className="card" style={{ padding:28 }}>
+        <h1 style={{ fontFamily:'var(--f-serif)', fontWeight:500, fontSize:28, lineHeight:1.2, margin:0, color:'var(--ink)' }}>
+          {en ? 'Your course starts on ' : 'Tu curso inicia el '}{fechaInicio}
+        </h1>
+        <div style={{ marginTop:10, fontSize:15, color:'var(--ink-2)' }}>{cgStudentScheduleT(grupoHorarioLabelCG(grupoPorIniciar))}</div>
+        <div style={{ marginTop:4, fontSize:13, color:'var(--ink-3)' }}>{grupoPorIniciar.code}</div>
       </div>
     );
   }

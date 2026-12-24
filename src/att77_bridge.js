@@ -14,7 +14,7 @@ const DEPS=[
  'src/vista_docente.jsx?v=F104NEXTROSTER20261009',
  'src/teacher_views.jsx?v=F111R56CONAPERO20261106A&rl=F111ROSTER20261104CLEAN&qz30=CORE536QZ32_20261216',
  'src/cronograma_todos.jsx?v=F98.4Z6CM',
- 'src/cronograma_grupo.jsx?v=F99CALMOVE20261008'
+ 'src/cronograma_grupo.jsx?v=F99CALMOVE20261008&r28=A'
 ];
 let booting=null;
 function ensure(){

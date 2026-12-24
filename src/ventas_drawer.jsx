@@ -801,6 +801,101 @@ function CancelarProspectoModal({ detalle, usuario, onClose, onCancelado, onToas
   );
 }
 
+// ── MODAL: CAMBIAR GRUPO Y FINANCIAMIENTO (R28) ─────────────────────────
+// Nunca preselecciona otro grupo. Si el grupo elegido es de otro programa o
+// modalidad, el servidor pide confirmar y acá se muestra el antes y el después.
+function CambiarGrupoModal({ detalle, onClose, onToast, onCambiado }) {
+  const [grupos, setGrupos] = vUseState(null);
+  const [grupo, setGrupo] = vUseState('');
+  const finActual = String(detalle.financiamiento || '').toUpperCase();
+  const [fin, setFin] = vUseState(finActual);
+  const [confirmar, setConfirmar] = vUseState(null);
+  const [loading, setLoading] = vUseState(false);
+  const [err, setErr] = vUseState('');
+  vUseEffect(() => {
+    let cancel = false;
+    window.getGruposParaCambioV()
+      .then(r => {
+        if (cancel) return;
+        if (!r || r.ok === false) { setGrupos([]); setErr('No pudimos cargar los grupos. Cerrá e intentá de nuevo.'); return; }
+        setGrupos([...(r.grupos || []), ...(r.grupos_llenos || [])]);
+      })
+      .catch(() => { if (!cancel) { setGrupos([]); setErr('Error de conexión. Intentá de nuevo.'); } });
+    return () => { cancel = true; };
+  }, []);
+  const puedeFin = detalle.etapa === 'LEAD';
+  const hayCambio = !!grupo || (puedeFin && fin !== finActual);
+  const etiqueta = g => {
+    const lleno = String(g.estado_cupo || '').toUpperCase() === 'LLENO';
+    const hora = g.hora_label || g.horario || [g.hora_ini, g.hora_fin].filter(Boolean).join(' a ');
+    return [g.codigo, g.programa === 'INA' ? 'INA' : 'SIN INA', g.dias_label || g.dias, hora, lleno ? 'Lleno' : `${g.cupo_disponible} cupos`].filter(Boolean).join(' · ');
+  };
+  const enviar = async (confirmado) => {
+    if (!hayCambio || loading) return;
+    setErr(''); setLoading(true);
+    try {
+      const r = await window.actualizarProspectoGrupo({
+        cedula: detalle.cedula,
+        grupo: grupo || detalle.grupo_tentativo,
+        ...(puedeFin && fin !== finActual ? { financiamiento: fin } : {}),
+        ...(confirmado ? { confirmar_programa: true } : {}),
+      });
+      if (r && r.ok) {
+        onToast({ tipo: 'ok', msg: r.proforma_por_regenerar ? 'Cambio guardado. Volvé a generar la proforma: la anterior ya no coincide.' : 'Cambio guardado.' });
+        onCambiado(r);
+        return;
+      }
+      if (r && r.error === 'confirmar_programa') setConfirmar(r);
+      else { setConfirmar(null); setErr(vxSafeUserError(r && (r.mensaje || r.error), 'No se pudo guardar el cambio.', 'cambiar_grupo')); }
+    } catch (_) { setErr('Error de conexión. Revisá la ficha antes de intentar de nuevo.'); }
+    setLoading(false);
+  };
+  return (
+    <div className="vx-modal-scrim" onClick={loading ? undefined : onClose}>
+      <div className="vx-modal" style={{ maxWidth: 520 }} onClick={e => e.stopPropagation()}>
+        <div className="vx-modal-head">
+          <div className="vx-modal-title">Cambiar grupo o financiamiento</div>
+          <div className="vx-modal-sub">{detalle.nombre}</div>
+        </div>
+        <div className="vx-modal-body">
+          {err ? <div className="vx-inline-err"><window.Vico d={window.VI.alert} size={15} /><span>{err}</span></div> : null}
+          <div style={{ fontSize: 13, color: 'var(--v-ink-2)' }}>Grupo actual: <b>{detalle.grupo_tentativo || 'Sin grupo'}</b></div>
+          <div>
+            <label className="vx-flabel" htmlFor="vx-cambio-grupo">Grupo nuevo</label>
+            {!grupos ? <div className="vx-sk" style={{ height: 40, borderRadius: 8 }} /> : (
+              <select id="vx-cambio-grupo" className="vx-select" style={{ width: '100%' }} value={grupo} disabled={loading}
+                onChange={e => { setGrupo(e.target.value); setConfirmar(null); setErr(''); }}>
+                <option value="">Dejar el grupo actual</option>
+                {grupos.filter(g => g.codigo !== detalle.grupo_tentativo).map(g => (
+                  <option key={g.codigo} value={g.codigo} disabled={String(g.estado_cupo || '').toUpperCase() === 'LLENO'}>{etiqueta(g)}</option>
+                ))}
+              </select>
+            )}
+          </div>
+          {puedeFin ? (
+            <div>
+              <label className="vx-flabel" htmlFor="vx-cambio-fin">Financiamiento</label>
+              <select id="vx-cambio-fin" className="vx-select" style={{ width: '100%' }} value={fin} disabled={loading}
+                onChange={e => { setFin(e.target.value); setConfirmar(null); setErr(''); }}>
+                {!['PROPIO', 'CONAPE'].includes(finActual) ? <option value={finActual}>{finActual || 'Sin definir'}</option> : null}
+                <option value="PROPIO">Pago propio</option>
+                <option value="CONAPE">CONAPE</option>
+              </select>
+            </div>
+          ) : <div style={{ fontSize: 13, color: 'var(--v-ink-2)' }}>El financiamiento ya está en trámite y no se cambia desde acá.</div>}
+          {confirmar ? <div role="alert" className="vx-inline-err"><span>{confirmar.mensaje}</span></div> : null}
+        </div>
+        <div className="vx-modal-foot">
+          <button className="vx-btn vx-btn-ghost" onClick={onClose} disabled={loading}>Volver</button>
+          <button className="vx-btn vx-btn-red" onClick={() => enviar(!!confirmar)} disabled={loading || !hayCambio}>
+            {loading ? <><span className="vx-spin" /> Guardando…</> : confirmar ? 'Sí, confirmar el cambio' : 'Guardar cambio'}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 // ── DRAWER PRINCIPAL ─────────────────────────────────────────────────────────
 function ProspectoDrawer({ cedula, seed, asesor, usuario, demo, esSuperadmin, onClose, onToast, onView, onChanged }) {
   const [detalle, setDetalle] = vUseState(null);
@@ -1146,6 +1241,9 @@ function ProspectoDrawer({ cedula, seed, asesor, usuario, demo, esSuperadmin, on
                     </React.Fragment>
                   ) : null}
                 </dl>
+                {!demo && !d.codigo && d.etapa !== 'ACTIVO' && d.etapa !== 'CANCELADO' ? (
+                  <button className="vx-btn vx-btn-ghost vx-btn-block" style={{ marginTop: 12 }} onClick={() => setModal('grupo')}>Cambiar grupo o financiamiento</button>
+                ) : null}
               </section>
 
               {/* 4 · DOCUMENTOS */}
@@ -1309,6 +1407,10 @@ function ProspectoDrawer({ cedula, seed, asesor, usuario, demo, esSuperadmin, on
         onClose={() => setModal(null)} onToast={onToast} />}
       {modal === 'cobrar' && <CobrarModal detalle={d} asesor={asesor} demo={demo} onClose={() => setModal(null)} onSuccess={onActivado} onError={m => onToast({ tipo: 'err', msg: m })} />}
       {modal === 'activar' && <ActivarModal detalle={d} asesor={asesor} demo={demo} onClose={() => setModal(null)} onSuccess={onActivado} />}
+      {modal === 'grupo' && (
+        <CambiarGrupoModal detalle={d} onClose={() => setModal(null)} onToast={onToast}
+          onCambiado={() => { setModal(null); cargar(); onChanged && onChanged({ cedula: d.cedula }); }} />
+      )}
       {modal === 'cancelar' && (
         <CancelarProspectoModal detalle={d} usuario={usuario || { nombre: asesor }}
           onClose={() => setModal(null)} onToast={onToast}
