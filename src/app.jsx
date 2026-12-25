@@ -80,7 +80,7 @@ const F96_LAZY = {
   admin_views: ['src/becas_admin.jsx?v=F96.5G','src/admin_views.jsx?v=PM2027-R19-20261219'],
   admin_master: ['src/conape_bridge_config_c3_6.js?v=V4.2.9','src/conape_bridge_client_c3_6.js?v=V3.1.0','src/admin_master_charts.jsx?v=F98.4Z6CL','src/admin_master_dashboard.jsx?v=F98.4Z6CS21A94C'],
   admin_students: ['src/admin_students.jsx?v=F111PEPAID20261102&hotfix=F111ANTICIPOS20261103&att=F111ATTLIMIT20261103A&coadvance=F111CONAPEADVANCEREADONLY20261104A&quote=F111CONSULTA410330&compact=F111COMPACT1107&aplicados=F111APLICADOS1107&f112=F112STORAGE20261212'],
-  matriculas: ['src/matriculas_admin.jsx?v=F96.5G&r28=A','src/matriculas_calendario.jsx?v=F96.5G','src/matriculas.jsx?v=F96.5G&r28=A'],
+  matriculas: ['src/matriculas_admin.jsx?v=F96.5G&r28=A&r50=A','src/matriculas_calendario.jsx?v=F96.5G','src/matriculas.jsx?v=F96.5G&r28=A'],
   cronograma: ['src/cronograma.jsx?v=F96.5G'],
   cronograma_todos: ['src/cronograma_todos.jsx?v=F98.4Z6CM'],
   cronograma_grupo: ['src/vista_docente.jsx?v=F111ARCHIVESEP20261020&menus=F111MENUSENFINAL20261104A&r27=A','src/cronograma_todos.jsx?v=F98.4Z6CM','src/cronograma_grupo.jsx?v=F111ATTEND20261021&crday=F111CRDAY20261104A&r28=A'],
@@ -96,7 +96,7 @@ const F96_LAZY = {
   diagnostico: ['src/diagnostico_interno.jsx?v=F98.4Z6BD'],
   permisos: ['src/permisos_roles.jsx?v=F96.5G'],
   reportes: ['src/reportes_admin.jsx?v=F96.5G'],
-  inscripcion_admin: ['src/padron_admin.jsx?v=R40A','src/inscripcion_admin.jsx?v=F96.5G&r40=A'],
+  inscripcion_admin: ['src/padron_admin.jsx?v=R40A','src/documentos_viejos_admin.jsx?v=R50A','src/inscripcion_admin.jsx?v=F96.5G&r40=A&r50=A'],
   solicitudes: ['src/panel_suspensiones.jsx?v=F99TEACHERPLAN20261008','src/solicitudes_pago.jsx?v=F98.4A','src/solicitudes_unificadas.jsx?v=F111R57B5PDF20261109C&repos=F111R57ONECLICK20261209H'],
   student_course: [
     'src/vista_docente.jsx?v=F111ARCHIVESEP20261020&menus=F111MENUSENFINAL20261104A&r27=A','src/cronograma_todos.jsx?v=F98.4Z6CK','src/cronograma_grupo.jsx?v=F111ATTEND20261021&calendar=F111STUDENTCALEN20261104A&crday=F111CRDAY20261104A&r28=A',

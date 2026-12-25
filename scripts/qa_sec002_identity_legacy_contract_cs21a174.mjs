@@ -6,20 +6,20 @@ const contract = JSON.parse(fs.readFileSync('security/sec002_identity_legacy_con
 const failures = [];
 const check = (ok, msg) => ok ? console.log(`PASS: ${msg}`) : failures.push(msg);
 
-check(contract.status === 'legacy_consumers_mapped_backend_private_endpoint_pending', 'contract status is explicit and non-runtime');
+check(contract.status === 'consumers_private_r50', 'ambas pantallas ya usan entrega privada');
 check(contract.no_acl_change === true, 'contract forbids ACL change in this cut');
 check(contract.no_consumer_switch_before_backend === true, 'consumer switch is blocked before backend endpoint');
 check(contract.consumers?.some(c => c.surface === 'ventas' && c.path === 'src/ventas_parts.jsx'), 'Ventas consumer mapped');
 check(contract.consumers?.some(c => c.surface === 'matriculas_admin' && c.path === 'src/matriculas_admin.jsx'), 'Matrículas Admin consumer mapped');
-check(contract.target_delivery?.proposed_operation === 'descargarDocumentoIdentidadPrivado', 'private endpoint contract named');
+check(contract.target_delivery?.proposed_operation === 'descargarDocumentoProspectoPrivado', 'private endpoint contract named');
 check(contract.target_delivery?.server_requirements?.includes('no public URL in response'), 'target server response forbids public URL');
 check(contract.runtime_gate?.includes('fresh current Apps Script QA snapshot per Issue #111'), 'Issue #111 fresh snapshot gate preserved');
 check(contract.known_ui_bug?.description?.includes('subirDocumentoExtra'), 'legacy manual-upload mismatch documented');
 
 check(ventas.includes("['foto_ced_frente', 'Cédula · frente']"), 'Ventas still has mapped legacy identity consumer');
-check(ventas.includes('function vxDriveCandidates(url)'), 'Ventas current public-candidate legacy path remains traceable');
+check(!/lh3\.googleusercontent|drive\.google\.com/.test(ventas), 'Ventas no abre cédula ni título por enlace de Drive');
 check(admin.includes("get('foto_ced_frente', 'FOTO_CED_FRENTE')"), 'Admin still has mapped legacy identity consumer');
-check(admin.includes('function MatDocPhoto({ cap, src, onOpen })'), 'Admin current legacy image consumer remains traceable');
+check(!/lh3\.googleusercontent|drive\.google\.com/.test(admin.slice(admin.indexOf('function MatDocPhoto('), admin.indexOf('function MatProspectoModal('))), 'Matrículas no abre cédula ni título por enlace de Drive');
 
 const forbiddenGuidance = [
   'permisos públicos al subir',
@@ -32,8 +32,8 @@ for (const phrase of forbiddenGuidance) {
   check(!admin.toLowerCase().includes(phrase.toLowerCase()), `Admin no recomienda ACL pública: ${phrase}`);
 }
 
-check(ventas.includes('SEC-002 CS21A174'), 'Ventas legacy path carries SEC-002 migration warning');
-check(admin.includes('SEC-002 CS21A174'), 'Admin legacy path carries SEC-002 migration warning');
+check(ventas.includes('descargarDocumentoProspectoPrivado(ced, kind, id)'), 'Ventas usa la entrega privada');
+check(admin.includes("fn: 'descargarDocumentoProspectoPrivado', cedula, tipo"), 'Matrículas usa la entrega privada');
 
 if (failures.length) {
   console.error('QA SEC002 IDENTITY LEGACY CONTRACT CS21A174 FAIL');

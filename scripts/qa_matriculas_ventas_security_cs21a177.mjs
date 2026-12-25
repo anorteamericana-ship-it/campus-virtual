@@ -18,7 +18,7 @@ check(ventasDash.includes("setErrorCarga('No pudimos cargar tu panel. Recargá l
 check(identityContract.document_class === 'student_identity_and_title_images_legacy', 'contrato identifica clase de identidad histórica');
 check(Array.isArray(identityContract.consumers) && identityContract.consumers.some(x => String(x.surface || '').toLowerCase() === 'ventas'), 'contrato incluye consumidor Ventas');
 check(Array.isArray(identityContract.consumers) && identityContract.consumers.some(x => String(x.surface || '').toLowerCase() === 'matriculas_admin'), 'contrato incluye consumidor Matrículas Admin');
-check(ventasParts.includes('SEC-002') && matriculas.includes('SEC-002'), 'ambos consumidores marcan deuda legacy SEC-002');
+check(ventasParts.includes('descargarDocumentoProspectoPrivado') && matriculas.includes('descargarDocumentoProspectoPrivado'), 'ambas pantallas usan entrega privada (R50)');
 check(!ventasParts.includes('fix de fondo —permisos públicos al subir'), 'Ventas no recomienda permisos públicos');
 check(!matriculas.includes('fix de fondo —setSharing público al subir'), 'Admin no recomienda setSharing público');
 
@@ -38,7 +38,7 @@ check(!matriculas.includes('setError(e.message)'), 'Matrículas no expone e.mess
 check(!matriculas.includes("onToast((r && r.error) ||"), 'Matrículas no expone r.error directo');
 
 // Límites honestos: legacy sigue inventariado; no declarar cierre backend/ACL.
-check(identityContract.status === 'legacy_consumers_mapped_backend_private_endpoint_pending', 'contrato mantiene backend privado pendiente');
+check(identityContract.status === 'consumers_private_r50', 'contrato al día con R50');
 check(identityContract.no_consumer_switch_before_backend === true, 'consumer switch sigue bloqueado hasta backend');
 check(identityContract.no_acl_change === true, 'contrato mantiene ACL sin cambios');
 

@@ -29,7 +29,7 @@ must(src.includes("if (semanaInicio) body.semana_inicio = semanaInicio;"),'Se al
 must(src.includes("return () => { cancel = true; };"),'Se alteró cancelación del efecto.');
 must(src.includes("onClick={() => setTick(t => t + 1)}>Reintentar</button>"),'Se alteró reintento.');
 must(src.includes('Solo visualización — nada editable.'),'Se perdió la declaración de solo lectura.');
-must(app.includes("matriculas: ['src/matriculas_admin.jsx?v=F96.5G&r28=A','src/matriculas_calendario.jsx?v=F96.5G','src/matriculas.jsx?v=F96.5G&r28=A']"),'app.jsx ya no carga el canonical de calendario de matrículas.');
+must(app.includes("matriculas: ['src/matriculas_admin.jsx?v=F96.5G&r28=A&r50=A','src/matriculas_calendario.jsx?v=F96.5G','src/matriculas.jsx?v=F96.5G&r28=A']"),'app.jsx ya no carga el canonical de calendario de matrículas.');
 
 const restored=src.replace(NEW,OLD);
 must(restored!==src,'No se pudo revertir AJ.');
