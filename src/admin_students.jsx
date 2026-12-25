@@ -2360,7 +2360,7 @@ function TablaEstudiantes({ estudiantes, nivelKey, periodo, programa, sortCol, s
                     <div style={{display:'grid',gridTemplateColumns:'minmax(0,1fr) auto',gap:5,alignItems:'center'}}>
                       <div style={{ minWidth:0 }}>
                         <div title={nombre} style={{fontWeight:900,color:'var(--ink,#222)',lineHeight:1.2,fontSize:11.7,whiteSpace:'nowrap',overflow:'hidden',textOverflow:'ellipsis',letterSpacing:'-0.015em'}}>{nombre}</div>
-                        {e.cintillo_registro && <div style={{display:'inline-flex',marginTop:5,padding:'3px 7px',borderRadius:999,background:'#EEF4FF',border:'1px solid #C9D9F1',color:'#244A7C',fontSize:9,fontWeight:900,letterSpacing:'.04em',textTransform:'uppercase'}}>{e.cintillo_registro}</div>}
+                        {e.cintillo_registro && <div style={{display:'inline-flex',marginTop:5,padding:'3px 7px',borderRadius:999,background:e.previo_reprobado?'#FFF4E5':'#EEF4FF',border:e.previo_reprobado?'1px solid #F2C57C':'1px solid #C9D9F1',color:e.previo_reprobado?'#9A5B00':'#244A7C',fontSize:9,fontWeight:900,letterSpacing:'.04em',textTransform:'uppercase'}}>{e.cintillo_registro}</div>}
                         <div style={{display:'flex',gap:6,alignItems:'center',flexWrap:'wrap',marginTop:2}}>
                           <span style={{color:'var(--ink-3,#777)',fontFamily:'Arial, Helvetica, sans-serif',fontVariantNumeric:'tabular-nums',fontSize:10,userSelect:'text'}}>{cedula}</span>
                           {edad !== null && <PillMini label="Edad" value={`${edad}`} tone="muted" />}
