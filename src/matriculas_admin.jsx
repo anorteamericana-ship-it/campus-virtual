@@ -461,46 +461,63 @@
     );
   }
 
-  // SEC-002 CS21A174 · CONSUMIDOR LEGACY TEMPORAL.
-  // Cédula frente/dorso y título todavía llegan como URL Drive/LH3 histórica. Los
-  // candidatos alternativos conservan la operación actual, pero NO son el arreglo
-  // de seguridad y NO autorizan setSharing público ni ampliar ACL. El destino es
-  // entrega privada autenticada expediente+document_type -> Blob/ObjectURL. Issue
-  // #111 gobierna el backend; retirar ACL solo después de migrar y probar consumidores.
-  function extractDriveId(url) {
-    const s = String(url || '');
-    let m = s.match(/[?&]id=([\w-]+)/);          // uc?export=view&id= · thumbnail?id=
-    if (m) return m[1];
-    m = s.match(/\/d\/([\w-]+)/);                 // lh3 .../d/{id} · file/d/{id}
-    if (m) return m[1];
-    return '';
+  // R50 · Cédula y título se piden al servidor con la sesión. Nunca por un enlace de Drive.
+  function matBlobDeBase64(data, mime) {
+    const bin = window.atob(String(data || '').replace(/\s+/g, ''));
+    const bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    return new Blob([bytes], { type: mime });
   }
-  function driveCandidates(url) {
-    const id = extractDriveId(url);
-    const list = [url];
-    if (id) {
-      list.push(`https://drive.google.com/thumbnail?id=${id}&sz=w1000`);
-      list.push(`https://drive.google.com/uc?export=view&id=${id}`);
-      list.push(`https://lh3.googleusercontent.com/d/${id}=w1000`);
-    }
-    return [...new Set(list.filter(Boolean))];
-  }
-  function MatDocPhoto({ cap, src, onOpen }) {
-    const [idx, setIdx] = useState(0);
-    const cands = driveCandidates(src);
-    if (idx >= cands.length) {
-      return (
-        <div className="mat-photo-empty">
-          <span>Foto no disponible</span>
-          <span className="mat-photo-cap">{cap}</span>
-        </div>
-      );
-    }
-    const cur = cands[idx];
+  function MatDocPhoto({ cap, cedula, tipo, demo, onOpen }) {
+    const [doc, setDoc] = useState({ estado: 'cargando' });
+    const [vuelta, setVuelta] = useState(0);
+    useEffect(() => {
+      if (demo) { setDoc({ estado: 'listo', url: demo, imagen: true }); return undefined; }
+      let vivo = true, url = '';
+      setDoc({ estado: 'cargando' });
+      apiPost({ fn: 'descargarDocumentoProspectoPrivado', cedula, tipo }).then(r => {
+        if (!vivo) return;
+        const mime = String((r && r.mime_type) || '').toLowerCase();
+        const imagen = /^image\/(jpeg|png|gif|webp)$/.test(mime);
+        if (!r || !r.ok || !r.data_base64 || !(imagen || mime === 'application/pdf')) { setDoc({ estado: 'error' }); return; }
+        const blob = matBlobDeBase64(r.data_base64, mime);
+        if (!blob.size || (r.size_bytes && blob.size !== Number(r.size_bytes))) { setDoc({ estado: 'error' }); return; }
+        url = URL.createObjectURL(blob);
+        setDoc({ estado: 'listo', url, imagen });
+      }).catch(() => { if (vivo) setDoc({ estado: 'error' }); });
+      return () => { vivo = false; if (url) URL.revokeObjectURL(url); };
+    }, [cedula, tipo, demo, vuelta]);
+    const pie = <span className="mat-photo-cap">{cap}</span>;
+    if (doc.estado === 'cargando') return <div className="mat-photo-empty"><span>Cargando…</span>{pie}</div>;
+    if (doc.estado === 'error') return (
+      <div className="mat-photo-empty"><span>No se pudo abrir</span>
+        <button type="button" className="btn btn-ghost" onClick={() => setVuelta(v => v + 1)}>Reintentar</button>{pie}</div>
+    );
+    if (!doc.imagen) return (
+      <div className="mat-photo-empty">
+        <button type="button" className="btn btn-ghost" onClick={() => window.open(doc.url, '_blank')}>Abrir documento</button>{pie}</div>
+    );
     return (
-      <div className="mat-photo" onClick={() => onOpen(cur)}>
-        <img src={cur} alt={cap} onError={() => setIdx(i => i + 1)} />
+      <div className="mat-photo" onClick={() => onOpen(doc.url)}>
+        <img src={doc.url} alt={cap} />
         <div className="mat-photo-cap">{cap}</div>
+      </div>
+    );
+  }
+  // Las inscripciones viejas guardaron la dirección de la foto; las nuevas, el identificador. El servidor resuelve las dos.
+  function MatDocs({ cedula, get, onOpen }) {
+    return (
+      <div className="mat-photos">
+        {[
+          ['Cédula · frente', 'CED_FRENTE', get('foto_ced_frente', 'FOTO_CED_FRENTE'), get('ced_frente_file_id', 'doc_identidad_file_id')],
+          ['Cédula · dorso', 'CED_DORSO', get('foto_ced_dorso', 'FOTO_CED_DORSO'), get('ced_dorso_file_id', 'doc_identidad_file_id')],
+          ['Título', 'TITULO', get('foto_titulo', 'FOTO_TITULO'), get('titulo_file_id')],
+        ].map(([cap, tipo, src, id]) => src || id ? (
+          <MatDocPhoto key={tipo} cap={cap} cedula={cedula} tipo={tipo}
+            demo={/^data:image\//.test(String(src)) ? src : ''} onOpen={(s) => onOpen({ src: s, cap })} />
+        ) : (
+          <div key={tipo} className="mat-photo-empty"><span>Sin archivo</span><span className="mat-photo-cap">{cap}</span></div>
+        ))}
       </div>
     );
   }
@@ -657,20 +674,7 @@
 
             <div className="mat-sec">
               <div className="mat-sec-h">Documentos adjuntos</div>
-              <div className="mat-photos">
-                {[
-                  ['Cédula · frente', get('foto_ced_frente', 'FOTO_CED_FRENTE')],
-                  ['Cédula · dorso', get('foto_ced_dorso', 'FOTO_CED_DORSO')],
-                  ['Título', get('foto_titulo', 'FOTO_TITULO')],
-                ].map(([cap, src]) => src ? (
-                  <MatDocPhoto key={cap} cap={cap} src={src} onOpen={(s) => setLightbox({ src: s, cap })} />
-                ) : (
-                  <div key={cap} className="mat-photo-empty">
-                    <span>Sin archivo</span>
-                    <span className="mat-photo-cap">{cap}</span>
-                  </div>
-                ))}
-              </div>
+              <MatDocs cedula={cedula} get={get} onOpen={setLightbox} />
             </div>
           </>
         )}
@@ -1278,20 +1282,7 @@
 
             <div className="mat-sec">
               <div className="mat-sec-h">Documentos adjuntos</div>
-              <div className="mat-photos">
-                {[
-                  ['Cédula · frente', get('foto_ced_frente', 'FOTO_CED_FRENTE')],
-                  ['Cédula · dorso', get('foto_ced_dorso', 'FOTO_CED_DORSO')],
-                  ['Título', get('foto_titulo', 'FOTO_TITULO')],
-                ].map(([cap, src]) => src ? (
-                  <MatDocPhoto key={cap} cap={cap} src={src} onOpen={(s) => setLightbox({ src: s, cap })} />
-                ) : (
-                  <div key={cap} className="mat-photo-empty">
-                    <span>Sin archivo</span>
-                    <span className="mat-photo-cap">{cap}</span>
-                  </div>
-                ))}
-              </div>
+              <MatDocs cedula={cedula} get={get} onOpen={setLightbox} />
             </div>
           </>
         )}

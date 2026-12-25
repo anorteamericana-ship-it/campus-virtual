@@ -140,6 +140,7 @@ function InscripcionAdminView({ toast }) {
     { id:'sostenimiento', icon:'🏠', title:'Gastos de sostenimiento', hint:'Bloque opcional editable línea por línea.' },
     { id:'grupos', icon:'📚', title:'TOEIC por grupo', hint:'Monto visible para el grupo seleccionado en inscripcion.html.' },
     { id:'padron', icon:'📇', title:'Padrón del TSE', hint:'De qué fecha es y cómo ponerlo al día.' },
+    { id:'documentos_viejos', icon:'🔒', title:'Documentos viejos', hint:'Cerrar cédulas y papeles que quedaron con enlace abierto.' },
   ], []);
 
   const filtered = grupos.filter(g => {
@@ -195,6 +196,7 @@ function InscripcionAdminView({ toast }) {
 
   const renderSection = () => {
     if (activeSection === 'padron') return <window.PadronAdminPanel />;
+    if (activeSection === 'documentos_viejos') return <window.DocumentosViejosPanel />;
     if (activeSection === 'pagina') return (
       <div className="insedit-section-body insedit-page-editor">
         <div className="insedit-section-title">

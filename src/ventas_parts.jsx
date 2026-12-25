@@ -293,49 +293,17 @@ function Lightbox({ src, caption, onClose }) {
 }
 
 // ── BLOQUE DE DOCUMENTOS (3 fotos) ──────────────────────────────────────────
-// SEC-002 CS21A174 · CONSUMIDOR LEGACY TEMPORAL.
-// Cédula frente/dorso y título todavía llegan como URL Drive/LH3 histórica y este
-// componente prueba variantes del MISMO ID solo para preservar la operación actual.
-// Esto NO autoriza ampliar ACL ni publicar archivos como solución. El destino es
-// entrega privada autenticada expediente+document_type -> Blob/ObjectURL; Issue #111
-// gobierna el backend y la ACL no se retira hasta migrar/probar ambos consumidores.
+// R50 · Cédula y título se piden al servidor con la sesión. Las inscripciones viejas solo
+// guardaron la dirección de la foto: de ahí sale el identificador, nunca se abre ese enlace.
 function vxExtractDriveId(url) {
-  const s = String(url || '');
-  let m = s.match(/[?&]id=([\w-]+)/);          // uc?export=view&id= · thumbnail?id=
-  if (m) return m[1];
-  m = s.match(/\/d\/([\w-]+)/);                 // lh3 .../d/{id} · file/d/{id}
-  if (m) return m[1];
-  return '';
+  const m = String(url || '').match(/(?:[?&]id=|\/d\/)([\w-]+)/);
+  return m ? m[1] : '';
 }
-function vxDriveCandidates(url) {
-  const id = vxExtractDriveId(url);
-  const list = [url];
-  if (id) {
-    list.push(`https://drive.google.com/thumbnail?id=${id}&sz=w1000`);
-    list.push(`https://drive.google.com/uc?export=view&id=${id}`);
-    list.push(`https://lh3.googleusercontent.com/d/${id}=w1000`);
-  }
-  return [...new Set(list.filter(Boolean))];
-}
+// Solo para los datos de ejemplo, que traen la imagen adentro.
 function VxDocPhoto({ src, cap, onView }) {
-  const [idx, setIdx] = React.useState(0);
-  React.useEffect(() => { setIdx(0); }, [src]);   // reset al cambiar de prospecto
-  const cands = vxDriveCandidates(src);
-  if (idx >= cands.length) {
-    return (
-      <div className="vx-doc-empty">
-        <div className="vx-doc-ph">Foto no disponible</div>
-        <div className="vx-doc-cap" style={{ marginBottom: 6 }}>{cap}</div>
-        <div style={{ fontSize:11, color:'var(--v-ink-3)', textAlign:'center', lineHeight:1.35 }}>
-          No se pudo abrir. Solicitar revisi?n a Administraci?n.
-        </div>
-      </div>
-    );
-  }
-  const cur = cands[idx];
   return (
-    <div className="vx-doc" onClick={() => onView(cur, cap)}>
-      <img src={cur} alt={cap} onError={() => setIdx(i => i + 1)} />
+    <div className="vx-doc" onClick={() => onView(src, cap)}>
+      <img src={src} alt={cap} />
       <div className="vx-doc-cap">{cap}</div>
     </div>
   );
@@ -410,9 +378,6 @@ function VxPrivateDocPreview({ cedula, tipo, fileId, cap, onViewPrivate }) {
 }
 
 function DocsBlock({ detalle, onView, onViewPrivate }) {
-  // SEC-002 CS21A174: se conserva el consumidor legacy FOTO_* hasta que exista
-  // entrega privada específica de identidad/título. El mapa FILE_ID solo evita
-  // presentar como ausente un archivo que el backend ya tiene registrado.
   const docs = [
     ['foto_ced_frente', 'Cédula · frente'],
     ['foto_ced_dorso',  'Cédula · dorso'],
@@ -433,8 +398,8 @@ function DocsBlock({ detalle, onView, onViewPrivate }) {
       {docs.map(([key, cap]) => {
         const src = detalle[key];
         const privateKeys = privateKeysByLegacy[key] || [];
-        const privateFileId = privateKeys.map(k => String(detalle[k] || '').trim()).find(Boolean) || '';
-        if (src) {
+        const privateFileId = privateKeys.map(k => String(detalle[k] || '').trim()).find(Boolean) || vxExtractDriveId(src);
+        if (/^data:image\//.test(String(src || ''))) {
           return <VxDocPhoto key={key} src={src} cap={cap} onView={onView} />;
         }
         if (privateFileId) {

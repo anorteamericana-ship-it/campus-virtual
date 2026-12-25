@@ -3,9 +3,10 @@
   "date": "2026-08-29",
   "base_pr": 145,
   "base_sha": "7348a29db65d12d6c2a8a566662bd967579f59f7",
-  "status": "legacy_consumers_mapped_backend_private_endpoint_pending",
+  "status": "consumers_private_r50",
   "no_acl_change": true,
   "no_consumer_switch_before_backend": true,
+  "r50": "2026-12-25: ambas pantallas piden cédula y título con descargarDocumentoProspectoPrivado. El servidor debe publicarse antes que la web; los archivos viejos se cierran después, desde el panel del superadmin.",
   "document_class": "student_identity_and_title_images_legacy",
   "fields": [
     "FOTO_CED_FRENTE",
@@ -24,20 +25,20 @@
       "surface": "ventas",
       "path": "src/ventas_parts.jsx",
       "component": "DocsBlock/VxDocPhoto",
-      "current_delivery": "foto_ced_* URL -> Drive/lh3 candidate URLs -> img/lightbox",
+      "current_delivery": "sesion -> descargarDocumentoProspectoPrivado -> Blob",
       "authorization_expected": ["session", "sales_or_admin_role", "allowed_sales_scope", "prospect_or_student", "document_type"]
     },
     {
       "surface": "matriculas_admin",
       "path": "src/matriculas_admin.jsx",
       "component": "Documentos adjuntos/MatDocPhoto",
-      "current_delivery": "FOTO_CED_* URL -> Drive/lh3 candidate URLs -> img/lightbox",
+      "current_delivery": "sesion -> descargarDocumentoProspectoPrivado -> Blob",
       "authorization_expected": ["session", "admin_or_superadmin_role", "allowed_admin_scope", "prospect_or_student", "document_type"]
     }
   ],
   "target_delivery": {
     "transport": "authenticated POST",
-    "proposed_operation": "descargarDocumentoIdentidadPrivado",
+    "proposed_operation": "descargarDocumentoProspectoPrivado",
     "selection": ["expediente_or_cedula", "document_type"],
     "server_requirements": [
       "derive actor from session token",
