@@ -35,7 +35,9 @@ must(profile, 'drive\\.google\\.com\\/drive\\/folders', 'teacher folder restrict
 must(profile, 'rel="noopener noreferrer"', 'teacher document links do not expose opener');
 must(profile, 'Carpeta privada de la Academia.', 'transparent Drive permission notice');
 mustNot(profile, '1IRcjuTrVzNaexa1A5UEBptENYApjyGnK', 'never hardcode named teacher folder IDs');
-must(profile, "window.open(document.vista_url, '_blank', 'noopener,noreferrer')", 'current direct teacher document URL blocker');
+// R43: el currículum y el aval se abren por la sesión; ya no por enlace público.
+must(profile, "post('descargarDocumentoDocenteR43'", 'private teacher document delivery');
+mustNot(profile, 'vista_url', 'direct teacher document URL');
 if (contract.status !== 'active_source_confirmed_private_backend_snapshot_pending') throw new Error('Unexpected teacher-profile contract status');
 if (contract.privacy_migration.endpoint_names_resolved !== false) throw new Error('Private endpoint names must remain unresolved before the fresh modular snapshot');
 if (contract.this_cut.changes_private_transport !== false || contract.this_cut.changes_acl !== false || contract.this_cut.changes_apps_script !== false) {
@@ -49,5 +51,5 @@ for (const item of contract.personal_document_classes) {
 console.log('CS21A184 TEACHER PROFILE SOURCE: PASS');
 console.log('ACTIVE_SURFACE=PASS');
 console.log('SAFE_USER_ERRORS=PASS');
-console.log('PRIVATE_URL_BLOCKERS=DOCUMENTED_NOT_FAKE_FIXED');
+console.log('DOCUMENTS=PRIVATE PHOTO_URL=DOCUMENTED');
 console.log('BACKEND_ENDPOINT_NAMES=UNRESOLVED_UNTIL_SNAPSHOT');
