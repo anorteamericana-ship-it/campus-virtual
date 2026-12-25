@@ -121,7 +121,7 @@ const CONAPE_EQUIPO_OPTIONS = [
 ];
 function conapeEquipoLabel(v){
   const found = CONAPE_EQUIPO_OPTIONS.find(o => o.value === upper(v));
-  if(found) return `${found.label} · ${fmtMoney(found.amount)}`;
+  if(found) return `${found.plan} · ${fmtMoney(found.amount)}`;
   if(upper(v) === 'LAPTOP') return 'Laptop solicitada';
   return 'No solicitada';
 }
@@ -164,9 +164,9 @@ function paymentLabel(v){
   return upper(v) === 'CONAPE' ? 'Financiado por CONAPE' : 'Matrícula con la Academia';
 }
 const ENGLISH_EXPERIENCE_OPTIONS = [
-  'Nunca he llevado un curso o practicado el ingles',
-  'Tengo el ingles básico del colegio',
-  'He matriculado antes un curso de ingles, pero no aprendí nada',
+  'Nunca he llevado un curso o practicado el inglés',
+  'Tengo el inglés básico del colegio',
+  'He matriculado antes un curso de inglés, pero no aprendí nada',
   'Tengo conocimientos suficientes para aplicar prueba de ubicación'
 ];
 function formatPercent(v){
@@ -449,7 +449,10 @@ function Header({scrollToForm}){
 }
 
 function Stepper({step}){
-  return <div className="ins-stepper" aria-label="Progreso del formulario">
+  const ref=React.useRef(null);
+  // En el celular la barra se desliza: el paso actual siempre queda a la vista.
+  React.useEffect(()=>{const bar=ref.current,item=bar&&bar.children[step];if(item&&bar.scrollWidth>bar.clientWidth)bar.scrollLeft=item.offsetLeft-bar.offsetLeft-(bar.clientWidth-item.offsetWidth)/2;},[step]);
+  return <div ref={ref} className="ins-stepper" aria-label="Progreso del formulario">
     {STEPS.map((s,i)=><div key={s[0]} className={`ins-step ${i===step?'active':''} ${i<step?'done':''}`}>
       <b>{i<step?'✓':i+1}</b><span>{s[1]}</span>
     </div>)}
@@ -1329,7 +1332,7 @@ function FinanceStep({form,setForm,setStep,selectedGroup,becas,asesores}){
       <Field label="¿Cómo se enteró?" required><SelectInput value={form.como_entero} onChange={v=>setForm({como_entero:v})}><option value="">Seleccionar</option><option>Facebook / Instagram</option><option>WhatsApp</option><option>Recomendación</option><option>CONAPE</option><option>Google</option><option>Otro</option></SelectInput></Field>
       <Field label="Asesor de referencia"><SelectInput value={form.asesor_ref} onChange={v=>setForm({asesor_ref:v})}><option value="">Sin asesor específico</option>{asesores.map(a=><option key={a.cedula || a.nombre} value={a.nombre}>{a.nombre}</option>)}</SelectInput></Field>
     </div>
-    <Field label="Contanos tu experiencia con el ingles" required>
+    <Field label="Contanos tu experiencia con el inglés" required>
       <SelectInput value={form.conocimientos_previos} onChange={v=>setForm({conocimientos_previos:v})}>
         <option value="">Seleccionar</option>
         {ENGLISH_EXPERIENCE_OPTIONS.map(o=><option key={o} value={o}>{o}</option>)}
@@ -1449,6 +1452,7 @@ function ReviewStep({form,selectedGroup,setStep,onSubmit,submitting,error,becas}
         <SummaryRow label="Correo" value={form.correo}/>
         <SummaryRow label="WhatsApp" value={form.whatsapp}/>
         <SummaryRow label="Ubicación" value={[form.provincia, form.canton, upper(form.distrito)==='OTRO' ? form.distrito_otro : form.distrito].filter(Boolean).join(' · ')}/>
+        {form.es_menor && <SummaryRow label="Encargado" value={[form.tutor_nombre,form.tutor_cedula,form.tutor_tel].filter(Boolean).join(' · ')}/>}
       </ReviewPanel>
       <ReviewPanel title="Curso" onEdit={()=>setStep(1)}>
         <SummaryRow label="Nivel" value={selectedGroup?.nivel}/>
@@ -1483,22 +1487,26 @@ function SuccessTicket({result,form,selectedGroup}){
     <div className="ins-ticket">
       <span>Solicitud recibida</span>
       <h2>{first(form.nombre)}, tu solicitud quedó registrada.</h2>
-      <p>{result?.mensaje || (conape ? 'Admisiones revisará tu solicitud CONAPE y te indicará el siguiente paso.' : 'Admisiones te contactará para continuar el proceso de matrícula.')}</p>
+      <p>{conape ? 'Admisiones revisará tu solicitud de CONAPE y te contactará para indicarte el siguiente paso.' : 'Admisiones te contactará para confirmar tus datos e indicarte cómo pagar la matrícula.'}</p>
       <div className="ins-ticket-grid">
-        <SummaryRow label="Usuario del portal" value={form.cedula}/>
-        <SummaryRow label="Acceso al Campus" value="Contraseña personal después de verificar tu correo"/>
-        <SummaryRow label="Grupo tentativo" value={selectedGroup?.codigo}/>
+        <SummaryRow label="Nombre" value={form.nombre}/>
+        <SummaryRow label="Identificación" value={form.cedula}/>
+        <SummaryRow label="Fecha de la solicitud" value={new Date().toLocaleDateString('es-CR',{timeZone:'America/Costa_Rica',day:'numeric',month:'long',year:'numeric'})}/>
+        <SummaryRow label="Estado" value={conape?'En revisión para CONAPE':'Pendiente del pago de matrícula'}/>
+        <SummaryRow label="Grupo solicitado" value={selectedGroup?.codigo}/>
+        <SummaryRow label="Inicio" value={selectedGroup?.fecha_inicio_label}/>
         <SummaryRow label="Horario" value={selectedGroup?.schedule_short}/>
-        <SummaryRow label="Estado inicial" value={result?.estado || (conape?'PENDIENTE_CONAPE':'PENDIENTE_PAGO')}/>
+        {selectedGroup?.ican_aplica && <SummaryRow label="Club iCAN" value={`${selectedGroup.ican_dias_label} · ${selectedGroup.ican_horario}`}/>}
         <SummaryRow label="Opción de pago" value={paymentLabel(form.financiamiento)}/>
       </div>
       <div className="ins-success-actions">
-        <a className="ins-btn primary" href="/">Volver al inicio</a>
+        <a className="ins-btn primary" href="https://wa.me/50686860097" target="_blank" rel="noopener noreferrer">Escribir a Admisiones</a>
+        <a className="ins-btn ghost" href="/">Volver al inicio</a>
         <button type="button" className="ins-btn ghost" onClick={()=>window.print()}>Guardar comprobante</button>
       </div>
     </div>
     <Timeline active={0}/>
-    <Alert>Desde el portal podrás dar seguimiento a tu solicitud mientras admisiones confirma el proceso.</Alert>
+    <Alert>Todavía no podés entrar al Campus: tu cuenta se crea cuando Admisiones confirme tu matrícula. Ahí vas a crear tu contraseña con un código que llega a tu correo.</Alert>
   </section>;
 }
 
