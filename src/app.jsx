@@ -257,7 +257,7 @@ function TeacherActiveSessionBanner({ state, viewKey }) {
 // El módulo monta su propio React sobre modulos/examenes.html y consulta Apps
 // Script con el token del Campus. El aislamiento evita colisiones de scripts.
 function ExamenesIframePanel({ view, screenLabel, eyebrow, description, badge, iframeTitle, topContent, hideHeader = false }) {
-  const src = `modulos/examenes.html?view=${view}&v=F111R57WRITTENPDF20261109B&exui05c=F111EXUI05C20261111&written=F111WRITTENINVITE20261125&review=F111REVIEWCOMPACT20261125`;
+  const src = `modulos/examenes.html?r35=A&view=${view}&v=F111R57WRITTENPDF20261109B&exui05c=F111EXUI05C20261111&written=F111WRITTENINVITE20261125&review=F111REVIEWCOMPACT20261125`;
   const [teacherBankOpen,setTeacherBankOpen]=React.useState(false);
   const [writtenFocus,setWrittenFocus]=React.useState(null);
   const writtenFrameRef=React.useRef(null),writtenBankRef=React.useRef(null);
@@ -492,7 +492,8 @@ function appStudentEvaluationRowsF984N(defs,state,level,activeRepos){
       else if(['JUSTIFICADA_GRATUITA','PAGADA_AUTORIZADA','AUTORIZADA','PROGRAMADA'].includes(st)){label=rep.FECHA_PROGRAMADA?`${f111StudentExamT('Fecha tentativa:')} ${f111StudentExamDate(rep.FECHA_PROGRAMADA)}`:f111StudentExamT('Autorizada · pendiente de coordinar');tone='#0C4F86';bg='#E7F1FA';}
       else if(sol==='ENVIADA'||sol==='PAGO_REPORTADO'){label=f111StudentExamT('Solicitud en proceso');tone='#805500';bg='#FFF4D6';}
       else {label=f111StudentExamT('Reposición pendiente');tone='#805500';bg='#FFF4D6';}
-    } else if(ev.fecha){label=`${f111StudentExamT('Programado:')} ${f111StudentExamDate(ev.fecha)}`;tone='#40516A';bg='#EEF2F7';}
+    } else if(ev.fecha&&String(ev.fecha).slice(0,10)<new Date().toLocaleDateString('en-CA',{timeZone:'America/Costa_Rica'})){label=f111StudentExamT('Ya pasó · nota pendiente');tone='#40516A';bg='#EEF2F7';}
+    else if(ev.fecha){label=`${f111StudentExamT('Programado:')} ${f111StudentExamDate(ev.fecha)}`;tone='#40516A';bg='#EEF2F7';}
     return {...def,ev,rep,label,tone,bg};
   });
 }
@@ -584,7 +585,7 @@ function TeacherWrittenPreviewModalF950({ activation, group, leccion, onClose })
   const test=activation.TEST_CODE||activation.test_code||(Number(leccion)===32?'TEST2':'TEST1');
   const opcion=activation.OPCION||activation.opcion||'A';
   const plan=String(activation.PLAN||activation.plan||'CON_INA').toLowerCase();
-  const src=`modulos/examenes.html?view=teacher_preview&nivel=${encodeURIComponent(nivel)}&test=${encodeURIComponent(test)}&opcion=${encodeURIComponent(opcion)}&plan=${encodeURIComponent(plan)}&grupo=${encodeURIComponent(group||'')}&v=F111R57WRITTENPDF20261109B`;
+  const src=`modulos/examenes.html?r35=A&view=teacher_preview&nivel=${encodeURIComponent(nivel)}&test=${encodeURIComponent(test)}&opcion=${encodeURIComponent(opcion)}&plan=${encodeURIComponent(plan)}&grupo=${encodeURIComponent(group||'')}&v=F111R57WRITTENPDF20261109B`;
   return <div role="dialog" aria-modal="true" aria-label="Modelo del examen escrito" style={{position:'fixed',inset:0,zIndex:99999,background:'rgba(0,20,48,.72)',padding:18,display:'flex',alignItems:'stretch',justifyContent:'center'}} onClick={onClose}>
     <div style={{width:'min(1500px,100%)',height:'calc(100vh - 36px)',background:'#F7F3EC',borderRadius:18,overflow:'hidden',boxShadow:'0 26px 80px rgba(0,0,0,.35)',display:'flex',flexDirection:'column'}} onClick={e=>e.stopPropagation()}>
       <div style={{padding:'11px 14px',background:'#fff',borderBottom:'1px solid var(--line)',display:'flex',alignItems:'center',justifyContent:'space-between',gap:12}}>
@@ -1125,8 +1126,8 @@ function App() {
     // TeacherDashboard se eliminó (bloque 2). 'dashboard' queda como
     // alias por compatibilidad con an_active viejo en localStorage.
     const map = {
-      dashboard:        <LazyRoute title="Mis pendientes" component="VistaDocente" files={F96_LAZY.vista_docente} />,
-      mi_panel_docente: <LazyRoute title="Mis pendientes" component="VistaDocente" files={F96_LAZY.vista_docente} />,
+      dashboard:        <LazyRoute title="Mis pendientes" component="VistaDocente" files={F96_LAZY.vista_docente} onNavigate={navigateTo} />,
+      mi_panel_docente: <LazyRoute title="Mis pendientes" component="VistaDocente" files={F96_LAZY.vista_docente} onNavigate={navigateTo} />,
       // CALGRUPO_F35_20260617_DOCENTE_OPERATIVO_ROUTER
       docente_operativo: <LazyRoute title="Mis Grupos" component="GruposView" files={F96_LAZY.teacher_views} onNavigate={navigateTo} activeSession={activeTeacherSession} activeSessionReady={activeTeacherCheck.ready} activeSessionError={activeTeacherCheck.error} />,
       grupos:      <LazyRoute title="Mis Grupos" component="GruposView" files={F96_LAZY.teacher_views} onNavigate={navigateTo} activeSession={activeTeacherSession} activeSessionReady={activeTeacherCheck.ready} activeSessionError={activeTeacherCheck.error} />,

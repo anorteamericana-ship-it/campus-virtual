@@ -24,4 +24,4 @@ jobs:
       - name: Regress CS21A195
         run: node scripts/qa_admin_master_conape_safe_errors_cs21a195.mjs
       - name: Diff hygiene against stacked base
-        run: git diff --check origin/fix/admin-master-conape-user-copy-cs21a196...HEAD -- ':!00_DOCUMENTACION/**'
+        run: git diff --check origin/main...HEAD -- ':!00_DOCUMENTACION/**'

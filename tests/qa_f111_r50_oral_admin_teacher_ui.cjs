@@ -35,7 +35,7 @@ pass(script.includes('No se crean solicitudes R50 ni se requiere aprobación del
 pass(script.includes("cierreDocenteOriginal?'r50CerrarOralConciliado'"),'cierre individual por endpoint autenticado');
 pass(script.includes("state.r50ApprovedFor=''"),'carga nuevo grupo borra permiso anterior');
 pass(script.includes("state.reviewConflicts[String(student.codigo)]=true"),'nota sin autorización permanece protegida');
-pass(script.includes("const res=await api('oralGeneratePdf',ident)"),'PDF usa motor existente');
+pass(script.includes("const res=await api('oralGeneratePdf',Object.assign({},ident,{pdf_storage_contract:'F112_SINGLE_CANONICAL'}))"),'PDF usa motor existente');
 pass(script.includes('function downloadArchivedOralF111(res,ev)'),'descarga reutiliza documento');
 pass(script.includes("if(estado!=='BORRADOR')downloadArchivedOralF111(res,res.evaluacion)"),'descarga solo a petición tras PDF oficial');
 pass(script.includes("estado==='BORRADOR'?'Nota oficial registrada y PDF archivado.")&&!script.includes('individualDownload.click()'),'primer cierre archiva sin descargar');

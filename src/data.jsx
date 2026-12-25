@@ -1061,71 +1061,30 @@ const _AN_MSG_CONTACTO = {
   administracion: 'Necesito ayuda con una consulta administrativa del campus virtual.',
   ventas:         'Necesito ayuda con una consulta comercial o de matrícula.',
 };
-const _AN_TEL_PLACEHOLDERS = new Set([
-  '00000000', '000000000', '12345678', '50612345678',
-]);
-function _anNormalizarTel(raw) {
-  if (raw == null) return '';
-  let d = String(raw).replace(/[^\d]/g, '');
-  if (d.startsWith('00')) d = d.slice(2); // prefijo internacional 00
-  return d;
-}
-function _anEsPlaceholderTel(d) {
-  if (!d) return true;
-  if (_AN_TEL_PLACEHOLDERS.has(d)) return true;
-  if (/^(\d)\1+$/.test(d)) return true;                 // todos los dígitos iguales
-  const local = d.replace(/^506/, '');
-  // Rechaza la familia de placeholders 8888-xxxx de relleno y 1234-5678.
-  if (local === ('8888' + '1234') || local === '12345678') return true;
-  if (/^8888(.)\1\1\1?$/.test(local)) return true;       // 8888 + repetidos
-  return false;
-}
+// R22/R34: el estudiante siempre escribe al WhatsApp de la Academia, nunca a una persona.
+const _AN_WHATSAPP_ACADEMIA = '50686860097';
 function getContactoCampus(est, usr, tipo) {
   tipo = tipo || 'administracion';
-  est = (est && typeof est === 'object') ? est : {};
-  usr = (usr && typeof usr === 'object') ? usr : {};
-  // contactos_campus puede venir en est o en la sesión (usr).
-  const cc = Object.assign({}, (usr.contactos_campus || {}), (est.contactos_campus || {}));
-  // Resolución por área: objeto contactos_campus.<area> → alias contacto_<area>.
-  let raw = null;
-  if (tipo === 'cobros') {
-    raw = cc.cobros || est.contacto_cobros || usr.contacto_cobros || null;
-  } else if (tipo === 'academico') {
-    raw = cc.academico || est.contacto_academico || usr.contacto_academico || null;
-  } else if (tipo === 'ventas') {
-    raw = cc.ventas || est.contacto_ventas || usr.contacto_ventas
-       || cc.supervisor_ventas || est.contacto_supervisor_ventas || usr.contacto_supervisor_ventas || null;
-  } else { // administracion (default)
-    raw = cc.administracion || est.contacto_administracion || usr.contacto_administracion
-       || est.contacto_admin || usr.contacto_admin || null;
-  }
-  // El contacto puede ser objeto {nombre,telefono,whatsapp} o un string (teléfono).
-  let nombre = '', telRaw = '';
-  if (raw && typeof raw === 'object') {
-    nombre = String(raw.nombre || raw.admin_nombre || raw.responsable || '').trim();
-    telRaw = String(raw.whatsapp || raw.telefono || raw.tel || raw.celular || '').trim();
-  } else if (typeof raw === 'string') {
-    telRaw = raw.trim();
-  }
-  const d = _anNormalizarTel(telRaw);
-  let valido = !!d && !_anEsPlaceholderTel(d);
-  // NUNCA usar el teléfono propio del estudiante como contacto.
-  const telEst = _anNormalizarTel(est.WHATSAPP || est.whatsapp || est.TELEFONO || est.telefono);
-  if (valido && telEst) {
-    const a = d.replace(/^506/, ''), b = telEst.replace(/^506/, '');
-    if (a && a === b) valido = false;
-  }
-  const whatsappTel = valido ? (d.length === 8 ? '506' + d : d) : '';
-  let whatsappUrl = '';
-  if (valido && whatsappTel) {
-    const primer = nombreAmable(est.NOMBRE || est.nombre || usr.nombre || '');
-    const intro = primer
-      ? `Hola, soy ${primer}, estudiante de Academia Norteamericana.`
-      : 'Hola, soy estudiante de Academia Norteamericana.';
-    const cuerpo = _AN_MSG_CONTACTO[tipo] || _AN_MSG_CONTACTO.administracion;
-    whatsappUrl = `https://wa.me/${whatsappTel}?text=${encodeURIComponent(intro + ' ' + cuerpo)}`;
-  }
-  return { disponible: valido, tipo, nombre: nombre || '', telefono: valido ? telRaw : '', whatsappTel, whatsappUrl };
+  const primer = nombreAmable(est?.NOMBRE || est?.nombre || usr?.nombre || '');
+  const intro = primer
+    ? `Hola, soy ${primer}, estudiante de Academia Norteamericana.`
+    : 'Hola, soy estudiante de Academia Norteamericana.';
+  const cuerpo = _AN_MSG_CONTACTO[tipo] || _AN_MSG_CONTACTO.administracion;
+  return { disponible:true, tipo, nombre:'', telefono:'8686-0097', whatsappTel:_AN_WHATSAPP_ACADEMIA,
+    whatsappUrl:`https://wa.me/${_AN_WHATSAPP_ACADEMIA}?text=${encodeURIComponent(intro + ' ' + cuerpo)}` };
+}
+
+// R34: un solo cálculo del saldo del estudiante, con montos exactos, título y TOEIC.
+function anSaldoEstudiante(p) {
+  const n = v => Number(v) || 0;
+  const cuotas = n(p?.cuotas_pendiente), mensual = n(p?.cuota_mensual);
+  const montos = { matricula:n(p?.matricula), cuotas, certificado:n(p?.certificado), titulo:n(p?.titulo || p?.programa_completo), toeic:n(p?.toeic) };
+  const valores = Object.values(montos);
+  return Object.assign(montos, {
+    numCuotas: mensual > 0 && cuotas % mensual === 0 ? cuotas / mensual : 0,
+    total: valores.reduce((a, b) => a + b, 0),
+    conceptos: valores.filter(v => v > 0).length,
+  });
 }
 
 // Compat STUDENT-CONTACT-ADMIN-001: alias hacia el área de administración.
@@ -1136,7 +1095,7 @@ function getContactoAdministracion(est, usr) {
 Object.assign(window, {
   LEVELS, PRECIOS,
   nombreAmable,
-  getContactoCampus, getContactoAdministracion,
+  getContactoCampus, getContactoAdministracion, anSaldoEstudiante,
   APPS_SCRIPT_URL,
   getSesion, setSesion,
   getSessionToken, validarSesionServidor, cerrarSesionServidor,

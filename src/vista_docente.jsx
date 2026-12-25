@@ -99,10 +99,10 @@ function leerSesionDocente() {
 // (VDSpinner eliminado — usa <LoadingState variant="small"/> de primitives.jsx.)
 
 function PendientesBanner({
-  totales, sinCerrar, sinRetro, sinPC,
+  totales, sinCerrar, sinRetro, sinPC, porCalificar,
   abierto, onToggle,
   catAbierta, onToggleCat,
-  onClickSinCerrar, onClickSinRetro, onClickSinPC,
+  onClickSinCerrar, onClickSinRetro, onClickSinPC, onClickPorCalificar,
 }) {
   const total = totales?.total_pendientes || 0;
 
@@ -160,7 +160,7 @@ function PendientesBanner({
             ¡Estás al día! ✓
           </div>
           <div style={{ fontSize: 12, color: '#2E7D32', marginTop: 2 }}>
-            No hay lecciones sin cerrar, retros pendientes ni Progress Checks por escribir.
+            No hay lecciones sin cerrar ni entregas por calificar.
           </div>
         </div>
       </div>
@@ -171,8 +171,15 @@ function PendientesBanner({
   const sc = totales?.sin_cerrar || 0;
   const sr = totales?.sin_retro  || 0;
   const sp = totales?.sin_pc     || 0;
+  const pq = totales?.por_calificar || 0;
 
   const cats = [];
+  if (pq > 0) cats.push({
+    id: 'por_calificar', label: 'Entregas por calificar', count: pq,
+    color: '#003B7A', accion: 'Revisar', list: porCalificar || [],
+    onClickItem: onClickPorCalificar,
+    accionable: true,
+  });
   if (sc > 0) cats.push({
     id: 'sin_cerrar', label: 'Lecciones sin cerrar', count: sc,
     color: '#B3261E', accion: 'Cerrar lección', list: sinCerrar || [],
@@ -226,6 +233,7 @@ function PendientesBanner({
           </div>
           <div style={{ fontSize: 12, color: 'var(--ink-2)', marginTop: 2 }}>
             {[
+              pq > 0 && `${pq} por calificar`,
               sc > 0 && `${sc} sin cerrar`,
               sr > 0 && `${sr} sin retro`,
               sp > 0 && `${sp} sin PC`,
@@ -318,7 +326,7 @@ function CategoriaPendiente({ cat, abierta, onToggle }) {
         }}>
           {cat.list.map((p, i) => (
             <PendienteItem
-              key={`${p.cod_grupo}|${p.nivel}|${p.leccion}|${p.riel || 'curso'}|${i}`}
+              key={`${p.tipo || ''}|${p.cod_grupo}|${p.nivel}|${p.leccion}|${p.riel || 'curso'}|${i}`}
               pendiente={p}
               accion={cat.accion}
               accionable={cat.accionable}
@@ -369,6 +377,11 @@ function PendienteItem({ pendiente, accion, accionable, onClick }) {
       <span style={{
         fontSize: 11, color: 'var(--ink-2)', flexShrink: 0,
       }}>{vdFmtCorto(pendiente.fecha)}</span>
+      {pendiente.tipo && (
+        <span style={{ fontSize: 11, fontWeight: 700, color: '#003B7A', flexShrink: 0 }}>
+          {pendiente.cantidad} {({ quiz: 'Progress Check', escrito: 'examen escrito', oral: 'examen oral por cerrar' })[pendiente.tipo]}
+        </span>
+      )}
       {pendiente.dias_atraso > 0 && (
         <span style={{
           fontSize: 10, fontWeight: 700, letterSpacing: '0.04em',
@@ -1763,7 +1776,7 @@ function vistaDocenteSafeUserError(raw, fallback, context = '') {
   return fallback;
 }
 
-function VistaDocente({ cedulaOverride, nombreOverride } = {}) {
+function VistaDocente({ cedulaOverride, nombreOverride, onNavigate } = {}) {
   const sesion = React.useMemo(() => leerSesionDocente(), []);
 
   const nombre = nombreOverride || sesion.nombre || '';
@@ -1917,7 +1930,8 @@ function VistaDocente({ cedulaOverride, nombreOverride } = {}) {
     bannerInicializado.current = true;
     if (totalPendientes > 0) {
       setBannerAbierto(true);
-      if      ((pendientes.totales?.sin_cerrar || 0) > 0) setCatAbierta('sin_cerrar');
+      if      ((pendientes.totales?.por_calificar || 0) > 0) setCatAbierta('por_calificar');
+      else if ((pendientes.totales?.sin_cerrar || 0) > 0) setCatAbierta('sin_cerrar');
       else if ((pendientes.totales?.sin_retro  || 0) > 0) setCatAbierta('sin_retro');
       else if ((pendientes.totales?.sin_pc     || 0) > 0) setCatAbierta('sin_pc');
     }
@@ -1945,6 +1959,10 @@ function VistaDocente({ cedulaOverride, nombreOverride } = {}) {
     setToastMsg(`${msgPrefix}: revisá la lección cerrada en el histórico.`);
     if (typeof window !== 'undefined') window.scrollTo({ top: 0, behavior: 'smooth' });
   };
+  const abrirPorCalificar = (p) => {
+    if (typeof window.setGrupoActivoDocente === 'function') window.setGrupoActivoDocente(p.cod_grupo);
+    if (typeof onNavigate === 'function') onNavigate('examenes');
+  };
   const abrirProgressCheckPendiente = (p) => {
     setModalPC({ ...p, riel:'curso', estado:'CERRADA' });
   };
@@ -1962,6 +1980,7 @@ function VistaDocente({ cedulaOverride, nombreOverride } = {}) {
         sinCerrar={pendientes?.sin_cerrar}
         sinRetro={pendientes?.sin_retro}
         sinPC={pendientes?.sin_pc}
+        porCalificar={pendientes?.por_calificar}
         abierto={bannerAbierto}
         onToggle={() => setBannerAbierto(v => !v)}
         catAbierta={catAbierta}
@@ -1969,6 +1988,7 @@ function VistaDocente({ cedulaOverride, nombreOverride } = {}) {
         onClickSinCerrar={abrirCierreDesdePendiente}
         onClickSinRetro={() => navegarAHistorico('Sin retroalimentación')}
         onClickSinPC={abrirProgressCheckPendiente}
+        onClickPorCalificar={abrirPorCalificar}
       />
 
       <VDTabs value={tab} onChange={setTab} counts={counts} />

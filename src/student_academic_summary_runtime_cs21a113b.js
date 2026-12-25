@@ -2,7 +2,7 @@
 (function(){
   'use strict';
   const ROUTE='resumen_academico',CSS='styles/student_academic_summary_cs21a113.css?v=F98.4Z6CS21A113';
-  const DEPS=['src/student_portal.jsx?v=F98.4Z6CS21A113','src/student_academic_summary_core_cs21a113.js?v=F98.4Z6CS21A113','src/student_academic_summary_dom_cs21a113.js?v=F98.4Z6CS21A113'];
+  const DEPS=['src/student_portal.jsx?v=F98.4Z6CS21A113','src/student_academic_summary_core_cs21a113.js?v=F98.4Z6CS21A113','src/student_academic_summary_dom_cs21a113.js?v=F98.4Z6CS21A113&r35=A'];
   let opening=false,cleanup=null,queued=false;
   const sidebar=()=>document.querySelector('.student-sb');
   const eligible=()=>!!sidebar()?.querySelector('[data-nav-id="mi_curso"]');
@@ -29,7 +29,7 @@
   if(document.getElementById('an-importador-banco-loader-cs21a114'))return;
   const script=document.createElement('script');
   script.id='an-importador-banco-loader-cs21a114';
-  script.src='src/importador_banco_loader_cs21a114.js?v=F98.4Z6CS21A114';
+  script.src='src/importador_banco_loader_cs21a114.js?v=F98.4Z6CS21A114&r35=A';
   script.defer=true;
   document.head.appendChild(script);
 })();

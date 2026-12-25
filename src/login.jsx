@@ -5,6 +5,7 @@ const SCRIPT_URL_LOGIN = window.APPS_SCRIPT_URL || 'https://script.google.com/ma
 try { window.APPS_SCRIPT_URL = window.APPS_SCRIPT_URL || SCRIPT_URL_LOGIN; } catch (_) {}
 
 const ERR_MSG = {
+  sistema_ocupado: 'El sistema está ocupado, intentá en un minuto.',
   credenciales_invalidas: 'Cédula o contraseña incorrectos. Si fallaste varias veces, esperá 15 minutos o usá Recuperar contraseña.',
   usuario_inactivo: 'Tu cuenta está desactivada. Contactá a la academia.',
   cuenta_no_activada: 'Tu cuenta todavía no está activada. Tocá Activar cuenta para solicitar un código a tu correo registrado y crear tu contraseña.',
@@ -320,7 +321,7 @@ function App() {
       else if (data.error === 'conexion') setErr('No se pudo conectar. Revisá la conexión e intentá de nuevo.');
       else {
         if (data.error === 'cuenta_no_activada') setActivationNeeded(true);
-        setErr(ERR_MSG[data.error] || ERR_MSG.credenciales_invalidas);
+        setErr(ERR_MSG[data.error] || ERR_MSG.sistema_ocupado);
       }
       return;
     }

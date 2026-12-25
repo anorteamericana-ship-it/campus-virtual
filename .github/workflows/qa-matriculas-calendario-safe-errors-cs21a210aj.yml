@@ -1,20 +1,8 @@
 name: QA Matriculas Calendario Safe Errors CS21A210AJ
 
+# R35: revisión histórica, solo a mano. La general es pruebas_vigentes.yml.
 on:
-  push:
-    branches:
-      - fix/matriculas-calendario-safe-errors-cs21a210aj
-    paths:
-      - 'src/matriculas_calendario.jsx'
-      - 'scripts/qa_matriculas_calendario_safe_errors_cs21a210aj.mjs'
-      - '.github/workflows/qa-matriculas-calendario-safe-errors-cs21a210aj.yml'
-      - '00_DOCUMENTACION/MATRICULAS_CALENDARIO_SAFE_ERRORS_CS21A210AJ_2026-08-31.md'
-  pull_request:
-    paths:
-      - 'src/matriculas_calendario.jsx'
-      - 'scripts/qa_matriculas_calendario_safe_errors_cs21a210aj.mjs'
-      - '.github/workflows/qa-matriculas-calendario-safe-errors-cs21a210aj.yml'
-      - '00_DOCUMENTACION/MATRICULAS_CALENDARIO_SAFE_ERRORS_CS21A210AJ_2026-08-31.md'
+  workflow_dispatch:
 
 jobs:
   source-guard:

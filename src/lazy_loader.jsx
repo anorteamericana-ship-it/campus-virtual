@@ -17,31 +17,29 @@
     if(!src) return Promise.resolve();
     if(loaded.has(src)) return Promise.resolve();
     if(loading.has(src)) return loading.get(src);
-    const p = fetch(src, { cache: 'no-cache' })
-      .then(r => {
-        if(!r.ok) throw new Error('No se pudo cargar ' + src + ' (' + r.status + ')');
-        return r.text();
-      })
-      .then(code => {
-        let js = code;
-        if (window.Babel && typeof window.Babel.transform === 'function') {
-          js = window.Babel.transform(code, { presets: ['react'], plugins: ['transform-block-scoping'] }).code;
-        }
-        const s = document.createElement('script');
-        s.type = 'text/javascript';
-        s.text = js + '\n//# sourceURL=' + src;
-        document.head.appendChild(s);
+    // R33: se carga el archivo ya compilado (dist/); el celular no compila nada.
+    const file = String(src).split('?')[0];
+    const compiled = (window.AN_DIST || {})[file] || (/\.js$/i.test(file) ? src : '');
+    const p = new Promise((resolve, reject) => {
+      if (!compiled) { reject(new Error('Sin compilar: ' + src)); return; }
+      const s = document.createElement('script');
+      s.src = compiled;
+      s.async = false; // se descargan a la vez y se ejecutan en orden
+      s.onload = () => {
         loaded.add(src);
         loading.delete(src);
         try { window.dispatchEvent(new CustomEvent('an:lazy-module-loaded', { detail:{ src, version:VERSION } })); } catch(_){ }
-      })
-      .catch(err => { loading.delete(src); throw err; });
+        resolve();
+      };
+      s.onerror = () => { loading.delete(src); s.remove(); reject(new Error('No se pudo cargar ' + src)); };
+      document.head.appendChild(s);
+    });
     loading.set(src, p);
     return p;
   }
 
   async function loadMany(files){
-    for (const f of (files || [])) await loadOne(f);
+    await Promise.all((files || []).map(loadOne));
   }
 
   function waitUntil(test, timeoutMs, label){

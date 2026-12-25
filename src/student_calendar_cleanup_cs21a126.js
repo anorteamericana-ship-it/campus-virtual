@@ -21,7 +21,7 @@
 
     const header=page.querySelector('.student-section-header');
     const title=header&&header.querySelector('.student-section-title,h1');
-    if(title)title.textContent='Calendario académico';
+    if(title)title.textContent=window.AN_I18N?.t('Calendario académico')||'Calendario académico';
     page.setAttribute('data-screen-label','Estudiante · Calendario académico');
     page.classList.add('student-page-calendar-cs21a126');
 

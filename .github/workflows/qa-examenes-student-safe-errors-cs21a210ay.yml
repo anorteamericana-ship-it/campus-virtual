@@ -1,20 +1,8 @@
 name: QA Examenes Student Safe Errors CS21A210AY
 
+# R35: revisión histórica, solo a mano. La general es pruebas_vigentes.yml.
 on:
-  push:
-    branches:
-      - fix/examenes-student-safe-errors-cs21a210ay
-  pull_request:
-    paths:
-      - 'src/examenes_bundle.jsx'
-      - 'src/examenes_modes.jsx'
-      - 'modulos/examenes.html'
-      - 'scripts/qa_examenes_student_safe_errors_cs21a210ay.mjs'
-      - '.github/workflows/qa-examenes-student-safe-errors-cs21a210ay.yml'
-      - 'scripts/audit_raw_user_error_surface_v3_cs21a210s.mjs'
-      - 'scripts/qa_inscripcion_public_safe_errors_cs21a210ax.mjs'
-      - 'scripts/qa_app_shared_safe_errors_cs21a210at.mjs'
-      - 'scripts/qa_importador_bcr_wiring_cs21a210as.mjs'
+  workflow_dispatch:
 
 permissions:
   contents: read

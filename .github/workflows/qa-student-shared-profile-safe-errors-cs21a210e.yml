@@ -1,12 +1,8 @@
 name: QA Student Shared Profile Safe Errors CS21A210E
 
+# R35: revisión histórica, solo a mano. La general es pruebas_vigentes.yml.
 on:
-  push:
-    branches:
-      - fix/student-shared-profile-safe-errors-cs21a210e
-  pull_request:
-    branches:
-      - integration/secondary-safe-errors-current-tip-cs21a210d
+  workflow_dispatch:
 
 permissions:
   contents: read

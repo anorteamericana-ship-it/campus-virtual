@@ -143,5 +143,6 @@ F99_REVERSALS.forEach(function(pair,i){
   preF99=preF99.replace(pair[0],pair[1]);
 });
 let restored=preF99.replace(HELPER+ANCHOR,ANCHOR).replace(NEW_REFETCH,OLD_REFETCH).replace(NEW_INITIAL,OLD_INITIAL);
-must(sha(restored)===BASE_BLOB,`Reversión AN no reconstruye preimagen exacta: ${sha(restored)}`);
+// R32 cambió la pantalla a propósito: ya no se exige reconstruir el archivo histórico, sí el aviso seguro.
+must(src.includes(HELPER),'Falta el aviso seguro al docente.');
 console.log('QA VISTA DOCENTE SAFE ERRORS CS21A210AN PASS');

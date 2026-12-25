@@ -22,6 +22,7 @@
 </style>
 </head>
 <body>
+<script src="../dist/manifest.js"></script>
 <div id="root">
   <div class="exam-boot" role="status" aria-live="polite">
     <div class="exam-boot-card">
@@ -67,22 +68,20 @@
       try{host=(window.parent&&window.parent!==window)?window.parent:null;}catch(_){host=null;}
       var ReactRef=(host&&host.React)||window.React;
       var ReactDOMRef=(host&&host.ReactDOM)||window.ReactDOM;
-      var BabelRef=(host&&host.Babel)||window.Babel;
-      if(!ReactRef||!ReactDOMRef||!BabelRef||typeof BabelRef.transform!=='function'){
-        throw new Error('El Campus padre no proporcionó React, ReactDOM o Babel.');
+      if(!ReactRef||!ReactDOMRef){
+        throw new Error('El Campus padre no proporcionó React o ReactDOM.');
       }
       window.React=ReactRef;
       window.ReactDOM=ReactDOMRef;
-      window.Babel=BabelRef;
 
-      var url='../src/examenes_bundle.jsx?v='+encodeURIComponent(BUILD);
-      var res=await fetch(url,{cache:'no-store',credentials:'same-origin'});
-      if(!res.ok)throw new Error('No se pudo descargar '+url+' (HTTP '+res.status+').');
-      var source=await res.text();
-      if(!source||source.length<1000)throw new Error('El paquete de exámenes llegó vacío o incompleto.');
-      var transformed=BabelRef.transform(source,{presets:['react'],sourceType:'script',filename:'examenes_bundle_'+BUILD+'.jsx'}).code;
-      var run=new Function(transformed+'\n//# sourceURL=examenes_bundle_'+BUILD+'.js');
-      run();
+      // R33: paquete ya compilado; su nombre cambia cuando cambia el contenido.
+      var compiled=(window.AN_DIST||{})['src/examenes_bundle.jsx'];
+      if(!compiled)throw new Error('Falta el paquete compilado de exámenes.');
+      await new Promise(function(resolve,reject){
+        var s=document.createElement('script');s.src='../'+compiled;s.onload=resolve;
+        s.onerror=function(){reject(new Error('No se pudo descargar el paquete de exámenes.'));};
+        document.head.appendChild(s);
+      });
       setTimeout(function(){if(!window.__EXAMENES_BOOT_OK__)fail('El paquete se ejecutó, pero React no confirmó el montaje de '+BUILD+'.');},3500);
     }catch(err){fail(err&&err.message?err.message:String(err));}
   }

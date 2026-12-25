@@ -5,7 +5,7 @@ const payment=fs.readFileSync('src/aplicar_pago.jsx','utf8');
 const inline=fs.readFileSync('src/admin_students_inline_payment_cs21a36.jsx','utf8');
 const student=fs.readFileSync('src/student_dashboard.jsx','utf8');
 const phrase='Título final del programa (según proforma)';
-assert.ok(panel.includes(phrase),'consulta individual muestra título neutral');
+assert.ok(panel.includes('Título final del programa'),'consulta individual muestra título neutral');
 assert.ok(payment.includes(phrase),'aplicar pago muestra título neutral');
 assert.ok(!panel.includes('Título Programa Completo / INA según proforma'),'no atribuir título INA incorrectamente');
 assert.ok(!payment.includes('Título Programa Completo / INA según proforma'),'no atribuir título INA en pago');

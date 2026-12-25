@@ -386,141 +386,6 @@ function readFileAsBase64(file) {
   });
 }
 
-// ── HOOK: grupos disponibles para el programa ──────────────────────────────
-function useGruposVx(programa, demo) {
-  const [grupos, setGrupos] = vUseState(null);
-  vUseEffect(() => {
-    let cancel = false;
-    const param = programa === 'INA' ? 'INA' : 'SIN_INA';
-    if (demo) { setGrupos(window.DEMO_GRUPOS); return; }
-    (async () => {
-      try {
-        const d = await window.getGruposVentas(param);
-        const list = Array.isArray(d) ? d : (d && d.grupos) || [];
-        if (!cancel) setGrupos(list.map(g => ({ codigo: g.codigo || g.cod || g.id || '', etiqueta: g.etiqueta || g.horario || g.codigo || '' })));
-      } catch (err) {
-        console.error('[Ventas CS21A173] Falló la carga real de grupos disponibles.', err);
-        if (!cancel) setGrupos([]);
-      }
-    })();
-    return () => { cancel = true; };
-  }, [programa, demo]);
-  return grupos;
-}
-
-function GrupoSelect({ programa, demo, value, onChange }) {
-  const grupos = useGruposVx(programa, demo);
-  vUseEffect(() => {
-    if (!Array.isArray(grupos) || !value) return;
-    if (!grupos.some(g => g.codigo === value)) onChange('');
-  }, [grupos, value, onChange]);
-  if (!grupos) return <div className="vx-sk" style={{ height: 40, borderRadius: 8 }} />;
-  return (
-    <select className="vx-select" style={{ width: '100%' }} value={value} disabled={grupos.length === 0} onChange={e => onChange(e.target.value)}>
-      <option value="">{grupos.length ? 'Seleccioná un grupo…' : 'No hay grupos disponibles'}</option>
-      {grupos.map(g => <option key={g.codigo} value={g.codigo}>{g.codigo}{g.etiqueta ? ` — ${g.etiqueta}` : ''}</option>)}
-    </select>
-  );
-}
-
-// ── MODAL: COBRAR MATRÍCULA Y ACTIVAR ───────────────────────────────────────
-function CobrarModal({ detalle, asesor, demo, onClose, onSuccess, onError }) {
-  const [grupo, setGrupo] = vUseState(detalle.grupo_tentativo || '');
-  const [monto, setMonto] = vUseState('');
-  const [comprobante, setComprobante] = vUseState('');
-  const [loading, setLoading] = vUseState(false);
-  const [err, setErr] = vUseState('');
-
-  const submit = async () => {
-    if (!grupo) return setErr('Seleccioná el grupo de inicio.');
-    if (!monto.trim()) return setErr('Ingresá el monto de la matrícula.');
-    if (!comprobante.trim()) return setErr('Ingresá el número o referencia del comprobante.');
-    setErr(''); setLoading(true);
-    try {
-      const r = demo
-        ? (await sleep(900), { ok: true, codigo: 'C' + (17500 + Math.floor(Math.random()*400)), conape_sync: true })
-        : await window.cobrarMatriculaProspecto(detalle.cedula, grupo, monto.trim(), comprobante.trim(), asesor);
-      setLoading(false);
-      if (r && r.ok) onSuccess({ ...r, grupo, etapa: 'ACTIVO' });
-      else { setErr(vxSafeUserError(r && r.error, 'No se pudo registrar el cobro. Intentá de nuevo.', 'cobrar_matricula')); }
-    } catch (_) { setLoading(false); setErr('Error de conexión. Intentá de nuevo.'); }
-  };
-
-  return (
-    <div className="vx-modal-scrim" onClick={onClose}>
-      <div className="vx-modal" onClick={e => e.stopPropagation()}>
-        <div className="vx-modal-head red">
-          <div className="vx-modal-title">Cobrar matrícula y activar</div>
-          <div className="vx-modal-sub">{detalle.nombre}</div>
-        </div>
-        <div className="vx-modal-body">
-          {err ? <div className="vx-inline-err"><window.Vico d={window.VI.alert} size={15} /><span>{err}</span></div> : null}
-          <div>
-            <label className="vx-flabel">Grupo de inicio</label>
-            <GrupoSelect programa={detalle.programa} demo={demo} value={grupo} onChange={setGrupo} />
-          </div>
-          <div>
-            <label className="vx-flabel">Monto de matrícula</label>
-            <input className="vx-input" inputMode="numeric" placeholder="Ej: 25000" value={monto} onChange={e => setMonto(e.target.value)} />
-          </div>
-          <div>
-            <label className="vx-flabel">Comprobante (referencia / N° de transacción)</label>
-            <input className="vx-input" placeholder="Ej: SINPE 0089-4471" value={comprobante} onChange={e => setComprobante(e.target.value)} />
-          </div>
-        </div>
-        <div className="vx-modal-foot">
-          <button className="vx-btn vx-btn-ghost" onClick={onClose} disabled={loading}>Cancelar</button>
-          <button className="vx-btn vx-btn-red" onClick={submit} disabled={loading}>
-            {loading ? <><span className="vx-spin" /> Procesando…</> : 'Cobrar y activar'}
-          </button>
-        </div>
-      </div>
-    </div>
-  );
-}
-
-// ── MODAL: ACTIVAR COMO ESTUDIANTE (solo grupo) ─────────────────────────────
-function ActivarModal({ detalle, asesor, demo, onClose, onSuccess }) {
-  const [grupo, setGrupo] = vUseState(detalle.grupo_tentativo || '');
-  const [loading, setLoading] = vUseState(false);
-  const [err, setErr] = vUseState('');
-  const submit = async () => {
-    if (!grupo) return setErr('Seleccioná el grupo de inicio.');
-    setErr(''); setLoading(true);
-    try {
-      const r = demo
-        ? (await sleep(900), { ok: true, codigo: 'C' + (17500 + Math.floor(Math.random()*400)), conape_sync: Math.random() > 0.4 })
-        : await window.activarEstudiante(detalle.cedula, grupo, asesor);
-      setLoading(false);
-      if (r && r.ok) onSuccess({ ...r, grupo, etapa: 'ACTIVO' });
-      else setErr(vxSafeUserError(r && r.error, 'No se pudo activar. Intentá de nuevo.', 'activar_estudiante'));
-    } catch (_) { setLoading(false); setErr('Error de conexión. Intentá de nuevo.'); }
-  };
-  return (
-    <div className="vx-modal-scrim" onClick={onClose}>
-      <div className="vx-modal" style={{ maxWidth: 420 }} onClick={e => e.stopPropagation()}>
-        <div className="vx-modal-head red">
-          <div className="vx-modal-title">Activar como estudiante</div>
-          <div className="vx-modal-sub">{detalle.nombre} · desembolso CONAPE confirmado</div>
-        </div>
-        <div className="vx-modal-body">
-          {err ? <div className="vx-inline-err"><window.Vico d={window.VI.alert} size={15} /><span>{err}</span></div> : null}
-          <div>
-            <label className="vx-flabel">Grupo de inicio</label>
-            <GrupoSelect programa={detalle.programa} demo={demo} value={grupo} onChange={setGrupo} />
-          </div>
-        </div>
-        <div className="vx-modal-foot">
-          <button className="vx-btn vx-btn-ghost" onClick={onClose} disabled={loading}>Cancelar</button>
-          <button className="vx-btn vx-btn-red" onClick={submit} disabled={loading}>
-            {loading ? <><span className="vx-spin" /> Activando…</> : 'Activar estudiante'}
-          </button>
-        </div>
-      </div>
-    </div>
-  );
-}
-
 // ── MODAL: CONFIRMAR (cancelar prospecto) ───────────────────────────────────
 function ConfirmModal({ title, body, confirmLabel, danger, onConfirm, onClose }) {
   const [loading, setLoading] = vUseState(false);
@@ -538,41 +403,6 @@ function ConfirmModal({ title, body, confirmLabel, danger, onConfirm, onClose })
           <button className={`vx-btn ${danger ? 'vx-btn-red' : 'vx-btn-navy'}`} onClick={go} disabled={loading}>
             {loading ? <><span className="vx-spin" /> …</> : confirmLabel}
           </button>
-        </div>
-      </div>
-    </div>
-  );
-}
-
-// ── MODAL: ÉXITO (activación) ───────────────────────────────────────────────
-function SuccessModal({ result, onClose, onExpediente }) {
-  const conapeFallo = result.conape_sync === false;
-  return (
-    <div className="vx-modal-scrim" onClick={onClose}>
-      <div className="vx-modal" style={{ maxWidth: 420 }} onClick={e => e.stopPropagation()}>
-        <div className="vx-modal-body" style={{ textAlign: 'center', paddingTop: 26, gap: 16 }}>
-          <div className="vx-success-icon"><window.Vico d={window.VI.check} size={28} /></div>
-          <div>
-            <div className="vx-modal-title">¡Estudiante activado!</div>
-            <div style={{ fontSize: 13, color: 'var(--v-ink-2)', marginTop: 4 }}>
-              Se generó el expediente en el grupo <b>{result.grupo}</b>.
-            </div>
-          </div>
-          {result.codigo ? (
-            <div>
-              <div style={{ fontSize: 11, color: 'var(--v-ink-3)', fontWeight: 700, letterSpacing: '.08em', textTransform: 'uppercase', marginBottom: 6 }}>Código generado</div>
-              <div className="vx-code-pill">{result.codigo}</div>
-            </div>
-          ) : null}
-          {conapeFallo ? (
-            <div className="vx-warn-box">
-              ⚠ El estudiante quedó activo en el campus, pero la sincronización con CONAPE no se completó. No es un error fatal — podés reintentar la sincronización más tarde desde el expediente.
-            </div>
-          ) : null}
-        </div>
-        <div className="vx-modal-foot" style={{ justifyContent: 'center' }}>
-          <button className="vx-btn vx-btn-ghost" onClick={onClose}>Cerrar</button>
-          <button className="vx-btn vx-btn-navy" onClick={onExpediente}>Ir al expediente</button>
         </div>
       </div>
     </div>
@@ -904,7 +734,7 @@ function ProspectoDrawer({ cedula, seed, asesor, usuario, demo, esSuperadmin, on
   const [nota, setNota] = vUseState('');
   const [savingNota, setSavingNota] = vUseState(false);
   const [docPrivadoAbriendo, setDocPrivadoAbriendo] = vUseState('');
-  const [modal, setModal] = vUseState(null);   // 'cobrar' | 'activar' | 'cancelar' | { tipo:'success', result }
+  const [modal, setModal] = vUseState(null);   // 'nota' | 'reportar' | 'grupo' | 'cancelar'
   const [actLoading, setActLoading] = vUseState('');
   const [loadingProforma, setLoadingProforma] = vUseState('');
   const fileRef = React.useRef(null);
@@ -1135,14 +965,6 @@ function ProspectoDrawer({ cedula, seed, asesor, usuario, demo, esSuperadmin, on
       } else onToast({ tipo: 'err', msg: vxSafeUserError(r && r.error, 'No se pudo actualizar la beca.', 'actualizar_beca') });
     } catch (_) { onToast({ tipo: 'err', msg: 'Error de conexión.' }); }
   };
-
-  // ── Éxito tras cobrar/activar ──
-  const onActivado = (result) => {
-    setModal({ tipo: 'success', result });
-    setDetalle(d => ({ ...d, etapa: 'ACTIVO', codigo: result.codigo || d.codigo }));
-    onChanged && onChanged({ cedula: detalle.cedula, etapa: 'ACTIVO' });
-  };
-  const irExpediente = () => { onToast({ tipo: 'ok', msg: `Abriendo expediente ${detalle.codigo || ''}…` }); setModal(null); };
 
   // Contactos del prospecto: llamada telefónica y WhatsApp son acciones distintas.
   const waNum = waDigits(detalle && (detalle.whatsapp || detalle.telefono));
@@ -1405,8 +1227,6 @@ function ProspectoDrawer({ cedula, seed, asesor, usuario, demo, esSuperadmin, on
         onSaved={(nueva) => setDetalle(prev => ({ ...prev, notas: [nueva, ...(prev.notas || [])] }))} />}
       {modal === 'reportar' && <ReportarPagoModal detalle={d} usuario={usuario || { nombre: asesor }} demo={demo}
         onClose={() => setModal(null)} onToast={onToast} />}
-      {modal === 'cobrar' && <CobrarModal detalle={d} asesor={asesor} demo={demo} onClose={() => setModal(null)} onSuccess={onActivado} onError={m => onToast({ tipo: 'err', msg: m })} />}
-      {modal === 'activar' && <ActivarModal detalle={d} asesor={asesor} demo={demo} onClose={() => setModal(null)} onSuccess={onActivado} />}
       {modal === 'grupo' && (
         <CambiarGrupoModal detalle={d} onClose={() => setModal(null)} onToast={onToast}
           onCambiado={() => { setModal(null); cargar(); onChanged && onChanged({ cedula: d.cedula }); }} />
@@ -1420,7 +1240,6 @@ function ProspectoDrawer({ cedula, seed, asesor, usuario, demo, esSuperadmin, on
             setModal(null); onClose();
           }} />
       )}
-      {modal && modal.tipo === 'success' && <SuccessModal result={modal.result} onClose={() => { setModal(null); }} onExpediente={irExpediente} />}
     </React.Fragment>
   ), document.body);
 }

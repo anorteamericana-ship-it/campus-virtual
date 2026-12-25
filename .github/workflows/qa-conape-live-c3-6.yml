@@ -1,21 +1,7 @@
 name: QA CONAPE Live C3.6
 
+# R35: revisión histórica, solo a mano. La general es pruebas_vigentes.yml.
 on:
-  pull_request:
-    paths:
-      - 'ventas.html'
-      - 'src/ventas_conape_reclutar_c3_3.jsx'
-      - 'src/ventas_conape_reclutar_row_c3_5.jsx'
-      - 'src/ventas_sortable_table_cs21a20.jsx'
-      - 'src/conape_bridge_client_c3_6.js'
-      - 'src/conape_bridge_config_c3_6.js'
-      - 'src/conape_session_ui_c3_7.js'
-      - 'src/conape_compare_ui_c3_7_1.js'
-      - 'services/conape-bridge/**'
-      - 'scripts/qa_conape_live_c3_6.mjs'
-      - 'scripts/qa_conape_bridge_v2.mjs'
-      - 'scripts/qa_conape_phone_contract_v4_3_3.mjs'
-      - '.github/workflows/qa-conape-live-c3-6.yml'
   workflow_dispatch:
 
 jobs:

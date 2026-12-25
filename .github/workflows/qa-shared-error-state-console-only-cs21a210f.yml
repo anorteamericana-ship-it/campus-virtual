@@ -1,12 +1,8 @@
 name: QA Shared ErrorState Console Only CS21A210F
 
+# R35: revisión histórica, solo a mano. La general es pruebas_vigentes.yml.
 on:
-  push:
-    branches:
-      - fix/shared-error-state-console-only-cs21a210f
-  pull_request:
-    branches:
-      - fix/student-shared-profile-safe-errors-cs21a210e
+  workflow_dispatch:
 
 permissions:
   contents: read

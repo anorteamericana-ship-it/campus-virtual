@@ -42,6 +42,8 @@ function install(){
 }
 function boot(){
  if(!window.anLazyCampus)return false;
+ // R33: el estudiante no usa estas pantallas del profesor; no se le descargan.
+ if(role()==='student')return true;
  ensure().then(()=>install()).catch(()=>{});
  return true;
 }

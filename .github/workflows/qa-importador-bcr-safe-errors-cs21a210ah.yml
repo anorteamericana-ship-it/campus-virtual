@@ -1,20 +1,8 @@
 name: QA Importador BCR Safe Errors CS21A210AH
 
+# R35: revisión histórica, solo a mano. La general es pruebas_vigentes.yml.
 on:
-  push:
-    branches:
-      - fix/importador-bcr-safe-errors-cs21a210ah
-    paths:
-      - 'src/importador_banco_integridad_cs21a114.jsx'
-      - 'scripts/qa_importador_bcr_safe_errors_cs21a210ah.mjs'
-      - '.github/workflows/qa-importador-bcr-safe-errors-cs21a210ah.yml'
-      - '00_DOCUMENTACION/IMPORTADOR_BCR_SAFE_ERRORS_CS21A210AH_2026-08-31.md'
-  pull_request:
-    paths:
-      - 'src/importador_banco_integridad_cs21a114.jsx'
-      - 'scripts/qa_importador_bcr_safe_errors_cs21a210ah.mjs'
-      - '.github/workflows/qa-importador-bcr-safe-errors-cs21a210ah.yml'
-      - '00_DOCUMENTACION/IMPORTADOR_BCR_SAFE_ERRORS_CS21A210AH_2026-08-31.md'
+  workflow_dispatch:
 
 jobs:
   source-guard:

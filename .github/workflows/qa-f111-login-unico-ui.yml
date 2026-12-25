@@ -1,17 +1,7 @@
 name: F111 @463 Login único UI E1
 
+# R35: revisión histórica, solo a mano. La general es pruebas_vigentes.yml.
 on:
-  pull_request:
-    branches: [main]
-    paths:
-      - 'src/login.jsx'
-      - 'src/recovery.jsx'
-      - 'login.html'
-      - 'inscripcion.html'
-      - 'src/inscripcion.jsx'
-      - 'recovery.html'
-      - 'scripts/qa_f111_login_unico_ui.mjs'
-      - '.github/workflows/qa-f111-login-unico-ui.yml'
   workflow_dispatch:
 
 permissions:

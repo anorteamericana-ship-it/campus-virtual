@@ -14,7 +14,7 @@ function check(condition, message) {
   }
 }
 
-check(src.includes("throw new Error('No se pudo cargar ' + src + ' (' + r.status + ')')"), 'loadOne keeps technical HTTP diagnostic');
+check(src.includes("reject(new Error('No se pudo cargar ' + src))"), 'loadOne keeps technical load diagnostic');
 check(src.includes("errors.push({ file:f, error:e && e.message ? e.message : String(e) })"), 'validateMap keeps raw diagnostic inventory');
 check(view.includes("const safeError = 'No pudimos preparar esta pantalla. Recargá e intentá nuevamente.'"), 'stable user error copy exists');
 check(view.includes("console.warn('[LazyLoader] Componente no publicado.'"), 'missing component detail is logged internally');

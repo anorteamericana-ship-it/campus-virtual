@@ -1,52 +1,8 @@
 name: F111 i18n Preview Safe E1
+# R35: revisión histórica, solo a mano. La general es pruebas_vigentes.yml.
 on:
-  pull_request:
-    paths:
-      - 'campus.html'
-      - 'src/i18n_pilot_f111.js'
-      - 'src/sidebar.jsx'
-      - 'src/sidebar_active_state_cs21a69.js'
-      - 'src/student_dashboard.jsx'
-      - 'styles/academy_identity_card.css'
-      - 'scripts/qa_f111_student_hero_language_visual_e1.mjs'
-      - 'src/f111_attendance_limit_hotfix.js'
-      - 'src/admin_attendance_roster.jsx'
-      - 'src/admin_students.jsx'
-      - 'src/att77_widgets.jsx'
-      - 'src/att77_view_detail.jsx'
-      - 'src/teacher_views.jsx'
-      - 'src/student_menu_academic_cs21a120.jsx'
-      - 'src/student_menu_academic_guard_cs21a120.js'
-      - 'src/student_content_access_cs21a125.jsx'
-      - 'src/student_tasks_menu_cs21a126.js'
-      - 'src/student_experience.jsx'
-      - 'src/student_dashboard.jsx'
-      - 'src/student_academic_summary_dom_cs21a113.js'
-      - 'src/student_portal.jsx'
-      - 'scripts/qa_f111_student_demo_english_e1.mjs'
-      - 'src/cronograma_grupo.jsx'
-      - 'scripts/qa_f111_student_calendar_en_e1.mjs'
-      - 'scripts/qa_f111_student_four_tabs_en_e1.mjs'
-      - 'scripts/qa_f111_final_bilingual_menus_e1.mjs'
-      - 'src/teacher_cs21a.jsx'
-      - 'src/vista_docente.jsx'
-      - 'src/student_books_proxy_cs21a126.jsx'
-      - 'src/book_unit_starts_cs21a60.jsx'
-      - 'src/student_book_pdf_cs21a65.js'
-      - 'scripts/qa_f111_cr_day_and_scoped_cache_e1.mjs'
-      - 'scripts/virtual_review_static.mjs'
-      - 'src/app.jsx'
-      - 'src/att77_bridge.js'
-      - 'styles/f111_attendance_limit.css'
-      - 'scripts/qa_f111_roster_mini_i18n_20261104.mjs'
-      - 'scripts/qa_f111_attendance_limit_three_roles_e1.mjs'
-      - 'src/student_experience.jsx'
-      - 'scripts/qa_f111_student_profile_tabs_en_e1.mjs'
-      - 'src/teacher_cs21a_docs_viewer.jsx'
-      - 'src/teacher_profile_cs21a76.jsx'
-      - 'scripts/qa_f111_real_teacher_docs_record_e1.mjs'
-      - 'scripts/qa_f111_i18n_preview_e1.mjs'
-      - '.github/workflows/qa-f111-i18n-preview-e1.yml'
+  workflow_dispatch:
+
 permissions:
   contents: read
 jobs:

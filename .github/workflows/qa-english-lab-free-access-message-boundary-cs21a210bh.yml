@@ -1,12 +1,8 @@
 name: QA English LAB Free Access Message Boundary CS21A210BH
+# R35: revisión histórica, solo a mano. La general es pruebas_vigentes.yml.
 on:
-  push:
-    branches: [audit/free-access-message-boundary-cs21a210bh]
-  pull_request:
-    paths:
-      - '00_DOCUMENTACION/ENGLISH_LAB_FREE_ACCESS_MESSAGE_BOUNDARY_CS21A210BH_2026-09-01.md'
-      - 'scripts/qa_english_lab_free_access_message_boundary_cs21a210bh.mjs'
-      - '.github/workflows/qa-english-lab-free-access-message-boundary-cs21a210bh.yml'
+  workflow_dispatch:
+
 permissions:
   contents: read
 jobs:

@@ -52,6 +52,10 @@
       }
       count += clean.totales[key];
     }
+    // R32: lo que falta calificar llega agrupado; se suman entregas, no filas.
+    clean.por_calificar = Array.isArray(raw.por_calificar) ? raw.por_calificar.filter(current) : [];
+    clean.totales.por_calificar = clean.por_calificar.reduce((n, x) => n + (Number(x.cantidad) || 0), 0);
+    count += clean.totales.por_calificar;
     clean.totales.total_pendientes = count;
     return clean;
   }

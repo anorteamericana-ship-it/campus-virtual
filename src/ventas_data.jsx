@@ -767,8 +767,6 @@ const subirDocumentoExtra     = (cedula, nombre_archivo, mime_type, base64) => {
 const marcarEtapaProspecto    = (cedula, etapa, asesor)               => { ventasDashCacheClear(); return postVentas({ fn:'marcarEtapaProspecto', cedula, etapa, asesor }); };
 const getGruposParaCambioV    = ()                                    => postVentasData('getGruposDisponibles', {});
 const actualizarProspectoGrupo= (payload)                             => { ventasDashCacheClear(); return postVentas({ ...payload, fn:'actualizarProspectoGrupo' }); };
-const cobrarMatriculaProspecto= (cedula, grupo, monto, comprobante, asesor) => { ventasDashCacheClear(); return postVentas({ fn:'cobrarMatriculaProspecto', cedula, grupo, monto, comprobante, asesor }); };
-const activarEstudiante       = (cedula, grupo, asesor)               => { ventasDashCacheClear(); return postVentas({ fn:'activarEstudiante', cedula, grupo, asesor }); };
 
 // ── VENTAS-DOC-002-B: documentos PDF del estudiante (hoja de matrícula / CONAPE) ──
 // Llama al endpoint SEGURO de ventas (generarDocumentoVentas, VENTAS-DOC-002-A).
@@ -1166,7 +1164,7 @@ Object.assign(window, {
   getProspectosAsesor, getProspectoDetalle, descargarDocumentoExtraPrivado, descargarDocumentoProspectoPrivado, getResumenVentas, getGruposVentas, ventasDashCacheClear,
   agregarNotaProspecto, subirDocumentoExtra, marcarEtapaProspecto,
   getGruposParaCambioV, actualizarProspectoGrupo,
-  cobrarMatriculaProspecto, activarEstudiante, fileToBase64V,
+  fileToBase64V,
   generarDocumentoVentasSeguro, subirMatriculaFirmadaVentasSeguro, notificarMatriculaFirmadaVentasSeguro, descargarMatriculaFirmadaPrivadaVentasSeguro,
   getBecasDisponiblesV, generarProformaProspecto, aprobarBecaProspecto,
   docPlaceholder, DEMO_PROSPECTOS, DEMO_GRUPOS, DEMO_DASHBOARD, calcResumen, HOY,

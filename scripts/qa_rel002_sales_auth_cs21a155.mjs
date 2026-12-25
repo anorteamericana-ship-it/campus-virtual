@@ -23,8 +23,6 @@ for (const name of [
   'agregarNotaProspecto',
   'subirDocumentoExtra',
   'marcarEtapaProspecto',
-  'cobrarMatriculaProspecto',
-  'activarEstudiante',
   'aprobarBecaProspecto',
 ]) check(data.includes(name), `${name} permanece presente tras el cambio de transporte`);
 
@@ -36,7 +34,7 @@ check(!dashboard.includes('asesor={usuario.nombre}\n          usuario={usuario}'
 check(dashboard.includes("const VX_ROLES_PERMITIDOS = ['superadmin', 'admin', 'ventas'];"), 'roles de acceso Ventas no se amplían');
 check(!drawer.includes("setModal('activar')"), 'drawer no reintroduce trigger directo legacy activar');
 check(!drawer.includes('setModal("activar")'), 'drawer no reintroduce trigger doble-comilla legacy activar');
-check(drawer.includes("modal === 'activar' && <ActivarModal"), 'compatibilidad legacy sigue explícita y vigilada');
+check(!/ActivarModal|CobrarModal/.test(drawer) && !/cobrarMatriculaProspecto|activarEstudiante/.test(data), 'R35: el cobro y la activación antiguos ya no existen en Ventas; se usa Reportar pago');
 
 if (failures.length) {
   console.error('QA REL-002 CS21A155 FAIL');
