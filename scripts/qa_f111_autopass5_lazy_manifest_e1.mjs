@@ -30,9 +30,9 @@ const source = fs.readFileSync(new URL('../src/app.jsx', import.meta.url), 'utf8
 const live = parseF96LazyMap(source);
 assert.equal(Object.keys(live).length, 35, '35 rutas diferidas'); checks++;
 const refs = Object.values(live).flat();
-assert.equal(refs.length, 70, '70 referencias'); checks++;
-assert.equal(new Set(refs.map(x => x.split(/[?#]/)[0])).size, 43, '43 archivos únicos'); checks++;
+assert.equal(refs.length, 71, '71 referencias'); checks++;
+assert.equal(new Set(refs.map(x => x.split(/[?#]/)[0])).size, 44, '44 archivos únicos'); checks++;
 assert.equal(live.teacher_views[0],'src/vista_docente.jsx?v=F111ARCHIVESEP20261020&menus=F111MENUSENFINAL20261104A&r27=A','teacher lazy route must use exact approved bilingual version'); checks++;
 const audit = fs.readFileSync(new URL('./audit_delivery_surface.mjs', import.meta.url), 'utf8');
 assert(audit.includes('parseF96LazyMap(app)') && !audit.includes('Function('), 'audit must not evaluate app.jsx'); checks++;
-console.log('F111_AUTOPASS5_LAZY_STATIC_E1_PASS checks=' + checks + ' routes=35 refs=70 files=43');
+console.log('F111_AUTOPASS5_LAZY_STATIC_E1_PASS checks=' + checks + ' routes=35 refs=71 files=44');
