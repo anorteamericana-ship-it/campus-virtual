@@ -908,7 +908,7 @@ function RequirementCard({req,form,setForm,onChange}){
 }
 const INS_GUARDIAN_REQUIREMENT={key:'confirm_encargado',title:'Confirmación del encargado legal',text:'Como encargado legal, confirmo las declaraciones y autorizaciones del Paso 1'};
 
-function CedulaStep({form,setForm,cedulaStatus,setCedulaStatus,setStep,setPadronName,lastVerified,groups,groupsLoading}){
+function CedulaStep({form,setForm,cedulaStatus,setCedulaStatus,setStep,setPadronName,setPadron,lastVerified,groups,groupsLoading}){
   const [busy,setBusy]=React.useState(false);
   const [err,setErr]=React.useState('');
   const busyRef=React.useRef(false),latest=React.useRef(form),mounted=React.useRef(true);
@@ -946,7 +946,7 @@ function CedulaStep({form,setForm,cedulaStatus,setCedulaStatus,setStep,setPadron
     setPendingIdentity(null);
     if(changedIdentity){
       const reset=Object.fromEntries(identityDataFields.map(k=>[k,'']));
-      lastVerified.current=null;setPadronName('');
+      lastVerified.current=null;setPadronName('');setPadron(null);
       latest.current={...latest.current,...reset,confirm_encargado:false};
       setForm({...reset,confirm_encargado:false});
     }
@@ -958,7 +958,7 @@ function CedulaStep({form,setForm,cedulaStatus,setCedulaStatus,setStep,setPadron
       if(!r.puedeContinuar){setCedulaStatus(r);return;}
       const changed=lastVerified.current!==key;
       if(changed||!clean(latest.current.nombre)){
-        try{const pad=await insPost('buscarEnPadron',{cedula:cedClean(cedula)});if(!current())return;if(pad?.encontrado&&pad.nombre){setPadronName(pad.nombre);setForm(prev=>({...prev,nombre:changed||!clean(prev.nombre)?pad.nombre:prev.nombre}));}}catch(_){}
+        try{const pad=await insPost('buscarEnPadron',{cedula:cedClean(cedula)});if(!current())return;if(pad?.encontrado&&pad.nombre){setPadronName(pad.nombre);setPadron(pad);setForm(prev=>({...prev,nombre:changed||!clean(prev.nombre)?pad.nombre:prev.nombre}));}}catch(_){}
       }
       if(!current())return;
       lastVerified.current=key;setCedulaStatus({...r,verifiedKey:key});setStep(1);
@@ -1108,8 +1108,14 @@ function GroupStep({groups,loading,error,form,setForm,selectedGroup,setSelectedG
   </section>;
 }
 
-function DatosStep({form,setForm,setStep,padronName}){
+function DatosStep({form,setForm,setStep,padronName,padron,setPadron}){
   const [err,setErr]=React.useState('');
+  // R41: si el nombre no es el de esa cédula, se pide revisar el número antes de seguir.
+  const [avisarNombre,setAvisarNombre]=React.useState(false);
+  const avisoRef=React.useRef(null);
+  const nombreAjeno=!!clean(form.nombre)&&!!window.nombrePadronCoincide&&!window.nombrePadronCoincide(form.nombre,padron);
+  const nombreConfirmado=!!padron&&padron.revisado===clean(form.nombre);
+  React.useEffect(()=>{if(avisarNombre)avisoRef.current?.scrollIntoView({block:'center'});},[avisarNombre]);
   const cantons = React.useMemo(()=> LOCATION_DATA[form.provincia] || [], [form.provincia]);
   const districtOptions = React.useMemo(()=> districtOptionsFor(form.canton), [form.canton]);
 
@@ -1123,6 +1129,7 @@ function DatosStep({form,setForm,setStep,padronName}){
     setForm({distrito:v, distrito_otro: v==='Otro' ? form.distrito_otro : ''});
   }
   function next(){
+    if(nombreAjeno&&!nombreConfirmado){setErr('');setAvisarNombre(true);avisoRef.current?.scrollIntoView({block:'center'});return;}
     const invalid=insPersonalError(form);if(invalid){setErr(invalid);return;}
     const missing=[];
     if(!clean(form.nombre)) missing.push('nombre completo');
@@ -1143,9 +1150,14 @@ function DatosStep({form,setForm,setStep,padronName}){
 
   return <section className="ins-card ins-step-card">
     <div className="ins-card-head"><span>Paso 3</span><h2>Datos personales</h2><p>Completá esta información para que admisiones pueda revisar y dar continuidad a tu solicitud.</p></div>
-    {padronName && <Alert type="ok">Nombre encontrado en padrón: <strong>{padronName}</strong>. Podés ajustarlo si necesitás corregir mayúsculas o composición.</Alert>}
+    {padronName && !(avisarNombre&&nombreAjeno) && <Alert type="ok">Nombre encontrado en padrón: <strong>{padronName}</strong>. Podés ajustarlo si necesitás corregir mayúsculas o composición.</Alert>}
+    {avisarNombre && nombreAjeno && <div className="ins-alert error" role="alert" ref={avisoRef}>
+      <strong>Revisá tu número de cédula.</strong> Escribiste la cédula <strong>{form.cedula}</strong>, y en el padrón está a nombre de <strong>{padronName}</strong>, no de {clean(form.nombre)}.
+      <div className="ins-actions"><button type="button" className="ins-btn primary" onClick={()=>setStep(0)}>Corregir la cédula</button></div>
+      <label className="ins-check"><input type="checkbox" checked={nombreConfirmado} onChange={e=>setPadron({...padron,revisado:e.target.checked?clean(form.nombre):''})} /><span>Ya revisé: la cédula y el nombre son míos y están bien escritos.</span></label>
+    </div>}
     <div className="ins-grid two">
-      <Field label="Nombre completo" required><TextInput value={form.nombre} onChange={v=>setForm({nombre:v})} autoComplete="name" /></Field>
+      <Field label="Nombre completo" required><TextInput value={form.nombre} onChange={v=>setForm({nombre:v})} autoComplete="name" onBlur={()=>{if(nombreAjeno)setAvisarNombre(true);}} /></Field>
       <Field label="Correo electrónico" required><TextInput type="email" value={form.correo} onChange={v=>setForm({correo:v})} autoComplete="email" /></Field>
       <Field label="WhatsApp principal" required><TextInput inputMode="tel" value={form.whatsapp} onChange={v=>setForm({whatsapp:v})} autoComplete="tel" /></Field>
       <Field label="Teléfono adicional"><TextInput inputMode="tel" value={form.telefono} onChange={v=>setForm({telefono:v})} /></Field>
@@ -1545,6 +1557,7 @@ function InscripcionApp(){
   const [cedulaStatus,setCedulaStatus]=React.useState(null);
   const [selectedGroup,setSelectedGroup]=React.useState(null);
   const [padronName,setPadronName]=React.useState('');
+  const [padron,setPadron]=React.useState(null);
   const [submitting,setSubmitting]=React.useState(false);
   const [submitError,setSubmitError]=React.useState('');
   const [success,setSuccess]=React.useState(null);
@@ -1669,9 +1682,9 @@ function InscripcionApp(){
     {globalError && <div className="ins-main"><Alert type="error">{globalError}</Alert></div>}
     {!success && <div className="ins-main">
       <Stepper step={step} />
-      {step===0 && <CedulaStep form={form} setForm={setForm} cedulaStatus={cedulaStatus} setCedulaStatus={setCedulaStatus} setStep={setStep} setPadronName={setPadronName} lastVerified={lastVerified} groups={groups} groupsLoading={groupsLoading}/>}
+      {step===0 && <CedulaStep form={form} setForm={setForm} cedulaStatus={cedulaStatus} setCedulaStatus={setCedulaStatus} setStep={setStep} setPadronName={setPadronName} setPadron={setPadron} lastVerified={lastVerified} groups={groups} groupsLoading={groupsLoading}/>}
       {step===1 && <GroupStep groups={groups} loading={groupsLoading} error={groupsError} form={form} setForm={setForm} selectedGroup={selectedGroup} setSelectedGroup={setSelectedGroup} setStep={setStep} reloadGroups={reloadGroups}/>}
-      {step===2 && <DatosStep form={form} setForm={setForm} setStep={setStep} padronName={padronName}/>}
+      {step===2 && <DatosStep form={form} setForm={setForm} setStep={setStep} padronName={padronName} padron={padron} setPadron={setPadron}/>}
       {step===3 && <FinanceStep form={form} setForm={setForm} setStep={setStep} selectedGroup={selectedGroup} becas={becas} asesores={asesores}/>}
       {step===4 && <DocsStep form={form} setForm={setForm} setStep={setStep}/>}
       {step===5 && <ReviewStep form={form} selectedGroup={selectedGroup} setStep={setStep} onSubmit={submit} submitting={submitting} error={submitError} becas={becas}/>}
