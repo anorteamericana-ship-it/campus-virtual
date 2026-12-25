@@ -9,6 +9,30 @@ const { useState: vUseState, useEffect: vUseEffect } = React;
 
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
+// R41: avisa si el nombre del prospecto no es el de esa cédula en el padrón del TSE.
+const vPadronVisto = {};
+function AvisoNombrePadron({ d, demo }) {
+  const ced = String(d.cedula || '').replace(/\D/g, '');
+  const aplica = !demo && ced.length === 9 && d.etapa !== 'CANCELADO' && !!window.nombrePadronCoincide;
+  const [pad, setPad] = vUseState(vPadronVisto[ced] || null);
+  vUseEffect(() => {
+    let vivo = true;
+    if (!aplica) { setPad(null); return undefined; }
+    if (vPadronVisto[ced]) { setPad(vPadronVisto[ced]); return undefined; }
+    setPad(null);
+    window.postVentasData('buscarEnPadron', { cedula: ced })
+      .then(r => { if (r && r.encontrado) vPadronVisto[ced] = r; if (vivo) setPad(r); })
+      .catch(() => {});
+    return () => { vivo = false; };
+  }, [ced, aplica]);
+  if (!aplica || !pad || !pad.encontrado || window.nombrePadronCoincide(d.nombre, pad)) return null;
+  return (
+    <div className="vx-warn-box" role="alert">
+      <b>El nombre no coincide con la cédula.</b> En el padrón, la {ced} es de <b>{pad.nombre}</b>. Compará con la foto de la cédula antes de generar la proforma o enviarla a CONAPE. Si el número está mal, pedí que lo corrijan primero.
+    </div>
+  );
+}
+
 // CS21A173 · los detalles técnicos quedan en consola; la UI conserva mensajes
 // de negocio legibles y usa un fallback estable para códigos internos.
 function vxSafeUserError(raw, fallback, context = '') {
@@ -1001,6 +1025,7 @@ function ProspectoDrawer({ cedula, seed, asesor, usuario, demo, esSuperadmin, on
             </div>
 
             <div className="vx-dr-body">
+              <AvisoNombrePadron d={d} demo={demo} />
               {/* Acción sugerida según la etapa actual (Fase 3) */}
               {window.ACCION_ETAPA[d.etapa] ? (
                 <div className="vx-accion">

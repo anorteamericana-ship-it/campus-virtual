@@ -139,7 +139,7 @@ function InscripcionAdminView({ toast }) {
     { id:'toeic', icon:'📝', title:'Prueba TOEIC', hint:'Texto y precio default; el monto real puede depender del grupo.' },
     { id:'sostenimiento', icon:'🏠', title:'Gastos de sostenimiento', hint:'Bloque opcional editable línea por línea.' },
     { id:'grupos', icon:'📚', title:'TOEIC por grupo', hint:'Monto visible para el grupo seleccionado en inscripcion.html.' },
-    { id:'padron', icon:'🪪', title:'Padrón del TSE', hint:'De qué fecha es y cómo ponerlo al día.' },
+    { id:'padron', icon:'📇', title:'Padrón del TSE', hint:'De qué fecha es y cómo ponerlo al día.' },
   ], []);
 
   const filtered = grupos.filter(g => {
