@@ -123,8 +123,8 @@
     );
   }
 
-  function DocumentCard({ kind, title, subtitle, document, busy, onPick }) {
-    const available = Boolean(document?.disponible && document?.vista_url);
+  function DocumentCard({ kind, title, subtitle, document, busy, onPick, onOpen }) {
+    const available = Boolean(document?.disponible);
     return (
       <article className={`tp76-doc-card ${available ? 'is-ready' : 'is-empty'}`}>
         <div className="tp76-doc-icon" aria-hidden="true">
@@ -147,8 +147,8 @@
           </div>
           <div className="tp76-doc-actions">
             {available ? (
-              <button type="button" className="btn btn-primary" onClick={() => window.open(document.vista_url, '_blank', 'noopener,noreferrer')}>
-                {tp76t('Abrir')}
+              <button type="button" className="btn btn-primary" disabled={busy} onClick={onOpen}>
+                {tp76t(busy ? 'Cargando…' : 'Abrir')}
               </button>
             ) : (
               <button type="button" className="btn" disabled={busy} onClick={onPick}>
@@ -242,6 +242,27 @@
       } catch(error) {
         setNotice(tp76SafeUserError(error?.message || String(error), 'No se pudo actualizar la fotografía.', 'subir_foto'));
       } finally { setBusy(''); }
+    };
+
+    // R43: el PDF es privado; llega por la sesión y se abre desde el navegador.
+    const openDocument = async type => {
+      const tab = window.open('', '_blank'); // Se abre con el clic para que el navegador no la bloquee.
+      setBusy(type);
+      setNotice('');
+      try {
+        const data = await post('descargarDocumentoDocenteR43', { tipo_documento: type }, 120000);
+        const bytes = Uint8Array.from(window.atob(data.data_base64 || ''), char => char.charCodeAt(0));
+        if (!bytes.length || bytes.length !== Number(data.size_bytes)) throw new Error('documento_incompleto');
+        const url = URL.createObjectURL(new Blob([bytes], { type: 'application/pdf' }));
+        setTimeout(() => URL.revokeObjectURL(url), 15 * 60 * 1000);
+        if (tab) { tab.opener = null; tab.location.href = url; }
+        else setNotice('El navegador bloqueó la ventana. Permití las ventanas emergentes e intentá de nuevo.');
+      } catch (error) {
+        if (tab) tab.close();
+        setNotice(tp76SafeUserError(error?.message || String(error), 'No se pudo abrir el documento. Intentá de nuevo.', `abrir_documento:${type}`));
+      } finally {
+        setBusy('');
+      }
     };
 
     const uploadDocument = async (event, type) => {
@@ -430,6 +451,7 @@
                 document={data.curriculum}
                 busy={busy === 'CURRICULUM'}
                 onPick={() => cvRef.current?.click()}
+                onOpen={() => openDocument('CURRICULUM')}
               />
               <DocumentCard
                 kind="AVAL_INA"
@@ -438,6 +460,7 @@
                 document={data.aval_ina}
                 busy={busy === 'AVAL_INA'}
                 onPick={() => inaRef.current?.click()}
+                onOpen={() => openDocument('AVAL_INA')}
               />
               <input ref={cvRef} type="file" accept="application/pdf,.pdf" hidden onChange={event => uploadDocument(event, 'CURRICULUM')} />
               <input ref={inaRef} type="file" accept="application/pdf,.pdf" hidden onChange={event => uploadDocument(event, 'AVAL_INA')} />
