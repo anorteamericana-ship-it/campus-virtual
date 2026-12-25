@@ -495,7 +495,7 @@ function apSafeUserError(raw, fallback, context = '') {
           <div className="ap-card-title-row">
             <div>
               <div className="ap-state-row">
-                <span className="ap-state ap-state-course">EN CURSO · {grupo.nivel_actual || '—'}</span>
+                <span className="ap-state ap-state-course">{manual.length ? 'EN CURSO' : 'SIN NIVEL EN CURSO'} · {grupo.nivel_actual || '—'}</span>
                 <span className={`ap-enrollment-pill ${grupo.disponible_inscripcion ? 'on' : 'off'}`}>{grupo.disponible_inscripcion ? 'MATRÍCULA ABIERTA' : 'FUERA DE MATRÍCULA'}</span>
               </div>
               <h3>{apGroupLabel(grupo.codigo_grupo)}</h3>
@@ -543,6 +543,8 @@ function apSafeUserError(raw, fallback, context = '') {
       return () => { live = false; };
     }, [tick]);
 
+    const enCurso = (items || []).filter(g => (g.niveles_en_curso || []).length).length;
+
     const saved = (res) => {
       setEditing(null);
       setNotice((res && res.mensaje) || 'Grupo actualizado.');
@@ -558,9 +560,10 @@ function apSafeUserError(raw, fallback, context = '') {
             <h2>Grupos en curso</h2>
             <p>Ordená el nivel operativo, su fecha de inicio, precios y disponibilidad de matrícula. Los niveles históricos quedan protegidos.</p>
           </div>
-          <div className="ap-count">{items === null ? '…' : items.length}</div>
+          <div className="ap-count">{items === null ? '…' : enCurso}</div>
         </div>
         {notice ? <div className="ap-alert ap-alert-ok">{notice}</div> : null}
+        {items && items.length > enCurso ? <div className="ap-alert">{enCurso} en curso hoy. {items.length - enCurso === 1 ? 'El otro grupo de la lista no tiene' : `Los otros ${items.length - enCurso} de la lista no tienen`} ningún nivel marcado “En curso”.</div> : null}
         {error ? <div className="ap-alert ap-alert-error"><span>{error}</span><button className="btn btn-ghost" onClick={() => setTick(v => v + 1)}>Reintentar</button></div> : null}
         {items === null ? <div className="ap-loading">Cargando grupos en curso…</div> : null}
         {items && items.length === 0 && !error ? <div className="ap-empty"><strong>No hay grupos en curso.</strong><span>Cuando una apertura inicia, aparecerá aquí.</span></div> : null}

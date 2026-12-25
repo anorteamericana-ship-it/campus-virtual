@@ -297,7 +297,7 @@ function useUltimosDesembolsosConape() {
   const [porEstudiante, setPorEstudiante] = React.useState({});
   React.useEffect(() => {
     let activo = true;
-    postAdminStudents('getSuperAdminMasterDashboard')
+    postAdminStudents('getSuperAdminMasterDashboard', { solo: 'desembolsos' })
       .then(resp => {
         if (!activo || !resp?.ok) return;
         const movimientos = resp?.conape?.movements?.rows || [];

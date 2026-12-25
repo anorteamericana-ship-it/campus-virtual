@@ -78,43 +78,63 @@ function masterCsvDownload(name, rows) {
   const blob=new Blob(['\ufeff'+csv],{type:'text/csv;charset=utf-8'});const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),500);
 }
 
-function useMasterData() {
-  const [state,setState]=React.useState({loading:true,error:'',data:null});
-  const runningRef=React.useRef(false);
-  const lastSyncRef=React.useRef(0);
-  const load=React.useCallback(async({refresh=false,syncConape=false,silent=false}={})=>{
-    if(runningRef.current)return;
-    runningRef.current=true;
-    if(!silent)setState(current=>({...current,loading:true,error:''}));
-    let conapeAutoSync=null;
-    try{
-      if(syncConape){
-        try{
-          const sync=await masterAction('actualizarPanelConapeAhora');
-          conapeAutoSync={...sync,error:''};
-        }catch(error){
-          conapeAutoSync={ok:false,error:masterSafeUserError(error?.message||String(error),'No se pudo sincronizar CONAPE. Intentá de nuevo.','sincronizar_conape'),movimientos_registrados:0,nuevos:0};
-        }
-        lastSyncRef.current=Date.now();
-      }
-      const dashboard=await masterPost({refresh:refresh||syncConape});
-      if(!dashboard?.ok)throw new Error(dashboard?.mensaje||dashboard?.error||'No se pudo cargar');
-      dashboard.conapeAutoSync=conapeAutoSync||state.data?.conapeAutoSync||null;
-      setState({loading:false,error:'',data:dashboard});
-    }catch(error){
-      setState(current=>({loading:false,error:masterSafeUserError(error?.message||String(error),'No se pudo actualizar el Panel Maestro. Intentá de nuevo.','cargar_panel_maestro'),data:current.data}));
-    }finally{
-      runningRef.current=false;
+const MASTER_SYNC_KEY='an_master_conape_sync_r36';
+const MASTER_SYNC_MS=30*60*1000;
+function masterSyncDue(){try{return Date.now()-Number(localStorage.getItem(MASTER_SYNC_KEY)||0)>=MASTER_SYNC_MS;}catch(_){return true;}}
+function masterSyncMark(){try{localStorage.setItem(MASTER_SYNC_KEY,String(Date.now()));}catch(_){}}
+
+// R36: primero muestra el Panel (la última copia guardada si existe) y después,
+// con el Panel ya en pantalla, consulta CONAPE y trae los datos del momento.
+// La carga es una sola aunque la pantalla se vuelva a montar; se descarta al cambiar de sesión.
+const MASTER_KEEP_MS=5*60*1000;
+function masterShared(){
+  const token=masterToken();
+  if(!window.__anMasterShared||window.__anMasterShared.token!==token)
+    window.__anMasterShared={token,running:false,at:0,sync:null,views:new Set(),state:{loading:true,updating:false,error:'',data:null}};
+  return window.__anMasterShared;
+}
+function masterPut(shared,patch){shared.state={...shared.state,...patch};shared.views.forEach(view=>view(shared.state));}
+async function masterRead(shared,payload){
+  const dashboard=await masterPost(payload);
+  if(!dashboard?.ok)throw new Error(dashboard?.mensaje||dashboard?.error||'No se pudo cargar');
+  dashboard.conapeAutoSync=shared.sync;
+  shared.at=Date.now();
+  masterPut(shared,{loading:false,error:'',data:dashboard});
+  return dashboard;
+}
+async function masterLoad(shared,{first=false,sync=false}={}){
+  if(shared.running)return;
+  shared.running=true;
+  masterPut(shared,{loading:!shared.state.data,updating:true,error:''});
+  try{
+    const shown=first?await masterRead(shared,{allowStale:true}):null;
+    if(sync){
+      try{shared.sync={...await masterAction('actualizarPanelConapeAhora'),error:''};}
+      catch(error){shared.sync={ok:false,error:masterSafeUserError(error?.message||String(error),'No se pudo sincronizar CONAPE. Intentá de nuevo.','sincronizar_conape'),movimientos_registrados:0,nuevos:0};}
+      masterSyncMark();
     }
-  },[]);
+    if(sync||!shown||shown.cache?.stale)await masterRead(shared,{refresh:true});
+  }catch(error){
+    masterPut(shared,{error:masterSafeUserError(error?.message||String(error),'No se pudo actualizar el Panel Maestro. Intentá de nuevo.','cargar_panel_maestro')});
+  }finally{
+    shared.running=false;
+    masterPut(shared,{loading:false,updating:false});
+  }
+}
+function useMasterData() {
+  const shared=masterShared();
+  const [state,setState]=React.useState(shared.state);
   React.useEffect(()=>{
-    load({refresh:true,syncConape:true});
-    const timer=window.setInterval(()=>load({refresh:true,syncConape:true,silent:true}),30*60*1000);
-    const onFocus=()=>{if(Date.now()-lastSyncRef.current>=30*60*1000)load({refresh:true,syncConape:true,silent:true});};
-    window.addEventListener('focus',onFocus);
-    return()=>{window.clearInterval(timer);window.removeEventListener('focus',onFocus);};
-  },[load]);
-  return {...state,refetch:()=>load({refresh:true,syncConape:true})};
+    shared.views.add(setState);
+    setState(shared.state);
+    const fresh=shared.state.data&&Date.now()-shared.at<MASTER_KEEP_MS;
+    if(!fresh||masterSyncDue())masterLoad(shared,{first:!fresh,sync:masterSyncDue()});
+    const refreshIfDue=()=>{if(masterSyncDue())masterLoad(shared,{sync:true});};
+    const timer=window.setInterval(refreshIfDue,60*1000);
+    window.addEventListener('focus',refreshIfDue);
+    return()=>{shared.views.delete(setState);window.clearInterval(timer);window.removeEventListener('focus',refreshIfDue);};
+  },[shared]);
+  return {...state,refetch:()=>masterLoad(shared,{sync:true})};
 }
 
 function MasterKpi({ label, value, sub, trend, tone='#16294f', icon='chart', values=[] }) {
@@ -394,7 +414,7 @@ function MasterCobranza({data,year,compareYear,filters,onRefresh}) {
       <MasterKpi label={`Cobrado ${year}`} value={MasterFmtMoney(yearCollected)} sub={filtrado?'pagos de los estudiantes filtrados':'todos los pagos registrados'} tone="#16294f" icon="payments" values={current}/>
       <MasterKpi label="Cobrado este mes" value={MasterFmtMoney(monthCollected)} sub={`${MASTER_MONTHS[monthIndex]} del año seleccionado`} trend={masterPercent(monthCollected,Number(compare[monthIndex]||0))} tone="#2f8a5b" icon="chart" values={current}/>
       <MasterKpi label="Cartera activa" value={MasterFmtMoney(sum.portfolio)} sub={`${sum.debtors} estudiantes con rubros pendientes`} tone="#c49a40" icon="payments" values={levelItems.map(x=>x.value)}/>
-      <MasterKpi label="Monto identificado en mora" value={MasterFmtMoney(sum.moraPortfolio)} sub={`${sum.moraStudents} estudiantes · ${sum.moraRate}% del filtro`} tone="#c8302a" icon="bell" values={[sum.portfolio-sum.moraPortfolio,sum.moraPortfolio]}/>
+      <MasterKpi label="Monto identificado en mora" value={MasterFmtMoney(sum.moraPortfolio)} sub={`${sum.moraStudents} estudiantes · ${sum.moraRate}% del filtro${(data?.summary?.moraSinCalcular||[]).length?` · ${data.summary.moraSinCalcular.length} sin calcular`:''}`} tone="#c8302a" icon="bell" values={[sum.portfolio-sum.moraPortfolio,sum.moraPortfolio]}/>
       <MasterKpi label="Reportes por aplicar" value={MasterFmtNumber(global.pendingReportsCount)} sub={`${MasterFmtMoney(global.pendingReportsAmount)}${global.pendingReportsAnomalyCount?` · ${global.pendingReportsAnomalyCount} atípico(s) excluido(s)`:''}`} tone="#7956a8" icon="check" values={[global.pendingReportsCount||0]}/>
       <MasterKpi label="Saldo bancario por aplicar" value={MasterFmtMoney(global.bankPendingAmount)} sub={`${global.bankPendingCount||0} comprobantes con saldo`} tone="#315f96" icon="payments" values={[global.bankPendingAmount||0]}/>
       <MasterKpi label="Certificados bloqueados" value={MasterFmtNumber(sum.certificatesBlocked)} sub={`${sum.certStudents} estudiantes con certificado pendiente`} tone="#bf403b" icon="graduation" values={[sum.certificatesBlocked]}/>
@@ -821,7 +841,7 @@ function MasterConapeRecruitmentProbe(){
 }
 
 function AdminMasterDashboard({onNavigate}) {
-  const {data,loading,error,refetch}=useMasterData();
+  const {data,loading,updating,error,refetch}=useMasterData();
   const [section,setSection]=React.useState('resumen');
   const trackingState=useMasterTracking(section==='seguimiento');
   if(loading&&!data)return <div className="master-loading"><span/><h2>Construyendo Panel Maestro…</h2><p>Agregando datos reales de APOLLO y CAMPUS_OPERATIVO.</p></div>;
@@ -899,10 +919,10 @@ function AdminMasterDashboard({onNavigate}) {
   const syncMeta=data?.conapeAutoSync||{};
   const syncCount=Math.max(0,Number(syncMeta.movimientos_registrados??syncMeta.nuevos??0)||0);
   const syncFailed=!!syncMeta.error;
-  const syncLabel=syncFailed?'CONAPE pendiente':`${syncCount} desembolso${syncCount===1?'':'s'} nuevo${syncCount===1?'':'s'}`;
-  const dashboardBusy=loading||trackingState.loading;
+  const syncLabel=updating?'Actualizando datos…':!data?.conapeAutoSync?'CONAPE al día':syncFailed?'CONAPE pendiente':`${syncCount} desembolso${syncCount===1?'':'s'} nuevo${syncCount===1?'':'s'}`;
+  const dashboardBusy=loading||updating||trackingState.loading;
   return <div className="master-admin" data-build={MASTER_PANEL_BUILD}>
-    <header className="master-header"><div><div className="master-title-line"><h1>Panel Maestro Super Admin</h1><span>Datos reales · CO</span></div><p>Control institucional y analítica integral · actualizado {data.generatedAt||'—'}</p></div><div className="master-actions"><span className={`master-conape-auto-chip ${syncFailed?'warn':'ok'}`} title={syncFailed?'La última sincronización de CONAPE no se completó.':'CONAPE se consulta al entrar y cada 30 minutos.'}>{syncLabel}</span><button onClick={()=>{refetch();if(section==='seguimiento')trackingState.refetch();}} disabled={dashboardBusy}><span aria-hidden="true">↻</span>{dashboardBusy?'Sincronizando…':'Sincronizar'}</button><button onClick={exportCurrent}><Icon name="download" size={15}/>Exportar CSV</button></div></header>
+    <header className="master-header"><div><div className="master-title-line"><h1>Panel Maestro Super Admin</h1><span>Datos reales · CO</span></div><p>Control institucional y analítica integral · actualizado {data.generatedAt||'—'}</p></div><div className="master-actions"><span className={`master-conape-auto-chip ${syncFailed?'warn':'ok'}`} title={syncFailed?'La última sincronización de CONAPE no se completó.':'CONAPE se consulta cada 30 minutos, sin detener el Panel.'}>{syncLabel}</span><button onClick={()=>{refetch();if(section==='seguimiento')trackingState.refetch();}} disabled={dashboardBusy}><span aria-hidden="true">↻</span>{dashboardBusy?'Sincronizando…':'Sincronizar'}</button><button onClick={exportCurrent}><Icon name="download" size={15}/>Exportar CSV</button></div></header>
     {error&&data&&<div className="master-inline-warning">Última actualización incompleta: {error}</div>}
     <nav className="master-section-nav" aria-label="Secciones del Panel Maestro">{MASTER_SECTIONS.map(item=><button key={item.id} className={section===item.id?'active':''} style={{'--section-color':item.color}} onClick={()=>setSection(item.id)}><i/><Icon name={item.icon} size={16}/><span>{item.label}</span></button>)}</nav>
     <main className="master-content"><div className="master-section-heading"><div><span>{selectedMeta.label}</span><h2>{section==='resumen'?'Visión ejecutiva de la academia':section==='ventas'?'Analítica comercial y matrículas':section==='academica'?'Control operativo académico en tiempo real':section==='estudiantes'?'Retención, asistencia y riesgo estudiantil':section==='seguimiento'?'Prioridades operativas, rescate y seguimiento humano por grupo':section==='cobranza'?'Cobros aplicados, cartera activa y morosidad':section==='conape'?'Financiamiento, desembolsos y vinculación institucional':section==='docentes'?'Carga, cumplimiento y salud operativa docente':section==='examenes'?'Aplicación, revisión y rendimiento académico':section==='alertas'?'Centro transversal de alertas y pendientes institucionales':section==='tendencias'?'Evolución multianual de la Academia':selectedMeta.label}</h2></div></div>{section==='conape'&&<MasterConapeRecruitmentProbe/>}{section==='resumen'?<MasterResumen data={data} year={year} compareYear={compareYear} advisors={advisors} setSection={setSection}/>:section==='ventas'?<MasterVentas data={data} year={year} compareYear={compareYear} advisors={advisors}/>:section==='academica'?<MasterAcademica data={data} year={year} filters={academicFilters}/>:section==='estudiantes'?<MasterEstudiantes data={data} year={year} filters={studentFilters}/>:section==='seguimiento'?<MasterSeguimiento state={trackingState} filters={trackingFilters} onRefresh={trackingState.refetch} onNavigate={onNavigate}/>:section==='cobranza'?<MasterCobranza data={data} year={year} compareYear={compareYear} filters={collectionFilters} onRefresh={refetch}/>:section==='conape'?<MasterConape data={data} year={year} compareYear={compareYear} filters={conapeFilters}/>:section==='docentes'?<MasterDocentes data={data} year={year} filters={teacherFilters}/>:section==='examenes'?<MasterExamenes data={data} year={year} compareYear={compareYear} filters={examFilters}/>:section==='alertas'?<MasterAlertas data={data} year={year} filters={alertFilters} setSection={setSection}/>:section==='tendencias'?<MasterTendencias data={data} year={year} compareYear={compareYear}/>:<MasterPendingSection section={section}/>}</main>

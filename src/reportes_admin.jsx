@@ -171,8 +171,8 @@ function ReportesAdminView({ onNavigate }) {
         <>
           <div style={{ display:'grid', gridTemplateColumns:'repeat(auto-fit,minmax(190px,1fr))', gap:12 }}>
             <RepCard title="Salud operativa" value={repPct(k.salud_operativa)} sub="Lectura global visual" status={k.salud_estado || 'info'} />
-            <RepCard title="Grupos activos" value={repNum(k.grupos_activos)} sub={`${repNum(k.grupos_riesgo)} con prioridad`} status={repNum(k.grupos_riesgo) ? 'media' : 'ok'} onClick={() => setTab('grupos')} />
-            <RepCard title="Estudiantes activos" value={repNum(k.estudiantes_activos)} sub={`${repNum(k.morosos)} con mora`} status={repNum(k.morosos) ? 'media' : 'ok'} onClick={() => setTab('financiero')} />
+            <RepCard title="Grupos en curso" value={repNum(k.grupos_activos)} sub={`En curso hoy · ${repNum(k.grupos_con_historial)} con historial, ${repNum(k.grupos_riesgo)} con prioridad`} status={repNum(k.grupos_riesgo) ? 'media' : 'ok'} onClick={() => setTab('grupos')} />
+            <RepCard title="Estudiantes activos" value={repNum(k.estudiantes_activos)} sub={`${repNum(k.morosos)} con mora${(k.mora_sin_calcular || []).length ? ` · ${k.mora_sin_calcular.length} sin calcular` : ''}${repNum(k.matriculados_por_iniciar) ? ` · ${repNum(k.matriculados_por_iniciar)} más por iniciar` : ''}`} status={repNum(k.morosos) ? 'media' : 'ok'} onClick={() => setTab('financiero')} />
             <RepCard title="Cert. pendientes" value={repNum(k.certificados_pendientes)} sub={`${repNum(k.certificados_registrados)} registrados`} status={repNum(k.certificados_pendientes) ? 'media' : 'ok'} onClick={() => setTab('certificados')} />
             <RepCard title="Notas faltantes" value={repNum(k.notas_faltantes)} sub="Antes de cierre académico" status={repNum(k.notas_faltantes) ? 'alta' : 'ok'} onClick={() => setTab('academico')} />
             <RepCard title="Exámenes cercanos" value={repNum(k.examenes_cercanos)} sub="Lecciones 18 / 32 próximas" status={repNum(k.examenes_cercanos) ? 'media' : 'ok'} onClick={() => setTab('examenes')} />

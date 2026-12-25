@@ -250,7 +250,7 @@ function ConapeCobranzaView({ onNavigate }) {
             <CCCard title="Aprobado sin desembolso" value={ccNum(k.aprobado_sin_desembolso)} status="MEDIA" sub="Acompañar firma/desembolso." onClick={() => setFiltro('aprobado')} />
             <CCCard title="Solicitud / documentos" value={ccNum(k.solicitud_documentos)} status="DOCUMENTOS" sub="Prospectos CONAPE todavía en trámite." onClick={() => setFiltro('documentos')} />
             <CCCard title="Activos CONAPE" value={ccNum(k.activos_conape)} status="ACTIVO" sub="Estudiantes activos con convenio CONAPE." onClick={() => setFiltro('activos')} />
-            <CCardMora gruposConMora={ccNum(k.grupos_con_mora)} moraTotal={ccNum(k.mora_cache_total)} fecha={k.mora_actualizado} onClick={() => setFiltro('mora')} />
+            <CCardMora gruposConMora={ccNum(k.grupos_con_mora)} moraTotal={ccNum(k.mora_cache_total)} sinCalcular={(k.mora_sin_calcular || []).length} fecha={k.mora_actualizado} onClick={() => setFiltro('mora')} />
           </section>
 
           <section style={{ display:'grid', gridTemplateColumns:'minmax(260px, 1.1fr) minmax(260px, .9fr)', gap:14 }}>
@@ -366,8 +366,8 @@ function ccFechaCorta(v) {
   const m = String(v || '').match(/^(\d{4})-(\d{2})-(\d{2})(?:[ T](\d{2}:\d{2}))?/);
   return m ? `${m[3]}/${m[2]}/${m[1]}${m[4] ? ` a las ${m[4]}` : ''}` : String(v || '');
 }
-function CCardMora({ gruposConMora, moraTotal, fecha, onClick }) {
-  return <CCCard title="Mora por grupo" value={gruposConMora} status={gruposConMora ? 'MORA' : 'OK'} sub={`${moraTotal || 0} estudiantes en mora. ${fecha ? `Calculada el ${ccFechaCorta(fecha)}.` : 'Todavía no se ha calculado.'}`} onClick={onClick} />;
+function CCardMora({ gruposConMora, moraTotal, sinCalcular, fecha, onClick }) {
+  return <CCCard title="Mora por grupo" value={gruposConMora} status={gruposConMora ? 'MORA' : 'OK'} sub={`${moraTotal || 0} estudiantes en mora${sinCalcular ? `, ${sinCalcular} sin calcular` : ''}. ${fecha ? `Calculada el ${ccFechaCorta(fecha)}.` : 'Todavía no se ha calculado.'}`} onClick={onClick} />;
 }
 
 window.ConapeCobranzaView = ConapeCobranzaView;
