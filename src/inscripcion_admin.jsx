@@ -57,7 +57,7 @@ function InscripcionAdminView({ toast }) {
   const [grupos, setGrupos] = useStateInsAdmin([]);
   const [filter, setFilter] = useStateInsAdmin('');
   const [error, setError] = useStateInsAdmin('');
-  const [activeSection, setActiveSection] = useStateInsAdmin('pagina');
+  const [activeSection, setActiveSection] = useStateInsAdmin(() => { const s = window.__insSeccion; window.__insSeccion = ''; return s || 'pagina'; });
 
   const load = async () => {
     setLoading(true); setError('');
@@ -139,6 +139,7 @@ function InscripcionAdminView({ toast }) {
     { id:'toeic', icon:'📝', title:'Prueba TOEIC', hint:'Texto y precio default; el monto real puede depender del grupo.' },
     { id:'sostenimiento', icon:'🏠', title:'Gastos de sostenimiento', hint:'Bloque opcional editable línea por línea.' },
     { id:'grupos', icon:'📚', title:'TOEIC por grupo', hint:'Monto visible para el grupo seleccionado en inscripcion.html.' },
+    { id:'padron', icon:'🪪', title:'Padrón del TSE', hint:'De qué fecha es y cómo ponerlo al día.' },
   ], []);
 
   const filtered = grupos.filter(g => {
@@ -193,6 +194,7 @@ function InscripcionAdminView({ toast }) {
   );
 
   const renderSection = () => {
+    if (activeSection === 'padron') return <window.PadronAdminPanel />;
     if (activeSection === 'pagina') return (
       <div className="insedit-section-body insedit-page-editor">
         <div className="insedit-section-title">

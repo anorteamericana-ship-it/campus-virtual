@@ -96,7 +96,7 @@ const F96_LAZY = {
   diagnostico: ['src/diagnostico_interno.jsx?v=F98.4Z6BD'],
   permisos: ['src/permisos_roles.jsx?v=F96.5G'],
   reportes: ['src/reportes_admin.jsx?v=F96.5G'],
-  inscripcion_admin: ['src/inscripcion_admin.jsx?v=F96.5G'],
+  inscripcion_admin: ['src/padron_admin.jsx?v=R40A','src/inscripcion_admin.jsx?v=F96.5G&r40=A'],
   solicitudes: ['src/panel_suspensiones.jsx?v=F99TEACHERPLAN20261008','src/solicitudes_pago.jsx?v=F98.4A','src/solicitudes_unificadas.jsx?v=F111R57B5PDF20261109C&repos=F111R57ONECLICK20261209H'],
   student_course: [
     'src/vista_docente.jsx?v=F111ARCHIVESEP20261020&menus=F111MENUSENFINAL20261104A&r27=A','src/cronograma_todos.jsx?v=F98.4Z6CK','src/cronograma_grupo.jsx?v=F111ATTEND20261021&calendar=F111STUDENTCALEN20261104A&crday=F111CRDAY20261104A&r28=A',
