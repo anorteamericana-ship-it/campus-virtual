@@ -113,10 +113,11 @@ try{
  eq(await page.locator('input[type=text]').count(),5,'D 5 text fields incl. D4a/D4b');
  await page.getByRole('button',{name:/E ·/}).click();
  eq(await page.locator('input[type=text]').count(),6,'E 6 written questions');
- ok(await page.getByRole('button',{name:'Finalizar vista previa'}).isVisible(),'preview finish exists');
+ ok(await page.getByRole('button',{name:'Finalizar cuestionario'}).isVisible(),'preview finish exists');
  await page.once('dialog',dialog=>dialog.accept());
- await page.getByRole('button',{name:'Finalizar vista previa'}).click();
- includes(await page.locator('.notice[role=status]').innerText(),'Sin guardado','finish never persists');
+ await page.getByRole('button',{name:'Finalizar cuestionario'}).click();
+ includes(await page.locator('.notice[role=status]').innerText(),'Cuestionario finalizado','finish confirmed');
+ includes(await page.locator('#state').innerText(),'sin envío ni nota','finish never persists');
  eq(httpWrites,[],'no backend writes');
  eq(pageErrors,[],'zero JavaScript page errors');
  console.log('F111_B1_PC02_R32_BROWSER_PASS: 5 tabs, 25 answers, 91s original audio playable, no writes');
