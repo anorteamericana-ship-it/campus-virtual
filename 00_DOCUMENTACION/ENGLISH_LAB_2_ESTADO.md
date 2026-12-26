@@ -561,11 +561,12 @@ Pedido de Leonardo: mejorar lo visual y las técnicas, limpiar el laboratorio y 
 | Avance | 768 de 768 ejercicios jugados en copia. 0 unidades revisadas por docente. 0 de 2.437 audios grabados |
 | Implementado | 144 conversaciones originales y 32 temas de escritura (viven en el servidor, no en este repositorio), hacer un papel en la conversación, grabarse y compararse, escritura abierta, repaso a 2, 7 y 21 días, práctica de prueba con resultado por habilidad, portada nueva con un color por habilidad, y audios grabados con `scripts/voces_english_lab.mjs` |
 | Verificado (E1) | Jugador automático en Chrome: 768/768 en 1280 px y 768/768 en 375 px, con 16 prácticas de prueba en cada tamaño; portada vista en 1280, 768 y 375 px. `tests/qa_r51_english_lab.cjs` en los dos repositorios |
-| Pendiente | Revisión docente de las conversaciones (borrador). Micrófono, voz y teléfono reales. Audios |
+| Verificado (E3) | Cuenta real de Básico I: portada, un ejercicio y la práctica de prueba abren; se salió sin contestar |
+| Pendiente | Revisión docente de las conversaciones (borrador). Ver en vivo Básico II, Intermedio I e Intermedio II. Micrófono, voz y teléfono reales. Audios |
 | Riesgos | El repaso y la mejor nota de práctica se guardan en el equipo: en otro equipo empiezan de cero |
 | Archivos | `src/academia_play*`, `styles/academia_play.css`, `src/i18n_student_ui_r34.js`, `src/student_content_access_cs21a125.jsx`, `src/prematricula_english_lab_ui_cs21a71.js`, `src/student_menu_academic_cs21a120.jsx`, `voces/` |
-| Estado | En copia, sin publicar |
-| Siguiente paso | Publicar servidor y después web, con el sí de Leonardo |
+| Estado | Publicado: servidor @569, web #19 |
+| Siguiente paso | Revisión docente de las conversaciones y muestra de 23 audios |
 
 ### Audios
 
