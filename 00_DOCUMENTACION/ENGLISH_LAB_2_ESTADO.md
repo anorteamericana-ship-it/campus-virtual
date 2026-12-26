@@ -597,8 +597,8 @@ Pedido de Leonardo: mejorar lo visual y las técnicas, limpiar el laboratorio y 
 | Avance | 640 de 640 preguntas escritas; 0 revisadas por docente |
 | Implementado | Preguntas nuevas por nivel, unidad y juego (viven en el servidor, no en este repositorio) y selección sin repetir dentro de la sala. «Mixto» llega hasta la unidad del grupo. Entrada: botón del docente y enlace del estudiante que abre la sala aunque deba ingresar primero. Pantalla: la tarjeta cabe, la pregunta va antes del marcador, los puntos salen al cerrar la pregunta y los textos están en palabras normales |
 | Verificado (E1) | Prueba de las 640 y de 2.040 salas; 60 salas completas con docente y 2 estudiantes; pantallas de docente, proyector y estudiante (375 px). Enlace con y sin sesión, atrás, recarga, prospecto, docente, código raro y sala inexistente: `tests/qa_r48_entrada_salas.cjs`. Pantalla en 375 px y 1280 px, docente, proyector, estudiante y final: `tests/qa_r48_pantalla_salas.cjs` |
-| Pendiente | Publicar equipos (Azul y Rojo, por orden de entrada) y puntos iguales (100 por acierto), listos en rama; revisión docente; sala real |
+| Pendiente | Revisión docente y sala real |
 | Riesgos | `src/english_lab_live.jsx` sigue protegido por `scripts/qa_cs21a202_source_truth.mjs`: solo pasa la versión cuya huella está en `scripts/contrato_english_lab_live.json` y si su prueba pasa. El resto del laboratorio sigue cerrado |
 | Archivos | `src/app.jsx`, `src/teacher_cs21a.jsx`, `src/student_menu_academic_cs21a120.jsx`, `src/english_lab_live.jsx`, el candado y su contrato, `tests/qa_r48_entrada_salas.cjs`, `tests/qa_r48_pantalla_salas.cjs` |
-| Estado | Publicado el 26-12: servidor @570 y web #21. Partidas jugadas solo en copia (E1); en vivo, 274 de 274 archivos iguales y el enlace guarda la sala al ingresar |
+| Estado | Publicado el 26-12: servidor @570 y @571, web #21 y #23 (equipos Azul y Rojo por orden de entrada, 100 puntos por acierto). Partidas jugadas solo en copia (E1); en vivo, 274 de 274 archivos iguales y el enlace guarda la sala al ingresar |
 | Siguiente paso | Que una docente revise las 640 preguntas y ver una clase real con varios teléfonos |
