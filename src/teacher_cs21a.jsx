@@ -81,7 +81,7 @@
   function fmt(v,fallback='—'){ return v === null || v === undefined || v === '' ? fallback : String(v); }
   function pct(v){ const n=Number(v); return Number.isFinite(n) ? Math.round(n) + '%' : '—'; }
   function openUrl(url){ if(url) window.open(url, '_blank', 'noopener,noreferrer'); }
-  function iconNode(name){ try { return typeof Icon === 'function' ? <Icon name={name} size={18}/> : <span/>; } catch(_) { return <span/>; } }
+  function iconNode(name){ try { return name==='english_lab' && window.SidebarMenuIcon ? <window.SidebarMenuIcon name={name} size={18}/> : typeof Icon === 'function' ? <Icon name={name} size={18}/> : <span/>; } catch(_) { return <span/>; } }
 
   const titleStyle = {
     fontFamily:'var(--f-serif, Georgia, serif)',
@@ -287,7 +287,7 @@
       ]},
       { section:'', items:[
         { id:'ican', label:'I CAN Conversation Club', icon:'ican' },
-        // English LAB Live: oculto hasta que el piloto esté validado en producción.
+        { id:'english_lab_live', label:'English LAB Live', icon:'english_lab' },
       ]},
       { section:'Evaluación y comunicación', items:[
         { id:'examenes', label:'Exámenes', icon:'check' },
