@@ -588,3 +588,17 @@ Pedido de Leonardo: mejorar lo visual y las técnicas, limpiar el laboratorio y 
 - La escritura abierta pide un mínimo de palabras y muestra un ejemplo; no se corrige sola ni entra en el repaso o la práctica de prueba.
 - La práctica de prueba no dice si estuvo bien hasta el final. No es una nota.
 - `sp` en una conversación marca líneas que no se usan para hacer un papel porque otra respuesta también calzaría.
+
+## 22. R48 · Salas en vivo (26-12-2026)
+
+| Indicador | Contenido |
+|---|---|
+| Fase | D (contenido de las salas) |
+| Avance | 640 de 640 preguntas escritas; 0 revisadas por docente |
+| Implementado | Preguntas nuevas por nivel, unidad y juego (viven en el servidor, no en este repositorio) y selección sin repetir dentro de la sala. «Mixto» llega hasta la unidad del grupo |
+| Verificado (E1) | Prueba de las 640 y de 2.040 salas; 60 salas completas con docente y 2 estudiantes; pantallas de docente, proyector y estudiante (375 px) |
+| Pendiente | Publicar el servidor, revisión docente, abrir la entrada, puntos por rapidez, sala real |
+| Riesgos | Las salas no tienen entrada: el menú docente no trae el botón y al estudiante el enlace lo devuelve a su inicio (`STUDENT_ROUTE_ALIASES_F984` en `src/app.jsx`, y `campus.html:26`) |
+| Archivos | Ninguno en este repositorio |
+| Estado | Desarrollo, sin publicar |
+| Siguiente paso | Que Leonardo decida si las publica y si abre la entrada |
