@@ -515,3 +515,37 @@ Misma rama y PR borrador (#770). Motivo: Leonardo escuchó la voz del dispositiv
 - **Pruebas:** `qa_north_city.mjs` 11/11 con reconocedor simulado (silencio, frase distinta, frase parecida, permiso denegado, sin reconocedor); `qa_aventura_e1.mjs` 21/21; `qa_lab2_e1.mjs` 15/15.
 - **Sin probar:** micrófono y reconocimiento reales. Ninguna persona lo ha usado todavía; el umbral 0,6 es una estimación y habrá que ajustarlo con estudiantes.
 - **Publicación:** Leonardo pidió el enlace para enviar el trabajo a Natalia, lo que requiere fusionar el PR #770 a `main` (GitHub Pages). Enlace: `https://anorteamericana-ship-it.github.io/campus-virtual/prototipos/english_lab_2/north-city.html`.
+
+## 20. Juegos del Campus rehechos y ruta por unidad (R51) — 26-dic-2026 CR (Claude)
+
+Pedido de Leonardo: arreglar el pareo (las líneas no caían en su casilla), revisar cada tipo de ejercicio y que el laboratorio acompañe los cuatro niveles unidad por unidad. Es el laboratorio que ya usan los estudiantes (`academia_play`); North City sigue aparte y sin tocar.
+
+| Indicador | Contenido |
+|---|---|
+| Fase | A y D del laboratorio del Campus: diagnóstico completo y 12 ejercicios por unidad en las 64 unidades |
+| Avance | 768 de 768 ejercicios armados y jugados en copia. 0 unidades revisadas por docente |
+| Implementado | `src/academia_play_motor.js` (convierte el banco en ejercicios), `src/academia_play_ejercicios.jsx` (pareo y pasos), `src/academia_play.jsx` (ruta, portal gratuito, administración), estilos `apx-`, traducciones, y en el servidor `academiaPlayUnidad` y `academiaPlayRuta` |
+| Verificado (E1) | Jugador automático que toca los botones en Chrome: 768/768 en 1024 px y 768/768 en 375 px, con un error a propósito en cada uno; líneas del pareo medidas contra las tarjetas (tolerancia 1,5 px). `tests/qa_r51_english_lab.cjs` en los dos repositorios |
+| Pendiente | Publicar (necesita el sí de Leonardo). Revisión docente del contenido. Voz: hoy es la del dispositivo |
+| Riesgos | En B2, I1 e I2 las lecturas y diálogos del banco son plantillas repetidas; el motor los evita armando ejercicios con vocabulario, gramática y frases, pero no reemplaza lecturas de verdad |
+| Archivos | Los de «Implementado», más `src/app.jsx`, `campus.html`, `src/i18n_student_ui_r34.js`, `styles/academia_play.css` |
+| Estado | Validado en copia, sin publicar |
+| Siguiente paso | Publicar servidor y web, en ese orden |
+
+### Qué estaba mal en el banco (3.840 preguntas)
+
+- La correcta venía siempre en la A y no se mezclaba. Ahora se sortea en cada intento.
+- «Ordenar» no se podía ganar: 640 de 640 daban error aun con la oración bien armada.
+- Escucha no tenía audio: mostraba el texto.
+- En I1 e I2 había opciones idénticas y respuestas también válidas marcadas como error.
+- Explicaciones que nombraban «la opción A». El motor las descarta.
+- Oraciones mal escritas (I2 U01, U03, U04, U06): el motor no las enseña hasta que se corrijan en la hoja.
+
+### Reglas que quedan en el código
+
+- Lo fallado vuelve al final y el ejercicio se completa al resolverlo todo; se muestra aparte cuántas salieron a la primera. Sin reloj.
+- Básico I reconoce y arma; Básico II completa; Intermedio I decide y escribe palabras; Intermedio II escribe oraciones y corrige. La tarea de cada plantilla por nivel está en `TAREAS` del motor.
+- La ruta abre en la unidad de la próxima clase según las fechas del grupo; en una lección de prueba propone repasar ese tramo.
+- El avance sigue guardándose con los mismos nombres (`B1-U01-VOCAB-01`): nadie pierde lo hecho.
+- Docente y administración ven los cuatro niveles en modo de prueba, sin guardar.
+- El laboratorio es práctica: no escribe notas ni asistencia.
