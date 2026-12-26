@@ -34,9 +34,20 @@ v=est({status:'CLOSED',round_status:'CLOSED'},{question:q,reveal:true});limpio(v
 v=est({status:'CLOSED',round_status:'CLOSED',mode:'TEAMS'},{question:q,reveal:true});assert(v.t.includes('Ganó Ana')&&!v.t.includes('Sin equipo'),'nadie gana como «Sin equipo»');
 v=est({round_status:''},{question:null});limpio(v,'espera');assert(v.t.includes('tu docente está por abrir una pregunta'));
 
+// Equipos y empates
+const ana={...tabla[0],points:100},luis={cod_estudiante:'2',nombre:'Luis',rank:1,points:100,correct:1,answered:1},cero=x=>({...x,points:0,correct:0});
+const azul={team:'Equipo Azul',players:2,points:100,correct:2,rank:1},rojo={team:'Equipo Rojo',players:1,points:50,correct:1,rank:2};
+v=est({mode:'TEAMS'},{leaderboard:[{...ana,team:'Equipo Azul'}],team_leaderboard:[azul,rojo],my_rank:{...ana,team:'Equipo Azul'}});limpio(v,'equipos');assert(v.t.indexOf('Equipo Azul')<v.t.indexOf(q.prompt),'arriba dice en qué equipo está');assert(v.t.includes('puntos por jugador')&&v.t.includes('1 jugador ')&&v.t.includes('2 jugadores'));
+const fin=(mode,rows,teams)=>est({status:'CLOSED',round_status:'CLOSED',mode},{question:q,reveal:true,leaderboard:rows,team_leaderboard:teams||[],my_rank:rows[0]}).t;
+assert(fin('TEAMS',[ana],[azul,rojo]).includes('Ganó Equipo Azul'));assert(fin('TEAMS',[ana],[azul,{...rojo,points:100,rank:1}]).includes('Empate: Equipo Azul y Equipo Rojo'));
+assert(fin('INDIVIDUAL',[ana,luis]).includes('Empate: Ana y Luis'));assert(fin('INDIVIDUAL',[1,2,3,4].map(k=>({...ana,cod_estudiante:k}))).includes('Empate de 4 jugadores'));
+{const t=fin('INDIVIDUAL',[cero(ana),cero(luis)]);assert(t.includes('Sala terminada')&&!/Ganó|Empate|posición/.test(t),'nadie gana con cero');}
+v=est({round_status:'CLOSED'},{question:q,reveal:true});assert(v.t.includes('La rapidez no cuenta'));
+
 // Docente. Estados: 0 cargando, 1 ocupado, 2 error, 3 datos, 4 grupo, 5 juego, 6 modo, 7 unidad, 8 cantidad, 9 creada, 10 sala abierta; después los del control
 const datos={grupos:[{code:'B1-KJ18-C1-1127'}],rooms:[sala],question_bank:{total:640,sources:{'Preguntas nuevas (falta revisión docente)':640},missing_exact_combos:0,quality_warnings:0}};
 v=vista('EnglishLabLiveTeacherView',{0:false,3:datos,9:sala});limpio(v,'docente');assert(v.t.includes('640 disponibles')&&v.t.includes('26/12 1:05 p. m.')&&v.t.includes('Copiar enlace'));
+v=vista('EnglishLabLiveTeacherView',{0:false,3:datos,6:'TEAMS'});limpio(v,'docente equipos');assert(v.t.includes('Dos equipos, Azul y Rojo'));
 v=vista('EnglishLabLiveTeacherView',{0:false,3:{...datos,question_bank:{total:639,missing_exact_combos:1}}});assert(v.t.includes('preguntas incompletas'));
 const control={room:sala,questions:[q],current_question:q,events:[{event_type:'QUESTION_OPENED',created_at:'2026-12-26 09:07:00'},{event_type:'OTRA_COSA',created_at:''}],leaderboard:tabla,team_leaderboard:equipos,stats:{players:3,answers_current:2}};
 v=vista('EnglishLabLiveTeacherView',{0:false,3:datos,10:sala,11:false,14:control});limpio(v,'control');assert(v.t.includes('Pregunta abierta')&&v.t.includes('9:07 a. m.')&&v.t.includes('Cambio en la sala')&&v.t.includes('Cerrar pregunta')&&!v.t.includes('Porque sí'));

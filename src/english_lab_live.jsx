@@ -194,6 +194,20 @@
     </div>;
   }
 
+  // Con puntos iguales hay empates: gana todo el que tenga la posición 1 y puntos.
+  function lideres(lista){ return lista.filter(x=>Number(x.rank)===1 && Number(x.points)>0); }
+  function tituloFinal(lista, nombre, plural){
+    const g=lideres(lista).map(nombre);
+    if(!g.length) return 'Sala terminada';
+    if(g.length===1) return `Ganó ${g[0]}`;
+    if(g.length<=3) return `Empate: ${g.slice(0,-1).join(', ')} y ${g[g.length-1]}`;
+    return `Empate de ${g.length} ${plural}`;
+  }
+  function PuestoLab({x, oro}){
+    const lider = Number(x.rank)===1 && Number(x.points)>0;
+    return <div style={{width:24,height:24,borderRadius:999,display:'grid',placeItems:'center',background:lider?(oro?'#FDB022':'#20A15C'):'#EEF4FF',color:lider?(oro?'#3B2600':'#FFF'):'#073B7A',fontSize:11,fontWeight:950}}>{Number(x.points)>0 ? x.rank : '–'}</div>;
+  }
+  function ColorEquipo({team}){ return <span aria-hidden="true" style={{display:'inline-block',width:10,height:10,borderRadius:3,marginRight:6,background:/Rojo/.test(team)?'#C62828':'#1D5FBF'}}/>; }
   function equiposReales(teams){ return (Array.isArray(teams) ? teams : []).filter(t=>clean(t.team) && t.team!=='Sin equipo'); }
   function LiveLeaderboard({rows=[], teams=[], compact=false}){
     const safeRows = Array.isArray(rows) ? rows.slice(0, compact ? 5 : 10) : [];
@@ -202,17 +216,17 @@
     if(!has) return <div style={{fontSize:12,color:'#667085',lineHeight:1.45}}>Todavía no hay puntos. Aparecen cuando entren estudiantes y contesten.</div>;
     return <div style={{display:'grid',gap:12}}>
       {safeTeams.length ? <div style={{display:'grid',gap:7}}>
-        <div style={{fontSize:10,fontWeight:950,letterSpacing:'.12em',textTransform:'uppercase',color:'#7A1E2C'}}>Equipos</div>
-        {safeTeams.map((t,i)=><div key={t.team||i} style={{display:'grid',gridTemplateColumns:'26px 1fr auto',gap:8,alignItems:'center',padding:'8px 9px',border:'1px solid #E4E7EC',borderRadius:12,background:i===0?'#FFF7E6':'#F8FAFC'}}>
-          <div style={{width:24,height:24,borderRadius:999,display:'grid',placeItems:'center',background:i===0?'#FDB022':'#EEF4FF',color:i===0?'#3B2600':'#073B7A',fontSize:11,fontWeight:950}}>{i+1}</div>
-          <div style={{minWidth:0}}><div style={{fontSize:12.5,fontWeight:900,color:'#001E47',whiteSpace:'nowrap',overflow:'hidden',textOverflow:'ellipsis'}}>{t.team || 'Equipo'}</div><div style={{fontSize:10.5,color:'#667085'}}>{t.players||0} jugadores · {t.correct||0} correctas</div></div>
+        <div style={{fontSize:10,fontWeight:950,letterSpacing:'.12em',textTransform:'uppercase',color:'#7A1E2C'}}>Equipos · puntos por jugador</div>
+        {safeTeams.map((t,i)=><div key={t.team||i} style={{display:'grid',gridTemplateColumns:'26px 1fr auto',gap:8,alignItems:'center',padding:'8px 9px',border:'1px solid #E4E7EC',borderRadius:12,background:lideres([t]).length?'#FFF7E6':'#F8FAFC'}}>
+          <PuestoLab x={t} oro/>
+          <div style={{minWidth:0}}><div style={{fontSize:12.5,fontWeight:900,color:'#001E47',whiteSpace:'nowrap',overflow:'hidden',textOverflow:'ellipsis'}}><ColorEquipo team={t.team}/>{t.team}</div><div style={{fontSize:10.5,color:'#667085'}}>{t.players===1?'1 jugador':`${t.players||0} jugadores`} · {t.correct||0} correctas</div></div>
           <div style={{fontSize:15,fontWeight:950,color:'#001E47'}}>{t.points||0}</div>
         </div>)}
       </div> : null}
       {safeRows.length ? <div style={{display:'grid',gap:7}}>
         <div style={{fontSize:10,fontWeight:950,letterSpacing:'.12em',textTransform:'uppercase',color:'#7A1E2C'}}>Jugadores</div>
-        {safeRows.map((r,i)=><div key={r.cod_estudiante||i} style={{display:'grid',gridTemplateColumns:'26px 1fr auto',gap:8,alignItems:'center',padding:'8px 9px',border:'1px solid #E4E7EC',borderRadius:12,background:i===0?'#EAF8EF':'#FFF'}}>
-          <div style={{width:24,height:24,borderRadius:999,display:'grid',placeItems:'center',background:i===0?'#20A15C':'#EEF4FF',color:i===0?'#FFF':'#073B7A',fontSize:11,fontWeight:950}}>{r.rank||i+1}</div>
+        {safeRows.map((r,i)=><div key={r.cod_estudiante||i} style={{display:'grid',gridTemplateColumns:'26px 1fr auto',gap:8,alignItems:'center',padding:'8px 9px',border:'1px solid #E4E7EC',borderRadius:12,background:lideres([r]).length?'#EAF8EF':'#FFF'}}>
+          <PuestoLab x={r}/>
           <div style={{minWidth:0}}><div style={{fontSize:12.5,fontWeight:900,color:'#001E47',whiteSpace:'nowrap',overflow:'hidden',textOverflow:'ellipsis'}}>{r.nombre || 'Jugador'}</div><div style={{fontSize:10.5,color:'#667085'}}>{r.team ? r.team+' · ' : ''}{r.correct||0}/{r.answered||0} correctas</div></div>
           <div style={{fontSize:15,fontWeight:950,color:'#001E47'}}>{r.points||0}</div>
         </div>)}
@@ -226,9 +240,7 @@
     const mode = upper(room.mode || room.MODE);
     const safeRows = Array.isArray(rows) ? rows : [];
     const safeTeams = equiposReales(teams);
-    const winnerTeam = safeTeams[0] || null;
-    const winnerPlayer = safeRows[0] || null;
-    const title = mode === 'TEAMS' && winnerTeam ? `Ganó ${winnerTeam.team || 'un equipo'}` : winnerPlayer ? `Ganó ${winnerPlayer.nombre || 'un jugador'}` : 'Ronda finalizada';
+    const title = mode === 'TEAMS' && safeTeams.length ? tituloFinal(safeTeams, t=>t.team, 'equipos') : tituloFinal(safeRows, r=>r.nombre || 'un jugador', 'jugadores');
     return <div style={{border:'1px solid #D0D5DD',borderRadius:22,background:'linear-gradient(135deg,#FFFFFF 0%,#F7FAFF 55%,#FFF7E6 100%)',padding:compact?16:22,boxShadow:'0 14px 34px rgba(15,23,42,.08)'}}>
       <div style={{display:'flex',justifyContent:'space-between',gap:14,alignItems:'center',flexWrap:'wrap',marginBottom:14}}>
         <div>
@@ -239,7 +251,7 @@
         <div style={{width:compact?64:84,height:compact?64:84,borderRadius:'50%',display:'grid',placeItems:'center',background:'#FFF7E6',border:'1px solid #FFD88A',boxShadow:'inset 0 0 0 5px rgba(253,176,34,.14)',fontSize:compact?30:42}}>🏆</div>
       </div>
       <LiveLeaderboard rows={safeRows} teams={safeTeams} compact={compact}/>
-      {myRank && <div style={{marginTop:12,padding:'10px 12px',borderRadius:14,background:'#EEF4FF',border:'1px solid #B7D5FF',color:'#073B7A',fontSize:13,fontWeight:900}}>Tu resultado: posición #{myRank.rank} · {myRank.points || 0} pts · {myRank.correct || 0}/{myRank.answered || 0} correctas</div>}
+      {myRank && <div style={{marginTop:12,padding:'10px 12px',borderRadius:14,background:'#EEF4FF',border:'1px solid #B7D5FF',color:'#073B7A',fontSize:13,fontWeight:900}}>Tu resultado: {Number(myRank.points)>0 ? `posición #${myRank.rank} · ` : ''}{myRank.points || 0} pts · {myRank.correct || 0}/{myRank.answered || 0} correctas</div>}
     </div>;
   }
 
@@ -606,6 +618,7 @@
         <div style={{display:'flex',alignItems:'baseline',gap:'2px 10px',flexWrap:'wrap'}}>
           <span style={{fontSize:20,fontWeight:950,color:'#001E47',fontFamily:'var(--f-mono,monospace)',lineHeight:1.1}}>{room.room_code || roomCode}</span>
           <span style={{fontSize:12.5,fontWeight:800,color:'#475467'}}>{room.current_index || 0} de {room.question_count || '—'} preguntas</span>
+          {myRank?.team && <span style={{fontSize:12.5,fontWeight:900,color:'#001E47'}}><ColorEquipo team={myRank.team}/>{myRank.team}</span>}
         </div>
         <span style={{fontSize:11,fontWeight:950,borderRadius:999,padding:'6px 10px',background:tono.bg,color:tono.ink,border:`1px solid ${tono.border}`}}>{cerrada ? 'Sala cerrada' : roundLabel(room.round_status)}</span>
       </div>
@@ -613,8 +626,8 @@
       {question && !canAnswer && !answer && abierta && <Alert tone="warn">Esta pregunta ya no acepta respuestas.</Alert>}
       {!cerrada && <div className="card" style={{padding:16,borderRadius:18,background:'#FFF'}}>
         <div style={{display:'flex',justifyContent:'space-between',gap:12,alignItems:'center',flexWrap:'wrap',marginBottom:10}}>
-          <div><div style={{fontSize:11,fontWeight:950,letterSpacing:'.13em',color:'#7A1E2C',textTransform:'uppercase'}}>Marcador</div><div style={{fontSize:13,color:'#667085'}}>{abierta ? 'Los puntos se suman cuando tu docente cierra la pregunta.' : 'Es práctica, no es nota.'}</div></div>
-          {myRank && <span style={{fontSize:12,fontWeight:950,borderRadius:999,padding:'7px 10px',background:'#EEF4FF',border:'1px solid #B7D5FF',color:'#073B7A'}}>Tu posición: #{myRank.rank} · {myRank.points||0} pts</span>}
+          <div><div style={{fontSize:11,fontWeight:950,letterSpacing:'.13em',color:'#7A1E2C',textTransform:'uppercase'}}>Marcador</div><div style={{fontSize:13,color:'#667085'}}>{abierta ? 'Los puntos se suman cuando tu docente cierra la pregunta.' : '100 puntos por acierto. La rapidez no cuenta y no es nota.'}</div></div>
+          {myRank && <span style={{fontSize:12,fontWeight:950,borderRadius:999,padding:'7px 10px',background:'#EEF4FF',border:'1px solid #B7D5FF',color:'#073B7A'}}>{Number(myRank.points)>0 ? `Tu posición: #${myRank.rank} · ` : 'Tus puntos: '}{myRank.points||0} pts</span>}
         </div>
         <LiveLeaderboard rows={leaderboard} teams={teamLeaderboard} compact={true}/>
       </div>}
@@ -701,11 +714,12 @@
                   {UNIT_OPTIONS.map(u=><option key={u.code} value={u.code}>{u.label}</option>)}
                 </select>
               </label>
-              <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(160px,1fr))',gap:10}}>
+              <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(160px,1fr))',gap:10,alignItems:'start'}}>
                 <label style={{display:'grid',gap:6,fontSize:12,fontWeight:850,color:'#344054'}}>Modo
                   <select value={mode} onChange={e=>setMode(e.target.value)} style={{height:42,border:'1px solid var(--line,#D0D5DD)',borderRadius:12,padding:'0 12px',fontWeight:800,background:'#FFF'}}>
                     {MODES.map(m=><option key={m.code} value={m.code}>{m.label}</option>)}
                   </select>
+                  {mode==='TEAMS' && <span style={{fontSize:12,fontWeight:600,color:'#667085',lineHeight:1.4}}>Dos equipos, Azul y Rojo. El Campus reparte a los estudiantes conforme entran.</span>}
                 </label>
                 <label style={{display:'grid',gap:6,fontSize:12,fontWeight:850,color:'#344054'}}>Cantidad de preguntas
                   <select value={count} onChange={e=>setCount(Number(e.target.value)||8)} style={{height:42,border:'1px solid var(--line,#D0D5DD)',borderRadius:12,padding:'0 12px',fontWeight:800,background:'#FFF'}}>
