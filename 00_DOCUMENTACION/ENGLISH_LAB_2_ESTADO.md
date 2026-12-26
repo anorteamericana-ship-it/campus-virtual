@@ -595,10 +595,10 @@ Pedido de Leonardo: mejorar lo visual y las técnicas, limpiar el laboratorio y 
 |---|---|
 | Fase | D (contenido de las salas) |
 | Avance | 640 de 640 preguntas escritas; 0 revisadas por docente |
-| Implementado | Preguntas nuevas por nivel, unidad y juego (viven en el servidor, no en este repositorio) y selección sin repetir dentro de la sala. «Mixto» llega hasta la unidad del grupo. Entrada: botón del docente y enlace del estudiante que abre la sala aunque deba ingresar primero |
-| Verificado (E1) | Prueba de las 640 y de 2.040 salas; 60 salas completas con docente y 2 estudiantes; pantallas de docente, proyector y estudiante (375 px). Enlace con y sin sesión, atrás, recarga, prospecto, docente, código raro y sala inexistente: `tests/qa_r48_entrada_salas.cjs` |
-| Pendiente | Publicar servidor y web, revisión docente, arreglar la pantalla de las salas, puntos por rapidez, sala real |
-| Riesgos | `src/english_lab_live.jsx` está protegido por `scripts/qa_cs21a202_source_truth.mjs` y tiene defectos a la vista: la tarjeta para entrar se sale por la derecha y en teléfono la pregunta queda debajo del marcador |
-| Archivos | `src/app.jsx`, `src/teacher_cs21a.jsx`, `src/student_menu_academic_cs21a120.jsx`, `tests/qa_r48_entrada_salas.cjs` |
+| Implementado | Preguntas nuevas por nivel, unidad y juego (viven en el servidor, no en este repositorio) y selección sin repetir dentro de la sala. «Mixto» llega hasta la unidad del grupo. Entrada: botón del docente y enlace del estudiante que abre la sala aunque deba ingresar primero. Pantalla: la tarjeta cabe, la pregunta va antes del marcador, los puntos salen al cerrar la pregunta y los textos están en palabras normales |
+| Verificado (E1) | Prueba de las 640 y de 2.040 salas; 60 salas completas con docente y 2 estudiantes; pantallas de docente, proyector y estudiante (375 px). Enlace con y sin sesión, atrás, recarga, prospecto, docente, código raro y sala inexistente: `tests/qa_r48_entrada_salas.cjs`. Pantalla en 375 px y 1280 px, docente, proyector, estudiante y final: `tests/qa_r48_pantalla_salas.cjs` |
+| Pendiente | Publicar servidor y web, revisión docente, puntos por rapidez, el modo «Equipos» no arma equipos, sala real |
+| Riesgos | `src/english_lab_live.jsx` sigue protegido por `scripts/qa_cs21a202_source_truth.mjs`: solo pasa la versión cuya huella está en `scripts/contrato_english_lab_live.json` y si su prueba pasa. El resto del laboratorio sigue cerrado |
+| Archivos | `src/app.jsx`, `src/teacher_cs21a.jsx`, `src/student_menu_academic_cs21a120.jsx`, `src/english_lab_live.jsx`, el candado y su contrato, `tests/qa_r48_entrada_salas.cjs`, `tests/qa_r48_pantalla_salas.cjs` |
 | Estado | Desarrollo, sin publicar |
-| Siguiente paso | Que Leonardo decida si se arregla la pantalla antes de publicar |
+| Siguiente paso | Que Leonardo autorice publicar: primero servidor, después web |

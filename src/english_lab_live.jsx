@@ -1,4 +1,5 @@
-// F98.4-Z6-CS20H · English LAB Live ingreso estudiante + compartir sala
+// English LAB en vivo: salas del docente, proyector y pantalla del estudiante (R48).
+// Este archivo tiene candado: scripts/contrato_english_lab_live.json.
 // Práctica gamificada en vivo. No registra notas oficiales ni afecta aprobación.
 /* global React, PageHeader */
 (function(){
@@ -19,6 +20,15 @@
     { code:'MIX', label:'Mixto / repaso' },
     ...Array.from({length:16}, (_,i)=>({ code:'U'+(i+1), label:'Unidad '+(i+1) }))
   ];
+  function modeLabel(m){ const v=upper(m); return (MODES.find(x=>x.code===v)||{}).label || ''; }
+  // '2026-12-26 13:05:00' (hora de Costa Rica) → '26/12 1:05 p. m.'
+  function cuando(v, soloHora){
+    const m=clean(v).match(/^(\d{4})-(\d\d)-(\d\d)[ T](\d\d):(\d\d)/);
+    if(!m) return '';
+    const h=Number(m[4]);
+    return `${soloHora?'':m[3]+'/'+m[2]+' '}${h%12||12}:${m[5]} ${h<12?'a. m.':'p. m.'}`;
+  }
+  const EVENTOS = { ROOM_CREATED:'Sala creada', QUESTION_BANK_SELECTED:'Preguntas elegidas', ROOM_STARTED:'Sala iniciada', PLAYER_JOINED:'Entró un estudiante', QUESTION_OPENED:'Pregunta abierta', ANSWER_SUBMITTED:'Llegó una respuesta', QUESTION_CLOSED:'Pregunta cerrada', ROOM_CLOSED:'Sala cerrada' };
   function unitLabel(u){
     const code = upper(u || 'MIX');
     const found = UNIT_OPTIONS.find(x=>x.code===code);
@@ -74,11 +84,12 @@
       });
       const text = await res.text();
       let data = null;
-      try { data = text ? JSON.parse(text) : null; } catch(_) { throw new Error('Respuesta inválida del backend.'); }
-      if(!res.ok || !data || data.ok === false) throw new Error((data && (data.mensaje || data.error)) || `HTTP ${res.status}`);
+      try { data = text ? JSON.parse(text) : null; } catch(_) { throw new Error('El Campus no respondió bien. Probá de nuevo.'); }
+      if(!res.ok || !data || data.ok === false) throw new Error((data && (data.mensaje || data.error)) || 'El Campus no respondió. Probá de nuevo.');
       return data;
     } catch(e){
-      if(e && e.name === 'AbortError') throw new Error('El backend tardó demasiado en responder.');
+      if(e && e.name === 'AbortError') throw new Error('El Campus tardó demasiado en responder. Probá de nuevo.');
+      if(e instanceof TypeError) throw new Error('No hay conexión con el Campus. Revisá tu internet y probá de nuevo.');
       throw e;
     } finally { if(timer) clearTimeout(timer); }
   }
@@ -110,7 +121,7 @@
   function liveShareText(room){
     const code = roomPublicCode(room);
     const link = liveShareUrl(room);
-    return `English LAB Live\n\nCódigo de sala: ${code}\n\nEntrá al Campus Virtual > English LAB Live, escribí el código y respondé cuando el docente lance la pregunta.\n\nEnlace directo: ${link}\n\nActividad de práctica. No es nota oficial.`;
+    return `English LAB en vivo\n\nEntrá a la sala con este enlace:\n${link}\n\nSi te pide ingresar al Campus, ingresá y seguís directo a la sala.\nSala: ${code}\n\nEs práctica, no es nota.`;
   }
   async function copyLiveText(text){
     const value = clean(text);
@@ -146,18 +157,17 @@
         <div>
           <div style={{fontSize:10.5,fontWeight:950,letterSpacing:'.14em',color:'#7A1E2C',textTransform:'uppercase'}}>Compartir con estudiantes</div>
           <div style={{fontSize:compact?26:34,fontWeight:950,color:'#001E47',fontFamily:'var(--f-mono,monospace)',letterSpacing:'.03em',lineHeight:1}}>{code}</div>
-          <div style={{fontSize:12.5,color:'#475467',lineHeight:1.4,marginTop:6}}>Para Zoom o WhatsApp: el estudiante entra a English LAB Live, escribe este código y espera la pregunta.</div>
+          <div style={{fontSize:12.5,color:'#475467',lineHeight:1.4,marginTop:6}}>Mandales el enlace por Zoom o WhatsApp. Con el enlace llegan directo a esta sala.</div>
         </div>
         <div style={{display:'flex',gap:8,flexWrap:'wrap',justifyContent:'flex-end'}}>
-          <button className="btn btn-primary" type="button" onClick={()=>doCopy('codigo', code)}>Copiar código</button>
-          <button className="btn btn-ghost" type="button" onClick={()=>doCopy('mensaje', text)}>Copiar mensaje</button>
+          <button className="btn btn-primary" type="button" onClick={()=>doCopy('mensaje', text)}>Copiar mensaje</button>
           <button className="btn btn-ghost" type="button" onClick={()=>doCopy('enlace', link)}>Copiar enlace</button>
         </div>
       </div>
       <div style={{padding:'10px 12px',borderRadius:14,background:'#FFF',border:'1px solid #D0D5DD',fontSize:12.5,color:'#344054',lineHeight:1.45,wordBreak:'break-word'}}>
-        <b>Mensaje listo:</b> Código <span style={{fontFamily:'var(--f-mono,monospace)',fontWeight:950,color:'#073B7A'}}>{code}</span> · {link}
+        <b>Enlace:</b> {link}
       </div>
-      {copied && <div style={{fontSize:12,fontWeight:900,color:copied==='error'?'#8B1F1F':'#145C38'}}>{copied==='error'?'No se pudo copiar automáticamente. Copiá manualmente el código.':'Copiado listo.'}</div>}
+      {copied && <div style={{fontSize:12,fontWeight:900,color:copied==='error'?'#8B1F1F':'#145C38'}}>{copied==='error'?'No se pudo copiar solo. Seleccioná el enlace y copialo.':'Copiado.'}</div>}
     </div>;
   }
 
@@ -172,39 +182,24 @@
 
   function QuestionBankHealthCard({meta}){
     const qb = meta || {};
-    const coverage = qb.coverage || {};
-    const bySource = qb.sources || {};
-    const missing = Number(qb.missing_exact_combos || 0) || 0;
-    const warnings = Number(qb.quality_warnings || 0) || 0;
     const total = Number(qb.total || 0) || 0;
-    const ready = total > 0 && missing === 0 && warnings === 0;
-    const tone = ready ? {bg:'#EAF8EF',ink:'#145C38',border:'#BDE8CD',label:'Banco listo'} : {bg:'#FFF7E6',ink:'#7A4B00',border:'#FFD88A',label:'Banco en revisión'};
-    const sourcePairs = Object.keys(bySource).sort().slice(0,4).map(k=>`${k}: ${bySource[k]}`);
-    return <div className="card" style={{padding:16,borderRadius:18,background:'#FFF',border:`1px solid ${tone.border}`}}>
-      <div style={{display:'flex',justifyContent:'space-between',gap:10,alignItems:'center',flexWrap:'wrap'}}>
-        <div>
-          <div style={{fontSize:11,fontWeight:950,letterSpacing:'.13em',textTransform:'uppercase',color:'#7A1E2C'}}>Banco pedagógico</div>
-          <div style={{fontSize:22,fontWeight:950,color:'#001E47',marginTop:3}}>{total || '—'} preguntas activas</div>
-        </div>
-        <span style={{fontSize:10.5,fontWeight:950,borderRadius:999,padding:'6px 9px',background:tone.bg,color:tone.ink,border:`1px solid ${tone.border}`}}>{tone.label}</span>
-      </div>
-      <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(92px,1fr))',gap:8,marginTop:12}}>
-        <div style={{padding:10,borderRadius:12,background:'#F8FAFC',border:'1px solid #E4E7EC'}}><div style={{fontSize:9.5,fontWeight:950,color:'#667085',textTransform:'uppercase'}}>Cobertura</div><div style={{fontSize:18,fontWeight:950,color:'#001E47'}}>{coverage.ready || 0}/{coverage.expected || 320}</div></div>
-        <div style={{padding:10,borderRadius:12,background:'#F8FAFC',border:'1px solid #E4E7EC'}}><div style={{fontSize:9.5,fontWeight:950,color:'#667085',textTransform:'uppercase'}}>Faltantes</div><div style={{fontSize:18,fontWeight:950,color:missing?'#7A4B00':'#145C38'}}>{missing}</div></div>
-        <div style={{padding:10,borderRadius:12,background:'#F8FAFC',border:'1px solid #E4E7EC'}}><div style={{fontSize:9.5,fontWeight:950,color:'#667085',textTransform:'uppercase'}}>Alertas</div><div style={{fontSize:18,fontWeight:950,color:warnings?'#8B1F1F':'#145C38'}}>{warnings}</div></div>
-      </div>
-      <div style={{fontSize:11.5,color:'#667085',lineHeight:1.4,marginTop:10}}>
-        {sourcePairs.length ? sourcePairs.join(' · ') : 'La hoja se inicializa al cargar English LAB Live.'}
-      </div>
-      <div style={{fontSize:11.5,color:'#7A4B00',lineHeight:1.4,marginTop:8}}>Contenido original de práctica conversacional. No reemplaza exámenes ni material oficial.</div>
+    const falla = total > 0 && ((Number(qb.missing_exact_combos || 0) || 0) > 0 || (Number(qb.quality_warnings || 0) || 0) > 0);
+    const origen = Object.keys(qb.sources || {}).sort().slice(0,4);
+    return <div className="card" style={{padding:16,borderRadius:18,background:'#FFF'}}>
+      <div style={{fontSize:11,fontWeight:950,letterSpacing:'.13em',color:'#7A1E2C',textTransform:'uppercase'}}>Preguntas</div>
+      <div style={{fontSize:22,fontWeight:950,color:'#001E47',marginTop:3}}>{total ? `${total} disponibles` : 'Cargando…'}</div>
+      <div style={{fontSize:12.5,color:'#667085',lineHeight:1.45,marginTop:6}}>10 por unidad en los 4 niveles. En una sala no se repite ninguna.</div>
+      {origen.length ? <div style={{fontSize:12,color:'#667085',lineHeight:1.45,marginTop:6}}>{origen.join(' · ')}</div> : null}
+      {falla ? <div style={{marginTop:10}}><Alert tone="warn">Hay unidades con preguntas incompletas. Avisale a la administración.</Alert></div> : null}
     </div>;
   }
 
+  function equiposReales(teams){ return (Array.isArray(teams) ? teams : []).filter(t=>clean(t.team) && t.team!=='Sin equipo'); }
   function LiveLeaderboard({rows=[], teams=[], compact=false}){
     const safeRows = Array.isArray(rows) ? rows.slice(0, compact ? 5 : 10) : [];
-    const safeTeams = Array.isArray(teams) ? teams.slice(0, compact ? 4 : 8) : [];
+    const safeTeams = equiposReales(teams).slice(0, compact ? 4 : 8);
     const has = safeRows.length || safeTeams.length;
-    if(!has) return <div style={{fontSize:12,color:'#667085',lineHeight:1.45}}>Aún no hay ranking. Cuando entren estudiantes y respondan, aparecerá aquí.</div>;
+    if(!has) return <div style={{fontSize:12,color:'#667085',lineHeight:1.45}}>Todavía no hay puntos. Aparecen cuando entren estudiantes y contesten.</div>;
     return <div style={{display:'grid',gap:12}}>
       {safeTeams.length ? <div style={{display:'grid',gap:7}}>
         <div style={{fontSize:10,fontWeight:950,letterSpacing:'.12em',textTransform:'uppercase',color:'#7A1E2C'}}>Equipos</div>
@@ -230,7 +225,7 @@
   function FinalResultsCard({room={}, rows=[], teams=[], myRank=null, compact=false}){
     const mode = upper(room.mode || room.MODE);
     const safeRows = Array.isArray(rows) ? rows : [];
-    const safeTeams = Array.isArray(teams) ? teams : [];
+    const safeTeams = equiposReales(teams);
     const winnerTeam = safeTeams[0] || null;
     const winnerPlayer = safeRows[0] || null;
     const title = mode === 'TEAMS' && winnerTeam ? `Ganó ${winnerTeam.team || 'un equipo'}` : winnerPlayer ? `Ganó ${winnerPlayer.nombre || 'un jugador'}` : 'Ronda finalizada';
@@ -260,8 +255,8 @@
         <div>
           <div style={{fontSize:12,fontWeight:950,letterSpacing:'.16em',color:'#7A1E2C',textTransform:'uppercase'}}>English LAB Live · Pantalla proyector</div>
           <div style={{fontSize:54,fontWeight:950,color:'#001E47',fontFamily:'var(--f-mono,monospace)',lineHeight:1,letterSpacing:'.02em'}}>{code}</div>
-          <div style={{fontSize:15,fontWeight:850,color:'#073B7A',marginTop:8}}>Estudiantes: Campus Virtual &gt; English LAB Live &gt; código {code}</div>
-          <div style={{fontSize:16,color:'#475467',marginTop:8}}>{room.game_label || room.GAME_LABEL} · {unitLabel(room.unit || room.UNIT)} · {room.mode || room.MODE} · {room.cod_grupo || room.COD_GRUPO} · {levelLabel(room.nivel || room.NIVEL)}</div>
+          <div style={{fontSize:15,fontWeight:850,color:'#073B7A',marginTop:8}}>Entrá con el enlace que mandó tu docente.</div>
+          <div style={{fontSize:16,color:'#475467',marginTop:8}}>{room.game_label || room.GAME_LABEL} · {unitLabel(room.unit || room.UNIT)} · {modeLabel(room.mode || room.MODE)} · {room.cod_grupo || room.COD_GRUPO} · {levelLabel(room.nivel || room.NIVEL)}</div>
         </div>
         <div style={{display:'flex',gap:10,alignItems:'center',flexWrap:'wrap'}}>
           <span style={{fontSize:13,fontWeight:950,borderRadius:999,padding:'9px 13px',background:toneStatus(status).bg,color:toneStatus(status).ink,border:`1px solid ${toneStatus(status).border}`}}>{statusLabel(status)}</span>
@@ -272,7 +267,7 @@
       </div>
       <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(170px,1fr))',gap:12}}>
         <div style={{padding:16,borderRadius:18,background:'#FFF',border:'1px solid #E4E7EC',boxShadow:'0 8px 20px rgba(15,23,42,.05)'}}><div style={{fontSize:11,fontWeight:950,color:'#667085',textTransform:'uppercase'}}>Participantes</div><div style={{fontSize:42,fontWeight:950,color:'#001E47'}}>{players}</div></div>
-        <div style={{padding:16,borderRadius:18,background:'#FFF',border:'1px solid #E4E7EC',boxShadow:'0 8px 20px rgba(15,23,42,.05)'}}><div style={{fontSize:11,fontWeight:950,color:'#667085',textTransform:'uppercase'}}>Respuestas ronda</div><div style={{fontSize:42,fontWeight:950,color:'#001E47'}}>{answers}</div></div>
+        <div style={{padding:16,borderRadius:18,background:'#FFF',border:'1px solid #E4E7EC',boxShadow:'0 8px 20px rgba(15,23,42,.05)'}}><div style={{fontSize:11,fontWeight:950,color:'#667085',textTransform:'uppercase'}}>Respuestas</div><div style={{fontSize:42,fontWeight:950,color:'#001E47'}}>{answers}</div></div>
         <div style={{padding:16,borderRadius:18,background:'#FFF',border:'1px solid #E4E7EC',boxShadow:'0 8px 20px rgba(15,23,42,.05)'}}><div style={{fontSize:11,fontWeight:950,color:'#667085',textTransform:'uppercase'}}>Pregunta</div><div style={{fontSize:42,fontWeight:950,color:'#001E47'}}>{room.current_index || 0}/{room.question_count || '—'}</div></div>
       </div>
       {status === 'CLOSED'
@@ -280,7 +275,8 @@
         : <div style={{display:'grid',gridTemplateColumns:'minmax(0,1.25fr) minmax(280px,.75fr)',gap:16,alignItems:'start'}} className="elive-projector-grid">
             <QuestionCard question={question} showAnswer={showAnswer}/>
             <div style={{border:'1px solid #E4E7EC',borderRadius:20,background:'#FFF',padding:16,boxShadow:'0 10px 24px rgba(15,23,42,.06)'}}>
-              <div style={{fontSize:11,fontWeight:950,letterSpacing:'.13em',color:'#7A1E2C',textTransform:'uppercase'}}>Ranking en vivo</div>
+              <div style={{fontSize:11,fontWeight:950,letterSpacing:'.13em',color:'#7A1E2C',textTransform:'uppercase'}}>Marcador</div>
+              {round==='OPEN' && <div style={{fontSize:12,color:'#667085',marginTop:4}}>Los puntos se suman al cerrar la pregunta.</div>}
               <div style={{marginTop:12}}><LiveLeaderboard rows={leaderboard} teams={teamLeaderboard} compact={false}/></div>
             </div>
           </div>}
@@ -302,14 +298,14 @@
         <span style={{padding:'5px 9px',borderRadius:999,background:t.bg,color:t.ink,border:`1px solid ${t.border}`,fontSize:10.5,fontWeight:900}}>{statusLabel(status)}</span>
       </div>
       <div style={{display:'grid',gap:5,marginTop:10,fontSize:12.5,color:'#475467'}}>
-        <div><b>{room.game_label || room.GAME_LABEL}</b> · {room.mode || room.MODE}</div>
+        <div><b>{room.game_label || room.GAME_LABEL}</b> · {modeLabel(room.mode || room.MODE)}</div>
         <div>{room.cod_grupo || room.COD_GRUPO} · {levelLabel(room.nivel || room.NIVEL)} · {unitLabel(room.unit || room.UNIT)} · {room.question_count || room.QUESTION_COUNT} preguntas</div>
         <div><span style={{display:'inline-flex',padding:'3px 7px',borderRadius:999,background:rt.bg,color:rt.ink,border:`1px solid ${rt.border}`,fontSize:10.5,fontWeight:900}}>{roundLabel(room.round_status || room.ROUND_STATUS)}</span></div>
-        <div style={{color:'#98A2B3'}}>Creada: {clean(room.created_at || room.CREATED_AT) || '—'}</div>
+        <div style={{color:'#98A2B3'}}>Creada: {cuando(room.created_at || room.CREATED_AT) || '—'}</div>
       </div>
       <div style={{marginTop:12,display:'flex',gap:8,flexWrap:'wrap'}}>
         <button className="btn btn-ghost" type="button" onClick={onRefresh}>Actualizar</button>
-        <button className="btn btn-primary" type="button" onClick={()=>onOpen && onOpen(room)}>Abrir control de ronda</button>
+        <button className="btn btn-primary" type="button" onClick={()=>onOpen && onOpen(room)}>Abrir sala</button>
       </div>
     </div>;
   }
@@ -321,7 +317,6 @@
     return <div style={{border:'1px solid #D0D5DD',borderRadius:18,background:'#FFF',padding:18,boxShadow:'0 10px 24px rgba(15,23,42,.06)'}}>
       <div style={{display:'flex',justifyContent:'space-between',gap:12,flexWrap:'wrap',alignItems:'center',marginBottom:10}}>
         <div style={{fontSize:11,fontWeight:950,letterSpacing:'.13em',color:'#7A1E2C',textTransform:'uppercase'}}>Pregunta {question.index || 1}</div>
-        <span style={{fontSize:10.5,fontWeight:950,padding:'5px 9px',borderRadius:999,background:'#EEF4FF',border:'1px solid #B7D5FF',color:'#073B7A'}}>{clean(question.type || 'choice')}</span>
       </div>
       <div style={{fontSize:24,fontWeight:950,color:'#001E47',lineHeight:1.15,marginBottom:14}}>{question.prompt}</div>
       {question.context && <div style={{padding:'10px 12px',borderRadius:12,background:'#F8FAFC',border:'1px solid #E4E7EC',color:'#475467',fontSize:13,lineHeight:1.45,marginBottom:12}}>{question.context}</div>}
@@ -389,18 +384,18 @@
       <div style={{display:'flex',justifyContent:'space-between',gap:12,alignItems:'center',flexWrap:'wrap'}}>
         <button className="btn btn-ghost" type="button" onClick={onBack}>← Volver a salas</button>
         <div style={{display:'flex',gap:8,flexWrap:'wrap'}}>
-          <button className="btn btn-ghost" type="button" disabled={loading||busy} onClick={load}>Actualizar control</button>
+          <button className="btn btn-ghost" type="button" disabled={loading||busy} onClick={load}>Actualizar</button>
           <button className="btn btn-primary" type="button" disabled={loading} onClick={()=>setProjector(true)}>Pantalla proyector</button>
-          <button className="btn btn-ghost" type="button" disabled={busy||status==='CLOSED'} onClick={()=>{ if(confirm('¿Cerrar esta sala live?')) action('englishLabLiveCloseRoom'); }}>Cerrar sala</button>
+          <button className="btn btn-ghost" type="button" disabled={busy||status==='CLOSED'} onClick={()=>{ if(confirm('¿Cerrar esta sala? Los estudiantes ya no van a poder contestar.')) action('englishLabLiveCloseRoom'); }}>Cerrar sala</button>
         </div>
       </div>
       {error && <Alert tone="err">{error}</Alert>}
       <div className="card" style={{padding:18,borderRadius:18,background:'#FFF'}}>
         <div style={{display:'flex',justifyContent:'space-between',gap:12,alignItems:'flex-start',flexWrap:'wrap'}}>
           <div>
-            <div style={{fontSize:11,fontWeight:950,letterSpacing:'.13em',color:'#7A1E2C',textTransform:'uppercase'}}>Control de ronda</div>
+            <div style={{fontSize:11,fontWeight:950,letterSpacing:'.13em',color:'#7A1E2C',textTransform:'uppercase'}}>Sala</div>
             <div style={{fontSize:34,fontWeight:950,color:'#001E47',fontFamily:'var(--f-mono,monospace)',lineHeight:1}}>{room.room_code || room.ROOM_CODE || roomId}</div>
-            <div style={{fontSize:13,color:'#667085',marginTop:8,lineHeight:1.4}}>{room.game_label || room.GAME_LABEL} · {unitLabel(room.unit || room.UNIT)} · {room.mode || room.MODE} · {room.cod_grupo || room.COD_GRUPO} · {levelLabel(room.nivel || room.NIVEL)}</div>
+            <div style={{fontSize:13,color:'#667085',marginTop:8,lineHeight:1.4}}>{room.game_label || room.GAME_LABEL} · {unitLabel(room.unit || room.UNIT)} · {modeLabel(room.mode || room.MODE)} · {room.cod_grupo || room.COD_GRUPO} · {levelLabel(room.nivel || room.NIVEL)}</div>
           </div>
           <div style={{display:'grid',gap:7,justifyItems:'end'}}>
             <span style={{fontSize:11,fontWeight:950,borderRadius:999,padding:'6px 10px',background:toneStatus(status).bg,color:toneStatus(status).ink,border:`1px solid ${toneStatus(status).border}`}}>{statusLabel(status)}</span>
@@ -410,13 +405,13 @@
         <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(130px,1fr))',gap:10,marginTop:18}}>
           <div style={{padding:12,borderRadius:14,background:'#F8FAFC',border:'1px solid #E4E7EC'}}><div style={{fontSize:10,fontWeight:900,color:'#667085',textTransform:'uppercase'}}>Pregunta</div><div style={{fontSize:24,fontWeight:950,color:'#001E47'}}>{currentIndex || '—'} / {total || '—'}</div></div>
           <div style={{padding:12,borderRadius:14,background:'#F8FAFC',border:'1px solid #E4E7EC'}}><div style={{fontSize:10,fontWeight:900,color:'#667085',textTransform:'uppercase'}}>Participantes</div><div style={{fontSize:24,fontWeight:950,color:'#001E47'}}>{data?.stats?.players || 0}</div></div>
-          <div style={{padding:12,borderRadius:14,background:'#F8FAFC',border:'1px solid #E4E7EC'}}><div style={{fontSize:10,fontWeight:900,color:'#667085',textTransform:'uppercase'}}>Respuestas ronda</div><div style={{fontSize:24,fontWeight:950,color:'#001E47'}}>{data?.stats?.answers_current || 0}</div></div>
+          <div style={{padding:12,borderRadius:14,background:'#F8FAFC',border:'1px solid #E4E7EC'}}><div style={{fontSize:10,fontWeight:900,color:'#667085',textTransform:'uppercase'}}>Respuestas</div><div style={{fontSize:24,fontWeight:950,color:'#001E47'}}>{data?.stats?.answers_current || 0}</div></div>
         </div>
       </div>
       <ShareRoomPanel room={room}/>
       <div style={{display:'grid',gridTemplateColumns:'minmax(0,1fr) 280px',gap:14,alignItems:'start'}} className="elive-control-grid">
         <div style={{display:'grid',gap:12}}>
-          {loading ? <Alert>Cargando control de ronda…</Alert> : <QuestionCard question={current || questions[Math.max(0,nextIndex-1)]} showAnswer={round==='CLOSED' || status==='CLOSED'}/>} 
+          {loading ? <Alert>Cargando la sala…</Alert> : <QuestionCard question={current || questions[Math.max(0,nextIndex-1)]} showAnswer={round==='CLOSED' || status==='CLOSED'}/>}
           <div className="card" style={{padding:14,borderRadius:18,background:'#FFF'}}>
             <div style={{display:'flex',gap:8,flexWrap:'wrap',justifyContent:'center'}}>
               {canStart && <button className="btn btn-primary" type="button" disabled={busy} onClick={()=>action('englishLabLiveStartRoom')}>Iniciar sala</button>}
@@ -424,19 +419,20 @@
               {canCloseRound && <button className="btn btn-primary" type="button" disabled={busy} onClick={()=>action('englishLabLiveCloseRound')}>Cerrar pregunta</button>}
               {status==='CLOSED' && <span style={{padding:'10px 14px',borderRadius:999,background:'#F3F4F6',color:'#475467',fontWeight:900}}>Sala cerrada</span>}
             </div>
-            <div style={{marginTop:10,textAlign:'center',fontSize:12,color:'#667085',lineHeight:1.45}}>CS20H agrega ingreso estudiantil pulido y mensaje listo para compartir. Sigue siendo solo práctica, no nota oficial.</div>
+            <div style={{marginTop:10,textAlign:'center',fontSize:12,color:'#667085',lineHeight:1.45}}>Es práctica: no cambia notas ni asistencia.</div>
           </div>
           {status==='CLOSED' && <FinalResultsCard room={room} rows={leaderboard} teams={teamLeaderboard} compact={true}/>} 
         </div>
         <aside style={{display:'grid',gap:12}}>
           <div className="card" style={{padding:14,borderRadius:18,background:'#FFF'}}>
-            <div style={{fontSize:11,fontWeight:950,letterSpacing:'.13em',color:'#7A1E2C',textTransform:'uppercase'}}>Ranking temporal</div>
+            <div style={{fontSize:11,fontWeight:950,letterSpacing:'.13em',color:'#7A1E2C',textTransform:'uppercase'}}>Marcador</div>
+            {round==='OPEN' && <div style={{fontSize:12,color:'#667085',marginTop:4}}>Los puntos se suman al cerrar la pregunta.</div>}
             <div style={{marginTop:10}}><LiveLeaderboard rows={leaderboard} teams={teamLeaderboard} compact={true}/></div>
           </div>
           <div className="card" style={{padding:14,borderRadius:18,background:'#FFF'}}>
-          <div style={{fontSize:11,fontWeight:950,letterSpacing:'.13em',color:'#7A1E2C',textTransform:'uppercase'}}>Bitácora</div>
+          <div style={{fontSize:11,fontWeight:950,letterSpacing:'.13em',color:'#7A1E2C',textTransform:'uppercase'}}>Lo que ha pasado</div>
           <div style={{display:'grid',gap:8,marginTop:10,maxHeight:420,overflow:'auto'}}>
-            {events.length ? events.slice(0,18).map((ev,i)=><div key={ev.event_id || ev.EVENT_ID || i} style={{border:'1px solid #E4E7EC',borderRadius:12,padding:'8px 10px',fontSize:11.5,color:'#475467',background:'#F8FAFC'}}><b style={{color:'#001E47'}}>{ev.event_type || ev.EVENT_TYPE}</b><br/><span>{ev.created_at || ev.CREATED_AT}</span></div>) : <div style={{fontSize:12,color:'#667085'}}>Sin eventos aún.</div>}
+            {events.length ? events.slice(0,18).map((ev,i)=><div key={ev.event_id || ev.EVENT_ID || i} style={{border:'1px solid #E4E7EC',borderRadius:12,padding:'8px 10px',fontSize:11.5,color:'#475467',background:'#F8FAFC'}}><b style={{color:'#001E47'}}>{EVENTOS[upper(ev.event_type || ev.EVENT_TYPE)] || 'Cambio en la sala'}</b><br/><span>{cuando(ev.created_at || ev.CREATED_AT, true)}</span></div>) : <div style={{fontSize:12,color:'#667085'}}>Todavía nada.</div>}
           </div>
         </div></aside>
       </div>
@@ -469,7 +465,7 @@
     return <div style={{border:'1px solid #D0D5DD',borderRadius:18,background:'#FFF',padding:18,boxShadow:'0 10px 24px rgba(15,23,42,.06)'}}>
       <div style={{display:'flex',justifyContent:'space-between',gap:12,flexWrap:'wrap',alignItems:'center',marginBottom:10}}>
         <div style={{fontSize:11,fontWeight:950,letterSpacing:'.13em',color:'#7A1E2C',textTransform:'uppercase'}}>Pregunta {question.index || 1}</div>
-        <span style={{fontSize:10.5,fontWeight:950,padding:'5px 9px',borderRadius:999,background:answered?'#EAF8EF':'#EEF4FF',border:`1px solid ${answered?'#BDE8CD':'#B7D5FF'}`,color:answered?'#145C38':'#073B7A'}}>{answered ? 'Respuesta enviada' : 'Elige una opción'}</span>
+        <span style={{fontSize:10.5,fontWeight:950,padding:'5px 9px',borderRadius:999,background:answered?'#EAF8EF':'#EEF4FF',border:`1px solid ${answered?'#BDE8CD':'#B7D5FF'}`,color:answered?'#145C38':'#073B7A'}}>{answered ? 'Respuesta enviada' : 'Elegí una opción'}</span>
       </div>
       <div style={{fontSize:24,fontWeight:950,color:'#001E47',lineHeight:1.15,marginBottom:14}}>{question.prompt}</div>
       {question.context && <div style={{padding:'10px 12px',borderRadius:12,background:'#F8FAFC',border:'1px solid #E4E7EC',color:'#475467',fontSize:13,lineHeight:1.45,marginBottom:12}}>{question.context}</div>}
@@ -503,8 +499,9 @@
       return publicCode(q.get('room') || q.get('codigo') || q.get('lab') || hq.get('room') || hq.get('codigo') || localStorage.getItem('elive_last_room') || '');
     } catch(_) { return ''; } })();
     const [roomCode,setRoomCode]=React.useState(initialCode);
-    const [playerName,setPlayerName]=React.useState(liveStudentName(u));
-    const [studentCode,setStudentCode]=React.useState(liveStudentCode(u));
+    // El Campus toma el nombre y el código de la sesión; lo que se escriba aquí no los cambia.
+    const playerName=liveStudentName(u);
+    const studentCode=liveStudentCode(u);
     const [playerId,setPlayerId]=React.useState('');
     const [joined,setJoined]=React.useState(false);
     const [state,setState]=React.useState(null);
@@ -550,7 +547,6 @@
     async function joinRoom(){
       const rc=publicCode(roomCode);
       if(!rc){ setError('Escribí el código de sala.'); return; }
-      if(!clean(playerName)){ setError('Escribí tu nombre para entrar.'); return; }
       setBusy(true); setError('');
       try{
         const saved = (()=>{ try{return localStorage.getItem('elive_player_'+rc)||'';}catch(_){return '';} })();
@@ -572,76 +568,63 @@
     }
 
     if(!joined){
-      const previewRoom = roomCode ? { room_code: roomCode } : null;
       return <div style={{width:'100%',maxWidth:900,margin:'0 auto'}}>
-        <Header title={<>Entrar a English LAB <em>Live</em></>} sub="Escribí el código de sala que comparte el docente por Zoom o WhatsApp." />
-        <div style={{display:'grid',gridTemplateColumns:'minmax(0,1.05fr) minmax(280px,.95fr)',gap:16,alignItems:'stretch'}} className="elive-join-grid">
+        <Header title={<>Entrar a English LAB <em>Live</em></>} sub="Abrí el enlace que te mandó tu docente o escribí el código de la sala." />
+        <div style={{display:'grid',gridTemplateColumns:'minmax(0,1fr) minmax(0,1fr)',gap:16,alignItems:'stretch'}} className="elive-join-grid">
           <div className="card" style={{padding:22,borderRadius:24,background:'linear-gradient(135deg,#001E47 0%,#073B7A 58%,#7A1E2C 100%)',color:'#FFF',display:'grid',alignContent:'space-between',minHeight:310,boxShadow:'0 18px 46px rgba(0,30,71,.22)'}}>
             <div>
               <div style={{fontSize:11,fontWeight:950,letterSpacing:'.16em',textTransform:'uppercase',opacity:.82}}>English LAB Live</div>
               <div style={{fontSize:42,fontWeight:950,lineHeight:.98,marginTop:10}}>Entrá, contestá y practicá en vivo.</div>
-              <div style={{fontSize:14,lineHeight:1.5,marginTop:14,opacity:.9}}>Esta actividad es gamificada y segura: no guarda notas oficiales, no afecta pagos, certificados ni aprobación académica.</div>
+              <div style={{fontSize:14,lineHeight:1.5,marginTop:14,opacity:.9}}>Es práctica: jugá tranquilo, no es nota.</div>
             </div>
             <div style={{display:'grid',gridTemplateColumns:'repeat(3,1fr)',gap:8,marginTop:20}}>
-              {['1. Código','2. Responder','3. Ranking'].map(x=><div key={x} style={{border:'1px solid rgba(255,255,255,.22)',background:'rgba(255,255,255,.10)',borderRadius:14,padding:'10px 8px',fontSize:12,fontWeight:900,textAlign:'center'}}>{x}</div>)}
+              {['1. Entrá','2. Contestá','3. Marcador'].map(x=><div key={x} style={{border:'1px solid rgba(255,255,255,.22)',background:'rgba(255,255,255,.10)',borderRadius:14,padding:'10px 8px',fontSize:12,fontWeight:900,textAlign:'center'}}>{x}</div>)}
             </div>
           </div>
-          <div className="card" style={{padding:20,borderRadius:24,background:'#FFF',display:'grid',gap:14,boxShadow:'0 14px 34px rgba(15,23,42,.08)'}}>
+          <div className="card elive-join-form" style={{padding:20,borderRadius:24,background:'#FFF',display:'grid',gridTemplateColumns:'minmax(0,1fr)',alignContent:'center',gap:14,boxShadow:'0 14px 34px rgba(15,23,42,.08)'}}>
             {error && <Alert tone="err">{error}</Alert>}
-            <Alert tone="info"><b>Ingreso rápido.</b> Usá el código de la pantalla del docente, por ejemplo <b>LAB-5937</b>. Si abriste un enlace compartido, el código aparece cargado automáticamente.</Alert>
-            <label style={{display:'grid',gap:6,fontSize:12,fontWeight:850,color:'#344054'}}>Código de sala
-              <input value={roomCode} onChange={e=>setRoomCode(publicCode(e.target.value))} placeholder="LAB-5937" autoFocus style={{height:56,border:'1px solid #D0D5DD',borderRadius:16,padding:'0 15px',fontSize:24,fontWeight:950,fontFamily:'var(--f-mono,monospace)',color:'#001E47',textTransform:'uppercase',letterSpacing:'.03em',background:'#F8FAFC'}} />
+            <Alert tone="info">Si abriste el enlace de tu docente, el código ya está puesto. Solo tocá <b>Entrar a sala</b>.</Alert>
+            <label style={{display:'grid',gridTemplateColumns:'minmax(0,1fr)',gap:6,fontSize:12,fontWeight:850,color:'#344054'}}>Código de sala
+              <input value={roomCode} onChange={e=>setRoomCode(publicCode(e.target.value))} placeholder="LAB-5937" autoFocus={!initialCode} style={{width:'100%',minWidth:0,boxSizing:'border-box',height:56,border:'1px solid #D0D5DD',borderRadius:16,padding:'0 15px',fontSize:24,fontWeight:950,fontFamily:'var(--f-mono,monospace)',color:'#001E47',textTransform:'uppercase',letterSpacing:'.03em',background:'#F8FAFC'}} />
             </label>
-            <label style={{display:'grid',gap:6,fontSize:12,fontWeight:850,color:'#344054'}}>Nombre del jugador
-              <input value={playerName} onChange={e=>setPlayerName(e.target.value)} placeholder="Nombre del estudiante" style={{height:46,border:'1px solid #D0D5DD',borderRadius:13,padding:'0 12px',fontWeight:800}} />
-            </label>
-            <label style={{display:'grid',gap:6,fontSize:12,fontWeight:850,color:'#344054'}}>Código / cédula estudiante <span style={{fontWeight:600,color:'#98A2B3'}}>(opcional para demo)</span>
-              <input value={studentCode} onChange={e=>setStudentCode(e.target.value)} placeholder="Se toma de la sesión si existe" style={{height:42,border:'1px solid #D0D5DD',borderRadius:12,padding:'0 12px',fontWeight:700}} />
-            </label>
-            <button className="btn btn-primary" type="button" disabled={busy} onClick={joinRoom} style={{height:48,fontSize:15,fontWeight:950}}>{busy?'Entrando…':'Entrar a sala'}</button>
-            {previewRoom && <div style={{fontSize:11.5,color:'#667085',lineHeight:1.45}}>Enlace cargado: <span style={{fontFamily:'var(--f-mono,monospace)',fontWeight:900,color:'#073B7A'}}>{roomCode}</span></div>}
+            {playerName && <div style={{fontSize:13,color:'#475467'}}>Entrás como <b style={{color:'#001E47'}}>{playerName}</b></div>}
+            <button className="btn btn-primary" type="button" disabled={busy} onClick={joinRoom} style={{justifyContent:'center',height:48,fontSize:15,fontWeight:950}}>{busy?'Entrando…':'Entrar a sala'}</button>
           </div>
         </div>
-        <div style={{marginTop:14}}><Alert tone="warn">Para clase por Zoom: mantené esta pestaña abierta. La pregunta cambia cuando el docente avanza la ronda.</Alert></div>
-        <style>{`@media(max-width:900px){.elive-join-grid{grid-template-columns:1fr!important}}`}</style>
+        <div style={{marginTop:14}}><Alert tone="warn">Dejá esta pestaña abierta durante la clase. La pregunta cambia sola cuando tu docente abre la siguiente.</Alert></div>
+        <style>{`@media(max-width:900px){.elive-join-grid{grid-template-columns:minmax(0,1fr)!important}.elive-join-form{order:-1}}`}</style>
       </div>;
     }
 
-    return <div style={{width:'100%',maxWidth:980,margin:'0 auto'}}>
-      <Header title={<>English LAB <em>Live</em></>} sub="Pantalla del estudiante. Respondé cuando el docente abra la pregunta." />
-      <div style={{display:'flex',justifyContent:'space-between',gap:10,alignItems:'center',flexWrap:'wrap',marginBottom:12}}>
-        <button className="btn btn-ghost" type="button" onClick={()=>{setJoined(false);setState(null);}}>← Cambiar sala</button>
-        <button className="btn btn-ghost" type="button" disabled={loading||busy} onClick={()=>loadState()}>{loading?'Actualizando…':'Actualizar'}</button>
-      </div>
-      {error && <div style={{marginBottom:12}}><Alert tone="err">{error}</Alert></div>}
-      <div className="card" style={{padding:18,borderRadius:18,background:'#FFF',marginBottom:14}}>
-        <div style={{display:'flex',justifyContent:'space-between',gap:12,alignItems:'flex-start',flexWrap:'wrap'}}>
-          <div>
-            <div style={{fontSize:11,fontWeight:950,letterSpacing:'.13em',color:'#7A1E2C',textTransform:'uppercase'}}>Sala</div>
-            <div style={{fontSize:32,fontWeight:950,color:'#001E47',fontFamily:'var(--f-mono,monospace)',lineHeight:1}}>{room.room_code || roomCode}</div>
-            <div style={{fontSize:13,color:'#667085',marginTop:8,lineHeight:1.4}}>{room.game_label || 'English LAB Live'} · {unitLabel(room.unit)} · {room.mode || ''} · {room.cod_grupo || ''} · {levelLabel(room.nivel)}</div>
-            <div style={{fontSize:12,color:'#475467',marginTop:8}}><b>Jugador:</b> {playerName}</div>
-          </div>
-          <div style={{display:'grid',gap:7,justifyItems:'end'}}>
-            <span style={{fontSize:11,fontWeight:950,borderRadius:999,padding:'6px 10px',background:toneStatus(room.status).bg,color:toneStatus(room.status).ink,border:`1px solid ${toneStatus(room.status).border}`}}>{statusLabel(room.status)}</span>
-            <span style={{fontSize:11,fontWeight:950,borderRadius:999,padding:'6px 10px',background:toneRound(room.round_status).bg,color:toneRound(room.round_status).ink,border:`1px solid ${toneRound(room.round_status).border}`}}>{roundLabel(room.round_status)}</span>
-          </div>
+    const cerrada = upper(room.status)==='CLOSED';
+    const abierta = !cerrada && upper(room.round_status)==='OPEN';
+    const tono = cerrada ? toneStatus('CLOSED') : toneRound(room.round_status);
+    return <div style={{width:'100%',maxWidth:980,margin:'0 auto',display:'grid',gridTemplateColumns:'minmax(0,1fr)',gap:12}}>
+      <Header title={<>English LAB <em>Live</em></>} />
+      {error && <Alert tone="err">{error}</Alert>}
+      <div className="card" style={{padding:'11px 15px',borderRadius:16,background:'#FFF',display:'flex',justifyContent:'space-between',alignItems:'center',gap:'6px 12px',flexWrap:'wrap'}}>
+        <div style={{display:'flex',alignItems:'baseline',gap:'2px 10px',flexWrap:'wrap'}}>
+          <span style={{fontSize:20,fontWeight:950,color:'#001E47',fontFamily:'var(--f-mono,monospace)',lineHeight:1.1}}>{room.room_code || roomCode}</span>
+          <span style={{fontSize:12.5,fontWeight:800,color:'#475467'}}>{room.current_index || 0} de {room.question_count || '—'} preguntas</span>
         </div>
-        <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(140px,1fr))',gap:10,marginTop:16}}>
-          <div style={{padding:12,borderRadius:14,background:'#F8FAFC',border:'1px solid #E4E7EC'}}><div style={{fontSize:10,fontWeight:900,color:'#667085',textTransform:'uppercase'}}>Pregunta</div><div style={{fontSize:24,fontWeight:950,color:'#001E47'}}>{room.current_index || 0} / {room.question_count || '—'}</div></div>
-          <div style={{padding:12,borderRadius:14,background:'#F8FAFC',border:'1px solid #E4E7EC'}}><div style={{fontSize:10,fontWeight:900,color:'#667085',textTransform:'uppercase'}}>Participantes</div><div style={{fontSize:24,fontWeight:950,color:'#001E47'}}>{state?.stats?.players || 0}</div></div>
-          <div style={{padding:12,borderRadius:14,background:'#F8FAFC',border:'1px solid #E4E7EC'}}><div style={{fontSize:10,fontWeight:900,color:'#667085',textTransform:'uppercase'}}>Respuestas</div><div style={{fontSize:24,fontWeight:950,color:'#001E47'}}>{state?.stats?.answers_current || 0}</div></div>
-        </div>
+        <span style={{fontSize:11,fontWeight:950,borderRadius:999,padding:'6px 10px',background:tono.bg,color:tono.ink,border:`1px solid ${tono.border}`}}>{cerrada ? 'Sala cerrada' : roundLabel(room.round_status)}</span>
       </div>
-      {(myRank || leaderboard.length || teamLeaderboard.length) && <div className="card" style={{padding:16,borderRadius:18,background:'#FFF',marginBottom:14}}>
+      {cerrada ? <FinalResultsCard room={room} rows={leaderboard} teams={teamLeaderboard} myRank={myRank} compact={false}/> : !question ? <Alert tone="warn">Esperá: tu docente está por abrir una pregunta.</Alert> : <PlayerQuestionCard question={question} answer={answer} selected={selected} onSelect={setSelected} onSubmit={submitAnswer} busy={busy} reveal={reveal} />}
+      {question && !canAnswer && !answer && abierta && <Alert tone="warn">Esta pregunta ya no acepta respuestas.</Alert>}
+      {!cerrada && <div className="card" style={{padding:16,borderRadius:18,background:'#FFF'}}>
         <div style={{display:'flex',justifyContent:'space-between',gap:12,alignItems:'center',flexWrap:'wrap',marginBottom:10}}>
-          <div><div style={{fontSize:11,fontWeight:950,letterSpacing:'.13em',color:'#7A1E2C',textTransform:'uppercase'}}>Ranking temporal</div><div style={{fontSize:13,color:'#667085'}}>Solo práctica. No es nota oficial.</div></div>
+          <div><div style={{fontSize:11,fontWeight:950,letterSpacing:'.13em',color:'#7A1E2C',textTransform:'uppercase'}}>Marcador</div><div style={{fontSize:13,color:'#667085'}}>{abierta ? 'Los puntos se suman cuando tu docente cierra la pregunta.' : 'Es práctica, no es nota.'}</div></div>
           {myRank && <span style={{fontSize:12,fontWeight:950,borderRadius:999,padding:'7px 10px',background:'#EEF4FF',border:'1px solid #B7D5FF',color:'#073B7A'}}>Tu posición: #{myRank.rank} · {myRank.points||0} pts</span>}
         </div>
         <LiveLeaderboard rows={leaderboard} teams={teamLeaderboard} compact={true}/>
       </div>}
-      {upper(room.status)==='CLOSED' ? <FinalResultsCard room={room} rows={leaderboard} teams={teamLeaderboard} myRank={myRank} compact={false}/> : !question ? <Alert tone="warn">Esperando que el docente lance una pregunta…</Alert> : <PlayerQuestionCard question={question} answer={answer} selected={selected} onSelect={setSelected} onSubmit={submitAnswer} busy={busy} reveal={reveal} />}
-      {question && !canAnswer && !answer && upper(room.round_status)==='OPEN' && <div style={{marginTop:12}}><Alert tone="warn">Esta pregunta ya no acepta respuestas para tu usuario o está siendo actualizada.</Alert></div>}
+      <div style={{display:'flex',justifyContent:'space-between',gap:10,alignItems:'center',flexWrap:'wrap'}}>
+        <div style={{fontSize:12.5,color:'#667085',lineHeight:1.45}}>{room.game_label || 'English LAB Live'} · {unitLabel(room.unit)} · {levelLabel(room.nivel)} · {state?.stats?.players || 0} en la sala</div>
+        <div style={{display:'flex',gap:8,flexWrap:'wrap'}}>
+          <button className="btn btn-ghost" type="button" onClick={()=>{setJoined(false);setState(null);}}>← Cambiar sala</button>
+          <button className="btn btn-ghost" type="button" disabled={loading||busy} onClick={()=>loadState()}>{loading?'Actualizando…':'Actualizar'}</button>
+        </div>
+      </div>
     </div>;
   }
 
@@ -688,23 +671,22 @@
 
     if(controlRoom){
       return <div style={{width:'100%',maxWidth:1180,margin:'0 auto'}}>
-        <Header title={<>English LAB <em>Live</em></>} sub="Control de ronda docente. Todavía no guarda notas oficiales ni afecta aprobación." />
+        <Header title={<>English LAB <em>Live</em></>} sub="Abrí y cerrá las preguntas desde aquí. Es práctica: no cambia notas ni asistencia." />
         <RoomControl roomRef={controlRoom} onBack={()=>setControlRoom(null)} onChanged={load}/>
       </div>;
     }
 
     const recent = Array.isArray(data.rooms) ? data.rooms : [];
     return <div style={{width:'100%',maxWidth:1180,margin:'0 auto'}}>
-      <Header title={<>English LAB <em>Live</em></>} sub="Salas de práctica en vivo para juegos tipo reto. No guarda notas oficiales ni afecta aprobación académica." />
+      <Header title={<>English LAB <em>Live</em></>} sub="Preguntas en vivo para jugar con tu grupo. Es práctica: no cambia notas ni asistencia." />
       <div style={{display:'grid',gridTemplateColumns:'minmax(0,1.15fr) minmax(300px,.85fr)',gap:16,alignItems:'start'}} className="elive-main-grid">
         <div style={{display:'grid',gap:14}}>
-          <Alert tone="warn"><b>CS20H deja lista la entrada del estudiante y el mensaje para compartir.</b> Elegí unidad y juego, creá la sala y copiá el código o mensaje para Zoom/WhatsApp. El banco sigue con diagnóstico activo.</Alert>
+          <Alert tone="info"><b>Cómo se usa:</b> elegí grupo, juego y unidad, creá la sala y mandales el enlace a tus estudiantes por Zoom o WhatsApp.</Alert>
           <div className="card" style={{padding:18,borderRadius:18,background:'#FFF'}}>
             <div style={{display:'flex',justifyContent:'space-between',gap:12,alignItems:'center',marginBottom:14,flexWrap:'wrap'}}>
-              <div><div style={{fontSize:11,fontWeight:900,letterSpacing:'.13em',color:'#7A1E2C',textTransform:'uppercase'}}>Crear sala</div><div style={{fontSize:22,fontWeight:950,color:'#001E47'}}>Configurar práctica live</div></div>
-              <span style={{fontSize:10.5,fontWeight:900,color:'#073B7A',background:'#EEF4FF',border:'1px solid #B7D5FF',borderRadius:999,padding:'5px 9px'}}>{VERSION}</span>
+              <div><div style={{fontSize:11,fontWeight:900,letterSpacing:'.13em',color:'#7A1E2C',textTransform:'uppercase'}}>Crear sala</div><div style={{fontSize:22,fontWeight:950,color:'#001E47'}}>Armá la práctica</div></div>
             </div>
-            {loading ? <Alert>Cargando grupos del docente…</Alert> : error ? <Alert tone="err">{error}</Alert> : null}
+            {loading ? <Alert>Cargando tus grupos…</Alert> : error ? <Alert tone="err">{error}</Alert> : null}
             <div style={{display:'grid',gap:12,marginTop:12}}>
               <label style={{display:'grid',gap:6,fontSize:12,fontWeight:850,color:'#344054'}}>Grupo
                 <select value={codGrupo} onChange={e=>setCodGrupo(e.target.value)} style={{height:44,border:'1px solid var(--line,#D0D5DD)',borderRadius:12,padding:'0 12px',fontWeight:800,background:'#FFF'}}>
@@ -714,7 +696,7 @@
               <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(185px,1fr))',gap:10}}>
                 {GAME_TYPES.map(g=><GameButton key={g.code} game={g} active={game===g.code} onClick={()=>setGame(g.code)}/>) }
               </div>
-              <label style={{display:'grid',gap:6,fontSize:12,fontWeight:850,color:'#344054'}}>Unidad / enfoque del banco
+              <label style={{display:'grid',gap:6,fontSize:12,fontWeight:850,color:'#344054'}}>Unidad
                 <select value={unit} onChange={e=>setUnit(e.target.value)} style={{height:42,border:'1px solid var(--line,#D0D5DD)',borderRadius:12,padding:'0 12px',fontWeight:800,background:'#FFF'}}>
                   {UNIT_OPTIONS.map(u=><option key={u.code} value={u.code}>{u.label}</option>)}
                 </select>
@@ -733,18 +715,18 @@
               </div>
               <div style={{display:'flex',justifyContent:'flex-end',gap:8,flexWrap:'wrap'}}>
                 <button className="btn btn-ghost" type="button" disabled={loading||busy} onClick={load}>Actualizar</button>
-                <button className="btn btn-primary" type="button" disabled={loading||busy||!selectedGroup} onClick={createRoom}>{busy?'Creando…':'Crear sala live'}</button>
+                <button className="btn btn-primary" type="button" disabled={loading||busy||!selectedGroup} onClick={createRoom}>{busy?'Creando…':'Crear sala'}</button>
               </div>
             </div>
           </div>
-          {created && <Alert tone="ok"><b>Sala creada:</b> <span style={{fontFamily:'var(--f-mono,monospace)',fontWeight:950,fontSize:16}}>{created.room_code || created.ROOM_CODE}</span>. Ya podés abrir el control de ronda.</Alert>}
+          {created && <Alert tone="ok"><b>Sala creada:</b> <span style={{fontFamily:'var(--f-mono,monospace)',fontWeight:950,fontSize:16}}>{created.room_code || created.ROOM_CODE}</span>. Ya podés abrirla.</Alert>}
           {created && <ShareRoomPanel room={created} compact={true}/>}
         </div>
         <aside style={{display:'grid',gap:12}}>
           <QuestionBankHealthCard meta={data.question_bank}/>
           <div className="card" style={{padding:16,borderRadius:18,background:'#FFF'}}>
             <div style={{fontSize:11,fontWeight:900,letterSpacing:'.13em',color:'#7A1E2C',textTransform:'uppercase'}}>Salas recientes</div>
-            <div style={{fontSize:13,color:'#667085',marginTop:4,lineHeight:1.45}}>Solo práctica. Nada de esto se mezcla con notas oficiales, certificados o pagos.</div>
+            <div style={{fontSize:13,color:'#667085',marginTop:4,lineHeight:1.45}}>Las últimas que creaste.</div>
           </div>
           {loading ? <Alert>Cargando salas…</Alert> : recent.length ? recent.slice(0,8).map(r=><RoomCard key={r.room_id || r.ROOM_ID || r.room_code || r.ROOM_CODE} room={r} onRefresh={load} onOpen={setControlRoom}/>) : <Alert>No hay salas recientes todavía.</Alert>}
         </aside>
