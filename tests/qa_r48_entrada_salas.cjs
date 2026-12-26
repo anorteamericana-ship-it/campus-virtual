@@ -5,7 +5,9 @@ assert(/\{ id:'english_lab_live', label:'English LAB Live'/.test(doc),'falta el 
 assert(/english_lab_live: <LazyRoute[^\n]*EnglishLabLiveTeacherView/.test(app)&&/english_lab_live: <LazyRoute[^\n]*EnglishLabLiveStudentView/.test(app),'falta una pantalla');
 assert(/english_lab_live: \['english_lab_live', null\]/.test(app),'el estudiante vuelve a su inicio');
 assert(live.includes("url.searchParams.set('room', code)")&&live.includes("url.hash = 'english_lab_live'"),'cambió la forma del enlace');
-const ini=app.indexOf("const SALA_ENLACE_KEY"),fin=app.indexOf('// Redirecciones duras',ini);assert(ini>0&&fin>ini);
+const ini=app.indexOf("const SALA_ENLACE_KEY"),fin=app.indexOf('function esUsuarioGratisSesion',ini);
+// Junto a las rutas del estudiante: scripts/qa_student_dashboard_menu.cjs las toma de ahí.
+assert(ini>app.indexOf('const STUDENT_ROUTE_ALIASES_F984')&&fin>ini);
 const abre=(search,hash)=>{const m=new Map();const c={location:{search,hash},URLSearchParams,sessionStorage:{getItem:k=>m.has(k)?m.get(k):null,setItem:(k,v)=>m.set(k,String(v))}};vm.runInNewContext(app.slice(ini,fin)+';this.r=salaDelEnlace()',c);return c.r};
 assert.equal(abre('?room=LAB-1212','#english_lab_live'),'LAB-1212');
 assert.equal(abre('?room=lab-1212','#english_lab_live'),'LAB-1212');

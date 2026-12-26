@@ -126,6 +126,19 @@ const STUDENT_ROUTE_ALIASES_F984 = {
   academia_play: ['academia_play', null], play: ['academia_play', null],
   mi_curso: ['mi_curso', null], evaluaciones: ['evaluaciones', null], documentos_ayuda: ['documentos_ayuda', null],
 };
+
+// Enlace del docente a una sala en vivo: campus.html?room=LAB-1234#english_lab_live
+// El código se guarda en la pestaña para no perderlo si antes hay que ingresar.
+const SALA_ENLACE_KEY = 'an_sala_enlace';
+(function guardarSalaDelEnlace() {
+  try {
+    const code = String(new URLSearchParams(location.search).get('room') || '').trim().toUpperCase();
+    if (/^#english_lab_live\b/.test(location.hash) && /^[A-Z0-9-]{3,20}$/.test(code)) sessionStorage.setItem(SALA_ENLACE_KEY, code);
+  } catch (_) {}
+})();
+function salaDelEnlace() {
+  try { return sessionStorage.getItem(SALA_ENLACE_KEY) || ''; } catch (_) { return ''; }
+}
 function normalizarRutaEstudianteF984(target, opts = {}) {
   const raw = String(target || 'dashboard').trim();
   const found = STUDENT_ROUTE_ALIASES_F984[raw] || ['dashboard', null];
@@ -732,19 +745,6 @@ class VistaErrorBoundary extends React.Component {
 // archivo: valida sesion + token, valida contra el servidor y aplica esta
 // allowlist ANTES de montar <App/>. No hay fallback a admin.
 const CAMPUS_ROLES_PERMITIDOS = ['superadmin', 'admin', 'teacher', 'student'];
-
-// Enlace del docente a una sala en vivo: campus.html?room=LAB-1234#english_lab_live
-// El código se guarda en la pestaña para no perderlo si antes hay que ingresar.
-const SALA_ENLACE_KEY = 'an_sala_enlace';
-(function guardarSalaDelEnlace() {
-  try {
-    const code = String(new URLSearchParams(location.search).get('room') || '').trim().toUpperCase();
-    if (/^#english_lab_live\b/.test(location.hash) && /^[A-Z0-9-]{3,20}$/.test(code)) sessionStorage.setItem(SALA_ENLACE_KEY, code);
-  } catch (_) {}
-})();
-function salaDelEnlace() {
-  try { return sessionStorage.getItem(SALA_ENLACE_KEY) || ''; } catch (_) { return ''; }
-}
 
 // Redirecciones duras. No crean ni tocan ninguna sesion.
 function campusIrALogin() {
