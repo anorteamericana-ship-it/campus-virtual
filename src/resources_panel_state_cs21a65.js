@@ -28,7 +28,7 @@
   }
 
   function loadPrematriculaStability() {
-    loadScript(PREMAT_SCRIPT_ID, 'src/prematricula_english_lab_ui_cs21a71.js?v=F98.4Z6CS21A71');
+    loadScript(PREMAT_SCRIPT_ID, 'src/prematricula_english_lab_ui_cs21a71.js?v=R52');
   }
 
   function loadSidebarActiveState() {

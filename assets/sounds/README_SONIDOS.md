@@ -1,20 +1,8 @@
-# Sonidos Academia Play
+# Sonidos del English LAB
 
-Cuando estén listos, colocar aquí estos archivos exactos:
+- correct_chime.mp3 · respuesta correcta
+- wrong_soft.mp3 · respuesta incorrecta
+- complete_win.mp3 · ejercicio completo
+- unlock.mp3 · lo usa el prototipo de preparación de examen
 
-- click_soft.mp3
-- tap_card.mp3
-- correct_chime.mp3
-- wrong_soft.mp3
-- complete_win.mp3
-- achievement_confetti.mp3
-- locked_tap.mp3
-- unlock.mp3
-
-Recomendación: MP3, 0.2–1.5 segundos, menos de 80 KB por archivo, licencia libre para uso comercial.
-
-Si un archivo no existe, Academia Play usa un fallback de sonido generado en navegador y no rompe la vista.
-
-
-## CS9A
-Audios reales integrados en esta carpeta. Mantener nombres exactos para que Academia Play los cargue automáticamente.
+MP3 de 0,2 a 1,5 segundos y menos de 80 KB, con licencia para uso comercial. Si falta uno, el laboratorio genera un tono en el navegador.

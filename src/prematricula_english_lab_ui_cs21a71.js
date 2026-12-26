@@ -90,12 +90,6 @@
       html[data-an-student-kind="prematricula"]:not([data-an-premat-sidebar-ready="true"]) aside.student-sb {
         visibility:hidden !important;
       }
-      html[data-an-student-kind="prematricula"] .ap-view-student .ap-progress-map,
-      html[data-an-student-kind="prematricula"] .ap-view-student .ap-bank-student-panel,
-      html[data-an-student-kind="prematricula"] .ap-view-student .ap-bank-student-panel + .ap-catalog-head,
-      html[data-an-student-kind="prematricula"] .ap-view-student .ap-bank-student-panel + .ap-catalog-head + .ap-area-grid {
-        display:none !important;
-      }
       html[data-an-student-kind="prematricula"] aside.student-sb #an-student-resources-section-cs21a65,
       html[data-an-student-kind="prematricula"] aside.student-sb [id^="an-additional-resources-nav-cs21a68-"] {
         display:none !important;

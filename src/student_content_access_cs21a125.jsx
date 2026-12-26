@@ -66,14 +66,11 @@
   function ResourcesView({access,level,setLevel}){const d=useCatalog(level);if(d.loading)return <State>{studentContentT("Cargando recursos…")}</State>;if(d.error)return <State error onRetry={d.reload}>{d.error}</State>;return <section className="ca125-page"><Header title="Recursos adicionales" desc="Material complementario oficial del nivel seleccionado." {...{access,level,setLevel}}/><div className="ca125-card"><ResourceList items={d.catalog?.recursos||[]}/>{!(d.catalog?.recursos||[]).length&&<div className="ca125-empty">{studentContentT("No hay recursos publicados para este nivel.")}</div>}</div></section>;}
   function ResourceList({items,depth=0}){return <div className="ca125-resources">{(items||[]).map((x,i)=><div key={x.id||x.nombre||i} style={{marginLeft:Math.min(depth,2)*12}}><a href={x.preview_url||x.url||x.stream_url} target="_blank" rel="noreferrer"><span>{x.tipo==='folder'?'▣':'▤'}</span><strong>{x.nombre||x.titulo||studentContentT('Recurso')}</strong><small>{studentContentT("Abrir")}</small></a>{x.children?.length>0&&<ResourceList items={x.children} depth={depth+1}/>}</div>)}</div>;}
 
-  function patchEnglishLab(){const access=ACCESS_CACHE.value;if(!access?.niveles_autorizados)return;const can=n=>access.niveles_autorizados.includes(n);document.querySelectorAll('.ap-bank-level-tabs button').forEach(b=>{const t=clean(b.textContent).toUpperCase(),m=t.match(/\b(B1|B2|I1|I2)\b/);if(m)b.hidden=!can(m[1]);});const minByTitle={'GRAMMAR BUILDER':'B2','LISTENING BOOST':'B2','READING FLASH':'I1'};document.querySelectorAll('.ap-card-grid-catalog > *,.ap-card-grid > *').forEach(card=>{const t=clean(card.textContent).toUpperCase();for(const title in minByTitle)if(t.includes(title)&&!can(minByTitle[title])){card.hidden=true;card.setAttribute('aria-hidden','true');}});}
-  function queueLab(){loadAccess(false).then(()=>requestAnimationFrame(patchEnglishLab));}
-  new MutationObserver(queueLab).observe(document.documentElement,{childList:true,subtree:true});
-  document.addEventListener('click',e=>{const item=e.target.closest?.('.student-sb [data-nav-id]');if(!item)return;const route=item.dataset.navId;if(ROUTES.has(route)){e.preventDefault();e.stopImmediatePropagation();open(route,true);return;}if(currentRoute)close(true);if(route==='academia_play')queueLab();},true);
+  document.addEventListener('click',e=>{const item=e.target.closest?.('.student-sb [data-nav-id]');if(!item)return;const route=item.dataset.navId;if(ROUTES.has(route)){e.preventDefault();e.stopImmediatePropagation();open(route,true);return;}if(currentRoute)close(true);},true);
   const restoreRoute=()=>{const route=location.hash.replace(/^#/,'');if(ROUTES.has(route))open(route,false);else if(currentRoute)close(true);};
   window.addEventListener('popstate',restoreRoute);
   window.addEventListener('hashchange',restoreRoute);
   window.addEventListener('an:session-changed',()=>{ACCESS_CACHE.value=null;ACCESS_CACHE.promise=null;close(true);});
-  ensureCss();loadAccess(false).then(patchEnglishLab);
+  ensureCss();loadAccess(false);
   window.StudentContentAccessCS21A125={version:VERSION,load:loadAccess,open,close,canLevel:n=>!!ACCESS_CACHE.value?.niveles_autorizados?.includes(n)};
 })();

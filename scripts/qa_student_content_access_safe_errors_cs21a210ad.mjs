@@ -36,14 +36,18 @@ must(src.includes('window.StudentBooksProxyCS21A126'),'book proxy preserved');
 must(src.includes("new Blob([bytes],{type:r.audio.mime||'audio/mpeg'})"),'audio Blob/mime preserved');
 must(!/setSharing|setPermission|permissions\.create|drive\.permissions|acl/i.test(src),'no ACL mutation introduced');
 
-// English LAB visibility contract is frozen.
-must(src.includes('function patchEnglishLab()'),'English LAB visibility patch preserved');
-must(src.includes("const minByTitle={'GRAMMAR BUILDER':'B2','LISTENING BOOST':'B2','READING FLASH':'I1'}"),'English LAB minimum-level map preserved');
-must(src.includes("if(route==='academia_play')queueLab();"),'English LAB queue preserved');
+// R52: el laboratorio nuevo recibe sus niveles del servidor; el parche que escondía tarjetas del viejo se quitó
+// (recorría toda la página en cada cambio de pantalla y sus tarjetas ya no existen).
+const labViejo="  function patchEnglishLab(){const access=ACCESS_CACHE.value;if(!access?.niveles_autorizados)return;const can=n=>access.niveles_autorizados.includes(n);document.querySelectorAll('.ap-bank-level-tabs button').forEach(b=>{const t=clean(b.textContent).toUpperCase(),m=t.match(/\\b(B1|B2|I1|I2)\\b/);if(m)b.hidden=!can(m[1]);});const minByTitle={'GRAMMAR BUILDER':'B2','LISTENING BOOST':'B2','READING FLASH':'I1'};document.querySelectorAll('.ap-card-grid-catalog > *,.ap-card-grid > *').forEach(card=>{const t=clean(card.textContent).toUpperCase();for(const title in minByTitle)if(t.includes(title)&&!can(minByTitle[title])){card.hidden=true;card.setAttribute('aria-hidden','true');}});}\n  function queueLab(){loadAccess(false).then(()=>requestAnimationFrame(patchEnglishLab));}\n  new MutationObserver(queueLab).observe(document.documentElement,{childList:true,subtree:true});\n";
+must(!/patchEnglishLab|queueLab|MutationObserver/.test(src),'old English LAB patch stays removed');
 
 // Prove the large shared source differs from the exact base only by the intended AD edits.
 let restored=src;
-function reverseOnce(newText,oldText,label){const count=restored.split(newText).length-1;must(count===1,`reverse ${label} count=${count}`);restored=restored.replace(newText,oldText);}
+function reverseOnce(newText,oldText,label){const count=restored.split(newText).length-1;must(count===1,`reverse ${label} count=${count}`);restored=restored.replace(newText,()=>oldText);}
+reverseOnce("  document.addEventListener('click',e=>{const item",labViejo+"  document.addEventListener('click',e=>{const item",'R52 lab patch');
+reverseOnce("if(currentRoute)close(true);},true);","if(currentRoute)close(true);if(route==='academia_play')queueLab();},true);",'R52 lab queue');
+reverseOnce("ensureCss();loadAccess(false);\n","ensureCss();loadAccess(false).then(patchEnglishLab);\n",'R52 lab boot');
+const antesR52=restored; // el archivo revisado, sin los tres cambios de R52
 // Undo only the reviewed navigation hotfix before retaining the original frozen preimage gate.
 reverseOnce("  function open(route,push=true){if(!ROUTES.has(route))return;window.StudentTasksMenuCS21A126?.close?.(false);ensureCss();try{window.CS21A120_STUDENT_MENU?.close?.();}catch(_){}const h=host();if(!h)return;currentRoute=route;document.body.classList.add('an-content-access-open');document.body.classList.remove('an-mobile-nav-open');if(!root)root=ReactDOM.createRoot(h);root.render(<ContentAccessRoute route={route}/>);if(push&&location.hash!==`#${route}`)history.pushState({cs21a125:true},'',`#${route}`);window.dispatchEvent(new Event('an:student-navigation'));window.scrollTo(0,0);}","  function open(route,push=true){if(!ROUTES.has(route))return;ensureCss();try{window.CS21A120_STUDENT_MENU?.close?.();}catch(_){}const h=host();if(!h)return;currentRoute=route;document.body.classList.add('an-content-access-open');document.body.classList.remove('an-mobile-nav-open');markActive(route);if(!root)root=ReactDOM.createRoot(h);root.render(<ContentAccessRoute route={route}/>);if(push&&location.hash!==`#${route}`)history.pushState({cs21a125:true},'',`#${route}`);window.scrollTo(0,0);}",'navigation open');
 reverseOnce("  const restoreRoute=()=>{const route=location.hash.replace(/^#/,'');if(ROUTES.has(route))open(route,false);else if(currentRoute)close(true);};\n  window.addEventListener('popstate',restoreRoute);\n  window.addEventListener('hashchange',restoreRoute);","  window.addEventListener('popstate',()=>{const route=location.hash.replace(/^#/,'');if(ROUTES.has(route))open(route,false);else if(currentRoute)close(true);});",'navigation history');
@@ -58,7 +62,7 @@ const sha=crypto.createHash('sha1').update(Buffer.concat([Buffer.from(`blob ${by
 // UI translation is an explicitly reviewed, pinned full-blob candidate.
 // Auth, access, endpoints, token and Drive invariants above must STILL pass.
 const reviewedStudentEnglishBlob='642e1f1751bc832f5928085180be2b7d22361182';
-const fullBytes=Buffer.from(src,'utf8');
+const fullBytes=Buffer.from(antesR52,'utf8');
 const fullSha=crypto.createHash('sha1').update(Buffer.concat([Buffer.from(`blob ${fullBytes.length}`),Buffer.from([0]),fullBytes])).digest('hex');
 must(sha==='7f7dd0f75ff25ced26b9a9427bb284c1ed1d9f60'||fullSha===reviewedStudentEnglishBlob,
   `exact legacy preimage or pinned student English UI blob: restored=${sha} source=${fullSha}`);

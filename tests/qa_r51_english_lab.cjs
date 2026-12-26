@@ -1,4 +1,4 @@
-// R51 · English LAB: los 12 ejercicios se arman bien en los cuatro niveles. Usa una unidad inventada:
+// R51 y R52 · English LAB: los 12 ejercicios se arman bien en los cuatro niveles, y repaso, práctica de prueba, papeles y audios. Usa una unidad inventada:
 // el banco real vive en la hoja y no se publica en este repositorio.
 const fs = require('fs'), path = require('path'), assert = require('assert');
 const raiz = path.join(__dirname, '..'), M = require(path.join(raiz, 'src', 'academia_play_motor.js'));
@@ -15,7 +15,7 @@ const frases = [['Can you hand me the broom?', 'pedir un objeto', 'Can you to ha
 const texto = 'Marta repairs kites on Sunday. She keeps a blue ladder in the garage. Her brother Leo paints every kite.';
 const preg = [['¿Qué día trabaja Marta?', 'Sunday', 'Monday', 'Friday', 'Tuesday'], ['¿De qué color es la escalera?', 'Blue', 'Red', 'Green', 'White'], ['¿Quién pinta?', 'Leo', 'Marta', 'Carlos', 'Nobody'], ['¿Dónde está la escalera?', 'In the garage', 'In the kitchen', 'At school', 'On the bus'], ['¿Qué repara Marta?', 'Kites', 'Shelves', 'Cars', 'Phones']];
 const ops = ([a, b, c, d]) => ({ option_a: a, option_b: b, option_c: c, option_d: d });
-const unidad = nivel => ({
+let unidad = nivel => ({
   nivel, unidad: nivel + '-U01',
   items: [].concat(
     palabras.slice(0, 5).map(([en, es], i) => mcq('VOCAB_01', { stem: en, ...ops([es, palabras[i + 1][1], palabras[i + 2][1], palabras[i + 3][1]]), explanation_es: `'${en}' significa '${es}'.` })),
@@ -29,6 +29,16 @@ const unidad = nivel => ({
   otras: [{ en: 'What time does the train leave?', proposito: 'preguntar un horario' }, { en: 'My phone battery died.', proposito: 'contar un problema' }, { en: 'I would like some tea.', proposito: 'pedir una bebida' }],
 });
 
+// Conversaciones y tema de escritura inventados, con la misma forma que manda el servidor (Básico II en adelante).
+const dialogos = [
+  { t: 'El taller', d: ['Marta: Where is the blue ladder?', 'Leo: It is behind the garage door.', 'Marta: Can you carry it with me?', 'Leo: Of course. Which kite are you painting?', 'Marta: The small one.'], q: [['Where is the ladder?', 'Behind the garage door', 'Under the shelf', 'Next to the bucket', 'In the kitchen'], ['Which kite is Marta painting?', 'The small one', 'The red one', 'The old one', 'The broken one']] },
+  { t: 'La gaveta', d: ['Leo: What is in that drawer?', 'Marta: Three candles and a whistle.', 'Leo: Why do you keep a whistle?', 'Marta: To call the dog.'], q: [['What is in the drawer?', 'Candles and a whistle', 'Two pillows', 'A blanket', 'A kite'], ['Who hears the whistle?', 'The dog', 'The teacher', 'The baby', 'The driver']], sp: [1] },
+  { t: 'El paseo', d: ['Marta: How far is the hill?', 'Leo: Twenty minutes on foot.', 'Marta: What should we bring?', 'Leo: Water and the new kite.'], q: [['How long is the walk?', 'Twenty minutes', 'One hour', 'Five minutes', 'Half a day'], ['What will they bring?', 'Water and a kite', 'A ladder', 'Two books', 'An umbrella']] },
+];
+const escribir = { tema: 'Contá qué arreglaste en tu casa.', usar: ['I had to', 'finally'], ejemplo: Array(5).fill('Last week I had to fix the old ladder and finally it works.').join(' ') };
+{ const base = unidad; unidad = nivel => ({ ...base(nivel), ...(nivel === 'B1' ? {} : { dialogos }), ...(/^I/.test(nivel) ? { escribir } : {}) }); }
+
+const vistosR52 = { papel: 0, abierta: 0 };
 let ejercicios = 0, preguntas = 0; const lugar = [0, 0, 0, 0];
 for (const nivel of M.NIVELES) for (const plantilla of M.PLANTILLAS) for (let vez = 0; vez < 25; vez++) {
   const id = M.juegoId(M.unidadId(nivel, 1), plantilla), ej = M.armar(unidad(nivel), { id, plantilla, nivel }), donde = id + ' ';
@@ -43,6 +53,10 @@ for (const nivel of M.NIVELES) for (const plantilla of M.PLANTILLAS) for (let ve
   for (const q0 of ej.pasos) for (const q of [q0, M.remezclar(q0)]) {
     preguntas++;
     assert(q.consigna && q.correcta, donde + 'pregunta incompleta');
+    if (q.papel) {
+      vistosR52.papel++; const i = q.dialogo.findIndex(l => l.turno); assert(i > 0, donde + 'el papel necesita algo que contestar');
+      assert(!q.dialogo.some(l => l.t === q.correcta), donde + 'la respuesta ya se lee en la conversación'); assert.notEqual(q.correcta, 'Three candles and a whistle.', donde + 'línea marcada para no usarse'); assert.equal(q.audioAlFinal[0].t, q.correcta);
+    }
     assert(!/undefined|null|\[object/.test(JSON.stringify(q).replace(/:null/g, '')), donde + 'texto roto');
     assert(!/\b(opci[oó]n|respuesta) [A-D]\b/.test(q.explica || ''), donde + 'la explicación nombra una letra y las opciones se mezclan');
     if (q.tipo === 'elegir') {
@@ -59,9 +73,13 @@ for (const nivel of M.NIVELES) for (const plantilla of M.PLANTILLAS) for (let ve
       assert.equal(M.revisar(q, r), 'bien', donde + r); assert.equal(M.revisar(q, '  ' + r.toUpperCase() + ' '), 'bien', donde + 'mayúsculas y espacios'); assert.equal(M.revisar(q, 'zzzz zzzz'), 'mal', donde); assert.equal(M.revisar(q, ' '), 'vacio', donde);
     } else if (q.tipo === 'tocar') {
       assert(q.aceptadas.length && q.cambio.bien && M.clave(q.cambio.mal) !== M.clave(q.cambio.bien), donde + 'sin arreglo'); q.palabras.forEach((w, i) => assert.equal(M.revisar(q, i), q.aceptadas.includes(i) ? 'bien' : 'mal', donde + w));
+    } else if (q.tipo === 'abierta') {
+      vistosR52.abierta++; assert.equal(nivel[0], 'I', donde + 'escritura abierta solo en Intermedio');
+      assert.equal(M.revisar(q, 'It works.'), 'corto', donde); assert.equal(M.revisar(q, q.correcta), 'bien', donde + 'el ejemplo debe alcanzar'); assert.deepEqual(M.usadas(q, q.correcta), [true, true]); assert.deepEqual(M.usadas(q, 'nothing here'), [false, false]);
     } else assert.fail(donde + 'tipo desconocido ' + q.tipo);
   }
 }
+assert(vistosR52.papel > 50 && vistosR52.abierta > 20, JSON.stringify(vistosR52));
 const suma = lugar.reduce((a, b) => a + b); lugar.slice(0, 2).forEach(n => assert(n / suma > 0.2 && n / suma < 0.4, 'la correcta no puede caer siempre en la misma posición: ' + lugar));
 
 // Las oraciones mal escritas del banco no se enseñan.
@@ -85,4 +103,29 @@ assert(/hacer=\{hacer\}/.test(vista) && /if \(prueba\) \{ setAviso/.test(vista),
 // Todo lo que se muestra al estudiante en inglés tiene traducción desde Básico II.
 const v = {}; require('vm').runInNewContext(lee('src/i18n_student_ui_r34.js'), { window: v });
 const faltan = new Set(); M.PLANTILLAS.forEach(p => ['B2', 'I1', 'I2'].forEach(n => { const t = M.tarea(p, n); if (!v.AN_I18N_UI[t]) faltan.add(t); })); M.ETAPAS.forEach(e => v.AN_I18N_UI[e.titulo] || faltan.add(e.titulo)); assert.deepEqual([...faltan], []);
-console.log(`R51 English LAB OK · ${ejercicios} ejercicios · ${preguntas} preguntas · posición de la correcta ${lugar.join('/')}`);
+// R52 · Práctica de prueba: doce preguntas distintas, de varias habilidades y sin escritura abierta (no se puede corregir sola).
+for (const nivel of M.NIVELES) for (let k = 0; k < 20; k++) {
+  const p = M.armarPrueba([1, 2, 3, 4].map(n => ({ ...unidad(nivel), unidad: M.unidadId(nivel, n) })));
+  assert.equal(p.total, p.pasos.length); assert(p.total >= 8 && p.simulacro, nivel + ' prueba corta: ' + p.total); assert(new Set(p.pasos.map(q => q.habilidad)).size >= 4, nivel); assert(!p.pasos.some(q => q.tipo === 'abierta'), nivel);
+  assert.equal(new Set(p.pasos.map(q => q.id)).size, p.total); p.pasos.forEach(q => assert(/^(B1|B2|I1|I2)-U0[1-4]$/.test(q.unidad), nivel));
+}
+// Repaso: lo fallado se guarda, vuelve a armarse igual de contestable y conserva su llave.
+const falladas = M.repasables(M.PLANTILLAS.flatMap(p => M.armar(unidad('I1'), { id: 'x', plantilla: p, nivel: 'I1' }).pasos || [])); assert(falladas.length > 10 && !falladas.some(q => q.tipo === 'abierta'));
+const rep = M.armarRepaso(JSON.parse(JSON.stringify(falladas.slice(0, 10).map((q, i) => ({ id: 'k' + i, q, nivel: 'I1' }))))); assert.equal(rep.total, 10); assert.equal(new Set(rep.pasos.map(q => q.llave)).size, 10);
+const { tablero } = M.armar(unidad('B1'), { id: 'x', plantilla: 'VOCAB-02', nivel: 'B1' }); assert.equal(M.deParejas(tablero, [tablero.pares[0].id]).length, 1);
+assert(/AP_DIAS = \[2, 7, 21\]/.test(vista) && /repaso_' \+ \(prueba \? 'prueba_' : ''\)/.test(vista), 'días del repaso, aparte del docente');
+// Grabarse: solo al tocar el botón, sin mandar nada, y soltando el micrófono.
+const grabar = pant.slice(pant.indexOf('function APXGrabar('), pant.indexOf('function APXCopiar(')); assert(/onClick=\{grabar\}/.test(grabar) && /t\.stop\(\)/.test(grabar) && !/fetch|apPost|localStorage/.test(grabar), 'la grabación no sale del equipo');
+// Audios: la llave no cambia (los archivos dependen de ella) y el conector encuentra lo que falta, lo dañado y lo que sobra.
+assert.equal(M.huella(0, 'Hello.'), '2dkdzw8zngq'); assert.notEqual(M.huella(0, 'Hello.'), M.huella(1, 'Hello.')); assert.deepEqual(M.frases('Hi, Dr. Mora. It is 7 a.m. now! Ready?'), ['Hi, Dr. Mora.', 'It is 7 a.m. now!', 'Ready?']);
+{
+  const os = require('os'), dir = fs.mkdtempSync(path.join(os.tmpdir(), 'voces-')), mp3 = Buffer.concat([Buffer.from([0xff, 0xf3, 0x64, 0xc4]), Buffer.alloc(9000, 1)]), pon = (a, b) => { fs.mkdirSync(path.join(dir, a.slice(0, 6)), { recursive: true }); fs.writeFileSync(path.join(dir, a.slice(0, 6), a + '.mp3'), b); };
+  pon('B2-U01-001', mp3); pon('B2-U01-002', Buffer.alloc(10)); pon('B2-U01-009', mp3);
+  fs.writeFileSync(path.join(dir, 'l.csv'), '\ufeffarchivo,turno,texto,unidades\r\n' + ['"B2-U01-001","0","Say ""hi"", Leo.","B2-U01 B2-U05"', '"B2-U01-002","1","Hi.","B2-U01"', '"B2-U01-003","0","Bye.","B2-U01"'].join('\r\n') + '\r\n');
+  const r = require('child_process').spawnSync(process.execPath, [path.join(raiz, 'scripts', 'voces_english_lab.mjs'), path.join(dir, 'l.csv')], { env: { ...process.env, VOCES: dir }, encoding: 'utf8' });
+  assert(/conectados: 1 de 3/.test(r.stdout) && /Faltan \(1\): B2-U01-003/.test(r.stdout) && /Revisar[^\n]*B2-U01-002/.test(r.stdout) && /Sobran[^\n]*B2-U01-009/.test(r.stdout), r.stdout + r.stderr); assert.equal(r.status, 1);
+  const lee2 = x => JSON.parse(fs.readFileSync(path.join(dir, x), 'utf8')); assert.deepEqual(lee2('unidades.json'), ['B2-U01', 'B2-U05']); assert.deepEqual(lee2('B2-U05/indice.json'), { [M.huella(0, 'Say "hi", Leo.')]: 'B2-U01-001' });
+  fs.rmSync(dir, { recursive: true, force: true });
+}
+JSON.parse(lee('voces/unidades.json')).forEach(u => assert(Object.keys(JSON.parse(lee('voces/' + u + '/indice.json'))).length, u));
+console.log(`R51 y R52 English LAB OK · ${ejercicios} ejercicios · ${preguntas} preguntas · posición de la correcta ${lugar.join('/')}`);
