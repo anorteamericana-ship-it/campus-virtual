@@ -25,6 +25,8 @@ function apxHablar(partes, lento, alTerminar, alFallar) {
   if (!lista.length || !voces.length) { alFallar(); return; }
   apxCallar();
   const turno = APX_HABLA.turno, quienes = [...new Set(lista.map(p => p.quien))];
+  // Hay navegadores que dicen tener voz y terminan al instante sin sonar: ahí se muestra el texto.
+  let empezo = false, pedido = 0;
   APX_HABLA.dichos = lista.map((p, i) => {
     const u = new window.SpeechSynthesisUtterance(p.t), n = quienes.indexOf(p.quien);
     u.voice = voces[n % Math.min(voces.length, 2)] || voces[0];
@@ -32,10 +34,11 @@ function apxHablar(partes, lento, alTerminar, alFallar) {
     u.rate = lento ? 0.65 : 0.92;
     u.pitch = n % 2 ? 0.8 : 1.05;
     u.onerror = e => { if (turno === APX_HABLA.turno && !/interrupted|canceled/.test(e.error || '')) alFallar(); };
-    if (i === lista.length - 1) u.onend = () => { if (turno === APX_HABLA.turno) alTerminar(); };
+    u.onstart = () => { empezo = true; };
+    if (i === lista.length - 1) u.onend = () => { if (turno === APX_HABLA.turno) (empezo || Date.now() - pedido > 400 ? alTerminar : alFallar)(); };
     return u;
   });
-  window.setTimeout(() => { if (turno === APX_HABLA.turno) APX_HABLA.dichos.forEach(u => window.speechSynthesis.speak(u)); }, 60);
+  window.setTimeout(() => { if (turno !== APX_HABLA.turno) return; pedido = Date.now(); APX_HABLA.dichos.forEach(u => window.speechSynthesis.speak(u)); }, 60);
 }
 // 'buscando' mientras el navegador carga sus voces · 'si' · 'no'
 function useApxVoz() {
