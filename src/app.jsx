@@ -122,7 +122,7 @@ const STUDENT_ROUTE_ALIASES_F984 = {
   examenes: ['evaluaciones', 'proximas'], notas: ['evaluaciones', 'resultados'], solicitudes_estudiante: ['evaluaciones', 'reposiciones'],
   info_programa: ['documentos_ayuda', 'programa'], mensajes: ['documentos_ayuda', 'avisos'], perfil: ['dashboard', null], perfil_estudiante: ['dashboard', null],
   pagos: ['pagos', null], certificados: ['certificados', null], ican: ['ican', null],
-  toeic_lab: ['toeic_lab', null],
+  toeic_lab: ['toeic_lab', null], english_lab_live: ['english_lab_live', null],
   academia_play: ['academia_play', null], play: ['academia_play', null],
   mi_curso: ['mi_curso', null], evaluaciones: ['evaluaciones', null], documentos_ayuda: ['documentos_ayuda', null],
 };
@@ -733,6 +733,19 @@ class VistaErrorBoundary extends React.Component {
 // allowlist ANTES de montar <App/>. No hay fallback a admin.
 const CAMPUS_ROLES_PERMITIDOS = ['superadmin', 'admin', 'teacher', 'student'];
 
+// Enlace del docente a una sala en vivo: campus.html?room=LAB-1234#english_lab_live
+// El código se guarda en la pestaña para no perderlo si antes hay que ingresar.
+const SALA_ENLACE_KEY = 'an_sala_enlace';
+(function guardarSalaDelEnlace() {
+  try {
+    const code = String(new URLSearchParams(location.search).get('room') || '').trim().toUpperCase();
+    if (/^#english_lab_live\b/.test(location.hash) && /^[A-Z0-9-]{3,20}$/.test(code)) sessionStorage.setItem(SALA_ENLACE_KEY, code);
+  } catch (_) {}
+})();
+function salaDelEnlace() {
+  try { return sessionStorage.getItem(SALA_ENLACE_KEY) || ''; } catch (_) { return ''; }
+}
+
 // Redirecciones duras. No crean ni tocan ninguna sesion.
 function campusIrALogin() {
   try { window.location.replace('login.html'); }
@@ -874,6 +887,8 @@ function App() {
   const [active, setActive] = useState(() => {
     // F111: each academic entry starts in the real profile. Never restore the
     // last saved academic tab; navigation remains free after the profile opens.
+    // Única excepción: el enlace de una sala en vivo abre esa sala.
+    if (role === 'student' && salaDelEnlace() && !esUsuarioGratisSesionF984Z6CS(usuario, role)) return 'english_lab_live';
     if (role === 'student') return 'dashboard'; // Native Student My Profile
     if (role === 'teacher') return 'perfil';     // TeacherProfileCS21A76
     // Preserve the operational state of admin/superadmin (outside bilingual pilot).
@@ -978,7 +993,8 @@ function App() {
   const [showWelcome, setShowWelcome] = useState(() => {
     const hasLoginFlag = sessionStorage.getItem('an_just_logged_in') === '1';
     const dismissed = localStorage.getItem('an_welcome_dismissed') === '1';
-    return hasLoginFlag && !dismissed;
+    // Quien entra por el enlace de una sala va directo; la bienvenida le sale en su próximo ingreso.
+    return hasLoginFlag && !dismissed && active !== 'english_lab_live';
   });
   const closeWelcome = () => {
     setShowWelcome(false);
@@ -1001,9 +1017,16 @@ function App() {
 
   // F98.4-A: atrás/adelante conserva módulo y pestaña del estudiante.
   useEffect(() => {
+    const sala = salaDelEnlace();
+    try { sessionStorage.removeItem(SALA_ENLACE_KEY); } catch (_) {}
     if (role !== 'student') return undefined;
     const tabsIniciales = { course:'cronograma', evaluations:'proximas', documents:'programa' };
-    try { history.replaceState({ anCampus:true, route:'dashboard', tabs:tabsIniciales }, '', '#dashboard'); } catch (_) {}
+    try {
+      if (sala && active === 'english_lab_live') {
+        history.replaceState({ anCampus:true, route:'english_lab_live', tabs:tabsIniciales }, '', '?room=' + encodeURIComponent(sala) + '#english_lab_live');
+        window.dispatchEvent(new Event('an:student-navigation'));
+      } else history.replaceState({ anCampus:true, route:'dashboard', tabs:tabsIniciales }, '', '#dashboard');
+    } catch (_) {}
     const onPop = (ev) => {
       const st = ev.state || {};
       const parts = String(location.hash || '').replace(/^#/,'').split('/');

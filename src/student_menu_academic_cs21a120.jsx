@@ -509,7 +509,7 @@
     const name=clean(user?.nombre)||'—';
     const initials=name.split(' ').slice(0,2).map(word=>word[0]).join('').toUpperCase()||'AN';
     const code=clean(user?.codigo||user?.CODIGO);
-    const isActive=item=>activeRoute===(item.activeTarget||item.id);
+    const isActive=item=>(activeRoute==='english_lab_live'?'academia_play':activeRoute)===(item.activeTarget||item.id);
     const go=item=>{
       if(item.mode){try{sessionStorage.setItem('an_resources_panel_mode_cs21a68',item.mode);window.dispatchEvent(new CustomEvent('an:resources-panel-mode',{detail:{mode:item.mode}}));}catch(_){}}
       if(item.custom){openOverlay(item.id,true);return;}
