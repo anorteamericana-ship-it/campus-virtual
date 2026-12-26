@@ -526,11 +526,12 @@ Pedido de Leonardo: arreglar el pareo (las líneas no caían en su casilla), rev
 | Avance | 768 de 768 ejercicios armados y jugados en copia. 0 unidades revisadas por docente |
 | Implementado | `src/academia_play_motor.js` (convierte el banco en ejercicios), `src/academia_play_ejercicios.jsx` (pareo y pasos), `src/academia_play.jsx` (ruta, portal gratuito, administración), estilos `apx-`, traducciones, y en el servidor `academiaPlayUnidad` y `academiaPlayRuta` |
 | Verificado (E1) | Jugador automático que toca los botones en Chrome: 768/768 en 1024 px y 768/768 en 375 px, con un error a propósito en cada uno; líneas del pareo medidas contra las tarjetas (tolerancia 1,5 px). `tests/qa_r51_english_lab.cjs` en los dos repositorios |
-| Pendiente | Publicar (necesita el sí de Leonardo). Revisión docente del contenido. Voz: hoy es la del dispositivo |
+| Verificado (E3) | Publicado el 26-12: una cuenta real ve su lección y su unidad, abre el pareo y no puede abrir un nivel ajeno. Entrar y abrir con datos ya guardados: menos de 0,1 s; primera entrada, 12 s |
+| Pendiente | Ver en vivo el guardado de un ejercicio completo, la voz y un teléfono real. Revisión docente del contenido. Voz: hoy es la del dispositivo; si no suena, se muestra el texto |
 | Riesgos | En B2, I1 e I2 las lecturas y diálogos del banco son plantillas repetidas; el motor los evita armando ejercicios con vocabulario, gramática y frases, pero no reemplaza lecturas de verdad |
 | Archivos | Los de «Implementado», más `src/app.jsx`, `campus.html`, `src/i18n_student_ui_r34.js`, `styles/academia_play.css` |
-| Estado | Validado en copia, sin publicar |
-| Siguiente paso | Publicar servidor y web, en ese orden |
+| Estado | Publicado: servidor @568, web #17 |
+| Siguiente paso | Voces buenas y lecturas propias de B2, I1 e I2 |
 
 ### Qué estaba mal en el banco (3.840 preguntas)
 
