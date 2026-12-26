@@ -1,4 +1,4 @@
-// English LAB · motor de contenido (R51).
+// English LAB · motor de contenido (R51, conversaciones y repaso R52).
 // Convierte el banco de una unidad en ejercicios. Sin pantalla ni red: recibe datos y devuelve datos,
 // así agregar una unidad es cargar contenido y los 768 ejercicios se pueden probar de una vez.
 (function (root) {
@@ -24,13 +24,13 @@
     'GRAM-01': { B1: 'Elegí la oración correcta', B2: 'Elegí la oración correcta', I1: 'Elegí la oración correcta', I2: 'Corregí la palabra que está mal' },
     'GRAM-02': { B1: 'Armá la oración', B2: 'Armá la oración', I1: 'Armá la oración: sobra una ficha', I2: 'Armá la oración: sobra una ficha' },
     'SPEAK-01': { B1: 'Armá la frase y decila', B2: 'Armá la frase y decila', I1: 'Armá la frase y decila: sobra una ficha', I2: 'Armá la frase y decila: sobra una ficha' },
-    'SPEAK-02': { B1: 'Elegí qué decir en cada situación', B2: 'Completá la frase', I1: 'Decidí qué responder', I2: 'Elegí la frase para cada intención' },
-    'LISTEN-01': { B1: 'Escuchá el diálogo y respondé', B2: 'Escuchá y elegí lo que oíste', I1: 'Escuchá y escribí la palabra que falta', I2: 'Escuchá y escribí la oración' },
+    'SPEAK-02': { B1: 'Elegí qué decir en cada situación', B2: 'Hacé un papel y completá la frase', I1: 'Hacé un papel y decidí qué decir', I2: 'Hacé un papel y elegí según la intención' },
+    'LISTEN-01': { B1: 'Escuchá el diálogo y respondé', B2: 'Escuchá la conversación y respondé', I1: 'Escuchá la conversación y respondé', I2: 'Escuchá, entendé la intención y respondé' },
     'LISTEN-02': { B1: 'Escuchá y uní la respuesta', B2: 'Escuchá y uní el significado', I1: 'Escuchá y uní la intención', I2: 'Oído fino: elegí lo que dijo exactamente' },
     'READ-01': { B1: 'Leé y respondé', B2: 'Leé, tapá y recordá', I1: 'Leé el chat y ubicá quién lo dijo', I2: 'Leé, tapá y escribí' },
     'READ-02': { B1: 'Leé, tapá y recordá el detalle', B2: 'Encontrá la palabra que está mal', I1: 'Encontrá la palabra que está mal', I2: 'Encontrá la palabra que está mal' },
     'MIX-01': { B1: 'Un poco de todo', B2: 'Un poco de todo', I1: 'Un poco de todo', I2: 'Un poco de todo' },
-    'MIX-02': { B1: 'Resolvé la misión', B2: 'Resolvé la misión', I1: 'Resolvé la misión', I2: 'Resolvé la misión' },
+    'MIX-02': { B1: 'Resolvé la misión', B2: 'Resolvé la misión', I1: 'Resolvé la misión y escribí tu respuesta', I2: 'Resolvé la misión y escribí tu opinión' },
   };
   const NOMBRES = ['Ana', 'Luis', 'Sofía', 'Marco', 'Elena'];
 
@@ -150,12 +150,23 @@
     frases.forEach(f => { f.malas = f.malas.filter(m => !buenasUnidad.has(clave(m))); });
     gramatica.forEach(g => { g.malas = g.malas.filter(m => !buenasUnidad.has(clave(m))); });
     return {
+      unidad: limpio(pack && pack.unidad), dialogos: (pack && pack.dialogos || []).map(conversacion), escribir: pack && pack.escribir || null,
       nivel: limpio(pack && pack.nivel) || valor(items[0] || {}, 'level_id') || 'B1',
       items, de, sprint, match, palabras: unicos(sprint.concat(match), p => p.en), gramatica, frases,
       otras: (pack && pack.otras || []).map(f => ({ en: limpio(f.en), proposito: limpio(f.proposito) })).filter(f => f.en && !MAL_ESCRITA.test(f.en)),
       oraciones: unicos(frases.map(f => ({ en: f.en, pista: f.proposito || f.situacion, malas: f.malas, explica: '' }))
         .concat(gramatica.map(g => ({ en: g.en, pista: g.funcion, malas: g.malas, explica: g.explica }))), o => o.en),
     };
+  }
+  // «Ana: Hi!» → quién habla, qué dice y qué voz le toca (0 = habla primero, 1 = la otra persona).
+  function conversacion(x) {
+    const quienes = [];
+    const lineas = x.d.map(l => {
+      const i = l.indexOf(':'), quien = limpio(l.slice(0, i));
+      if (!quienes.includes(quien)) quienes.push(quien);
+      return { quien, t: limpio(l.slice(i + 1)), voz: quienes.indexOf(quien) };
+    });
+    return { lineas, preguntas: x.q.map(q => q.map(limpio)), sinPapel: x.sp || [] };
   }
   // Descarta los distractores que son solo palabras revueltas («wallet my lost I»): nadie se equivoca así.
   function esErrorReal(mala, buena) {
@@ -271,6 +282,35 @@
       audio: esDialogo && texto ? voces(texto) : null, explica: esDialogo ? explica.replace(/^[AB](?= )/, nombrar) : explica,
     }, o.correcta, o.malas.map(t => ({ t })), azar);
   }
+  function pDialogo(d, k, azar) {
+    const [pregunta, buena, ...malas] = d.preguntas[k];
+    return elegir({ consigna: 'Escuchá y respondé', enunciado: pregunta, idioma: 'en', dialogo: d.lineas, audio: d.lineas, explica: '' }, buena, malas.map(t => ({ t })), azar);
+  }
+  // Hacer un papel: se oye a la otra persona y se elige qué contestar. Las otras opciones son respuestas de otras conversaciones;
+  // si la pregunta es de sí o no, ninguna otra arranca con «Yes» o «No», para que solo una calce.
+  const ARRANQUE = /^(yes|yeah|no|not|sure|of course|thanks|thank you|great|really|ok|oh|well|probably|almost|i'm sorry|sorry)\b/i;
+  const DE_SI_O_NO = /(^|[.!?,] )(am|is|are|isn't|aren't|was|were|do|does|did|didn't|doesn't|have|has|can|could|would|will|may|should|even|but)\b[^.!?]*\?"?$|, right\?$/i;
+  const largoDe = t => t.split(' ').length;
+  const respuestas = d => d.lineas.map((l, i) => i).filter(i => i && !d.sinPapel.includes(i) && /\?"?$/.test(d.lineas[i - 1].t) && largoDe(d.lineas[i].t) >= 4 && !/\?"?$/.test(d.lineas[i].t));
+  function pPapel(m, d, i, azar) {
+    const l = d.lineas[i], desde = Math.max(0, i - 3), arranca = ARRANQUE.test(l.t) || DE_SI_O_NO.test(d.lineas[i - 1].t), ajenas = [], relleno = [];
+    m.dialogos.filter(x => x !== d).forEach(x => {
+      const r = respuestas(x);
+      x.lineas.forEach((y, k) => { if (largoDe(y.t) >= 4 && !/\?"?$/.test(y.t) && !(arranca && ARRANQUE.test(y.t))) (r.includes(k) ? ajenas : relleno).push(y.t); });
+    });
+    const sigue = d.lineas[i + 1];
+    return elegir({
+      consigna: 'Te toca hablar: elegí qué contestar', enunciado: '', papel: true, decir: true, audio: d.lineas.slice(desde, i), audioAlFinal: [l], explica: '',
+      dialogo: d.lineas.slice(desde, i).concat({ quien: l.quien, voz: l.voz, t: '…', turno: true }, sigue ? [sigue] : []),
+    }, l.t, barajar(ajenas, azar).concat(barajar(relleno, azar)).map(t => ({ t })), azar);
+  }
+  // Escritura abierta: no hay una sola respuesta, así que se revisa que esté completa y se compara con un ejemplo.
+  const palabrasEscritas = t => limpio(t).split(' ').filter(w => /[a-z]/i.test(w)).length;
+  const usadas = (q, t) => q.usar.map(x => x.split(' / ').some(y => (' ' + formaLarga(t) + ' ').includes(' ' + formaLarga(y) + ' ')));
+  function pAbierta(m) {
+    const e = m.escribir;
+    return e ? { tipo: 'abierta', consigna: 'Escribí tu respuesta en inglés', enunciado: e.tema, idioma: 'es', usar: e.usar.map(limpio), minimo: m.nivel === 'I2' ? 30 : 15, correcta: limpio(e.ejemplo), explica: '' } : null;
+  }
   const parecido = (a, b) => { const x = new Set(clave(a).split(' ')); return clave(b).split(' ').filter(w => x.has(w)).length; };
   function pOir(m, o, azar) {
     const resto = barajar(m.oraciones.filter(x => clave(x.en) !== clave(o.en)), azar).sort((a, b) => parecido(o.en, b.en) - parecido(o.en, a.en));
@@ -383,6 +423,9 @@
         return textos.map(t => () => pMemoria(m, t, ajenas, escribir, azar));
       },
     };
+    const charlas = b(m.dialogos), hayCharlas = N !== 'B1' && charlas.length > 1;
+    const preguntasDe = ds => [].concat(...ds.map(d => d.preguntas.map((_, k) => () => pDialogo(d, k, azar))));
+    const papeles = hayCharlas ? b([].concat(...charlas.map(d => respuestas(d).map(i => () => pPapel(m, d, i, azar))))).slice(0, 3) : [];
     const uno = fuente => juntar(1, fuente);
     const varios = (n, ...f) => juntar(n, ...f);
     const cola = [...fabrica.orden({}), ...fabrica.elegirPalabra(false)];
@@ -398,10 +441,12 @@
       case 'GRAM-02': return varios(5, gram.map(g => () => pOrden({ en: g.en, pista: g.funcion, malas: g.malas, explica: g.explica }, { sobra: N[0] === 'I' }, azar)), fabrica.orden({}));
       case 'SPEAK-01': return varios(5, fr.map(f => () => pOrden({ en: f.en, pista: f.proposito || f.situacion, malas: f.malas }, { sobra: N[0] === 'I', decir: true }, azar)), gram.map(g => () => pOrden({ en: g.en, pista: g.funcion, malas: g.malas }, { sobra: N[0] === 'I', decir: true }, azar)));
       case 'SPEAK-02':
-        if (N === 'B2') return varios(5, fabrica.hueco, fabrica.gramatica);
-        if (N === 'I2' && m.otras.length) return b(varios(5, fabrica.situacion.slice(0, 3), gram.map(g => () => pIntencion(m, g, azar))));
-        return varios(5, fabrica.situacion, fabrica.gramatica, banco('SPEAK-02'));
+        if (N === 'B2') return varios(5, papeles, fabrica.hueco, fabrica.gramatica);
+        if (N === 'I2' && m.otras.length) return varios(5, papeles, fabrica.situacion.slice(0, papeles.length ? 1 : 3), gram.map(g => () => pIntencion(m, g, azar)));
+        return varios(5, papeles, fabrica.situacion, fabrica.gramatica, banco('SPEAK-02'));
       case 'LISTEN-01':
+        // Dos conversaciones con dos preguntas cada una, y una oración suelta para afinar el oído.
+        if (hayCharlas) return varios(5, preguntasDe(charlas.slice(0, 2)), N === 'B2' ? fabrica.oir : N === 'I1' ? fabrica.dictadoHueco : fabrica.dictado);
         if (N === 'B2') return varios(5, fabrica.oir, banco('LISTEN-01'));
         if (N === 'I1') return varios(5, fabrica.dictadoHueco, banco('LISTEN-01'));
         if (N === 'I2') return varios(5, fabrica.dictado, banco('LISTEN-01'));
@@ -422,7 +467,7 @@
       case 'READ-02': return N === 'B1' ? varios(5, fabrica.memoria(false), banco('READ-02')) : varios(5, fabrica.tocar, fabrica.memoria(N === 'I2'), banco('READ-02'));
       case 'MIX-01': {
         const palabra = N === 'B1' ? fabrica.elegirPalabra(false) : N === 'B2' ? fabrica.elegirPalabra(true) : fabrica.escribirPalabra;
-        const escucha = N === 'B1' ? banco('LISTEN-01') : N === 'B2' ? fabrica.oir : N === 'I1' ? fabrica.dictadoHueco : fabrica.dictado;
+        const escucha = N === 'B1' ? banco('LISTEN-01') : hayCharlas ? b(preguntasDe(charlas)) : N === 'B2' ? fabrica.oir : N === 'I1' ? fabrica.dictadoHueco : fabrica.dictado;
         const lectura = N === 'B1' ? banco('READ-01') : fabrica.memoria(N[0] === 'I');
         const sale = [].concat(uno(palabra), uno(fabrica.gramatica), uno(escucha), uno(fabrica.orden({ sobra: N[0] === 'I' })), uno(lectura));
         return sale.concat(varios(5, cola)).slice(0, 5);
@@ -431,7 +476,7 @@
         const decidir = N === 'B2' ? fabrica.hueco : fabrica.situacion;
         const sale = [].concat(varios(2, decidir, fabrica.gramatica), uno(N === 'B1' || N === 'B2' ? fabrica.oir : N === 'I1' ? fabrica.dictadoHueco : fabrica.dictado),
           uno(fr.map(f => () => pOrden({ en: f.en, pista: f.proposito || f.situacion, malas: f.malas }, { sobra: N[0] === 'I', decir: true }, azar))),
-          uno(N === 'B1' ? fabrica.memoria(false) : N === 'B2' ? fabrica.tocar : N === 'I1' ? fabrica.escribirPalabra : fabrica.tocar));
+          uno(N === 'B1' ? fabrica.memoria(false) : N === 'B2' ? fabrica.tocar : [() => pAbierta(m)].concat(N === 'I1' ? fabrica.escribirPalabra : fabrica.tocar)));
         return sale.concat(varios(5, cola)).slice(0, 5);
       }
       default: return varios(5, banco(plantilla));
@@ -447,6 +492,34 @@
     const lista = (r || []).map((q, i) => ({ ...q, id: 'q' + i }));
     return { ...base, clase: 'pasos', pasos: lista, total: lista.length };
   }
+  // ── Repaso espaciado y práctica de prueba ────────────────────────────────
+  // Lo fallado se guarda como pregunta completa: así el repaso no necesita volver a bajar la unidad.
+  const repasables = lista => lista.filter(q => q.tipo !== 'abierta');
+  function deParejas(tablero, ids, azar) {
+    return tablero.pares.filter(p => ids.includes(p.id)).map(p => elegir({
+      consigna: tablero.audio ? 'Escuchá y elegí lo que corresponde' : '¿Qué significa?', enunciado: tablero.audio ? '' : p.izq, idioma: 'en', audio: p.izq, soloAudio: !!tablero.audio, textoAudio: p.izq,
+      audioAlFinal: p.izq, oracion: p.izq + ' → ' + p.der, explica: '',
+    }, p.der, tablero.pares.filter(x => clave(x.der) !== clave(p.der)).map(x => ({ t: x.der })), azar));
+  }
+  function armarRepaso(guardadas, azar) {
+    const lista = guardadas.map((x, i) => ({ ...remezclar(x.q, azar), id: 'q' + i, llave: x.id }));
+    return { id: 'REPASO', titulo: 'Smart Review', tarea: '', nivel: (guardadas[0] || {}).nivel || 'B1', clase: 'pasos', pasos: lista, total: lista.length };
+  }
+  // Doce preguntas de todas las habilidades, repartidas entre las unidades que entran en la prueba. Sin ayudas hasta el final.
+  const DE_PRUEBA = ['VOCAB-01', 'GRAM-01', 'LISTEN-01', 'READ-02', 'SPEAK-02', 'GRAM-02'];
+  function armarPrueba(packs, azar) {
+    const ms = barajar(packs, azar).map(material), lista = [], vistos = new Set(), hechos = {};
+    for (let v = 0; v < 6 && lista.length < 12; v++) DE_PRUEBA.forEach((plantilla, j) => {
+      if (lista.length >= 12) return;
+      const m = ms[(j + v) % ms.length], k = plantilla + (j + v) % ms.length;
+      const q = (hechos[k] = hechos[k] || pasos(m, plantilla, azar)).find(x => !vistos.has(clave(x.correcta) + clave(x.enunciado)));
+      if (!q) return;
+      vistos.add(clave(q.correcta) + clave(q.enunciado));
+      lista.push({ ...q, decir: false, habilidad: plantilla.split('-')[0], unidad: m.unidad, id: 'q' + lista.length });
+    });
+    return { id: 'PRUEBA', titulo: 'Test Practice', tarea: '', nivel: ms[0].nivel, clase: 'pasos', simulacro: true, pasos: lista, total: lista.length };
+  }
+
   // Juegos cortos fijos del portal gratuito, con el mismo trato que los del banco.
   function armarFijo(flujo, id, azar) {
     const base = { id, titulo: flujo.title, tarea: flujo.intro, nivel: 'B1' };
@@ -463,6 +536,7 @@
     if (q.tipo === 'ordenar') return (r || []).map(id => clave(q.fichas.find(f => f.id === id).t)).join(' ') === partir(q.correcta).palabras.map(clave).join(' ') ? 'bien' : 'mal';
     if (q.tipo === 'tocar') return q.aceptadas.includes(r) ? 'bien' : 'mal';
     if (q.tipo === 'escribir') return revisarEscrito(r, q.aceptadas);
+    if (q.tipo === 'abierta') return palabrasEscritas(r) >= q.minimo ? 'bien' : 'corto';
     return 'mal';
   }
   // En el repaso la misma pregunta vuelve con las opciones en otro orden.
@@ -486,6 +560,9 @@
   const unidadId = (nivel, n) => nivel + '-U' + String(n).padStart(2, '0');
   const tarea = (plantilla, nivel) => (TAREAS[plantilla] || {})[nivel] || '';
 
+  // Un texto suelto se dice oración por oración: así cada oración se graba una sola vez aunque aparezca en varios textos.
+  const frases = texto => limpio(texto).split(/(?<!\b(?:Mr|Mrs|Ms|Dr|St|[ap]\.m)\.)(?<=[.!?]["']?) (?=["']?[A-Z0-9])/);
+
   // Nombre del audio grabado de una frase: 0 = primera persona o frase suelta, 1 = segunda persona.
   const huella = (persona, texto) => {
     let a = 0xdeadbeef, b = 0x41c6ce57;
@@ -495,7 +572,7 @@
     return (4294967296 * (2097151 & b) + (a >>> 0)).toString(36);
   };
 
-  const api = { huella, NIVELES, PLANTILLAS, ETAPAS, TITULOS, limpio, clave, igual, barajar, partir, unaDiferencia, explicacion, material, armar, armarFijo, revisar, remezclar, comparar, juegoId, unidadId, tarea };
+  const api = { huella, frases, palabrasEscritas, usadas, repasables, deParejas, armarRepaso, armarPrueba, NIVELES, PLANTILLAS, ETAPAS, TITULOS, limpio, clave, igual, barajar, partir, unaDiferencia, explicacion, material, armar, armarFijo, revisar, remezclar, comparar, juegoId, unidadId, tarea };
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.APMotor = api;
 })(typeof window !== 'undefined' ? window : globalThis);

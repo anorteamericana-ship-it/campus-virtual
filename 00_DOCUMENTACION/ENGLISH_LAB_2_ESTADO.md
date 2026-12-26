@@ -550,3 +550,40 @@ Pedido de Leonardo: arreglar el pareo (las líneas no caían en su casilla), rev
 - El avance sigue guardándose con los mismos nombres (`B1-U01-VOCAB-01`): nadie pierde lo hecho.
 - Docente y administración ven los cuatro niveles en modo de prueba, sin guardar.
 - El laboratorio es práctica: no escribe notas ni asistencia.
+
+## 21. Conversaciones propias, repaso, práctica de prueba y audios (R52) — 26-dic-2026 CR (Claude)
+
+Pedido de Leonardo: mejorar lo visual y las técnicas, limpiar el laboratorio y entregar la lista de audios. Los audios los graba él con ChatGPT y Azure.
+
+| Indicador | Contenido |
+|---|---|
+| Fase | D: contenido propio y técnicas de práctica en las 64 unidades |
+| Avance | 768 de 768 ejercicios jugados en copia. 0 unidades revisadas por docente. 0 de 2.437 audios grabados |
+| Implementado | 144 conversaciones originales y 32 temas de escritura (viven en el servidor, no en este repositorio), hacer un papel en la conversación, grabarse y compararse, escritura abierta, repaso a 2, 7 y 21 días, práctica de prueba con resultado por habilidad, portada nueva con un color por habilidad, y audios grabados con `scripts/voces_english_lab.mjs` |
+| Verificado (E1) | Jugador automático en Chrome: 768/768 en 1280 px y 768/768 en 375 px, 64 prácticas de prueba; portada vista en 1280, 768 y 375 px. `tests/qa_r51_english_lab.cjs` en los dos repositorios |
+| Pendiente | Revisión docente de las conversaciones (borrador). Micrófono, voz y teléfono reales. Audios |
+| Riesgos | El repaso y la mejor nota de práctica se guardan en el equipo: en otro equipo empiezan de cero |
+| Archivos | `src/academia_play*`, `styles/academia_play.css`, `src/i18n_student_ui_r34.js`, `src/student_content_access_cs21a125.jsx`, `src/prematricula_english_lab_ui_cs21a71.js`, `src/student_menu_academic_cs21a120.jsx`, `voces/` |
+| Estado | En copia, sin publicar |
+| Siguiente paso | Publicar servidor y después web, con el sí de Leonardo |
+
+### Audios
+
+- La lista (`audios.csv` y planilla) está fuera de este repositorio porque trae los textos, y este repositorio es público.
+- Cada archivo va en `voces/<unidad>/<archivo>.mp3`. `node scripts/voces_english_lab.mjs <audios.csv>` arma los índices sin textos y avisa lo que falta, lo dañado y lo que sobra.
+- Si a una frase le falta el audio, suena la voz del equipo. Se puede entregar por partes.
+- La llave de cada audio sale del texto (`APMotor.huella`): si se cambia una frase, hay que grabarla de nuevo.
+- Un texto suelto se dice oración por oración. Por eso son 2.437 audios y no 4.884.
+
+### Qué se quitó
+
+- El parche que recorría toda la página en cada cambio de pantalla buscando tarjetas del laboratorio anterior.
+- Reglas de estilo, sonidos y campos que ya no usaba ninguna pantalla.
+- En el servidor, cinco funciones que nadie llamaba.
+
+### Reglas que quedan en el código
+
+- La grabación del estudiante no se envía ni se guarda; se borra al seguir. No se califica.
+- La escritura abierta pide un mínimo de palabras y muestra un ejemplo; no se corrige sola ni entra en el repaso o la práctica de prueba.
+- La práctica de prueba no dice si estuvo bien hasta el final. No es una nota.
+- `sp` en una conversación marca líneas que no se usan para hacer un papel porque otra respuesta también calzaría.

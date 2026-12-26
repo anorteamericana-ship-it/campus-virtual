@@ -1,5 +1,5 @@
-/* global React, APMotor, APXJuego, APXTal, APXInstruccion, APXIcono */
-// English LAB: ruta del curso por nivel y unidad, portal gratuito y panel de administración (R51).
+/* global React, APMotor, APXJuego, APXTal, APXInstruccion, APXIcono, APX_HABILIDAD */
+// English LAB: ruta del curso por nivel y unidad, portal gratuito y panel de administración (R51; repaso, práctica de prueba y portada R52).
 // El contenido sale del banco en la hoja (academia_play_motor.js lo convierte en ejercicios) y las pantallas
 // de cada ejercicio están en academia_play_ejercicios.jsx. Es práctica: nunca escribe notas ni asistencia.
 
@@ -27,17 +27,9 @@ function apEsUsuarioGratis(usuario, role, rolReal) {
   return explicito || (!cod && !grupo && !matricula && !tieneNivelOficial);
 }
 
-function apEsUsuarioPiloto(usuario, role, rolReal) {
-  const rol = apRole(role, rolReal);
-  if (rol === 'superadmin' || rol === 'admin' || rol === 'teacher' || rol === 'student') return true;
-  const ced = apNormCedula(usuario?.cedula || usuario?.CEDULA || usuario?.identificacion || usuario?.IDENTIFICACION || usuario?.documento || usuario?.DOCUMENTO || usuario?.id || usuario?.ID);
-  const cod = String(usuario?.codigo || usuario?.CODIGO || usuario?.CODIGO_ESTUDIANTE || '').trim().toUpperCase();
-  try {
-    const q = new URLSearchParams(window.location.search || '');
-    if (q.get('aplay') === '1' || q.get('play') === '1') return true;
-    if (localStorage.getItem('an_academia_play_piloto') === '1') return true;
-  } catch (_) {}
-  return false;
+// Quién entra al laboratorio dentro del Campus.
+function apPuedeEntrar(role, rolReal) {
+  return ['superadmin', 'admin', 'teacher', 'student'].includes(apRole(role, rolReal));
 }
 
 function apFirstName(usuario) {
@@ -48,91 +40,81 @@ function apFirstName(usuario) {
 // Juegos cortos del portal gratuito.
 const AP_FLOWS = {
   vocabulary: {
-    kind: 'choice', title: 'Vocabulary Sprint', categoria: 'Vocabulario', unit: 'Primeras palabras',
+    kind: 'choice', title: 'Vocabulary Sprint', h: 'VOCAB', categoria: 'Vocabulario', unit: 'Primeras palabras',
     intro: 'Elegí la traducción correcta.',
     questions: [
-      { type: 'Vocabulario', prompt: '¿Qué significa…?', stem: 'breakfast', options: ['Cena', 'Desayuno', 'Almuerzo', 'Merienda'], correct: 1, explain: 'Breakfast = desayuno.' },
-      { type: 'Vocabulario', prompt: 'Choose the greeting.', stem: 'Saludo para la mañana:', options: ['Good morning', 'I am twenty', 'Red table', 'She works'], correct: 0, explain: '“Good morning” es un saludo.' },
-      { type: 'Vocabulario', prompt: 'Choose the meaning.', stem: 'Classmate', options: ['Compañero de clase', 'Profesor', 'Horario', 'Cuaderno'], correct: 0, explain: 'Classmate es una persona que estudia con vos.' },
-      { type: 'Vocabulario', prompt: 'Complete the idea.', stem: 'My phone number is ____.', options: ['0000-0000', 'Monday', 'Costa Rica', 'Fine'], correct: 0, explain: 'Un número telefónico responde a “phone number”.' },
-      { type: 'Vocabulario', prompt: 'Choose the correct phrase.', stem: 'Para despedirte:', options: ['See you later', 'How old are you?', 'I live in', 'Open the book'], correct: 0, explain: '“See you later” se usa para despedirse.' },
-      { type: 'Vocabulario', prompt: 'Choose the classroom object.', stem: 'Cuaderno:', options: ['Notebook', 'Window', 'Teacher', 'Schedule'], correct: 0, explain: 'Notebook = cuaderno.' },
-      { type: 'Vocabulario', prompt: 'Choose the day.', stem: 'Martes:', options: ['Tuesday', 'Thursday', 'Saturday', 'Sunday'], correct: 0, explain: 'Tuesday = martes.' },
+      { prompt: '¿Qué significa…?', stem: 'breakfast', options: ['Cena', 'Desayuno', 'Almuerzo', 'Merienda'], correct: 1, explain: 'Breakfast = desayuno.' },
+      { prompt: 'Choose the greeting.', stem: 'Saludo para la mañana:', options: ['Good morning', 'I am twenty', 'Red table', 'She works'], correct: 0, explain: '“Good morning” es un saludo.' },
+      { prompt: 'Choose the meaning.', stem: 'Classmate', options: ['Compañero de clase', 'Profesor', 'Horario', 'Cuaderno'], correct: 0, explain: 'Classmate es una persona que estudia con vos.' },
+      { prompt: 'Complete the idea.', stem: 'My phone number is ____.', options: ['0000-0000', 'Monday', 'Costa Rica', 'Fine'], correct: 0, explain: 'Un número telefónico responde a “phone number”.' },
+      { prompt: 'Choose the correct phrase.', stem: 'Para despedirte:', options: ['See you later', 'How old are you?', 'I live in', 'Open the book'], correct: 0, explain: '“See you later” se usa para despedirse.' },
+      { prompt: 'Choose the classroom object.', stem: 'Cuaderno:', options: ['Notebook', 'Window', 'Teacher', 'Schedule'], correct: 0, explain: 'Notebook = cuaderno.' },
+      { prompt: 'Choose the day.', stem: 'Martes:', options: ['Tuesday', 'Thursday', 'Saturday', 'Sunday'], correct: 0, explain: 'Tuesday = martes.' },
     ],
   },
   word_match: {
-    kind: 'match', title: 'Word Match', categoria: 'Vocabulario', unit: 'Rutinas diarias',
+    kind: 'match', title: 'Word Match', h: 'VOCAB', categoria: 'Vocabulario', unit: 'Rutinas diarias',
     intro: 'Uní cada palabra en inglés con su significado en español.',
     pairs: [
-      { id: 'wake', en: 'to wake up', es: 'despertarse' },
-      { id: 'breakfast', en: 'breakfast', es: 'desayuno' },
-      { id: 'shower', en: 'to shower', es: 'ducharse' },
-      { id: 'brush', en: 'to brush', es: 'cepillarse' },
-      { id: 'dress', en: 'to get dressed', es: 'vestirse' },
-      { id: 'study', en: 'to study', es: 'estudiar' },
-      { id: 'class', en: 'class', es: 'clase' },
-      { id: 'homework', en: 'homework', es: 'tarea' },
+      { en: 'to wake up', es: 'despertarse' },
+      { en: 'breakfast', es: 'desayuno' },
+      { en: 'to shower', es: 'ducharse' },
+      { en: 'to brush', es: 'cepillarse' },
+      { en: 'to get dressed', es: 'vestirse' },
+      { en: 'to study', es: 'estudiar' },
+      { en: 'class', es: 'clase' },
+      { en: 'homework', es: 'tarea' },
     ],
   },
   daily: {
-    kind: 'choice', title: 'Daily Challenge', categoria: 'Mixto', unit: 'Reto mixto',
+    kind: 'choice', title: 'Daily Challenge', h: 'MIX', categoria: 'Mixto', unit: 'Reto mixto',
     intro: 'Un reto corto con vocabulario, gramática y preguntas de clase.',
     questions: [
-      { type: 'Daily', prompt: 'Choose the correct answer.', stem: 'How are you?', options: ['I am fine, thanks.', 'I am Costa Rica.', 'I am Monday.', 'I am English.'], correct: 0, explain: '“I am fine, thanks” responde cómo estás.' },
-      { type: 'Daily', prompt: 'Complete.', stem: 'She ____ a student.', options: ['is', 'are', 'am', 'be'], correct: 0, explain: 'Con “she” usamos “is”.' },
-      { type: 'Daily', prompt: 'Choose the question.', stem: 'Respuesta: I live in Guadalupe.', options: ['Where do you live?', 'How old are you?', 'What time is it?', 'Who is she?'], correct: 0, explain: 'Where pregunta por lugar.' },
-      { type: 'Daily', prompt: 'Choose the classroom instruction.', stem: 'Abrí el libro.', options: ['Open your book.', 'Close your eyes.', 'Stand up.', 'Spell your name.'], correct: 0, explain: 'Open your book = abrí el libro.' },
-      { type: 'Daily', prompt: 'Choose the correct sentence.', stem: 'Presentación:', options: ['My name is Camila.', 'My name are Camila.', 'I name Camila.', 'Name my is Camila.'], correct: 0, explain: 'My name is + nombre.' },
+      { prompt: 'Choose the correct answer.', stem: 'How are you?', options: ['I am fine, thanks.', 'I am Costa Rica.', 'I am Monday.', 'I am English.'], correct: 0, explain: '“I am fine, thanks” responde cómo estás.' },
+      { prompt: 'Complete.', stem: 'She ____ a student.', options: ['is', 'are', 'am', 'be'], correct: 0, explain: 'Con “she” usamos “is”.' },
+      { prompt: 'Choose the question.', stem: 'Respuesta: I live in Guadalupe.', options: ['Where do you live?', 'How old are you?', 'What time is it?', 'Who is she?'], correct: 0, explain: 'Where pregunta por lugar.' },
+      { prompt: 'Choose the classroom instruction.', stem: 'Abrí el libro.', options: ['Open your book.', 'Close your eyes.', 'Stand up.', 'Spell your name.'], correct: 0, explain: 'Open your book = abrí el libro.' },
+      { prompt: 'Choose the correct sentence.', stem: 'Presentación:', options: ['My name is Camila.', 'My name are Camila.', 'I name Camila.', 'Name my is Camila.'], correct: 0, explain: 'My name is + nombre.' },
     ],
   },
   phrase_builder: {
-    kind: 'choice', title: 'Phrase Builder', categoria: 'Speaking', unit: 'Respuestas cortas',
+    kind: 'choice', title: 'Phrase Builder', h: 'SPEAK', categoria: 'Speaking', unit: 'Respuestas cortas',
     intro: 'Practicá frases que sirven desde la primera clase y en prematrícula.',
     questions: [
-      { type: 'Frases', prompt: 'Choose the best phrase.', stem: 'Querés decir tu nombre:', options: ['My name is Camila.', 'I have name Camila.', 'Name me Camila.', 'I am name Camila.'], correct: 0, explain: 'Para presentarte usamos “My name is…”.' },
-      { type: 'Frases', prompt: 'Choose the best phrase.', stem: 'Querés decir tu país:', options: ['I am from Costa Rica.', 'I from Costa Rica am.', 'I have Costa Rica.', 'My country are Costa Rica.'], correct: 0, explain: 'I am from + país.' },
-      { type: 'Frases', prompt: 'Choose the best phrase.', stem: 'Querés pedir repetición:', options: ['Can you repeat, please?', 'Repeat you can please?', 'I repeat teacher.', 'You repeat me.'], correct: 0, explain: '“Can you repeat, please?” es natural y educado.' },
-      { type: 'Frases', prompt: 'Choose the best phrase.', stem: 'Querés decir que no entendiste:', options: ['I don’t understand.', 'I no understand.', 'I not understand.', 'Me understand no.'], correct: 0, explain: 'La forma correcta es “I don’t understand”.' },
-      { type: 'Frases', prompt: 'Choose the best phrase.', stem: 'Querés confirmar horario:', options: ['The class is at 6 p.m.', 'Class are six.', 'The class have six.', 'At six class is.'], correct: 0, explain: 'The class is at + hora.' },
-      { type: 'Frases', prompt: 'Choose the best phrase.', stem: 'Querés decir tu teléfono:', options: ['My phone number is 0000-0000.', 'My phone is years old.', 'Phone number my is.', 'I phone 8788.'], correct: 0, explain: 'My phone number is + número.' },
+      { prompt: 'Choose the best phrase.', stem: 'Querés decir tu nombre:', options: ['My name is Camila.', 'I have name Camila.', 'Name me Camila.', 'I am name Camila.'], correct: 0, explain: 'Para presentarte usamos “My name is…”.' },
+      { prompt: 'Choose the best phrase.', stem: 'Querés decir tu país:', options: ['I am from Costa Rica.', 'I from Costa Rica am.', 'I have Costa Rica.', 'My country are Costa Rica.'], correct: 0, explain: 'I am from + país.' },
+      { prompt: 'Choose the best phrase.', stem: 'Querés pedir repetición:', options: ['Can you repeat, please?', 'Repeat you can please?', 'I repeat teacher.', 'You repeat me.'], correct: 0, explain: '“Can you repeat, please?” es natural y educado.' },
+      { prompt: 'Choose the best phrase.', stem: 'Querés decir que no entendiste:', options: ['I don’t understand.', 'I no understand.', 'I not understand.', 'Me understand no.'], correct: 0, explain: 'La forma correcta es “I don’t understand”.' },
+      { prompt: 'Choose the best phrase.', stem: 'Querés confirmar horario:', options: ['The class is at 6 p.m.', 'Class are six.', 'The class have six.', 'At six class is.'], correct: 0, explain: 'The class is at + hora.' },
+      { prompt: 'Choose the best phrase.', stem: 'Querés decir tu teléfono:', options: ['My phone number is 0000-0000.', 'My phone is years old.', 'Phone number my is.', 'I phone 8788.'], correct: 0, explain: 'My phone number is + número.' },
     ],
   },
   survival_english: {
-    kind: 'choice', title: 'Survival English', categoria: 'Mixto', unit: 'Frases de clase',
+    kind: 'choice', title: 'Survival English', h: 'SPEAK', categoria: 'Mixto', unit: 'Frases de clase',
     intro: 'Frases mínimas para sobrevivir en Zoom, pedir ayuda y seguir instrucciones.',
     questions: [
-      { type: 'Clase real', prompt: 'Choose the best phrase.', stem: 'No escuchás bien:', options: ['I can’t hear you.', 'I can’t see you.', 'I am not hear you.', 'You no sound.'], correct: 0, explain: 'I can’t hear you = no te escucho.' },
-      { type: 'Clase real', prompt: 'Choose the best phrase.', stem: 'No ves la pantalla:', options: ['I can’t see the screen.', 'I can’t listen the screen.', 'I no see screen.', 'Screen cannot me.'], correct: 0, explain: 'I can’t see the screen = no veo la pantalla.' },
-      { type: 'Clase real', prompt: 'Choose the best phrase.', stem: 'Querés preguntar significado:', options: ['What does it mean?', 'What is mean it?', 'Mean what does?', 'It mean what?'], correct: 0, explain: 'What does it mean? = ¿qué significa?' },
-      { type: 'Clase real', prompt: 'Choose the best phrase.', stem: 'Necesitás un minuto:', options: ['Give me a minute, please.', 'Give minute me.', 'I minute please.', 'Minute for I.'], correct: 0, explain: 'Give me a minute, please.' },
-      { type: 'Clase real', prompt: 'Choose the best phrase.', stem: 'Querés entrar a participar:', options: ['Can I answer?', 'I can answer?', 'Answer can I am?', 'Can answer me?'], correct: 0, explain: 'Can I answer? = ¿puedo responder?' },
-      { type: 'Clase real', prompt: 'Choose the best phrase.', stem: 'Te desconectaste:', options: ['I got disconnected.', 'I disconnected me.', 'I lose Zoom.', 'Zoom go out.'], correct: 0, explain: 'I got disconnected = se me cayó la conexión.' },
+      { prompt: 'Choose the best phrase.', stem: 'No escuchás bien:', options: ['I can’t hear you.', 'I can’t see you.', 'I am not hear you.', 'You no sound.'], correct: 0, explain: 'I can’t hear you = no te escucho.' },
+      { prompt: 'Choose the best phrase.', stem: 'No ves la pantalla:', options: ['I can’t see the screen.', 'I can’t listen the screen.', 'I no see screen.', 'Screen cannot me.'], correct: 0, explain: 'I can’t see the screen = no veo la pantalla.' },
+      { prompt: 'Choose the best phrase.', stem: 'Querés preguntar significado:', options: ['What does it mean?', 'What is mean it?', 'Mean what does?', 'It mean what?'], correct: 0, explain: 'What does it mean? = ¿qué significa?' },
+      { prompt: 'Choose the best phrase.', stem: 'Necesitás un minuto:', options: ['Give me a minute, please.', 'Give minute me.', 'I minute please.', 'Minute for I.'], correct: 0, explain: 'Give me a minute, please.' },
+      { prompt: 'Choose the best phrase.', stem: 'Querés entrar a participar:', options: ['Can I answer?', 'I can answer?', 'Answer can I am?', 'Can answer me?'], correct: 0, explain: 'Can I answer? = ¿puedo responder?' },
+      { prompt: 'Choose the best phrase.', stem: 'Te desconectaste:', options: ['I got disconnected.', 'I disconnected me.', 'I lose Zoom.', 'Zoom go out.'], correct: 0, explain: 'I got disconnected = se me cayó la conexión.' },
     ],
   },
 };
 
 const AP_SOUND_MANIFEST = {
-  click: 'assets/sounds/click_soft.mp3',
-  tap: 'assets/sounds/tap_card.mp3',
   correct: 'assets/sounds/correct_chime.mp3',
   wrong: 'assets/sounds/wrong_soft.mp3',
   complete: 'assets/sounds/complete_win.mp3',
-  achievement: 'assets/sounds/achievement_confetti.mp3',
-  locked: 'assets/sounds/locked_tap.mp3',
-  unlock: 'assets/sounds/unlock.mp3',
 };
 
 const AP_SOUND_FAILED = {};
 
 function apTonePattern(name) {
   if (name === 'wrong') return [{ f: 180, d: .12, type: 'sine' }, { f: 135, d: .18, type: 'sine' }];
-  if (name === 'locked') return [{ f: 160, d: .08, type: 'square' }];
   if (name === 'complete') return [{ f: 392, d: .10 }, { f: 523.25, d: .12 }, { f: 659.25, d: .16 }, { f: 783.99, d: .22 }];
-  if (name === 'achievement') return [{ f: 523.25, d: .10 }, { f: 659.25, d: .12 }, { f: 783.99, d: .14 }, { f: 1046.5, d: .25 }];
-  if (name === 'unlock') return [{ f: 330, d: .10 }, { f: 440, d: .12 }, { f: 660, d: .18 }];
-  if (name === 'correct') return [{ f: 523.25, d: .10 }, { f: 659.25, d: .16 }];
-  if (name === 'tap') return [{ f: 320, d: .045, type: 'triangle' }];
-  return [{ f: 260, d: .035, type: 'triangle' }];
+  return [{ f: 523.25, d: .10 }, { f: 659.25, d: .16 }];
 }
 
 function apPlayTone(name) {
@@ -148,7 +130,7 @@ function apPlayTone(name) {
       osc.type = note.type || 'triangle';
       osc.frequency.setValueAtTime(note.f, now + offset);
       gain.gain.setValueAtTime(0.0001, now + offset);
-      gain.gain.exponentialRampToValueAtTime(name === 'click' || name === 'tap' ? 0.025 : 0.055, now + offset + 0.012);
+      gain.gain.exponentialRampToValueAtTime(0.055, now + offset + 0.012);
       gain.gain.exponentialRampToValueAtTime(0.0001, now + offset + note.d);
       osc.connect(gain); gain.connect(ctx.destination);
       osc.start(now + offset);
@@ -165,7 +147,7 @@ function apPlaySound(name, enabled) {
   if (!url || AP_SOUND_FAILED[name]) { apPlayTone(name); return; }
   try {
     const audio = new Audio(url);
-    audio.volume = name === 'wrong' || name === 'locked' ? 0.22 : 0.28;
+    audio.volume = name === 'wrong' ? 0.22 : 0.28;
     const p = audio.play();
     if (p && typeof p.catch === 'function') p.catch(() => { AP_SOUND_FAILED[name] = true; apPlayTone(name); });
   } catch (_) { AP_SOUND_FAILED[name] = true; apPlayTone(name); }
@@ -185,12 +167,11 @@ function apReadState(userKey) {
     if (parsed && typeof parsed === 'object') {
       return {
         games: parsed.games && typeof parsed.games === 'object' ? parsed.games : {},
-        seenGames: Array.isArray(parsed.seenGames) ? parsed.seenGames : [],
         celebrationEnabled: parsed.celebrationEnabled !== false,
       };
     }
   } catch (_) {}
-  return { games: {}, seenGames: [], celebrationEnabled: true };
+  return { games: {}, celebrationEnabled: true };
 }
 
 function apWriteState(userKey, nextState) {
@@ -198,13 +179,12 @@ function apWriteState(userKey, nextState) {
 }
 
 function apMergeStates(localState, remoteState) {
-  const local = localState && typeof localState === 'object' ? localState : { games:{}, seenGames:[], celebrationEnabled:true };
+  const local = localState && typeof localState === 'object' ? localState : { games:{}, celebrationEnabled:true };
   const remote = remoteState && typeof remoteState === 'object' ? remoteState : null;
   if (!remote) return local;
   const next = {
     ...local,
     games: { ...(local.games || {}) },
-    seenGames: Array.from(new Set([...(local.seenGames || []), ...(remote.seenGames || [])])),
   };
   Object.entries(remote.games || {}).forEach(([gameId, item]) => {
     const cur = next.games[gameId] || {};
@@ -251,11 +231,9 @@ async function apPost(fn, payload = {}, timeoutMs = 18000) {
 
 function apStateFromRemote(items) {
   const games = {};
-  const seenGames = [];
   (items || []).forEach(item => {
     const id = String(item.game_id || item.GAME_ID || '').trim();
     if (!id) return;
-    seenGames.push(id);
     games[id] = {
       title: item.game_title || item.GAME_TITLE || '',
       percent: apSafePct(item.percent || item.PERCENT || 0),
@@ -264,14 +242,15 @@ function apStateFromRemote(items) {
       synced: true,
     };
   });
-  return { games, seenGames };
+  return { games };
 }
 
 function apSafePct(v) { return Math.max(0, Math.min(100, Math.round(Number(v) || 0))); }
 
 // ── Ruta del curso ─────────────────────────────────────────────────────────
 const AP_NIVELES = { B1: 'Básico I', B2: 'Básico II', I1: 'Intermedio I', I2: 'Intermedio II' };
-const AP_HABILIDAD = { VOCAB: 'Vocabulario', GRAM: 'Gramática', SPEAK: 'Conversación', LISTEN: 'Escucha', READ: 'Lectura', MIX: 'Todo junto' };
+const AP_LECCION_PRUEBA = [9, 17, 25, 31]; // prueba oral que cierra las unidades 1–4, 5–8, 9–12 y 13–16
+const AP_DIAS = [2, 7, 21];
 const AP_PAQUETES = {}; // unidades ya bajadas en esta visita
 
 function apMensajeError(res) {
@@ -296,9 +275,35 @@ function APGuardadoLocal(usuario) {
   });
   return [estado, setEstado, anotar];
 }
+// Lo que se falla vuelve a los 2, 7 y 21 días; acertado las tres veces, sale. Vive en este equipo, aparte del avance.
+function APRepaso(llave) {
+  const [lista, setLista] = apUseState(() => { try { const v = JSON.parse(localStorage.getItem(llave)); return Array.isArray(v) ? v : []; } catch (_) { return []; } });
+  apUseEffect(() => { try { localStorage.setItem(llave, JSON.stringify(lista)); } catch (_) {} }, [llave, lista]);
+  const dentroDe = dias => { const d = new Date(); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() + dias); return d.getTime(); };
+  const sumar = (unidad, preguntas) => setLista(prev => {
+    const nuevas = preguntas.map(q => { const u = q.unidad || unidad; return { id: [u, APMotor.clave(q.correcta), APMotor.clave(q.enunciado)].join('|'), unidad: u, nivel: u.slice(0, 2), paso: 0, toca: dentroDe(AP_DIAS[0]), q }; });
+    return nuevas.concat(prev.filter(x => !nuevas.some(n => n.id === x.id))).slice(0, 80);
+  });
+  const resolver = r => {
+    const bien = r.acertadas.map(q => q.llave), mal = r.falladas.map(q => q.llave);
+    setLista(prev => prev.map(x => (mal.includes(x.id) ? { ...x, paso: 0, toca: dentroDe(AP_DIAS[0]) } : !bien.includes(x.id) ? x : x.paso + 1 < AP_DIAS.length ? { ...x, paso: x.paso + 1, toca: dentroDe(AP_DIAS[x.paso + 1]) } : null)).filter(Boolean));
+  };
+  const deNivel = n => lista.filter(x => x.nivel === n), hoy = n => deNivel(n).filter(x => x.toca <= Date.now()).slice(0, 10);
+  const faltan = n => Math.max(1, Math.round((Math.min(...deNivel(n).map(x => x.toca)) - dentroDe(0)) / 86400000));
+  return { sumar, resolver, hoy, deNivel, faltan };
+}
 function APAnillo({ hechos, total }) {
   const v = total ? hechos / total : 0;
   return <svg className="apx-anillo" viewBox="0 0 36 36" aria-hidden="true"><circle cx="18" cy="18" r="15" /><circle cx="18" cy="18" r="15" pathLength="100" strokeDasharray={v * 100 + ' 100'} className="lleno" /></svg>;
+}
+function APTarjeta({ h, v, titulo, etiqueta, onClick, children }) {
+  return (
+    <button type="button" className={'apx-ejercicio' + (v >= 100 ? ' completo' : '')} data-h={h} onClick={onClick}>
+      <span className="apx-insignia"><APXIcono n={h} /></span>
+      <span className="apx-ejercicio-t"><small>{etiqueta}</small><b lang="en"><APXTal t={titulo} /></b><span className="apx-tarea">{children}</span></span>
+      <span className="apx-estado">{v >= 100 ? <><APXIcono n="bien" /><span>Completo</span></> : v > 0 ? <><i style={{ '--v': v + '%' }} aria-hidden="true" />{v}%</> : <span>Nuevo</span>}</span>
+    </button>
+  );
 }
 function APCargando({ children }) { return <div className="apx-cargando" role="status"><i aria-hidden="true" /><span>{children}</span></div>; }
 function APFallo({ mensaje, onReintentar }) {
@@ -314,7 +319,15 @@ function APAbrir({ unidad, plantilla, ...resto }) {
   const hacer = () => APMotor.armar(AP_PAQUETES[unidad], { id: APMotor.juegoId(unidad, plantilla), plantilla, nivel });
   if (!res.ok) return <><APFallo mensaje={apMensajeError(res)} onReintentar={traer} /><button type="button" className="apx-enlace" onClick={resto.onVolver}>Volver a la unidad</button></>;
   if (!hacer().total) return <><div className="apx-panel"><p>Este ejercicio todavía no tiene contenido.</p></div><button type="button" className="apx-enlace" onClick={resto.onVolver}>Volver a la unidad</button></>;
-  return <APXJuego hacer={hacer} unidad={unidad} {...resto} />;
+  return <APXJuego hacer={hacer} unidad={unidad} habilidad={plantilla.split('-')[0]} {...resto} />;
+}
+// Práctica de prueba: junta las unidades que entran y arma doce preguntas distintas cada vez.
+function APPrueba({ unidades, ...resto }) {
+  const [res, setRes] = apUseState(null), traer = () => { setRes(null); Promise.all(unidades.map(apPaquete)).then(l => setRes(l.find(x => !x?.ok) || { ok: true })); };
+  apUseEffect(traer, []);
+  if (!res) return <APCargando>Preparando la práctica…</APCargando>;
+  if (!res.ok) return <><APFallo mensaje={apMensajeError(res)} onReintentar={traer} /><button type="button" className="apx-enlace" onClick={resto.onVolver}>Volver a la ruta</button></>;
+  return <APXJuego hacer={() => APMotor.armarPrueba(unidades.map(u => AP_PAQUETES[u]))} unidad={unidades.join(',')} habilidad="prueba" volver="Volver a la ruta" {...resto} />;
 }
 
 function APRuta({ usuario, prueba }) {
@@ -322,7 +335,7 @@ function APRuta({ usuario, prueba }) {
   const [ruta, setRuta] = apUseState(() => { try { return JSON.parse(localStorage.getItem(llave) || 'null'); } catch (_) { return null; } });
   const [fallo, setFallo] = apUseState(null), [estado, setEstado, anotar] = APGuardadoLocal(prueba ? { id: 'prueba_' + apStorageUserKey(usuario) } : usuario);
   const [unidad, setUnidad] = apUseState(''), [juego, setJuego] = apUseState(null), [vez, setVez] = apUseState(0), [aviso, setAviso] = apUseState('');
-  const sonido = estado.celebrationEnabled !== false;
+  const sonido = estado.celebrationEnabled !== false, repaso = APRepaso('an_academia_play_repaso_' + (prueba ? 'prueba_' : '') + apStorageUserKey(usuario));
 
   const cargar = () => {
     setFallo(null);
@@ -331,7 +344,7 @@ function APRuta({ usuario, prueba }) {
       setRuta(res);
       try { localStorage.setItem(llave, JSON.stringify(res)); } catch (_) {}
       if (prueba) return;
-      setEstado(prev => apMergeStates(prev, { games: Object.fromEntries(res.hechos.map(id => [id, { percent: 100 }])), seenGames: [] }));
+      setEstado(prev => apMergeStates(prev, { games: Object.fromEntries(res.hechos.map(id => [id, { percent: 100 }])) }));
       reenviar();
     });
   };
@@ -341,13 +354,13 @@ function APRuta({ usuario, prueba }) {
   const pct = id => apSafePct(estado.games?.[id]?.percent), hecho = id => pct(id) >= 100;
   const hechosDe = u => M.PLANTILLAS.filter(p => hecho(M.juegoId(u, p))).length;
   const falta = u => M.PLANTILLAS.find(p => !hecho(M.juegoId(u, p)));
-  // La unidad de la próxima clase; si es una prueba, la primera del repaso que no esté completa.
-  const sugerida = () => {
-    const nivel = actual ? actual.nivel : niveles[prueba ? 0 : niveles.length - 1] || 'B1', todas = Array.from({ length: 16 }, (_, i) => M.unidadId(nivel, i + 1));
-    const tramo = actual ? todas.slice(actual.desde - 1, actual.hasta) : todas;
+  // La unidad de la próxima clase; si es una prueba, la primera del repaso que no esté completa. En otro nivel, la primera sin terminar.
+  const claseEn = nivel => (actual && actual.nivel === nivel ? actual : null);
+  const sugerida = nivel => {
+    const todas = Array.from({ length: 16 }, (_, i) => M.unidadId(nivel, i + 1)), a = claseEn(nivel), tramo = a ? todas.slice(a.desde - 1, a.hasta) : todas;
     return tramo.find(falta) || tramo[0];
   };
-  const elegida = unidad || (ruta ? sugerida() : '');
+  const elegida = unidad || (ruta ? sugerida(actual ? actual.nivel : niveles[prueba ? 0 : niveles.length - 1] || 'B1') : '');
   apUseEffect(() => { if (elegida && niveles.includes(elegida.slice(0, 2))) apPaquete(elegida); }, [elegida, niveles.length]); // se adelanta: abrir un ejercicio es inmediato
 
   // En celular las unidades van en una tira: se corre hasta la elegida.
@@ -372,16 +385,29 @@ function APRuta({ usuario, prueba }) {
   }
   apUseEffect(() => { window.addEventListener('online', reenviar); return () => window.removeEventListener('online', reenviar); }, []);
   function completar(id, r) {
+    if (r.falladas.length) repaso.sumar(id.slice(0, 6), r.falladas);
     anotar(id, { percent: 100, score: r.score, total: r.total, errors: r.errors, pendiente: !prueba, lastPlayedAt: Date.now() });
     if (prueba) { setAviso('Vista de prueba: no se guarda avance.'); return; }
     setAviso('Guardando tu avance…');
     guardar(id, r).then(ok => { setAviso(ok ? 'Avance guardado.' : 'Quedó guardado en este equipo. Lo enviamos cuando vuelva la conexión.'); if (ok) reenviar(); });
   }
   const abrir = (u, p) => { setAviso(''); setUnidad(u); setJuego({ u, p }); setVez(vez + 1); };
+  const abrirOtro = que => { setAviso(''); setJuego(que); setVez(vez + 1); };
+  const cerrar = () => { setJuego(null); reenviar(); };
 
   if (!ruta) return <div className="ap-view ap-view-student">{fallo ? <APFallo mensaje={apMensajeError(fallo)} onReintentar={cargar} /> : <APCargando>Abriendo tu ruta…</APCargando>}</div>;
   if (!niveles.length) return <div className="ap-view ap-view-student"><div className="apx-panel"><h3>Tu English LAB se abre con tu nivel</h3><p>Todavía no tenés un nivel activo. Cuando tu matrícula quede lista vas a ver acá los ejercicios de tu curso.</p></div></div>;
 
+  if (juego?.repaso) {
+    const { repaso: lista } = juego;
+    return <div className="ap-view ap-view-student"><APXJuego key={vez} hacer={() => M.armarRepaso(lista)} unidad={[...new Set(lista.map(x => x.unidad))].join(',')} habilidad="repaso" rotulo={AP_NIVELES[lista[0].nivel]} volver="Volver a la ruta" sinRepetir
+      sonido={sonido} onCompleto={r => repaso.resolver(r)} onParcial={() => {}} onVolver={cerrar} /></div>;
+  }
+  if (juego?.prueba) {
+    const { nivel: n, desde, hasta } = juego.prueba;
+    return <div className="ap-view ap-view-student"><APPrueba key={vez} unidades={Array.from({ length: hasta - desde + 1 }, (_, i) => M.unidadId(n, desde + i))} rotulo={<><span>{AP_NIVELES[n]}</span> · <span>Unidades</span> {desde}–{hasta}</>}
+      sonido={sonido} onCompleto={r => { anotar(['PRUEBA', n, desde, hasta].join('-'), { percent: Math.round(r.score / r.total * 100), lastPlayedAt: Date.now() }); if (r.falladas.length) repaso.sumar('', r.falladas); }} onParcial={() => {}} onVolver={cerrar} /></div>;
+  }
   if (juego) {
     const { u, p } = juego, i = M.PLANTILLAS.indexOf(p), enOrden = M.PLANTILLAS.slice(i + 1).concat(M.PLANTILLAS.slice(0, i)), n = Number(u.slice(-2));
     const sig = enOrden.map(x => [u, x]).find(([a, b]) => !hecho(M.juegoId(a, b))) || (n < 16 ? [M.unidadId(u.slice(0, 2), n + 1), M.PLANTILLAS[0]] : null);
@@ -389,31 +415,46 @@ function APRuta({ usuario, prueba }) {
       <div className="ap-view ap-view-student">
         <APAbrir key={vez} unidad={u} plantilla={p} sonido={sonido} avisoGuardado={aviso}
           rotulo={<><span>{AP_NIVELES[u.slice(0, 2)]}</span> · <span>Unidad</span> {n}</>} siguiente={sig && (sig[0] === u ? '' : 'U' + sig[0].slice(-2) + ' · ') + M.TITULOS[sig[1]]}
-          onSiguiente={() => abrir(sig[0], sig[1])} onCompleto={r => completar(M.juegoId(u, p), r)} onParcial={r => anotar(M.juegoId(u, p), r)} onVolver={() => { setJuego(null); reenviar(); }} />
+          onSiguiente={() => abrir(sig[0], sig[1])} onCompleto={r => completar(M.juegoId(u, p), r)} onParcial={r => anotar(M.juegoId(u, p), r)} onVolver={cerrar} />
       </div>
     );
   }
 
   const nivel = elegida.slice(0, 2), lista = ruta.unidades[nivel] || [], info = lista.find(x => x.id === elegida) || { n: Number(elegida.slice(-2)), nombre: '', objetivo: '', lecciones: [] };
-  const deClase = u => actual && actual.nivel === nivel && u.n >= actual.desde && u.n <= actual.hasta;
-  const deHoy = sugerida(), sigue = falta(deHoy) || M.PLANTILLAS[0], completas = lista.filter(x => hechosDe(x.id) === 12).length;
+  const clase = claseEn(nivel), deClase = u => clase && u.n >= clase.desde && u.n <= clase.hasta;
+  const deHoy = sugerida(nivel), infoHoy = lista.find(x => x.id === deHoy) || {}, sigue = falta(deHoy) || M.PLANTILLAS[0], completas = lista.filter(x => hechosDe(x.id) === 12).length;
+  const semana = Object.values(estado.games || {}).filter(g => Number(g.lastPlayedAt) > Date.now() - 7 * 86400000).length;
+  const cuarto = Math.floor((info.n - 1) / 4), examen = clase?.prueba ? { nivel, desde: clase.desde, hasta: clase.hasta } : { nivel, desde: cuarto * 4 + 1, hasta: cuarto * 4 + 4 };
+  const mejor = pct(['PRUEBA', nivel, examen.desde, examen.hasta].join('-')), paraHoy = repaso.hoy(nivel);
   return (
     <div className="ap-view ap-view-student apx-ruta">
       {prueba && <p className="apx-cinta">Así lo ven tus estudiantes. Podés probar todo: acá no se guarda avance.</p>}
+      {niveles.length > 1 && <div className="apx-niveles" role="tablist" aria-label="Niveles">
+        {M.NIVELES.filter(n => niveles.includes(n)).map(n => <button key={n} type="button" role="tab" aria-selected={nivel === n} className={nivel === n ? 'activo' : ''} onClick={() => setUnidad(sugerida(n))}>{AP_NIVELES[n]}</button>)}
+      </div>}
+
       <section className="apx-hoy">
         <div>
-          <span className="apx-antetitulo">{actual ? 'Tu próxima clase' : 'Tu ruta'}</span>
-          {actual?.prueba
-            ? <><h2><span>Lección</span> {actual.leccion} · <APXTal t={actual.prueba} /></h2><p><span>Repasá las unidades</span> {actual.desde}–{actual.hasta}<span>. Seguí con la</span> {Number(deHoy.slice(-2))}: <APXTal t={(ruta.unidades[deHoy.slice(0, 2)] || []).find(x => x.id === deHoy)?.nombre || ''} /></p></>
-            : <><h2>{actual && <><span>Lección</span> {actual.leccion} · </>}<span>Unidad</span> {Number(deHoy.slice(-2))}</h2><p><APXTal t={(ruta.unidades[deHoy.slice(0, 2)] || []).find(x => x.id === deHoy)?.objetivo || ''} /></p></>}
-          <button type="button" className="apx-btn apx-btn-fuerte grande" onClick={() => abrir(deHoy, sigue)}>{hechosDe(deHoy) ? <span>Continuar:</span> : <span>Empezar:</span>}&nbsp;<APXTal t={M.TITULOS[sigue]} /></button>
+          <span className="apx-antetitulo"><span>{clase ? 'Tu próxima clase' : 'Seguí tu ruta'}</span> · <span>{AP_NIVELES[nivel]}</span></span>
+          {clase?.prueba
+            ? <><h2><span>Lección</span> {clase.leccion} · <APXTal t={clase.prueba} /></h2><p><span>Repasá las unidades</span> {clase.desde}–{clase.hasta}<span>. Seguí con la</span> {infoHoy.n}: <APXTal t={infoHoy.nombre || ''} /></p></>
+            : <><h2>{clase && <><span>Lección</span> {clase.leccion} · </>}<span>Unidad</span> {Number(deHoy.slice(-2))}: <APXTal t={infoHoy.nombre || ''} /></h2><p><APXTal t={infoHoy.objetivo || ''} /></p></>}
+          <button type="button" className="apx-btn apx-btn-fuerte grande" onClick={() => abrir(deHoy, sigue)}><span>{hechosDe(deHoy) ? <span>Continuar:</span> : <span>Empezar:</span>} <APXTal t={M.TITULOS[sigue]} /></span></button>
         </div>
-        <div className="apx-hoy-avance"><APAnillo hechos={hechosDe(deHoy)} total={12} /><b>{hechosDe(deHoy)}/12</b></div>
+        <div className="apx-hoy-avance"><div><APAnillo hechos={hechosDe(deHoy)} total={12} /><b>{hechosDe(deHoy)}/12</b></div>{semana > 0 && <small>{semana} <span>esta semana</span></small>}</div>
       </section>
 
-      {niveles.length > 1 && <div className="apx-niveles" role="tablist" aria-label="Niveles">
-        {M.NIVELES.filter(n => niveles.includes(n)).map(n => <button key={n} type="button" role="tab" aria-selected={nivel === n} className={nivel === n ? 'activo' : ''} onClick={() => setUnidad(actual?.nivel === n ? M.unidadId(n, actual.desde) : M.unidadId(n, 1))}>{AP_NIVELES[n]}</button>)}
-      </div>}
+      <div className="apx-atajos">
+        <button type="button" className="apx-atajo" data-h="repaso" disabled={!paraHoy.length} onClick={() => abrirOtro({ repaso: paraHoy })}>
+          <span className="apx-insignia"><APXIcono n="repaso" /></span>
+          <span><b>Tu repaso</b><small>{paraHoy.length ? <>{paraHoy.length} <span>{paraHoy.length === 1 ? 'pregunta para hoy' : 'preguntas para hoy'}</span></>
+            : repaso.deNivel(nivel).length ? <><span>Al día. El próximo toca en</span> {repaso.faltan(nivel)} <span>{repaso.faltan(nivel) === 1 ? 'día' : 'días'}</span></> : 'Lo que fallés vuelve acá a los 2, 7 y 21 días'}</small></span>
+        </button>
+        <button type="button" className="apx-atajo" data-h="prueba" onClick={() => abrirOtro({ prueba: examen })}>
+          <span className="apx-insignia"><APXIcono n="prueba" /></span>
+          <span><b>Práctica de prueba</b><small><span>Unidades</span> {examen.desde}–{examen.hasta} · {mejor ? <><span>tu mejor resultado:</span> {mejor}%</> : <span>12 preguntas, resultado al final</span>}</small></span>
+        </button>
+      </div>
 
       <div className="apx-mapa">
         <nav className="apx-unidades" aria-label="Unidades">
@@ -430,19 +471,13 @@ function APRuta({ usuario, prueba }) {
           <header>
             <span className="apx-antetitulo"><span>Unidad</span> {info.n}{info.lecciones.length > 0 && <> · <span>{info.lecciones.length > 1 ? 'Lecciones' : 'Lección'}</span> {info.lecciones[0]}{info.lecciones.length > 1 && '–' + info.lecciones[info.lecciones.length - 1]}</>}</span>
             <h3 lang="en"><APXTal t={info.nombre} /></h3>
-            <p><APXTal t={info.objetivo} /></p>
+            {elegida !== deHoy && <p><APXTal t={info.objetivo} /></p>}
           </header>
           {M.ETAPAS.map((e, i) => (
             <div key={e.id} className="apx-etapa">
-              <h4><i aria-hidden="true">{i + 1}</i><span>{e.titulo}</span></h4>
+              <h4><i aria-hidden="true">{i + 1}</i><span>{e.titulo}</span><small>{e.juegos.filter(p => hecho(M.juegoId(elegida, p))).length}/{e.juegos.length}</small></h4>
               <div className="apx-ejercicios">
-                {e.juegos.map(p => { const id = M.juegoId(elegida, p), v = pct(id); return (
-                  <button key={p} type="button" className={'apx-ejercicio' + (v >= 100 ? ' completo' : '')} onClick={() => abrir(elegida, p)}>
-                    <small>{AP_HABILIDAD[p.split('-')[0]]}</small>
-                    <b lang="en"><APXTal t={M.TITULOS[p]} /></b>
-                    <span className="apx-tarea"><APXInstruccion nivel={nivel} t={M.tarea(p, nivel)} /></span>
-                    <span className="apx-estado">{v >= 100 ? <><APXIcono n="bien" /><span>Completo</span></> : v > 0 ? <><i style={{ '--v': v + '%' }} aria-hidden="true" />{v}%</> : <span>Nuevo</span>}</span>
-                  </button>); })}
+                {e.juegos.map(p => <APTarjeta key={p} h={p.split('-')[0]} v={pct(M.juegoId(elegida, p))} titulo={M.TITULOS[p]} etiqueta={APX_HABILIDAD[p.split('-')[0]]} onClick={() => abrir(elegida, p)}><APXInstruccion nivel={nivel} t={M.tarea(p, nivel)} /></APTarjeta>)}
               </div>
             </div>
           ))}
@@ -467,7 +502,7 @@ function APGratis({ usuario, onNavigate }) {
   };
   if (juego) {
     const sig = ids.slice(ids.indexOf(juego) + 1).concat(ids).find(id => id !== juego && pct(id) < 100);
-    return <div className="ap-view ap-view-student"><APXJuego key={vez} hacer={() => window.APMotor.armarFijo(AP_FLOWS[juego], juego)} rotulo="Juego gratis" volver="Volver a los juegos" sonido={sonido} avisoGuardado={aviso}
+    return <div className="ap-view ap-view-student"><APXJuego key={vez} hacer={() => window.APMotor.armarFijo(AP_FLOWS[juego], juego)} habilidad={AP_FLOWS[juego].h} rotulo="Juego gratis" volver="Volver a los juegos" sonido={sonido} avisoGuardado={aviso}
       siguiente={sig && AP_FLOWS[sig].title} onSiguiente={() => abrir(sig)} onCompleto={guardar} onParcial={guardar} onVolver={() => setJuego('')} /></div>;
   }
   return (
@@ -479,14 +514,10 @@ function APGratis({ usuario, onNavigate }) {
           <p>Cinco juegos cortos para empezar a practicar antes de matricularte.</p>
           <button type="button" className="apx-btn apx-btn-fuerte grande" onClick={() => abrir(ids.find(id => pct(id) < 100) || ids[0])}>{listos ? 'Seguir practicando' : 'Practicar ahora'}</button>
         </div>
-        <div className="apx-hoy-avance"><APAnillo hechos={listos} total={ids.length} /><b>{listos}/{ids.length}</b></div>
+        <div className="apx-hoy-avance"><div><APAnillo hechos={listos} total={ids.length} /><b>{listos}/{ids.length}</b></div></div>
       </section>
       <div className="apx-ejercicios">
-        {ids.map(id => { const f = AP_FLOWS[id], v = pct(id); return (
-          <button key={id} type="button" className={'apx-ejercicio' + (v >= 100 ? ' completo' : '')} onClick={() => abrir(id)}>
-            <small>{f.unit}</small><b lang="en"><APXTal t={f.title} /></b><span className="apx-tarea">{f.intro}</span>
-            <span className="apx-estado">{v >= 100 ? <><APXIcono n="bien" /><span>Completo</span></> : v > 0 ? <><i style={{ '--v': v + '%' }} aria-hidden="true" />{v}%</> : <span>Nuevo</span>}</span>
-          </button>); })}
+        {ids.map(id => { const f = AP_FLOWS[id]; return <APTarjeta key={id} h={f.h} v={pct(id)} titulo={f.title} etiqueta={f.unit} onClick={() => abrir(id)}>{f.intro}</APTarjeta>; })}
       </div>
       <div className="apx-panel apx-invita"><p>Con tu matrícula se abren los ejercicios de tu nivel, unidad por unidad.</p><button type="button" className="apx-btn apx-btn-suave" onClick={() => onNavigate && onNavigate('dashboard')}>Solicitar contacto desde Mi Campus</button></div>
     </div>
@@ -832,7 +863,7 @@ function APAdminView() {
 function AcademiaPlayView({ usuario, role, rolReal, onNavigate }) {
   const rol = apRole(role, rolReal), admin = rol === 'admin' || rol === 'superadmin';
   const [modo, setModo] = apUseState(admin ? 'admin' : 'ruta');
-  if (!apEsUsuarioPiloto(usuario, role, rolReal)) {
+  if (!apPuedeEntrar(role, rolReal)) {
     return (
       <div className="aplay-shell ap-denied">
         <div className="apx-panel"><h2>English LAB no está disponible para tu usuario</h2><p>Pedí el acceso en administración.</p>
@@ -842,10 +873,8 @@ function AcademiaPlayView({ usuario, role, rolReal, onNavigate }) {
   }
   return (
     <div className="aplay-shell" data-screen-label="English LAB · juegos">
-      <div className="aplay-topbar aplay-topbar-brandonly">
-        <div className="aplab-official-brand" aria-label="Academia Norteamericana English LAB">
-          <img src="assets/brand/logo_academia_norteamericana_hd.png" alt="Academia Norteamericana" />
-        </div>
+      <div className="aplay-topbar">
+        <div className="aplay-marca"><img src="assets/brand/logo_academia_norteamericana_hd.png" alt="Academia Norteamericana" /><b lang="en">English LAB</b></div>
         {admin && <div className="ap-mode-tabs" role="tablist" aria-label="Vistas de English LAB">
           {[['ruta', 'Estudiante'], ['admin', 'Admin']].map(([id, t]) => <button key={id} type="button" role="tab" aria-selected={modo === id} className={modo === id ? 'active' : ''} onClick={() => setModo(id)}>{t}</button>)}
         </div>}

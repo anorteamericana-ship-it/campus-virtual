@@ -435,7 +435,7 @@
 
   const PreviousSidebar = window.Sidebar || (typeof Sidebar === 'function' ? Sidebar : null);
   const sectionStyle={padding:'14px 14px 7px',color:'var(--an-navy-ink,#001E47)',fontSize:14,fontWeight:950,letterSpacing:'.04em',textTransform:'none'};
-  function iconNode(name){try{return typeof Icon==='function'?<Icon name={name} size={18}/>:<span/>;}catch(_){return <span/>;}}
+  function iconNode(name){try{return name==='english_lab'&&window.SidebarMenuIcon?<window.SidebarMenuIcon name={name} size={18}/>:typeof Icon==='function'?<Icon name={name} size={18}/>:<span/>;}catch(_){return <span/>;}}
 
   // TOEIC Lab: el servidor decide por el pago registrado; aquí solo se pregunta.
   window.anToeicLab=async extra=>{
