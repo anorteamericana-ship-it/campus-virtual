@@ -10,17 +10,54 @@ function APXTal({ t }) { return <React.Fragment>{t}</React.Fragment>; }
 function APXInstruccion({ nivel, t }) { return nivel === 'B1' ? <APXTal t={t} /> : <span>{t}</span>; }
 const apxEsIngles = q => (q.idioma === 'en' ? { lang: 'en' } : {});
 
-// ── Voz del navegador ──────────────────────────────────────────────────────
-// Nunca suena sola. Si el equipo no tiene voz en inglés se ofrece leer el texto.
-const APX_HABLA = { dichos: [], turno: 0 };
+// ── Voz ────────────────────────────────────────────────────────────────────
+// Nunca suena sola. Primero la voz grabada de la unidad, si existe; después la del equipo; si no hay ninguna se ofrece leer el texto.
+const APX_HABLA = { dichos: [], turno: 0, audio: null };
+// Unidades con voz grabada: voces/<unidad>/indice.json lista los audios; el nombre sale de APMotor.huella.
+const APX_CON_VOZ = ['B1-U12'], APX_GRABADAS = {};
+function apxCargarVoces(unidad) {
+  if (!APX_CON_VOZ.includes(unidad)) return Promise.resolve(false);
+  if (!APX_GRABADAS[unidad]) APX_GRABADAS[unidad] = fetch('voces/' + unidad + '/indice.json').then(r => (r.ok ? r.json() : [])).catch(() => []).then(lista => {
+    if (!lista.length) { delete APX_GRABADAS[unidad]; return false; }
+    lista.forEach(h => { APX_HABLA.archivos[h] = 'voces/' + unidad + '/' + h + '.mp3'; });
+    return true;
+  });
+  return APX_GRABADAS[unidad];
+}
+APX_HABLA.archivos = {};
+function apxReproducir(archivos, lento, alTerminar, alFallar) {
+  apxCallar();
+  // Un solo reproductor: el iPhone solo deja sonar el que se activó con el toque.
+  const turno = APX_HABLA.turno, a = APX_HABLA.audio || (APX_HABLA.audio = new window.Audio());
+  let i = 0;
+  const falla = () => { if (turno === APX_HABLA.turno) { APX_HABLA.turno++; alFallar(); } };
+  const sigue = () => {
+    if (turno !== APX_HABLA.turno) return;
+    if (i >= archivos.length) { alTerminar(); return; }
+    a.src = archivos[i++];
+    a.preservesPitch = true;
+    a.defaultPlaybackRate = a.playbackRate = lento ? 0.78 : 1;
+    const p = a.play();
+    if (p && p.catch) p.catch(e => { if (e.name !== 'AbortError') falla(); });
+  };
+  a.onended = () => { if (turno === APX_HABLA.turno) window.setTimeout(sigue, i < archivos.length ? 280 : 0); };
+  a.onerror = falla;
+  sigue();
+}
 function apxVocesIngles() {
   try {
     const orden = v => (/^en[-_]US/i.test(v.lang) ? 0 : 2) + (/natural|google|samantha|aria|jenny/i.test(v.name) ? 0 : 1);
     return window.speechSynthesis.getVoices().filter(v => /^en([-_]|$)/i.test(v.lang)).sort((a, b) => orden(a) - orden(b));
   } catch (_) { return []; }
 }
-function apxCallar() { APX_HABLA.turno++; try { window.speechSynthesis.cancel(); } catch (_) {} }
+function apxCallar() { APX_HABLA.turno++; try { APX_HABLA.audio && APX_HABLA.audio.pause(); } catch (_) {} try { window.speechSynthesis.cancel(); } catch (_) {} }
 function apxHablar(partes, lento, alTerminar, alFallar) {
+  const lista = (Array.isArray(partes) ? partes : [{ quien: '', t: partes }]).filter(p => p && p.t), quienes = [...new Set(lista.map(p => p.quien))];
+  const archivos = lista.map(p => APX_HABLA.archivos[window.APMotor.huella(quienes.indexOf(p.quien) % 2, p.t)]);
+  if (lista.length && archivos.every(Boolean)) apxReproducir(archivos, lento, alTerminar, () => apxHablarEquipo(partes, lento, alTerminar, alFallar));
+  else apxHablarEquipo(partes, lento, alTerminar, alFallar);
+}
+function apxHablarEquipo(partes, lento, alTerminar, alFallar) {
   const lista = (Array.isArray(partes) ? partes : [{ quien: '', t: partes }]).filter(p => p && p.t), voces = apxVocesIngles();
   if (!lista.length || !voces.length) { alFallar(); return; }
   apxCallar();
@@ -41,15 +78,16 @@ function apxHablar(partes, lento, alTerminar, alFallar) {
   window.setTimeout(() => { if (turno !== APX_HABLA.turno) return; pedido = Date.now(); APX_HABLA.dichos.forEach(u => window.speechSynthesis.speak(u)); }, 60);
 }
 // 'buscando' mientras el navegador carga sus voces · 'si' · 'no'
-function useApxVoz() {
+function useApxVoz(unidad) {
   const [hay, setHay] = apxState(() => (!window.speechSynthesis || !window.SpeechSynthesisUtterance ? 'no' : apxVocesIngles().length ? 'si' : 'buscando'));
   apxEffect(() => {
     if (hay !== 'buscando') return undefined;
     const ver = () => { if (apxVocesIngles().length) setHay('si'); };
-    const t = window.setTimeout(() => setHay(apxVocesIngles().length ? 'si' : 'no'), 2500);
+    const t = window.setTimeout(() => setHay(h => (h !== 'buscando' ? h : apxVocesIngles().length ? 'si' : 'no')), 2500);
     window.speechSynthesis.addEventListener?.('voiceschanged', ver);
     return () => { window.clearTimeout(t); window.speechSynthesis.removeEventListener?.('voiceschanged', ver); };
   }, [hay]);
+  apxEffect(() => { let vive = true; apxCargarVoces(unidad).then(ok => { if (ok && vive) setHay('si'); }); return () => { vive = false; }; }, [unidad]);
   return [hay, () => setHay('no')];
 }
 
@@ -357,10 +395,10 @@ function APXFinal({ ej, fin, siguiente, onSiguiente, onRepetir, onVolver, avisoG
   );
 }
 
-function APXJuego({ hacer, rotulo, sonido, siguiente, avisoGuardado, volver, onSiguiente, onCompleto, onParcial, onVolver }) {
+function APXJuego({ hacer, unidad, rotulo, sonido, siguiente, avisoGuardado, volver, onSiguiente, onCompleto, onParcial, onVolver }) {
   const [ej, setEj] = apxState(hacer), [vuelta, setVuelta] = apxState(0), [fin, setFin] = apxState(null);
   const [avance, setAvance] = apxState({ resueltas: 0, primera: 0, errores: 0 });
-  const [sinAudio, setSinAudio] = apxState(false), [voz, sinVoz] = useApxVoz();
+  const [sinAudio, setSinAudio] = apxState(false), [voz, sinVoz] = useApxVoz(unidad);
   const arriba = apxRef(null);
   apxEffect(() => { arriba.current?.scrollIntoView({ block: 'start' }); return apxCallar; }, []);
   const terminar = res => { const x = { ...res, percent: 100, score: res.primera, total: ej.total, errors: res.errores }; setFin(x); onCompleto(x); };

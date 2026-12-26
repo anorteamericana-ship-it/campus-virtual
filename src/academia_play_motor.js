@@ -486,7 +486,16 @@
   const unidadId = (nivel, n) => nivel + '-U' + String(n).padStart(2, '0');
   const tarea = (plantilla, nivel) => (TAREAS[plantilla] || {})[nivel] || '';
 
-  const api = { NIVELES, PLANTILLAS, ETAPAS, TITULOS, limpio, clave, igual, barajar, partir, unaDiferencia, explicacion, material, armar, armarFijo, revisar, remezclar, comparar, juegoId, unidadId, tarea };
+  // Nombre del audio grabado de una frase: 0 = primera persona o frase suelta, 1 = segunda persona.
+  const huella = (persona, texto) => {
+    let a = 0xdeadbeef, b = 0x41c6ce57;
+    for (const c of persona + '|' + limpio(texto)) { const n = c.codePointAt(0); a = Math.imul(a ^ n, 2654435761); b = Math.imul(b ^ n, 1597334677); }
+    a = Math.imul(a ^ (a >>> 16), 2246822507) ^ Math.imul(b ^ (b >>> 13), 3266489909);
+    b = Math.imul(b ^ (b >>> 16), 2246822507) ^ Math.imul(a ^ (a >>> 13), 3266489909);
+    return (4294967296 * (2097151 & b) + (a >>> 0)).toString(36);
+  };
+
+  const api = { huella, NIVELES, PLANTILLAS, ETAPAS, TITULOS, limpio, clave, igual, barajar, partir, unaDiferencia, explicacion, material, armar, armarFijo, revisar, remezclar, comparar, juegoId, unidadId, tarea };
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.APMotor = api;
 })(typeof window !== 'undefined' ? window : globalThis);

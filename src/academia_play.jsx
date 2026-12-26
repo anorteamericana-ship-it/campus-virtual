@@ -314,7 +314,7 @@ function APAbrir({ unidad, plantilla, ...resto }) {
   const hacer = () => APMotor.armar(AP_PAQUETES[unidad], { id: APMotor.juegoId(unidad, plantilla), plantilla, nivel });
   if (!res.ok) return <><APFallo mensaje={apMensajeError(res)} onReintentar={traer} /><button type="button" className="apx-enlace" onClick={resto.onVolver}>Volver a la unidad</button></>;
   if (!hacer().total) return <><div className="apx-panel"><p>Este ejercicio todavía no tiene contenido.</p></div><button type="button" className="apx-enlace" onClick={resto.onVolver}>Volver a la unidad</button></>;
-  return <APXJuego hacer={hacer} {...resto} />;
+  return <APXJuego hacer={hacer} unidad={unidad} {...resto} />;
 }
 
 function APRuta({ usuario, prueba }) {
