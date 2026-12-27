@@ -2461,6 +2461,20 @@ function examTeacherSafeUserError(raw, fallback, context) {
   return fallback;
 }
 
+// Baja al equipo el PDF ya archivado que entregó el servidor. No genera otro.
+function examSaveWrittenPdfF111(r) {
+  const bytes = Uint8Array.from(window.atob(r.pdf_base64), c=>c.charCodeAt(0));
+  const url = window.URL.createObjectURL(new Blob([bytes], {type:'application/pdf'}));
+  const a = document.createElement('a'); a.href=url;
+  a.download=String(r.pdf_name||'reposicion_escrita.pdf'); document.body.appendChild(a); a.click(); a.remove();
+  window.setTimeout(()=>window.URL.revokeObjectURL(url), 5000);
+}
+
+// Solo las reposiciones escritas (opción B, con la nota ya en Mis Notas) tienen PDF.
+function examHasWrittenPdfF111(examId, pushed) {
+  return /_B$/.test(String(examId || '').trim().toUpperCase()) && String(pushed || '').trim().toUpperCase() === 'SI';
+}
+
 function TeacherWrittenBackendReviewF940({ row, onBack, onDone }) {
   const attemptId = String(row && row.ATTEMPT_ID || '').trim();
   const [loading, setLoading] = useState(true);
@@ -2670,13 +2684,8 @@ function TeacherWrittenBackendReviewF940({ row, onBack, onDone }) {
       setPdfError('No se pudo recuperar el archivo oficial. No se generó otra copia.');
       return;
     }
-    try {
-      const bytes = Uint8Array.from(window.atob(r.pdf_base64), c=>c.charCodeAt(0));
-      const url = window.URL.createObjectURL(new Blob([bytes], {type:'application/pdf'}));
-      const a = document.createElement('a'); a.href=url;
-      a.download=String(r.pdf_name||'reposicion_escrita.pdf'); document.body.appendChild(a); a.click(); a.remove();
-      window.setTimeout(()=>window.URL.revokeObjectURL(url), 5000);
-    } catch (_) { setPdfError('El navegador no pudo descargar el PDF recuperado.'); }
+    try { examSaveWrittenPdfF111(r); }
+    catch (_) { setPdfError('El navegador no pudo descargar el PDF recuperado.'); }
   };
 
   const pushToNotas = async () => {
@@ -3332,6 +3341,7 @@ function BackendOperationsPanel({academicOnly=false}={}) {
   const [qaReady, setQaReady] = useState(null);
   const [closure, setClosure] = useState(null);
   const [masterIndex, setMasterIndex] = useState(null);
+  const [pdfNote, setPdfNote] = useState(null);
 
   const setResult = (r, okMsg) => {
     if (r && r.ok) { setErr(''); setMsg(okMsg || r.mensaje || 'Operación realizada.'); }
@@ -3547,6 +3557,25 @@ function BackendOperationsPanel({academicOnly=false}={}) {
     setLoading(false);
     if (r && r.ok) { setSelected(r.attempt || null); setAttemptId(target); setErr(''); setMsg('Intento cargado para inspección admin.'); }
     else setResult(r);
+  };
+
+  // Administración consulta el PDF archivado; generarlo sigue siendo un paso aparte de la revisión.
+  const openWrittenPdf = async (id) => {
+    const target = String(id || '').trim();
+    if (!target || loading) return;
+    const note = (text, ok) => setPdfNote({ id:target, text, ok:!!ok });
+    setLoading(true); note('Abriendo el PDF…', true);
+    const r = await postExamBackend('reposConsultarPdfEscritoR57', { attempt_id:target, incluir_pdf_base64:'SI' }, 60000);
+    setLoading(false);
+    if (r && r.ok && r.existe === false) { note('Este examen todavía no tiene PDF. El docente lo genera desde la revisión, después de enviar la nota.'); return; }
+    if (r && r.error === 'r57_pdf_escrito_activacion_no_reposicion') { note('Este examen no lleva PDF: solo se archiva el de las reposiciones.'); return; }
+    if (!r || !r.ok || !r.pdf_base64) {
+      if (r && r.error) console.warn('[R61][pdf]', r.error);
+      note('No se pudo abrir el PDF archivado. No se generó otra copia.');
+      return;
+    }
+    try { examSaveWrittenPdfF111(r); note('PDF descargado.', true); }
+    catch (_) { note('El navegador no pudo descargar el PDF.'); }
   };
 
   const loadReview = async (id) => {
@@ -3912,6 +3941,8 @@ function BackendOperationsPanel({academicOnly=false}={}) {
                         <button disabled={loading} onClick={()=>inspectAttempt(att)}>Ver</button>
                         <button disabled={loading || !att} onClick={()=>openInboxReview(r)}>{rev ? 'Cargar rev.' : 'Crear rev.'}</button>
                         <button disabled={loading || !rev || String(r.REVIEW_STATUS || '').toUpperCase() !== 'CLOSED' || String(r.PUSHED_TO_NOTAS || '').toUpperCase() === 'SI'} onClick={()=>pushReviewIdToNotas(rev, att)}>Mis Notas</button>
+                        {examHasWrittenPdfF111(r.EXAM_ID, r.PUSHED_TO_NOTAS) && <button disabled={loading} title="Descargar el PDF archivado de la reposición escrita" onClick={()=>openWrittenPdf(att)}>PDF</button>}
+                        {pdfNote && att && pdfNote.id === att && <small role="status" style={{display:'block',marginTop:6,maxWidth:220,lineHeight:1.4,color:pdfNote.ok?'#1F6B4A':'#A3271F'}}>{pdfNote.text}</small>}
                       </td>
                     </tr>;
                   })}
