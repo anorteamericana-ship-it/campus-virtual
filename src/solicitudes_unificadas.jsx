@@ -7,7 +7,7 @@ async function f92Post(fn,payload={}){
     body:JSON.stringify({fn,token:f92Token(),...payload}),
   });
   const j=await r.json();
-  if(!j?.ok)throw new Error(j?.mensaje||j?.error||'No se pudo completar la operación.');
+  if(!j?.ok)throw Object.assign(new Error(j?.mensaje||j?.error||'No se pudo completar la operación.'),{code:j?.error});
   return j;
 }
 function f92FmtDate(v){
@@ -372,7 +372,9 @@ function ReposicionesR57Admin(){
     if(!comment.trim()||comment.trim().length>1000){setError('Escribí una observación válida de hasta 1000 caracteres.');return;}
     setError('');setBusy(row.REPOSICION_ID);
     try{await f92Post('reposResolverSolicitudR57',{reposicion_id:row.REPOSICION_ID,decision,admin_nota:comment.trim()});await load();}
-    catch(e){setError(r57UserSafeError(e,'No se pudo resolver esta solicitud.','R57:admin'));}
+    catch(e){setError(r57UserSafeError(e,e?.code==='r57_oral_reposicion_no_habilitada'?
+      'Las reposiciones orales todavía no están habilitadas. La solicitud sigue pendiente y las 48 horas no empezaron.':
+      'No se pudo resolver esta solicitud.','R57:admin'));}
     finally{setBusy('');}
   };
   if(!enabled)return <section className="card" data-r57-admin-requests="unavailable" style={{padding:16,marginBottom:15}}>

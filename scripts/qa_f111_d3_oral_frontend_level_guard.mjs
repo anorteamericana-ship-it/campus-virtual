@@ -95,7 +95,7 @@ const qa=vm.createContext({
  oralLockedF111:()=>false,toast:m=>messages.push(m),
  String,Number
 });
-for(const fn of ['originalBankF111','originalQuestionEntryF111','setOriginalQuestionF111'])
+for(const fn of ['oralRepoR57','oralRepoBloqueadaR57','originalBankF111','originalQuestionEntryF111','setOriginalQuestionF111'])
  vm.runInContext(extract(fn),qa);
 const q=original.B2[1].qs[0];
 verify(qa.setOriginalQuestionF111(1,0,true)===true&&
@@ -105,6 +105,12 @@ qa.setOriginalQuestionF111(1,0,true);
 verify(input.value.split(q).length===2,'Doble selección no duplica texto');
 qa.setOriginalQuestionF111(1,0,false);
 verify(input.value==='', 'Desmarcar pregunta quita solo esa entrada');
+const ordinario=qa.state.panel;
+qa.state.panel={...ordinario,es_reposicion:true,reposicion_id:'REP-ANTERIOR',editable:true};
+verify(qa.setOriginalQuestionF111(1,0,true)===false&&input.value==='','Una reposición del sistema anterior no admite preguntas');
+qa.state.panel={...ordinario,es_reposicion:true,reposicion_r57:true,reposicion_id:'R57-PRUEBA01',editable:true};
+verify(qa.setOriginalQuestionF111(1,0,true)===true&&input.value.includes(q),'La reposición autorizada con expediente propio sí');
+qa.setOriginalQuestionF111(1,0,false);qa.state.panel=ordinario;
 qa.setOriginalQuestionF111(1,0,true);
 qa.state.evaluations['SIM-1']={ESTADO:'CERRADO'};qa.oralLockedF111=()=>true;
 const before=input.value;

@@ -2431,6 +2431,7 @@ function examTeacherActionLabelF940(row) {
   const bucket = String(row && row.bucket || '').toUpperCase();
   if (bucket === 'IN_REVIEW') return 'Continuar revisión';
   if (bucket === 'CLOSED_NOT_PUSHED') return 'Abrir y enviar nota';
+  if (bucket === 'PUSHED') return 'Ver examen';
   return 'Revisar examen';
 }
 
@@ -2768,7 +2769,7 @@ function TeacherWrittenBackendReviewF940({ row, onBack, onDone }) {
         <ExamShell exam={exam} answers={answers} mode="review" showKey={true}
           shell="premium" density="compact" review={reviewApi} plan={attempt.PLAN||''}
           onOpenScript={setScriptSec}
-          meta={{ nombre:attempt.NOMBRE || '', fecha:normalizeBackendDate(attempt.SUBMITTED_AT), grupo:attempt.COD_GRUPO || '', opcion:String(exam.opcion || '').toUpperCase(), scoreLabel:`${displayScore} / 100` }} />
+          meta={{ nombre:attempt.NOMBRE || '', fecha:normalizeBackendDate(attempt.SUBMITTED_AT), grupo:attempt.COD_GRUPO || '', opcion:String(attempt.EXAM_ID || '').toUpperCase().split('_').pop(), scoreLabel:`${displayScore} / 100` }} />
       </div>
     </div>
   );
@@ -2783,10 +2784,12 @@ function TeacherWrittenLiveInbox() {
   const [err, setErr] = useState('');
   const [msg, setMsg] = useState('');
   const [selected, setSelected] = useState(null);
+  // Las ya enviadas se consultan aparte: ahí están la revisión cerrada y el PDF de la reposición.
+  const [enviadas, setEnviadas] = useState(false);
   const [focus, setFocus] = useState(null);
   const [focusError, setFocusError] = useState('');
   const requestSeq = React.useRef(0);
-  const lastLoadedGroup = React.useRef('');
+  const lastLoadedList = React.useRef('');
   const selectedRef = React.useRef(null);
   useEffect(() => { selectedRef.current=selected; },[selected]);
   // EXUI-05C: focus comes only from the same-origin authenticated Campus parent.
@@ -2834,14 +2837,15 @@ function TeacherWrittenLiveInbox() {
     }
     // Retain already verified rows during the 15-second same-group refresh,
     // but never show previous-group rows while a new group is being checked.
-    if(lastLoadedGroup.current!==g){
+    const lista=g+(enviadas?'|enviadas':'');
+    if(lastLoadedList.current!==lista){
       setRows([]);setSummary(null);
-      lastLoadedGroup.current=g;
+      lastLoadedList.current=lista;
     }
     setLoading(true); setErr(''); if (!silent) setMsg('');
     // A forged group in a UI message is NOT a teacher permission: only this
     // authorized server response may populate the scoped inbox.
-    const r = await postExamBackend('examReviewInbox', { cod_grupo:g, queue:'NEEDS_ACTION', limit:120 });
+    const r = await postExamBackend('examReviewInbox', { cod_grupo:g, queue:enviadas?'PUSHED':'NEEDS_ACTION', limit:120 });
     if(seq!==requestSeq.current)return;
     setLoading(false);
     if (r && r.ok===true && Array.isArray(r.rows) &&
@@ -2859,7 +2863,7 @@ function TeacherWrittenLiveInbox() {
       setRows([]); setSummary(null);
       setErr(examTeacherSafeUserError(r && (r.mensaje || r.error), 'No se pudieron consultar las entregas.', 'review_inbox'));
     }
-  }, [grupo]);
+  }, [grupo, enviadas]);
 
   useEffect(() => { setSelected(null); load(true); }, [grupo, load, focus?.leccion, focus?.cod_estudiante]);
   useEffect(() => {
@@ -2935,6 +2939,13 @@ function TeacherWrittenLiveInbox() {
             {loading?'Actualizando…':'Actualizar entregas'}
           </button>
         </div>}
+        <div role="group" aria-label="Entregas que se muestran" style={{display:'flex',gap:8,flexWrap:'wrap',marginTop:10}}>
+          {[[false,'Por revisar'],[true,'Ya enviadas a Mis Notas']].map(([valor,texto])=>(
+            <button key={texto} type="button" className="tch-refresh" aria-pressed={enviadas===valor}
+              style={Object.assign({marginLeft:0},enviadas===valor?null:{background:'#fff',color:'#001E47',boxShadow:'inset 0 0 0 1px #C9D7E6'})}
+              onClick={()=>setEnviadas(valor)}>{texto}</button>
+          ))}
+        </div>
         {msg && <div className="ex-okmsg">✓ {msg}</div>}
         {err && <div className="ex-errmsg">⚠ {err}</div>}
         {focusError && <div role="alert" className="ex-errmsg">⚠ {focusError}</div>}
@@ -2946,6 +2957,7 @@ function TeacherWrittenLiveInbox() {
           <tbody>
             {!visibleRows.length && <tr><td colSpan="5"><div className="tch-empty-state">
               <b>{loading?'Verificando entregas autorizadas…':err?'No se pueden mostrar entregas.':
+                enviadas?'Todavía no hay exámenes enviados a Mis Notas.':
                 scopedFocus?'Sin entregas pendientes para esta selección.':'No hay exámenes enviados que requieran atención.'}</b>
             </div></td></tr>}
             {visibleRows.map((r, i) => (
@@ -3061,8 +3073,11 @@ async function postExamBackend(fn, payload = {}, timeoutMs = 25000) {
   }
 }
 
+// La hoja entrega las fechas en hora universal; acá se muestran en hora de Costa Rica (siempre UTC-6).
 function normalizeBackendDate(v) {
-  return String(v || '').replace('T', ' ').trim();
+  const s = String(v || '').trim();
+  const t = /^\d{4}-\d\d-\d\dT[\d:.]+Z$/.test(s) ? Date.parse(s) : NaN;
+  return Number.isNaN(t) ? s.replace('T', ' ') : new Date(t - 216e5).toISOString().slice(0, 16).replace('T', ' ');
 }
 
 function normalizeBackendPlan(v) {
@@ -3252,7 +3267,7 @@ function ActivationBackendPanel({ onPreview }) {
                       <td><span className={`actstatus ${statusClass(st)}`}>{st}</span></td>
                       <td><b>{r.COD_GRUPO || '—'}</b><small>{r.NIVEL || '—'} · {r.PLAN || '—'}</small></td>
                       <td><code>{r.EXAM_ID || '—'}</code><small>{r.TEST_CODE || '—'} · Op. {r.OPCION || '—'}</small></td>
-                      <td><small>{r.OPEN_AT || 'sin apertura'}</small><small>{r.CLOSE_AT || 'sin cierre'}</small></td>
+                      <td><small>{normalizeBackendDate(r.OPEN_AT) || 'sin apertura'}</small><small>{normalizeBackendDate(r.CLOSE_AT) || 'sin cierre'}</small></td>
                       <td>{r.TIPO || '—'}</td>
                       <td className="actrow-actions">
                         {st !== 'OPEN' && st !== 'CLOSED' && st !== 'CANCELLED' && <button onClick={()=>changeStatus('examOpenActivation', id, 'Activación abierta.')} disabled={loading}>Abrir</button>}
@@ -3279,7 +3294,7 @@ function parseJsonMaybe(text) {
 }
 
 function compactDate(v) {
-  return String(v || '—').replace('T', ' ').replace(/\.000Z$/, '');
+  return normalizeBackendDate(v) || '—';
 }
 
 function attemptStatusClass(st) {
@@ -4241,7 +4256,7 @@ function F111UpcomingActivationsD1() {
         <div key={r.ACTIVATION_ID || i} className="d1-upcoming-item">
           <span className="d1-upcoming-level">{r.NIVEL || '—'}</span>
           <div><b>{r.COD_GRUPO || 'Grupo no informado'}</b><small>{r.TEST_CODE || r.EXAM_ID || 'Evaluación'} · {r.STATUS || 'DRAFT'}</small></div>
-          <time>{String(r.OPEN_AT || '').replace('T',' ')}</time>
+          <time>{normalizeBackendDate(r.OPEN_AT)}</time>
         </div>
       ))}</div>}
       {status && <p className="d1-upcoming-status" role="status">{status}</p>}
@@ -5146,17 +5161,19 @@ function App() {
     setPrivateBusy(true);
     setPrivateError('');
     try {
-      const result = await examPostLive('examGetPrivatePreviewF111', { exam_id:id });
+      const result = await examPostLive('examGetPublicExamPayload', { exam_id:id, plan, include_answers:true });
       if (previewIdRef.current !== id) return;
-      if (!result || result.ok !== true || result.exam_id !== id || result.access !== 'superadmin_private_preview' || !result.private_exam || result.private_exam.id !== id) {
+      const model = result && result.ok === true && result.exam_id === id && result.model_exam;
+      if (!model || model.id !== id || !Array.isArray(model.sections)) {
+        console.warn('[R57][respuestas]', result && (result.error || result.mensaje) || 'sin modelo');
         setPreviewKey(false);
-        setPrivateError('Backend privado no disponible o permiso insuficiente');
+        setPrivateError('No se pudieron cargar las respuestas. Intentá nuevamente.');
         return;
       }
-      setPrivateExam(result.private_exam);
+      setPrivateExam(model);
       setPreviewKey(true);
     } catch (_) {
-      if (previewIdRef.current === id) { setPreviewKey(false); setPrivateError('No se pudo verificar la sesión con Apps Script'); }
+      if (previewIdRef.current === id) { setPreviewKey(false); setPrivateError('No se pudieron cargar las respuestas. Intentá nuevamente.'); }
     } finally { setPrivateBusy(false); }
   };
   const goPreview = (entry, showKey = false) => {
@@ -5302,7 +5319,7 @@ function ControlBar({ view, setView, allowedViews, previewKey, onPrivateToggle, 
           </>}
         </div>
       </div>
-      {view==='preview' && previewKey && <div className="d1-cbar-warning" role="alert">Respuestas visibles tras validación del backend. No proyectés esta pantalla.</div>}
+      {view==='preview' && previewKey && <div className="d1-cbar-warning" role="alert">Respuestas a la vista. No proyectés esta pantalla.</div>}
       {view==='preview' && privateError && <div className="d1-cbar-warning" role="status">No se pudo mostrar la clave privada: {privateError}. El examen continúa sin respuestas.</div>}
     </div>
   );

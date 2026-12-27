@@ -239,7 +239,7 @@ function getSesion(){if(ORAL_F111_ENV_BLOCKED)return {};try{return JSON.parse(se
 function token(){const s=getSesion();return s.token||'';}
 function teacherGroupLabelF88(code){const raw=String(code||'').trim().toUpperCase();const cycle=(raw.split('-').filter(Boolean).pop()||'').trim();const m=raw.match(/-(LM|KJ|LJ|L4|SA|SAB|L|K|M|J|V|D)(\d{2})-/)||raw.match(/-(LM|KJ|LJ|L4|SA|SAB|L|K|M|J|V|D)(\d{2})/);const day=({LM:'Lunes y miércoles',KJ:'Martes y jueves',LJ:'Lunes y jueves',L4:'Lunes a jueves',SA:'Sábados',SAB:'Sábados',L:'Lunes',K:'Martes',M:'Miércoles',J:'Jueves',V:'Viernes',D:'Domingos'})[m?.[1]]||'Grupo';const hours=({'69':'6pm a 9pm','94':'9am a 4pm','96':'9am a 12pm'})[m?.[2]]||'';return `${day}${hours?' de '+hours:''}${cycle?' - '+cycle:''}`;}
 function visibleGroupF88(code){const rol=String(getSesion().rol||'').toLowerCase();return rol==='superadmin'?String(code||''):teacherGroupLabelF88(code);}
-async function api(fn,body={}){const ses=getSesion();const safe=oralF111QaGuard(fn,body,ses);const r=await fetch(`${APPS_SCRIPT_URL}?fn=${encodeURIComponent(fn)}`,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({...safe,fn,token:ses.token||''})});const text=await r.text();let j=null;try{j=text?JSON.parse(text):null;}catch(_){throw new Error('El servidor devolvió una respuesta inválida. Recargá e intentá de nuevo.');}if(!r.ok||!j?.ok){const e=new Error(j?.mensaje||j?.error||`No se pudo completar la operación (${r.status}).`);e.code=j?.error||'';e.evaluacion=j?.evaluacion||null;throw e;}return j;}
+async function api(fn,body={}){const ses=getSesion();const safe=oralF111QaGuard(fn,body,ses);const r=await fetch(`${APPS_SCRIPT_URL}?fn=${encodeURIComponent(fn)}`,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({...safe,fn,token:ses.token||''})});const text=await r.text();let j=null;try{j=text?JSON.parse(text):null;}catch(_){throw new Error('El servidor devolvió una respuesta inválida. Recargá e intentá de nuevo.');}if(!r.ok||!j?.ok){const e=new Error(j?.mensaje||ORAL_REPO_MENSAJES_R57[j?.error]||j?.error||`No se pudo completar la operación (${r.status}).`);e.code=j?.error||'';e.evaluacion=j?.evaluacion||null;throw e;}return j;}
 function toast(msg){const t=document.getElementById('toast');t.textContent=msg;t.classList.add('show');setTimeout(()=>t.classList.remove('show'),3200)}
 function money(v){return Number(v||0).toLocaleString('es-CR',{maximumFractionDigits:1,minimumFractionDigits:1})}
 function examWeightF90(){return 15; /* ORAL_1-4: 15% oficial, no configurable desde el panel */}
@@ -249,6 +249,21 @@ function formatDateEsF90(v){const raw=String(v||'').slice(0,10);const d=/^\d{4}-
 function escF90(v){return String(v==null?'':v).replace(/[&<>\"]/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','\"':'&quot;'}[ch]));}
 function setStatus(text,kind='warn'){const el=document.getElementById('status-chip');el.className=`status ${kind}`;el.textContent=text;}
 function buildRubric(){document.getElementById('rubric-body').innerHTML=CRITERIA.map(c=>`<tr><td><div class="crit">${c[1]}</div><div class="desc">${c[2]}</div></td>${[0,1,2,3,4,5].map(v=>`<td><button class="score-btn" data-crit="${c[0]}" data-v="${v}">${v}</button></td>`).join('')}</tr>`).join('');document.querySelectorAll('.score-btn').forEach(b=>b.onclick=()=>{if(state.busy||(!state.selected&&!state.panel?.preview))return;if(state.selected){if(oralLockedF111(state.evaluations[state.selected.codigo]))return;if(state.uncertainCloseCodes?.[String(state.selected.codigo)]||oralLateProtectedF111(state.selected))return;}state.scores[b.dataset.crit]=Number(b.dataset.v);if(!state.panel?.preview)oralMarcarCambiosR49();renderScores();});}
+// R57: solo una reposición autorizada con expediente propio se puede calificar acá.
+// Las del sistema anterior siguen bloqueadas para no tocar el examen ordinario.
+function oralRepoR57(){const p=state.panel;return !!p&&p.es_reposicion===true&&p.reposicion_r57===true&&/^R57-/.test(String(p.reposicion_id||''));}
+function oralRepoBloqueadaR57(){return !!state.panel?.es_reposicion&&!(oralRepoR57()&&state.panel.editable===true);}
+function oralRepoSinCierreR57(){return !!state.panel?.es_reposicion&&(oralRepoBloqueadaR57()||state.panel.puede_cerrar!==true);}
+function oralRepoIdentR57(){return oralRepoR57()?{reposicion_id:state.panel.reposicion_id}:{};}
+function oralRepoPlazoR57(){const t=Date.parse(state.panel?.fecha_limite_reposicion||'');return Number.isFinite(t)?new Date(t).toLocaleString('es-CR',{timeZone:'America/Costa_Rica',weekday:'long',day:'numeric',month:'long',hour:'numeric',minute:'2-digit'}):'';}
+const ORAL_REPO_MENSAJES_R57={
+ r57_oral_borradores_no_habilitados:'Las reposiciones orales todavía no están habilitadas. Avisá a administración.',
+ r57_rectificaciones_no_habilitadas:'El borrador se puede guardar, pero registrar la nota de una reposición todavía no está habilitado. Avisá a administración.',
+ r57_oral_ventana_vencida_sin_borrador:'El plazo de 48 horas terminó sin un examen guardado. Avisá a administración.',
+ r57_oral_estudiante_no_evaluable:'El estudiante no aparece activo en este grupo. Avisá a administración.',
+ r57_oral_docente_sin_permiso_grupo:'Este grupo no está asignado a tu usuario.',
+ r57_oral_no_editar_cierre:'La nota de esta reposición ya está registrada y no se puede editar.'
+};
 function oralRetryEligibleF111(ev){
  const status=String(ev?.ESTADO||'').toUpperCase(),sync=String(ev?.NOTA_OFICIAL_ESTADO||'').toUpperCase();
  return state.regularizacionGuardadaVersion==='F111_ORAL_GUARDADO_1'&&state.panel?.aplicacion_tardia==='SI'&&!state.panel?.es_reposicion&&!state.panel?.preview&&!state.panel?.historico&&state.selected?.aplicacion_tardia_elegible===true&&!!ev?.ORAL_ID&&Number(ev.NOTA_100)>0&&((status==='BORRADOR'&&!sync)||(status==='CIERRE_PENDIENTE_NOTA'&&sync==='ERROR'));
@@ -326,7 +341,7 @@ function oralEditableHistoricalR48(ev) {
    !oralNeedsReviewF111(ev)&&!!ev?.ORAL_ID);
 }
 function stateTag(st,sync){st=String(st||'PENDIENTE').toUpperCase();if(String(sync||'').toUpperCase()==='CONCILIACION_REQUERIDA')return['pending','⚠ Conciliar nota'];if(st==='CERRADO'||st==='PDF_GENERADO')return String(sync||'').toUpperCase()==='SINCRONIZADA'?['done','✓ Cerrado']:['pending','⚠ Verificar nota'];if(st==='BORRADOR')return['draft','◷ Por cerrar · borrador'];if(st==='CIERRE_PENDIENTE_NOTA')return['pending','⚠ Por cerrar · verificar nota'];return['pending','Pendiente'];}
-function oralSyncWarningF111(ev){const box=document.getElementById('warning-box');if(!box)return;if(oralRetryEligibleF111(ev)||oralCanContinueSavedF111(ev)){box.style.display='block';box.textContent='Rúbrica guardada. Guardá la nota oficial; el Campus verificará el cierre y archivará el PDF.';return;}if(state.reviewConflicts?.[String(state.selected?.codigo||'')]){box.style.display='block';box.textContent=String(ev?.R50_ESTADO_NOTA_PREVIA||'').toUpperCase()==='NO_VERIFICABLE'?'⚠ No se pudo comprobar la nota oficial preexistente. Guardá el borrador, pero no cierres el expediente hasta la verificación administrativa.':'⚠ APOLLO ya tiene una nota oficial registrada para este oral. La rúbrica es provisional; no repitás el cierre ni generés otro PDF. Solicitá conciliación supervisada de este estudiante.';return;}const pending=String(ev?.NOTA_OFICIAL_ESTADO||'').toUpperCase()==='CONCILIACION_REQUERIDA';if(state.uncertainCloseCodes?.[state.selected?.codigo]){box.style.display='block';box.textContent='Respuesta de cierre no confirmada. No intentés calificar ni generar PDF hasta recargar y verificar el expediente con el servidor.';}else if(pending||oralNeedsReviewF111(ev)){box.style.display='block';box.textContent=pending?'Nota pendiente de conciliación: no modifiqués la rúbrica, no repitás el cierre ni generés el PDF hasta revisión administrativa.':'El cierre de este examen está incompleto. No se permite editar ni reintentar desde el panel docente: solicitá revisión administrativa.';}else if(state.panel?.es_reposicion){box.style.display='block';box.textContent='Reposición oral no habilitada: pendiente de expediente independiente para evitar modificar el examen ordinario.';}else if(location.search.indexOf('preview=1')<0){box.style.display='none';box.textContent='';}}
+function oralSyncWarningF111(ev){const box=document.getElementById('warning-box');if(!box)return;if(oralRetryEligibleF111(ev)||oralCanContinueSavedF111(ev)){box.style.display='block';box.textContent='Rúbrica guardada. Guardá la nota oficial; el Campus verificará el cierre y archivará el PDF.';return;}if(state.reviewConflicts?.[String(state.selected?.codigo||'')]){box.style.display='block';box.textContent=String(ev?.R50_ESTADO_NOTA_PREVIA||'').toUpperCase()==='NO_VERIFICABLE'?'⚠ No se pudo comprobar la nota oficial preexistente. Guardá el borrador, pero no cierres el expediente hasta la verificación administrativa.':'⚠ APOLLO ya tiene una nota oficial registrada para este oral. La rúbrica es provisional; no repitás el cierre ni generés otro PDF. Solicitá conciliación supervisada de este estudiante.';return;}const pending=String(ev?.NOTA_OFICIAL_ESTADO||'').toUpperCase()==='CONCILIACION_REQUERIDA';if(state.uncertainCloseCodes?.[state.selected?.codigo]){box.style.display='block';box.textContent='Respuesta de cierre no confirmada. No intentés calificar ni generar PDF hasta recargar y verificar el expediente con el servidor.';}else if(pending||oralNeedsReviewF111(ev)){box.style.display='block';box.textContent=pending?'Nota pendiente de conciliación: no modifiqués la rúbrica, no repitás el cierre ni generés el PDF hasta revisión administrativa.':'El cierre de este examen está incompleto. No se permite editar ni reintentar desde el panel docente: solicitá revisión administrativa.';}else if(state.panel?.es_reposicion){const plazo=oralRepoPlazoR57();box.style.display='block';box.textContent=!oralRepoR57()?'Esta reposición es del sistema anterior y no se puede calificar desde acá. Avisá a administración.':oralCompletedF111(ev)?'Reposición registrada: la nota oficial ya está guardada.':oralRepoBloqueadaR57()?'El plazo de 48 horas terminó sin un examen guardado. Avisá a administración.':'Reposición autorizada'+(plazo?' (hasta el '+plazo+')':'')+': '+(state.panel.puede_cerrar===true?'al guardar la nota oficial se archiva el PDF.':'podés guardar el borrador; registrar la nota todavía no está habilitado.');}else if(location.search.indexOf('preview=1')<0){box.style.display='none';box.textContent='';}}
 function oralMarcarCambiosR49(){if(!state.selected)return;state.dirty=true;const b=document.getElementById('btn-finalize-saved');if(b)b.disabled=true;const retry=document.getElementById('btn-retry-saved');if(retry)retry.disabled=true;renderStudents();}
 function oralLateProtectedF111(student){
   return state.panel?.aplicacion_tardia==='SI'&&
@@ -446,7 +461,7 @@ async function r50RefreshTeacherF111(){
   // Un fallo de lectura nunca autoriza cierre ni PDF: la acción vuelve a consultar CORE.
  }
 }
-function selectStudent(code,interno=false){if(state.busy&&!interno)return toast('Se está guardando el expediente. Esperá a que finalice esta operación.');if(!interno&&state.dirty&&state.selected&&!confirm('Hay cambios sin guardar. ¿Descartarlos y recargar la ficha seleccionada?'))return;const s=state.students.find(x=>String(x.codigo)===String(code));if(!s)return;state.selected=s;const ev=state.evaluations[s.codigo]||{};document.getElementById('fi-student').textContent=s.nombre||s.name;document.getElementById('fi-code').textContent=s.codigo;document.getElementById('fi-state').textContent=stateTag(ev.ESTADO,ev.NOTA_OFICIAL_ESTADO)[1];loadEvaluationIntoForm(ev);oralSyncWarningF111(ev);renderStudents();const retryBtn=document.getElementById('btn-retry-saved');const retryAction=oralRetryEligibleF111(ev)||oralCanContinueSavedF111(ev),historicDownload=state.panel?.historico&&!state.panel?.modo_sin_ina&&oralCompletedF111(ev)&&String(getSesion().rol||'').toLowerCase()==='teacher';retryBtn.style.display=(retryAction||historicDownload)?'':'none';retryBtn.textContent=historicDownload?'DESCARGAR PDF':'GUARDAR NOTA OFICIAL';retryBtn.disabled=!!state.busy||!!state.dirty||!!state.uncertainCloseCodes?.[s.codigo];r50RefreshAdminF111();r50RefreshTeacherF111();const cerrado=oralLateProtectedF111(s)||(!!state.panel?.historico&&!oralEditableHistoricalR48(ev))||!!state.panel?.es_reposicion||oralLockedF111(ev)||!!state.uncertainCloseCodes?.[s.codigo];document.querySelectorAll('.score-btn').forEach(b=>b.disabled=cerrado||state.busy);document.querySelectorAll('#qbody input').forEach(b=>b.disabled=cerrado||state.busy);['comentarios','sugerencias','otras-global'].forEach(id=>{const e=document.getElementById(id);if(e)e.readOnly=cerrado||state.busy;});const draftBtn=document.getElementById('btn-draft');if(draftBtn){draftBtn.disabled=cerrado||state.busy||!!state.panel?.preview;draftBtn.style.display=oralCompletedF111(ev)?'none':'';}draftBtn.textContent='GUARDAR BORRADOR';const finalizeSaved=document.getElementById('btn-finalize-saved');if(finalizeSaved){const status=String(ev.ESTADO||'').toUpperCase(),sync=String(ev.NOTA_OFICIAL_ESTADO||'').toUpperCase();const eligible=state.panel?.historico&&state.panel?.modo_sin_ina&&(!state.reviewConflicts?.[String(s.codigo)]||r50AccionHabilitadaF111(s.codigo))&&(status==='BORRADOR'||status==='CERRADO'&&sync==='SINCRONIZADA'||status==='PDF_GENERADO');finalizeSaved.style.display=state.panel?.historico&&state.panel?.modo_sin_ina&&!retryAction?'':'none';finalizeSaved.disabled=!eligible||state.busy||!!state.dirty;finalizeSaved.textContent=status==='PDF_GENERADO'||status==='CERRADO'?'DESCARGAR PDF':'GUARDAR NOTA OFICIAL';if(status==='BORRADOR'&&!r52CierreDocenteOriginalF111()){const r50=state.r50TeacherStates?.[String(s.codigo)];if(r50==='SOLICITADO'){finalizeSaved.textContent='REVISIÓN SOLICITADA';finalizeSaved.disabled=true;}else if(r50==='APROBADO'){finalizeSaved.textContent='CONFIRMAR NOTA OFICIAL';}else if(r50==='SIN_SOLICITUD'){finalizeSaved.textContent='SOLICITAR REVISIÓN';}else if(r50==='ACTUALIZACION_REQUERIDA'){finalizeSaved.textContent='ACTUALIZAR SOLICITUD';}}finalizeSaved.title=r52CierreDocenteOriginalF111()?'Cierre docente original con verificación del cero posterior, sin autorización administrativa.':state.reviewConflicts?.[String(s.codigo)]?'Ya existe nota oficial; requiere conciliación, sin sobrescribir.':'';}const pdfBtn=document.getElementById('btn-pdf');if(pdfBtn){pdfBtn.style.display=state.panel?.historico||retryAction?'none':'';pdfBtn.textContent=state.panel?.es_reposicion?'Reposición pendiente de habilitación':ev.ESTADO==='PDF_GENERADO'?'DESCARGAR PDF':ev.ESTADO==='CERRADO'?'DESCARGAR PDF':'GUARDAR NOTA OFICIAL';pdfBtn.disabled=!!state.panel?.historico||!!state.panel?.es_reposicion||oralNeedsReviewF111(ev)||!!state.panel?.preview||!!state.uncertainCloseCodes?.[s.codigo];}}
+function selectStudent(code,interno=false){if(state.busy&&!interno)return toast('Se está guardando el expediente. Esperá a que finalice esta operación.');if(!interno&&state.dirty&&state.selected&&!confirm('Hay cambios sin guardar. ¿Descartarlos y recargar la ficha seleccionada?'))return;const s=state.students.find(x=>String(x.codigo)===String(code));if(!s)return;state.selected=s;const ev=state.evaluations[s.codigo]||{};document.getElementById('fi-student').textContent=s.nombre||s.name;document.getElementById('fi-code').textContent=s.codigo;document.getElementById('fi-state').textContent=stateTag(ev.ESTADO,ev.NOTA_OFICIAL_ESTADO)[1];loadEvaluationIntoForm(ev);oralSyncWarningF111(ev);renderStudents();const retryBtn=document.getElementById('btn-retry-saved');const retryAction=oralRetryEligibleF111(ev)||oralCanContinueSavedF111(ev),historicDownload=state.panel?.historico&&!state.panel?.modo_sin_ina&&oralCompletedF111(ev)&&String(getSesion().rol||'').toLowerCase()==='teacher';retryBtn.style.display=(retryAction||historicDownload)?'':'none';retryBtn.textContent=historicDownload?'DESCARGAR PDF':'GUARDAR NOTA OFICIAL';retryBtn.disabled=!!state.busy||!!state.dirty||!!state.uncertainCloseCodes?.[s.codigo];r50RefreshAdminF111();r50RefreshTeacherF111();const cerrado=oralLateProtectedF111(s)||(!!state.panel?.historico&&!oralEditableHistoricalR48(ev))||oralRepoBloqueadaR57()||oralLockedF111(ev)||!!state.uncertainCloseCodes?.[s.codigo];document.querySelectorAll('.score-btn').forEach(b=>b.disabled=cerrado||state.busy);document.querySelectorAll('#qbody input').forEach(b=>b.disabled=cerrado||state.busy);['comentarios','sugerencias','otras-global'].forEach(id=>{const e=document.getElementById(id);if(e)e.readOnly=cerrado||state.busy;});const draftBtn=document.getElementById('btn-draft');if(draftBtn){draftBtn.disabled=cerrado||state.busy||!!state.panel?.preview;draftBtn.style.display=oralCompletedF111(ev)?'none':'';}draftBtn.textContent='GUARDAR BORRADOR';const finalizeSaved=document.getElementById('btn-finalize-saved');if(finalizeSaved){const status=String(ev.ESTADO||'').toUpperCase(),sync=String(ev.NOTA_OFICIAL_ESTADO||'').toUpperCase();const eligible=state.panel?.historico&&state.panel?.modo_sin_ina&&(!state.reviewConflicts?.[String(s.codigo)]||r50AccionHabilitadaF111(s.codigo))&&(status==='BORRADOR'||status==='CERRADO'&&sync==='SINCRONIZADA'||status==='PDF_GENERADO');finalizeSaved.style.display=state.panel?.historico&&state.panel?.modo_sin_ina&&!retryAction?'':'none';finalizeSaved.disabled=!eligible||state.busy||!!state.dirty;finalizeSaved.textContent=status==='PDF_GENERADO'||status==='CERRADO'?'DESCARGAR PDF':'GUARDAR NOTA OFICIAL';if(status==='BORRADOR'&&!r52CierreDocenteOriginalF111()){const r50=state.r50TeacherStates?.[String(s.codigo)];if(r50==='SOLICITADO'){finalizeSaved.textContent='REVISIÓN SOLICITADA';finalizeSaved.disabled=true;}else if(r50==='APROBADO'){finalizeSaved.textContent='CONFIRMAR NOTA OFICIAL';}else if(r50==='SIN_SOLICITUD'){finalizeSaved.textContent='SOLICITAR REVISIÓN';}else if(r50==='ACTUALIZACION_REQUERIDA'){finalizeSaved.textContent='ACTUALIZAR SOLICITUD';}}finalizeSaved.title=r52CierreDocenteOriginalF111()?'Cierre docente original con verificación del cero posterior, sin autorización administrativa.':state.reviewConflicts?.[String(s.codigo)]?'Ya existe nota oficial; requiere conciliación, sin sobrescribir.':'';}const pdfBtn=document.getElementById('btn-pdf');if(pdfBtn){pdfBtn.style.display=state.panel?.historico||retryAction?'none':'';pdfBtn.textContent=oralRepoBloqueadaR57()?'Reposición no disponible':ev.ESTADO==='PDF_GENERADO'?'DESCARGAR PDF':ev.ESTADO==='CERRADO'?'DESCARGAR PDF':'GUARDAR NOTA OFICIAL';pdfBtn.disabled=!!state.panel?.historico||oralRepoSinCierreR57()||oralNeedsReviewF111(ev)||!!state.panel?.preview||!!state.uncertainCloseCodes?.[s.codigo];}}
 
 // F111: bancos originales de B2, I1 e I2: única fuente transcrita de PDFs docentes.
 function originalBankF111(){
@@ -459,7 +474,7 @@ function originalQuestionEntryF111(unit,idx,question){
 function setOriginalQuestionF111(unit,idx,checked){
   const source=originalBankF111(),question=source?.[unit]?.qs?.[Number(idx)];
   const field=document.getElementById('otras-global');
-  if(!question||!field||!state.selected||state.busy||state.panel?.es_reposicion||
+  if(!question||!field||!state.selected||state.busy||oralRepoBloqueadaR57()||
      state.panel?.preview||(state.panel?.historico&&!oralEditableHistoricalR48(state.evaluations[state.selected.codigo]))||oralLockedF111(state.evaluations[state.selected.codigo])||
      state.uncertainCloseCodes?.[state.selected.codigo]){
     toast('Seleccioná un estudiante pendiente para registrar la pregunta.');
@@ -615,7 +630,7 @@ async function saveDraft(){
     return toast('Vista previa: no se guardan borradores.');
   if(state.busy)return toast('Esperá a que termine la operación actual.');
   if(!state.selected)return toast('Seleccioná estudiante.');
-  if(state.panel?.es_reposicion)return toast('Las reposiciones orales continúan bloqueadas.');
+  if(oralRepoBloqueadaR57())return toast('Esta reposición no se puede calificar. Avisá a administración.');
   if(oralLateProtectedF111(state.selected))return toast('Expediente histórico protegido. El oral tardío no admite cambios a un nivel APR o no verificable.');
   const selectedCode=String(state.selected.codigo);
   const prev=state.evaluations[selectedCode]||{};
@@ -662,7 +677,7 @@ async function saveDraft(){
         });
         if(btn)btn.disabled=locked;
         const pdfBtn=document.getElementById('btn-pdf');
-        if(pdfBtn)pdfBtn.disabled=locked||!!state.panel?.es_reposicion;
+        if(pdfBtn)pdfBtn.disabled=locked||oralRepoSinCierreR57();
       }
     }
     document.getElementById('btn-reload').disabled=false;
@@ -679,7 +694,7 @@ async function generatePdfAndCloseF90(){
   if(new URLSearchParams(location.search).get('preview')==='1')
     return toast('Vista previa administrativa: no guarda ni genera archivos.');
   if(!state.selected)return toast('Seleccioná estudiante.');
-  if(state.panel?.es_reposicion)return toast('La reposición oral necesita expediente independiente. No está habilitada.');
+  if(oralRepoSinCierreR57())return toast('Registrar la nota de esta reposición no está disponible. Avisá a administración.');
   if(oralLateProtectedF111(state.selected))return toast('Expediente histórico protegido. No se guardará ni cerrará el oral tardío de un nivel aprobado.');
   if(state.busy)return toast('Esperá a que termine la operación actual.');
   const selectedCode=String(state.selected.codigo);
@@ -702,6 +717,13 @@ async function generatePdfAndCloseF90(){
   try{
     let ev=previous;
     if(previousState!=='CERRADO'&&previousState!=='PDF_GENERADO'){
+      // La reposición se cierra solo desde lo que ya quedó guardado en su expediente.
+      if(oralRepoR57()){
+        const saved=await api('oralSaveDraft',payload);
+        if(!saved.evaluacion||String(saved.evaluacion.COD_ESTUDIANTE||'')!==selectedCode||String(saved.evaluacion.REPOSICION_ID||'')!==String(payload.reposicion_id))
+          throw new Error('El servidor no confirmó el borrador. No se registró la nota.');
+        state.evaluations[selectedCode]=ev=saved.evaluacion;state.dirty=false;
+      }
       closeAttempted=true;
       const closed=await api('oralCloseEvaluacion',payload);
       ev=closed.evaluacion||{};
@@ -716,7 +738,7 @@ async function generatePdfAndCloseF90(){
     // F111 D3-R4: el PDF oficial se construye íntegramente en Apps Script.
     // Enviar solo la clave académica; jamás HTML ni datos de identidad suministrados por el navegador.
     pdfAttempted=true;
-    const pdf=await api('oralGeneratePdf',{ cod_grupo:payload.cod_grupo,nivel:payload.nivel,leccion:payload.leccion,cod_estudiante:payload.cod_estudiante,pdf_storage_contract:'F112_SINGLE_CANONICAL'});
+    const pdf=await api('oralGeneratePdf',{ cod_grupo:payload.cod_grupo,nivel:payload.nivel,leccion:payload.leccion,cod_estudiante:payload.cod_estudiante,...oralRepoIdentR57(),pdf_storage_contract:'F112_SINGLE_CANONICAL'});
     if(!pdf.evaluacion||String(pdf.evaluacion.ORAL_ID)!==String(ev.ORAL_ID)||String(pdf.evaluacion.COD_ESTUDIANTE)!==selectedCode||pdf.evaluacion.ESTADO!=='PDF_GENERADO'||pdf.evaluacion.NOTA_OFICIAL_ESTADO!=='SINCRONIZADA'||!f112OralArchiveRefsOK(pdf))throw Error('Archivo o respaldo no confirmado');
     ev=pdf.evaluacion;
     state.evaluations[selectedCode]=ev;
@@ -735,7 +757,7 @@ async function generatePdfAndCloseF90(){
       try{
         const check=await api('oralGetEvaluacion',{
           cod_grupo:payload.cod_grupo,nivel:payload.nivel,
-          leccion:payload.leccion,cod_estudiante:selectedCode
+          leccion:payload.leccion,cod_estudiante:selectedCode,...oralRepoIdentR57()
         });
         if(check.evaluacion&&String(check.evaluacion.COD_ESTUDIANTE||'')===selectedCode)
           confirmado=check.evaluacion;
@@ -763,7 +785,7 @@ async function generatePdfAndCloseF90(){
       oralSyncWarningF111(cur);
       document.querySelectorAll('.score-btn,#qbody input').forEach(e=>e.disabled=locked);
       ['comentarios','sugerencias','otras-global'].forEach(id=>{const e=document.getElementById(id);if(e){e.disabled=false;e.readOnly=locked;}});
-      if(btn){btn.textContent=oralNeedsReviewF111(cur)?'Examen pendiente de revisión':cur.ESTADO==='PDF_GENERADO'?'DESCARGAR PDF':cur.ESTADO==='CERRADO'?'DESCARGAR PDF':'GUARDAR NOTA OFICIAL';btn.disabled=oralNeedsReviewF111(cur)||!!state.panel?.es_reposicion||!!state.uncertainCloseCodes?.[state.selected.codigo];}
+      if(btn){btn.textContent=oralNeedsReviewF111(cur)?'Examen pendiente de revisión':cur.ESTADO==='PDF_GENERADO'?'DESCARGAR PDF':cur.ESTADO==='CERRADO'?'DESCARGAR PDF':'GUARDAR NOTA OFICIAL';btn.disabled=oralNeedsReviewF111(cur)||oralRepoSinCierreR57()||!!state.uncertainCloseCodes?.[state.selected.codigo];}
       const draftBtn=document.getElementById('btn-draft');if(draftBtn){draftBtn.disabled=locked;draftBtn.style.display=oralCompletedF111(cur)?'none':'';}
     }else if(btn){btn.disabled=true;btn.textContent='Seleccioná estudiante';}
     document.getElementById('btn-reload').disabled=false;
@@ -967,7 +989,7 @@ async function loadPanel(){
     document.getElementById('ctx-nivel').textContent=state.panel.nivel||'—';
     document.getElementById('ctx-examen').textContent=state.panel.titulo||'—';
     document.getElementById('ctx-docente').textContent=state.panel.docente||ses.nombre||'—';
-    document.getElementById('ctx-fecha').textContent=state.panel.es_reposicion?((state.panel.fecha_aplicacion||state.panel.fecha||'—')+' · tentativa '+(state.panel.fecha_tentativa||'sin coordinar')):(state.panel.fecha||'—');
+    document.getElementById('ctx-fecha').textContent=oralRepoR57()?(state.panel.fecha||'—'):state.panel.es_reposicion?((state.panel.fecha_aplicacion||state.panel.fecha||'—')+' · tentativa '+(state.panel.fecha_tentativa||'sin coordinar')):(state.panel.fecha||'—');
     if(state.panel.fallback){const w=document.getElementById('warning-box');w.style.display='block';w.textContent=state.panel.fallback;}else document.getElementById('warning-box').style.display='none';
     renderStudents(); renderQBank(); setStatus('Listo · '+((Date.now()-loadingStarted)/1000).toFixed(1)+' s','ok');
     const codigoBuscado=(esHistorial||tarda)?String(qs.get('cod_estudiante')||''):'';const alumnoElegido=state.students.find(x=>String(x.codigo)===codigoBuscado)||
