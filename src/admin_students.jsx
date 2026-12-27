@@ -5187,6 +5187,29 @@ function AkComentarioAdminModal({ codigo, comentarioAdmin, onClose, onSaved }) {
   return <div style={{position:'fixed',inset:0,zIndex:2750,background:'rgba(7,20,40,.58)',display:'flex',alignItems:'center',justifyContent:'center',padding:18}}><div style={{width:'min(620px,94vw)',background:'white',borderRadius:14,boxShadow:'0 24px 70px rgba(0,0,0,.35)',overflow:'hidden'}}><div style={{padding:'13px 15px',background:'#173A67',color:'white',fontWeight:950}}>Comentario interno · {codigo}</div><div style={{padding:15}}><div style={{fontSize:10,color:'#667085',marginBottom:7}}>Este comentario es interno y queda asociado al expediente del estudiante. Solo administración autorizada puede leerlo o modificarlo.</div><textarea value={comentarioValue} onChange={e=>setComentarioValue(e.target.value)} maxLength={3000} rows={7} style={{width:'100%',resize:'vertical',border:'1px solid #CCD6E2',borderRadius:9,padding:10,fontFamily:'inherit',fontSize:12,lineHeight:1.45,boxSizing:'border-box'}}/><div style={{display:'flex',justifyContent:'space-between',alignItems:'center',gap:10,marginTop:10}}><span style={{fontSize:9,color:'#8A8178'}}>{comentarioValue.length}/3000</span><div style={{display:'flex',gap:7}}><button type="button" onClick={onClose} disabled={comentarioBusy} style={{padding:'8px 11px',borderRadius:8,border:'1px solid #CCD6E2',background:'white',fontWeight:850,cursor:'pointer'}}>Cancelar</button><button type="button" onClick={guardarComentario} disabled={comentarioBusy} style={{padding:'8px 12px',borderRadius:8,border:'1px solid #173A67',background:'#173A67',color:'white',fontWeight:950,cursor:'pointer'}}>{comentarioBusy?'Guardando…':'Guardar comentario'}</button></div></div></div></div></div>;
 }
 
+// Costa Rica no cambia de hora: siempre UTC-6. Un texto sin zona ya viene en hora local.
+function akCambioFechaPartes(v) {
+  const raw = String(v || '').trim();
+  const local = raw.match(/^(\d{4})-(\d{2})-(\d{2})(?:[ T](\d{2}):(\d{2})(?::\d{2})?)?$/);
+  if (local) return { dia:`${local[1]}-${local[2]}-${local[3]}`, hora:local[4] ? `${local[4]}:${local[5]}` : '' };
+  const corta = raw.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
+  if (corta) return { dia:`${corta[3]}-${corta[2].padStart(2,'0')}-${corta[1].padStart(2,'0')}`, hora:'' };
+  const t = /^\d{4}-\d{2}-\d{2}T/.test(raw) ? Date.parse(raw) : NaN;
+  if (Number.isNaN(t)) return null;
+  const cr = new Date(t - 6 * 3600000).toISOString();
+  return { dia:cr.slice(0,10), hora:cr.slice(11,16) };
+}
+function akCambioFechaVisible(v) {
+  const p = akCambioFechaPartes(v);
+  if (!p) return String(v || '');
+  const [a, m, d] = p.dia.split('-');
+  return `${d}/${m}/${a}${p.hora && p.hora !== '00:00' ? `, ${agCambioHora12(p.hora)}` : ''}`;
+}
+// El servidor ordena la fecha como texto; aquí va del cambio más reciente al más viejo.
+function akCambiosRecientesPrimero(rows) {
+  const clave = r => { const p = akCambioFechaPartes(r?.FECHA); return p ? `${p.dia} ${p.hora || '00:00'}` : ''; };
+  return (rows || []).slice().sort((a, b) => clave(b).localeCompare(clave(a)));
+}
 function AkHistorialCambiosModal({ codigo, onClose, onReverted, onConapeClosed }) {
   const [estado,setEstado]=React.useState({loading:true,error:'',rows:[]});
   const [busy,setBusy]=React.useState('');
@@ -5195,7 +5218,7 @@ function AkHistorialCambiosModal({ codigo, onClose, onReverted, onConapeClosed }
   const [closeConapeBusy,setCloseConapeBusy]=React.useState('');
   const [closeConapeConfirm,setCloseConapeConfirm]=React.useState(null);
   const [formBusy,setFormBusy]=React.useState('');
-  function cargar(){setEstado({loading:true,error:'',rows:[]});postAdminStudents('getHistorialCambiosGrupo',{codigo}).then(r=>{if(r?.ok)setEstado({loading:false,error:'',rows:r.historial||[]});else setEstado({loading:false,error:adminStudentsSafeUserError(r?.error||r?.mensaje,'No se pudo cargar el historial. Intentá de nuevo.','cargar_historial'),rows:[]});}).catch(e=>setEstado({loading:false,error:adminStudentsSafeUserError(e?.message||String(e),'No se pudo cargar el historial. Intentá de nuevo.','cargar_historial'),rows:[]}));}
+  function cargar(){setEstado({loading:true,error:'',rows:[]});postAdminStudents('getHistorialCambiosGrupo',{codigo}).then(r=>{if(r?.ok)setEstado({loading:false,error:'',rows:akCambiosRecientesPrimero(r.historial)});else setEstado({loading:false,error:adminStudentsSafeUserError(r?.error||r?.mensaje,'No se pudo cargar el historial. Intentá de nuevo.','cargar_historial'),rows:[]});}).catch(e=>setEstado({loading:false,error:adminStudentsSafeUserError(e?.message||String(e),'No se pudo cargar el historial. Intentá de nuevo.','cargar_historial'),rows:[]}));}
   React.useEffect(cargar,[codigo]);
   async function revertir(id){if(!confirm('¿Revertir este cambio? Solo continuará si no existen movimientos posteriores.'))return;setBusy(id);const r=await postAdminStudents('revertirCambioGrupo',{cambio_id:id});setBusy('');if(!r?.ok){alert(r?.reversion_asistida?`Reversión asistida requerida:\n${(r.bloqueos||[]).join('\n')||adminStudentsSafeUserError(r?.error||r?.mensaje,'No se pudo revertir.','revertir_cambio')}`:adminStudentsSafeUserError(r?.error||r?.mensaje,'No se pudo revertir.','revertir_cambio'));return;}onReverted?.(r);cargar();}
   async function abrirDocumento(r){
@@ -5398,7 +5421,7 @@ function AkHistorialCambiosModal({ codigo, onClose, onReverted, onConapeClosed }
       return <div key={r.CAMBIO_ID} style={{border:'1px solid #E0E6ED',borderRadius:11,padding:12,display:'grid',gridTemplateColumns:'minmax(0,1fr) auto',gap:12,alignItems:'center'}}>
         <div>
           <div style={{fontWeight:900,color:'#14213D'}}>{r.NIVEL} · {r.GRUPO_ORIGEN} → {r.GRUPO_DESTINO}</div>
-          <div style={{fontSize:10.5,color:'#667085',marginTop:3}}>{String(r.FECHA||'')} · {r.MOTIVO} · {r.ESTADO_APROBACION}</div>
+          <div style={{fontSize:10.5,color:'#667085',marginTop:3}}>{akCambioFechaVisible(r.FECHA)} · {r.MOTIVO} · {r.ESTADO_APROBACION}</div>
           <div style={{fontSize:10.5,color:'#667085',marginTop:2}}>{r.horario_origen||'Horario origen sin registrar'} → {r.horario_destino||'Horario destino sin registrar'}</div>
           <div style={{fontSize:10.5,color:'#667085',marginTop:2}}>Por {r.APROBADO_POR_1||'—'} · CONAPE {r.CONAPE_SYNC||'—'} · INA {r.INA_ESTADO||'—'}</div>
           {r.PDF_TRASLADO_ESTADO&&<div style={{fontSize:10,color:'#246B2A',fontWeight:900,marginTop:3}}>Constancia: {r.PDF_TRASLADO_ESTADO}</div>}
@@ -5407,7 +5430,7 @@ function AkHistorialCambiosModal({ codigo, onClose, onReverted, onConapeClosed }
           {conapeEnProceso&&<div style={{fontSize:10,color:'#935E12',fontWeight:800}}>Aprobación en curso: no iniciar otra publicación.</div>}
           {conapeRequiereConciliacion&&<div role="alert" style={{fontSize:10,color:'#B42318',fontWeight:900}}>Requiere conciliación académica y CONAPE. Publicación bloqueada hasta revisión administrativa.</div>}
           {r.CONAPE_REFERENCIA&&<div style={{fontSize:9.5,color:'#667085',marginTop:2}}>Referencia: {r.CONAPE_REFERENCIA}</div>}
-          {r.REVERSADO_EN&&<div style={{fontSize:10.5,color:'#B42318',fontWeight:900,marginTop:3}}>{cerradoNoContinuo?'Gestión cerrada sin aplicar el cambio: ':'Reversado: '}{String(r.REVERSADO_EN)}</div>}
+          {r.REVERSADO_EN&&<div style={{fontSize:10.5,color:'#B42318',fontWeight:900,marginTop:3}}>{cerradoNoContinuo?'Gestión cerrada sin aplicar el cambio: ':'Reversado: '}{akCambioFechaVisible(r.REVERSADO_EN)}</div>}
         </div>
         <div style={{display:'flex',gap:6,alignItems:'center',flexWrap:'wrap',justifyContent:'flex-end',maxWidth:430}}>
           <AkActionButton disabled={docBusy===docKey} onClick={()=>abrirDocumento(r)}>{docBusy===docKey?'Generando…':simple?(r.PDF_TRASLADO_URL?'📄 Abrir traslado':'📄 Generar traslado'):(r.CARTA_CONAPE_URL?'📄 Abrir carta CONAPE':'📄 Carta CONAPE')}</AkActionButton>
