@@ -127,6 +127,15 @@
         .catch(e => { if(!live) return; console.warn('[LazyLoader] Error técnico preparando pantalla.', { component, files:list, error:e?.message || String(e) }); setState({ ready:false, error:safeError }); });
       return () => { live = false; };
     }, [component, JSON.stringify(list)]);
+    // R54: el menú del docente cambia de material sin cambiar de ruta. Sin esto la pantalla
+    // quedaba en Libros aunque se tocara Planeamiento, Syllabus o Audios.
+    const [material, setMaterial] = React.useState('');
+    React.useEffect(() => {
+      if (component !== 'MaterialesView') return undefined;
+      const cambiar = event => setMaterial(String(event?.detail?.tab || ''));
+      window.addEventListener('an:teacher-material-tab', cambiar);
+      return () => window.removeEventListener('an:teacher-material-tab', cambiar);
+    }, [component]);
     if (!state.ready) {
       return React.createElement('div', { style:{ maxWidth:680, margin:'56px auto', padding:'26px 28px', border:'1px solid var(--line)', borderRadius:18, background:'var(--surface)', boxShadow:'var(--sh-1)', fontFamily:'var(--f-sans)', textAlign:'center' } },
         React.createElement('div', { style:{ fontSize:11, fontWeight:900, letterSpacing:'.14em', color:'var(--an-granate)', textTransform:'uppercase' } }, 'Cargando módulo'),
@@ -136,7 +145,7 @@
       );
     }
     const C = window[component];
-    return React.createElement(C, props || {});
+    return React.createElement(C, { ...(props || {}), key: component + material });
   }
 
   window.anLazyCampus = { loadOne, loadMany, validateMap, loaded, VERSION, getStatus };

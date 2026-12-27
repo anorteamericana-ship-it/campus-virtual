@@ -5,7 +5,6 @@
   const OPEN_KEY = 'an_admin_resources_open';
   const EVENT_NAME = 'an:admin-resource-tab';
   const CURRENT_MENU_ID = 'an-resources-nav-cs21a65';
-  const STUDENT_PDF_SCRIPT_ID = 'an-student-book-pdf-cs21a65';
   const PREMAT_SCRIPT_ID = 'an-prematricula-english-lab-ui-cs21a71';
   const SIDEBAR_STATE_SCRIPT_ID = 'an-sidebar-active-state-cs21a69';
   const TEACHER_LESSON_BOOK_SCRIPT_ID = 'an-teacher-lesson-book-link-cs21a142';
@@ -21,10 +20,6 @@
     script.src = src;
     script.async = false;
     document.head.appendChild(script);
-  }
-
-  function loadStudentPdfControls() {
-    loadScript(STUDENT_PDF_SCRIPT_ID, 'src/student_book_pdf_cs21a65.js?v=F98.4Z6CS21A65&four=F111FOURTABSEN20261104A');
   }
 
   function loadPrematriculaStability() {
@@ -56,7 +51,6 @@
   }, true);
 
   loadPrematriculaStability();
-  loadStudentPdfControls();
   loadSidebarActiveState();
   loadTeacherLessonBookLink();
   window.__AN_RESOURCES_PANEL_STATE_VERSION__ = 'F98.4-Z6-CS21A142';

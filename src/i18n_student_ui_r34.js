@@ -181,5 +181,19 @@ window.AN_I18N_UI = {
   'Nota en conciliación administrativa':'Grade under administrative review',
   'Revisado · nota oficial pendiente':'Reviewed · official grade pending',
   'Estado pendiente de verificar':'Status to be verified',
+  // R54: resto de la tarjeta de reposiciones
+  'Pendiente de solicitar':'Not requested yet',
+  'Invitación del docente':'Invited by your teacher',
+  'En revisión por la Academia':'Under review by the Academia',
+  'Disponible para realizar':'Ready to take',
+  'Ventana vencida':'Exam window expired',
+  'No autorizada':'Not authorized',
+  'Examen aplicado':'Exam taken',
+  'Escrito':'Written', '· Lección':'· Lesson', 'Reposición escrita ·':'Written make-up ·',
+  'Motivo de la solicitud':'Reason for the request', 'Cancelar':'Cancel', 'ENVIANDO…':'SENDING…',
+  'Ver historial de solicitudes (':'View request history (',
+  'Nota oficial:':'Official grade:', 'Observación de la Academia:':'Note from the Academia:',
+  'Examen de reposición':'Make-up exam', 'Examen de reposición autorizado':'Authorized make-up exam',
+  'Salir no detiene el tiempo del examen si ya inició. ¿Deseás salir?':'Leaving does not stop the exam timer once it has started. Do you want to leave?',
   'Estudiante':'Student', 'vacío':'empty', 'Vacío':'Empty'
 };
