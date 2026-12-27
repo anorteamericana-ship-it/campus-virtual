@@ -2223,13 +2223,17 @@ function TeacherExamsWorkspaceF111({onNavigate,onWrittenFocus,activeSession,acti
     const oralRows=d.kind==='oral'&&oralComplete?scopedRead.oral.filter(r=>String(r.cod_estudiante)===String(s.code)&&Number(r.leccion)===d.lesson):[];
     const attempts=d.kind==='written'?(scopedRead.written?.rows||[]).filter(r=>String(r.CODIGO)===String(s.code)&&writtenLesson(r)===d.lesson&&!['VOID','CANCELLED'].includes(tvUpper(r.ATTEMPT_STATUS))):[];
     const viewOral=()=>openStudentOralHistory(d,s.code);
+    // R57: una nota puesta por reposición vive en su propio expediente, no en el examen ordinario.
+    const repoOral=d.kind==='oral'&&r57Verified?cycles.filter(r=>/^R57-/.test(String(r.REPOSICION_ID||''))&&
+      ['AUTORIZADA_48H','VENCIDA_SIN_PRESENTACION','APLICADA'].includes(tvUpper(r.ESTADO))):[];
+    const openRepo=repoOral.length===1?()=>onNavigate&&onNavigate('examen_oral',{oral:{grupo:groupCode,nivel,leccion:d.lesson,reposicion_id:repoOral[0].REPOSICION_ID}}):null;
     const review=()=>goWritten(d,s);
     const view=d.kind==='oral'?viewOral:review;
     // An official zero for a verified missing exam is not a completed attempt.
     const expiredZero=extraForExam(d).some(r=>String(r.cod_estudiante)===String(s.code)&&r.source==='F91'&&tvUpper(r.estado)==='VENCIDA_0');
     const noRecordedAttempt=d.kind==='oral'?oralComplete&&legacyVerified&&!oralRows.length&&!evidence.length:writtenComplete&&!attempts.length;
     if(official&&Number(c.puntos)===0&&noRecordedAttempt&&(expiredZero||attendance?.presente===false))
-      return {tone:'missing',value:numberLabel(c.puntos)+' / '+numberLabel(c.max),label:attendance?.presente===false?tr('Ausente','Absent'):tr('Sin examen','No exam'),action:d.kind==='written'?review:null};
+      return {tone:'missing',value:numberLabel(c.puntos)+' / '+numberLabel(c.max),label:attendance?.presente===false?tr('Ausente','Absent'):tr('Sin examen','No exam'),action:d.kind==='written'?review:authorized.length===1?openRepo:null};
     // F112: a posted oral grade is not proof that its rubric has been closed.
     if(official&&d.kind==='oral'){
       const value=numberLabel(c.puntos)+' / '+numberLabel(c.max);
@@ -2239,7 +2243,7 @@ function TeacherExamsWorkspaceF111({onNavigate,onWrittenFocus,activeSession,acti
       if(!oralComplete)
         return {tone:'pending',value,label:tr('Expediente sin verificar','Record unverified'),action:history};
       if(!oralRows.length)
-        return {tone:'done',value,label:tr('Nota registrada','Grade recorded'),action:history};
+        return {tone:'done',value,label:tr('Nota registrada','Grade recorded'),action:history&&Number(c.puntos)>0&&openRepo||history};
       const row=oralRows[0],st=tvUpper(row.estado),sync=tvUpper(row.nota_oficial_estado);
       const matching=numeric(row.nota_100)&&Number(row.nota_100)>=0&&Number(row.nota_100)<=100&&
         Math.abs(Math.round(Number(row.nota_100)*Number(c.max))/100-Number(c.puntos))<0.000001;
@@ -2273,7 +2277,7 @@ function TeacherExamsWorkspaceF111({onNavigate,onWrittenFocus,activeSession,acti
     }
     if(!canEvaluate(s))return {tone:'neutral',value:'—',label:''};
     if(r57Verified&&authorized.length===1){
-      const action=d.kind==='oral'?()=>onNavigate&&onNavigate('examen_oral',{oral:{grupo:groupCode,nivel,leccion:d.lesson,reposicion_id:authorized[0].REPOSICION_ID}}):review;
+      const action=d.kind==='oral'?openRepo||viewOral:review;
       return {tone:'pending',value:'—',label:tr('Reposición','Make-up'),action};
     }
     if(r57Verified&&authorized.length>1)return {tone:'pending',value:'—',label:tr('Por confirmar','To confirm')};

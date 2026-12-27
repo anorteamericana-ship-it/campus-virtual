@@ -632,17 +632,19 @@ function App() {
     setPrivateBusy(true);
     setPrivateError('');
     try {
-      const result = await examPostLive('examGetPrivatePreviewF111', { exam_id:id });
+      const result = await examPostLive('examGetPublicExamPayload', { exam_id:id, plan, include_answers:true });
       if (previewIdRef.current !== id) return;
-      if (!result || result.ok !== true || result.exam_id !== id || result.access !== 'superadmin_private_preview' || !result.private_exam || result.private_exam.id !== id) {
+      const model = result && result.ok === true && result.exam_id === id && result.model_exam;
+      if (!model || model.id !== id || !Array.isArray(model.sections)) {
+        console.warn('[R57][respuestas]', result && (result.error || result.mensaje) || 'sin modelo');
         setPreviewKey(false);
-        setPrivateError('Backend privado no disponible o permiso insuficiente');
+        setPrivateError('No se pudieron cargar las respuestas. Intentá nuevamente.');
         return;
       }
-      setPrivateExam(result.private_exam);
+      setPrivateExam(model);
       setPreviewKey(true);
     } catch (_) {
-      if (previewIdRef.current === id) { setPreviewKey(false); setPrivateError('No se pudo verificar la sesión con Apps Script'); }
+      if (previewIdRef.current === id) { setPreviewKey(false); setPrivateError('No se pudieron cargar las respuestas. Intentá nuevamente.'); }
     } finally { setPrivateBusy(false); }
   };
   const goPreview = (entry, showKey = false) => {
@@ -788,7 +790,7 @@ function ControlBar({ view, setView, allowedViews, previewKey, onPrivateToggle, 
           </>}
         </div>
       </div>
-      {view==='preview' && previewKey && <div className="d1-cbar-warning" role="alert">Respuestas visibles tras validación del backend. No proyectés esta pantalla.</div>}
+      {view==='preview' && previewKey && <div className="d1-cbar-warning" role="alert">Respuestas a la vista. No proyectés esta pantalla.</div>}
       {view==='preview' && privateError && <div className="d1-cbar-warning" role="status">No se pudo mostrar la clave privada: {privateError}. El examen continúa sin respuestas.</div>}
     </div>
   );
