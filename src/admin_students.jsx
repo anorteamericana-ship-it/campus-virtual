@@ -5210,6 +5210,29 @@ function akCambiosRecientesPrimero(rows) {
   const clave = r => { const p = akCambioFechaPartes(r?.FECHA); return p ? `${p.dia} ${p.hora || '00:00'}` : ''; };
   return (rows || []).slice().sort((a, b) => clave(b).localeCompare(clave(a)));
 }
+// R63: en teléfono los datos del cambio van arriba y los botones debajo, a lo ancho.
+const AK_HISTORIAL_CSS=`
+.ak-hist-fondo{padding:18px}
+.ak-hist-ventana{width:min(1080px,96vw);max-height:90vh}
+.ak-hist-cuerpo{padding:17px}
+.ak-hist-fila{grid-template-columns:minmax(0,1fr) auto}
+.ak-hist-botones{max-width:430px;gap:6px}
+@media (max-width:760px){
+  .ak-hist-fondo{padding:10px}
+  .ak-hist-ventana{width:100%;max-height:100%;overscroll-behavior:contain}
+  .ak-hist-cabeza{position:sticky;top:0;z-index:1;gap:10px}
+  .ak-hist-cerrar{flex:none;width:44px;height:44px;margin:-6px -8px -6px 0}
+  .ak-hist-cuerpo{padding:12px}
+  .ak-hist-fila{grid-template-columns:minmax(0,1fr)}
+  .ak-hist-datos{min-width:0;overflow-wrap:anywhere}
+  .ak-hist-datos>div{font-size:12px!important;line-height:1.45}
+  .ak-hist-datos>div:first-child{font-size:14px!important}
+  .ak-hist-botones{max-width:none;gap:8px}
+  .ak-hist-botones>button{flex:1 1 auto;min-height:44px;font-size:12px!important;white-space:normal!important}
+  .ak-hist-cierre div,.ak-hist-cierre label{font-size:12px!important}
+  .ak-hist-cierre input{flex:1 1 100%;min-width:0!important;min-height:44px;font-size:16px}
+  .ak-hist-cierre button{flex:1 1 auto;min-height:44px}
+}`;
 function AkHistorialCambiosModal({ codigo, onClose, onReverted, onConapeClosed }) {
   const [estado,setEstado]=React.useState({loading:true,error:'',rows:[]});
   const [busy,setBusy]=React.useState('');
@@ -5407,9 +5430,9 @@ function AkHistorialCambiosModal({ codigo, onClose, onReverted, onConapeClosed }
     try{const resp=await postAdminStudents('marcarConstanciaTrasladoEntregada',{cambio_id:r.CAMBIO_ID});if(!resp?.ok)throw new Error(resp?.error||'No se pudo registrar la entrega.');cargar();}
     catch(e){alert(adminStudentsSafeUserError(e?.message||String(e), 'No se pudo completar la operación. Intentá de nuevo.', 'admin_operacion'));}finally{setDocBusy('');}
   }
-  return <div style={{position:'fixed',inset:0,zIndex:2500,background:'rgba(7,20,40,.68)',display:'flex',alignItems:'center',justifyContent:'center',padding:18}}><div style={{width:'min(1080px,96vw)',maxHeight:'90vh',overflowY:'auto',background:'white',borderRadius:15,boxShadow:'0 28px 80px rgba(0,0,0,.35)'}}>
-    <div style={{padding:'16px 18px',background:'#0D2B51',color:'white',display:'flex',justifyContent:'space-between',alignItems:'center',borderRadius:'15px 15px 0 0'}}><div><div style={{fontSize:10,fontWeight:900,letterSpacing:'.12em',textTransform:'uppercase',opacity:.7}}>Auditoría inmutable</div><div style={{fontSize:20,fontWeight:900}}>Historial y documentos de cambios</div></div><button onClick={onClose} style={{background:'none',border:'none',color:'white',fontSize:24,cursor:'pointer'}}>×</button></div>
-    <div style={{padding:17}}>{estado.loading?<div style={{padding:25,textAlign:'center'}}>Cargando historial…</div>:estado.error?<div style={{padding:12,background:'#FFEBEE',color:'#B42318',borderRadius:9}}>{estado.error}</div>:!estado.rows.length?<div style={{padding:25,textAlign:'center',color:'#667085'}}>No existen cambios registrados.</div>:<div style={{display:'grid',gap:9}}>{estado.rows.map(r=>{
+  const ventana=<div className="ak-hist-fondo" style={{position:'fixed',inset:0,zIndex:2500,background:'rgba(7,20,40,.68)',display:'flex',alignItems:'center',justifyContent:'center'}}><style>{AK_HISTORIAL_CSS}</style><div className="ak-hist-ventana" style={{overflowY:'auto',background:'white',borderRadius:15,boxShadow:'0 28px 80px rgba(0,0,0,.35)'}}>
+    <div className="ak-hist-cabeza" style={{padding:'16px 18px',background:'#0D2B51',color:'white',display:'flex',justifyContent:'space-between',alignItems:'center',borderRadius:'15px 15px 0 0'}}><div><div style={{fontSize:10,fontWeight:900,letterSpacing:'.12em',textTransform:'uppercase',opacity:.7}}>Auditoría inmutable</div><div style={{fontSize:20,fontWeight:900}}>Historial y documentos de cambios</div></div><button type="button" className="ak-hist-cerrar" aria-label="Cerrar" onClick={onClose} style={{background:'none',border:'none',color:'white',fontSize:24,cursor:'pointer'}}>×</button></div>
+    <div className="ak-hist-cuerpo">{estado.loading?<div style={{padding:25,textAlign:'center'}}>Cargando historial…</div>:estado.error?<div style={{padding:12,background:'#FFEBEE',color:'#B42318',borderRadius:9}}>{estado.error}</div>:!estado.rows.length?<div style={{padding:25,textAlign:'center',color:'#667085'}}>No existen cambios registrados.</div>:<div style={{display:'grid',gap:9}}>{estado.rows.map(r=>{
       const simple=String(r.TIPO_OPERACION||'').toUpperCase()==='TRASLADO_SIMPLE';
       const docKey=`${r.CAMBIO_ID}-${simple?'T':'C'}`;
       const conapeEstado=String(r.CONAPE_EXPEDIENTE_ESTADO||r.CONAPE_SYNC||'').toUpperCase();
@@ -5418,8 +5441,8 @@ function AkHistorialCambiosModal({ codigo, onClose, onReverted, onConapeClosed }
       const conapeRequiereConciliacion=conapeEstado==='REQUIERE_CONCILIACION';
       const cerradoNoContinuo=conapeEstado==='NO_CONTINUO';
       const puedeCerrarNoContinuo=['PENDIENTE_APROBACION','DOCUMENTOS_EN_PREPARACION','ENVIADO_CONAPE'].includes(conapeEstado)&&!r.REVERSADO_EN;
-      return <div key={r.CAMBIO_ID} style={{border:'1px solid #E0E6ED',borderRadius:11,padding:12,display:'grid',gridTemplateColumns:'minmax(0,1fr) auto',gap:12,alignItems:'center'}}>
-        <div>
+      return <div key={r.CAMBIO_ID} className="ak-hist-fila" style={{border:'1px solid #E0E6ED',borderRadius:11,padding:12,display:'grid',gap:12,alignItems:'center'}}>
+        <div className="ak-hist-datos">
           <div style={{fontWeight:900,color:'#14213D'}}>{r.NIVEL} · {r.GRUPO_ORIGEN} → {r.GRUPO_DESTINO}</div>
           <div style={{fontSize:10.5,color:'#667085',marginTop:3}}>{akCambioFechaVisible(r.FECHA)} · {r.MOTIVO} · {r.ESTADO_APROBACION}</div>
           <div style={{fontSize:10.5,color:'#667085',marginTop:2}}>{r.horario_origen||'Horario origen sin registrar'} → {r.horario_destino||'Horario destino sin registrar'}</div>
@@ -5432,7 +5455,7 @@ function AkHistorialCambiosModal({ codigo, onClose, onReverted, onConapeClosed }
           {r.CONAPE_REFERENCIA&&<div style={{fontSize:9.5,color:'#667085',marginTop:2}}>Referencia: {r.CONAPE_REFERENCIA}</div>}
           {r.REVERSADO_EN&&<div style={{fontSize:10.5,color:'#B42318',fontWeight:900,marginTop:3}}>{cerradoNoContinuo?'Gestión cerrada sin aplicar el cambio: ':'Reversado: '}{akCambioFechaVisible(r.REVERSADO_EN)}</div>}
         </div>
-        <div style={{display:'flex',gap:6,alignItems:'center',flexWrap:'wrap',justifyContent:'flex-end',maxWidth:430}}>
+        <div className="ak-hist-botones" style={{display:'flex',alignItems:'center',flexWrap:'wrap',justifyContent:'flex-end'}}>
           <AkActionButton disabled={docBusy===docKey} onClick={()=>abrirDocumento(r)}>{docBusy===docKey?'Generando…':simple?(r.PDF_TRASLADO_URL?'📄 Abrir traslado':'📄 Generar traslado'):(r.CARTA_CONAPE_URL?'📄 Abrir carta CONAPE':'📄 Carta CONAPE')}</AkActionButton>
           {!simple&&r.CARTA_CONAPE_URL&&<AkActionButton disabled={docBusy===`${r.CAMBIO_ID}-R`} onClick={()=>regenerarCarta(r)}>{docBusy===`${r.CAMBIO_ID}-R`?'Recalculando…':'↻ Recalcular carta'}</AkActionButton>}
           {!simple&&<AkActionButton disabled={formBusy===`${r.CAMBIO_ID}-F`} onClick={()=>descargarFormularioConape(r)}>{formBusy===`${r.CAMBIO_ID}-F`?'Preparando…':'⬇ Descargar formulario CONAPE'}</AkActionButton>}
@@ -5441,7 +5464,7 @@ function AkHistorialCambiosModal({ codigo, onClose, onReverted, onConapeClosed }
           {simple&&r.PDF_TRASLADO_URL&&String(r.PDF_TRASLADO_ESTADO||'').toUpperCase()!=='ENTREGADO_AL_ESTUDIANTE'&&<AkActionButton disabled={docBusy===`${r.CAMBIO_ID}-E`} onClick={()=>marcarEntregado(r)}>{docBusy===`${r.CAMBIO_ID}-E`?'Guardando…':'✓ Marcar entregado'}</AkActionButton>}
           <AkActionButton danger disabled={!!r.REVERSADO_EN||busy===r.CAMBIO_ID||String(r.REVERSIBLE||'').toUpperCase()!=='SI'} title={String(r.REVERSIBLE||'').toUpperCase()==='SI'?'Reversión automática disponible':'Este cambio requiere revisión asistida; no se revierte desde el botón.'} onClick={()=>revertir(r.CAMBIO_ID)}>{busy===r.CAMBIO_ID?'Revisando…':String(r.REVERSIBLE||'').toUpperCase()==='SI'?'↶ Deshacer':'Revisión asistida'}</AkActionButton>
         </div>
-        {closeConapeConfirm?.cambio_id===r.CAMBIO_ID&&<div style={{gridColumn:'1 / -1',padding:'12px 13px',borderRadius:10,background:'#FFF6F4',border:'1px solid #E8B8B1'}}>
+        {closeConapeConfirm?.cambio_id===r.CAMBIO_ID&&<div className="ak-hist-cierre" style={{gridColumn:'1 / -1',padding:'12px 13px',borderRadius:10,background:'#FFF6F4',border:'1px solid #E8B8B1'}}>
           <div style={{fontSize:11.5,fontWeight:950,color:'#8A2D22'}}>Cerrar gestión CONAPE como NO CONTINUÓ</div>
           <div style={{fontSize:10,color:'#6B544F',lineHeight:1.45,marginTop:4}}>Esta acción cierra únicamente la gestión CONAPE y libera el pendiente. No modifica DATOS, ESTATUS, INTENTOS ni pagos.</div>
           <label style={{display:'block',fontSize:9.5,fontWeight:900,color:'#5C4742',marginTop:9}}>Escribí exactamente el código {closeConapeConfirm.codigo}</label>
@@ -5454,6 +5477,8 @@ function AkHistorialCambiosModal({ codigo, onClose, onReverted, onConapeClosed }
       </div>;
     })}</div>}</div>
   </div></div>;
+  // Fuera del marco: dentro de él la barra azul del teléfono queda por encima de la ventana.
+  return typeof ReactDOM!=='undefined'&&ReactDOM.createPortal?ReactDOM.createPortal(ventana,document.body):ventana;
 }
 
 // Consulta individual: costo contractual por nivel, incluso cuando sigue PE.
