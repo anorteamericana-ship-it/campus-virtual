@@ -21,7 +21,7 @@ assert(doc.includes('window.MaterialesView = Wrapped;'),'auth teacher MaterialsV
 assert(doc.includes('{t(data[0])}')&&doc.includes('{t(data[1])}')&&doc.includes('{t(data[2])}'),'real header translatable');
 assert(doc.includes('{docTitle(doc)}')&&doc.includes('{docDesc(doc)}'),'real document labels translatable');
 assert(doc.includes("t('Descargar')"),'real download action translated');
-assert(doc.includes('enTitle:englishLevel'), 'lesson plan labels can be translated without touching official file IDs');
+assert(!doc.includes('LESSON_IDS')&&doc.includes('window.PlaneamientoDocenteR54'),'R54: lesson plans come from the authenticated view, never from public file IDs');
 
 assert(!profile.includes('Reemplazar PDF'),'fixed teacher documents cannot be overwritten by the profile UI');
 assert(profile.includes("{tp76t(busy ? 'Cargando…' : 'Cargar PDF')}"),'first PDF upload still possible when missing');

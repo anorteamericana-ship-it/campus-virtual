@@ -41,6 +41,14 @@
     "endpoint_names_resolved": false,
     "endpoint_resolution_gate": "fresh Apps Script QA snapshot / Issue #111"
   },
+  "lesson_plans_private_delivery": {
+    "release": "R54",
+    "endpoint": "descargarPlaneamientoDocenteR54",
+    "files": 128,
+    "allowed_roles": ["teacher", "admin", "superadmin"],
+    "ids_in_public_bundle": false,
+    "pending": "root folders and teacher book links in src/teacher_cs21a.jsx and src/teacher_cs21a_docs_viewer.jsx"
+  },
   "migration_order": [
     "freeze exact current source and Drive ACL evidence",
     "locate effective backend and router from fresh QA snapshot",

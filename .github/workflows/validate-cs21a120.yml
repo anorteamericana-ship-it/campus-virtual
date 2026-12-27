@@ -125,7 +125,6 @@ jobs:
 
           const studentLessons = extractObject(lessonCatalogSource, 'catalog');
           const sourceFolders = extractObject(lessonCatalogSource, 'SOURCE_FOLDERS');
-          const teacherLessons = extractObject(teacherPlanningSource, 'LESSON_IDS');
           const levels = ['B1','B2','I1','I2'];
           const expectedSources = {
             B1:'118O9a1OBGCvFGvAdTrn4lGyAVaG8-O44',
@@ -134,12 +133,11 @@ jobs:
             I2:'1Gw-AsqncJ7iPUAL17cQLqkvvgbYgJT3M',
           };
           const studentIds = levels.flatMap(level => studentLessons[level] || []);
-          const teacherIds = new Set(levels.flatMap(level => teacherLessons[level] || []));
 
           const checks = [
             [proxy.includes('data-student-book-types="SB,WB"'), 'El proxy declara únicamente SB y WB.'],
             [!/(?:^|[,\s{])TB\s*:/.test(proxy), 'El proxy estudiantil no publica archivos TB.'],
-            [proxy.includes('Abrir PDF') && proxy.includes('Descargar PDF'), 'Los botones PDF de libros están etiquetados explícitamente.'],
+            [!/drive\.google\.com|Abrir PDF|Descargar PDF/.test(proxy), 'R54: Libros muestra páginas y no ofrece PDF privados.'],
             [viewer.includes("studentMode ? ['SB', 'WB']"), 'El visor compartido restringe el modo estudiante a SB/WB.'],
             [tasks.includes("evaluations.insertAdjacentElement('afterend',button)"), 'Tareas se inserta inmediatamente después de Evaluaciones.'],
             [calendar.includes('if(tabs)tabs.remove()'), 'Calendario académico elimina las pestañas heredadas.'],
@@ -152,7 +150,7 @@ jobs:
             [guard.indexOf('student_planeamiento_pdf_catalog_cs21a129.js') < guard.indexOf('student_content_access_cs21a125.jsx'), 'El catálogo carga antes que la vista estudiantil.'],
             [guard.includes('student_planeamiento_pdf_catalog_cs21a129.js?v=F98.4Z6CS21A130'), 'El guard invalida la caché del catálogo corregido.'],
             [studentIds.length === 128 && new Set(studentIds).size === 128, 'El catálogo estudiantil contiene 128 PDFs únicos.'],
-            [studentIds.every(id => !teacherIds.has(id)), 'Ningún PDF estudiantil pertenece al catálogo docente.'],
+            [teacherPlanningSource.includes('descargarPlaneamientoDocenteR54') && !/drive\.google\.com|'1[\w-]{32}'/.test(teacherPlanningSource), 'R54: el planeamiento docente sale por la sesión y no publica identificadores.'],
             [!studentIds.includes('1r3PFPc9WlTwN4AWc1JmaIztvaHcpAB4_'), 'El PDF combinado de I2 no sustituye las 32 lecciones individuales.'],
             [teacherPlanningSource.includes("gridTemplateColumns:'repeat(16,minmax(52px,1fr))'"), 'Planeamiento docente conserva 16 columnas: dos filas para 32 lecciones.'],
             [teacherPlanningSource.includes('data-planeamiento-levels="top"') && teacherPlanningSource.indexOf('data-planeamiento-levels="top"') < teacherPlanningSource.indexOf('data-planeamiento-lessons="2x16"'), 'Los niveles aparecen antes de las lecciones.'],

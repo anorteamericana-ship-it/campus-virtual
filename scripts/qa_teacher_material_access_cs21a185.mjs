@@ -11,6 +11,12 @@ function must(ok, label) {
 must(viewer.includes("u.rol !== 'teacher'"), 'teacher-only viewer wrapper remains explicit');
 must(viewer.includes('drive.google.com/file/d/') || viewer.includes('drive.google.com/drive/folders/'), 'direct Drive material URLs remain detectable blocker');
 must(base.includes('drive.google.com/drive/folders/'), 'teacher base still contains direct Drive folders as documented blocker');
+// R54: los 128 planeamientos docentes salen del servidor con la sesión; la web pública no trae sus enlaces.
+const plans = fs.readFileSync('src/teacher_cs21a_planeamiento_grouped.jsx', 'utf8');
+must(plans.includes("'descargarPlaneamientoDocenteR54'") && plans.includes('window.getSessionToken'), 'lesson plans use the teacher session');
+must(!/drive\.google\.com|'1[\w-]{32}'/.test(plans), 'lesson plans carry no Drive links or IDs');
+must(!fs.existsSync('src/teacher_cs21a_planeamiento32.jsx'), 'old public lesson plan list removed');
+must(contract.lesson_plans_private_delivery?.endpoint === 'descargarPlaneamientoDocenteR54', 'lesson plan delivery documented');
 must(contract.classification === 'SEC-005', 'contract classification');
 must(contract.current_frontend.drive_ids_embedded_in_public_bundle === true, 'public-bundle exposure documented');
 must(contract.drive_acl_evidence.root_folders_expected === 12, '12 teacher root folders expected');
