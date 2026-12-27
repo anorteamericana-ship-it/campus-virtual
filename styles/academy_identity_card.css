@@ -121,7 +121,7 @@
 .tp76-page .academy-id-header .tp76-photo{width:134px;height:134px;border:4px solid #fff}
 .tp76-page .academy-id-header .tp76-photo-hint{color:#fff;font-size:12px;margin:8px 0 0}
 .tp76-page .academy-id-header .tp76-name-block{padding:0;min-width:0;text-align:left}
-.tp76-page .academy-id-header .tp76-name-block h2{color:#fff;font-size:clamp(23px,2.3vw,32px);line-height:1.13;overflow-wrap:anywhere}
+.tp76-page .academy-id-header .tp76-name-block h2{color:#fff!important;font-size:clamp(23px,2.3vw,32px);line-height:1.13;overflow-wrap:anywhere}
 .tp76-page .academy-id-header .tp76-name-block p{color:#fff;font-size:12px;font-weight:650}
 .academy-id-info-value{display:flex;align-items:center;gap:8px;min-width:0}
 .academy-id-info-value strong{flex:1;min-width:0}

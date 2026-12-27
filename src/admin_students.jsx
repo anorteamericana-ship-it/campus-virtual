@@ -5393,6 +5393,7 @@ function AkHistorialCambiosModal({ codigo, onClose, onReverted, onConapeClosed }
       const conapePendienteActivo=['PENDIENTE_APROBACION','DOCUMENTOS_EN_PREPARACION','ENVIADO_CONAPE'].includes(conapeEstado)&&!r.REVERSADO_EN;
       const conapeEnProceso=conapeEstado==='APROBANDO_CONAPE';
       const conapeRequiereConciliacion=conapeEstado==='REQUIERE_CONCILIACION';
+      const cerradoNoContinuo=conapeEstado==='NO_CONTINUO';
       const puedeCerrarNoContinuo=['PENDIENTE_APROBACION','DOCUMENTOS_EN_PREPARACION','ENVIADO_CONAPE'].includes(conapeEstado)&&!r.REVERSADO_EN;
       return <div key={r.CAMBIO_ID} style={{border:'1px solid #E0E6ED',borderRadius:11,padding:12,display:'grid',gridTemplateColumns:'minmax(0,1fr) auto',gap:12,alignItems:'center'}}>
         <div>
@@ -5402,11 +5403,11 @@ function AkHistorialCambiosModal({ codigo, onClose, onReverted, onConapeClosed }
           <div style={{fontSize:10.5,color:'#667085',marginTop:2}}>Por {r.APROBADO_POR_1||'—'} · CONAPE {r.CONAPE_SYNC||'—'} · INA {r.INA_ESTADO||'—'}</div>
           {r.PDF_TRASLADO_ESTADO&&<div style={{fontSize:10,color:'#246B2A',fontWeight:900,marginTop:3}}>Constancia: {r.PDF_TRASLADO_ESTADO}</div>}
           {r.CARTA_CONAPE_ESTADO&&<div style={{fontSize:10,color:'#244A7C',fontWeight:900,marginTop:3}}>Carta CONAPE: {r.CARTA_CONAPE_ESTADO}</div>}
-          {!simple&&<div style={{fontSize:10,color:String(r.CONAPE_EXPEDIENTE_ESTADO||'').toUpperCase()==='APLICADO_CONAPE'?'#246B2A':'#B42318',fontWeight:900,marginTop:3}}>Expediente CONAPE: {r.CONAPE_EXPEDIENTE_ESTADO||r.CONAPE_SYNC||'PENDIENTE'}</div>}
+          {!simple&&<div style={{fontSize:10,color:String(r.CONAPE_EXPEDIENTE_ESTADO||'').toUpperCase()==='APLICADO_CONAPE'?'#246B2A':'#B42318',fontWeight:900,marginTop:3}}>Expediente CONAPE: {cerradoNoContinuo?'CERRADO · NO CONTINUÓ':r.CONAPE_EXPEDIENTE_ESTADO||r.CONAPE_SYNC||'PENDIENTE'}</div>}
           {conapeEnProceso&&<div style={{fontSize:10,color:'#935E12',fontWeight:800}}>Aprobación en curso: no iniciar otra publicación.</div>}
           {conapeRequiereConciliacion&&<div role="alert" style={{fontSize:10,color:'#B42318',fontWeight:900}}>Requiere conciliación académica y CONAPE. Publicación bloqueada hasta revisión administrativa.</div>}
           {r.CONAPE_REFERENCIA&&<div style={{fontSize:9.5,color:'#667085',marginTop:2}}>Referencia: {r.CONAPE_REFERENCIA}</div>}
-          {r.REVERSADO_EN&&<div style={{fontSize:10.5,color:'#B42318',fontWeight:900,marginTop:3}}>Reversado: {String(r.REVERSADO_EN)}</div>}
+          {r.REVERSADO_EN&&<div style={{fontSize:10.5,color:'#B42318',fontWeight:900,marginTop:3}}>{cerradoNoContinuo?'Gestión cerrada sin aplicar el cambio: ':'Reversado: '}{String(r.REVERSADO_EN)}</div>}
         </div>
         <div style={{display:'flex',gap:6,alignItems:'center',flexWrap:'wrap',justifyContent:'flex-end',maxWidth:430}}>
           <AkActionButton disabled={docBusy===docKey} onClick={()=>abrirDocumento(r)}>{docBusy===docKey?'Generando…':simple?(r.PDF_TRASLADO_URL?'📄 Abrir traslado':'📄 Generar traslado'):(r.CARTA_CONAPE_URL?'📄 Abrir carta CONAPE':'📄 Carta CONAPE')}</AkActionButton>
