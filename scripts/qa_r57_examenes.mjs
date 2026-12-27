@@ -33,4 +33,7 @@ for (const [nombre, s] of [['fuente', app], ['paquete', paquete]]) {
   assert.ok(!/examGetPrivatePreviewF111|Backend privado|Apps Script/.test(f), nombre + ': sin función inexistente ni frases técnicas');
 }
 assert.ok(/code:j\?\.error/.test(solicitudes) && solicitudes.includes("e?.code==='r57_oral_reposicion_no_habilitada'"), 'se explica por qué no se autoriza un oral');
+// R60: en el teléfono la tabla del oral no se desliza de lado.
+const oralR60 = fs.readFileSync(new URL('../modulos/examen_oral.html', import.meta.url), 'utf8');
+assert.ok(!/\.rubric table\{min-width/.test(oralR60) && /\.rubric tr\{display:grid;grid-template-columns:repeat\(6,/.test(oralR60), 'tabla del oral en el teléfono');
 console.log('R57 EXAMENES OK');
