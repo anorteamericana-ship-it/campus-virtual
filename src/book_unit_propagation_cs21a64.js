@@ -30,7 +30,7 @@
       return;
     }
     loadScriptOnce(
-      'src/teacher_books_unit_guard_cs21a134.js?v=F98.4Z6CS21A135',
+      'src/teacher_books_unit_guard_cs21a134.js?v=F98.4Z6CS21A135&r55=A',
       '__AN_TEACHER_BOOK_NAVIGATION_CS21A135',
       'CS21A135: no se pudo cargar la autoridad del visor docente.'
     );

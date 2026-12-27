@@ -300,7 +300,8 @@
             </div>
             <div style={{ display: 'flex', gap: 8, alignItems: 'center', justifyContent: 'flex-end', flexWrap: 'wrap' }}>
               <TypeButtons type={bookType} setType={setBookType} allowedTypes={allowedTypes} />
-              {!studentMode && <><button className="btn" type="button" onClick={() => window.open(manifest?.pdf_view_url || driveView(entry.id), '_blank', 'noopener,noreferrer')}>Abrir PDF</button><button className="btn btn-primary" type="button" onClick={() => window.open(manifest?.pdf_download_url || driveDownload(entry.id), '_blank', 'noopener,noreferrer')}>Descargar PDF</button></>}
+              {/* R55: los PDF son privados. Solo administración los abre, con la cuenta de Google de la Academia. */}
+              {!studentMode && canRefreshDrive && <><button className="btn" type="button" onClick={() => window.open(manifest?.pdf_view_url || driveView(entry.id), '_blank', 'noopener,noreferrer')}>Abrir PDF</button><button className="btn btn-primary" type="button" onClick={() => window.open(manifest?.pdf_download_url || driveDownload(entry.id), '_blank', 'noopener,noreferrer')}>Descargar PDF</button></>}
             </div>
           </div>
           {!studentMode && <div style={{ padding: '9px 14px', borderBottom: '1px solid var(--line,#e5e0d8)', background: 'var(--surface-2,#F7F4EF)' }}><LevelButtons level={level} setLevel={setLevel} /></div>}
@@ -341,7 +342,7 @@
       const screen = sessionStorage.getItem(TAB_KEY) || 'info';
       const adminOpen = sessionStorage.getItem(ADMIN_OPEN_KEY) === '1';
       const adminTab = sessionStorage.getItem(ADMIN_TAB_KEY) || 'libros';
-      if ((role === 'teacher' || role === 'docente') && screen === 'libros') return <BookResourcesCS21A60 initialType="SB" />;
+      if ((role === 'teacher' || role === 'docente') && (screen === 'libros' || screen === 'audios')) return <BookResourcesCS21A60 initialType="SB" />;
       if ((role === 'teacher' || role === 'docente') && screen === 'biblioteca') return <BookResourcesCS21A60 initialType="TB" />;
       if ((role === 'admin' || role === 'superadmin') && adminOpen) return <BookResourcesCS21A60 initialType={adminTab === 'audios' ? 'SB' : 'SB'} />;
       if (role === 'student' || role === 'estudiante') return <><BookResourcesCS21A60 studentMode initialType="SB" /><Base {...props} /></>;

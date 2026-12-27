@@ -47,7 +47,7 @@
     "files": 128,
     "allowed_roles": ["teacher", "admin", "superadmin"],
     "ids_in_public_bundle": false,
-    "pending": "root folders and teacher book links in src/teacher_cs21a.jsx and src/teacher_cs21a_docs_viewer.jsx"
+    "pending": "root folders and book links in src/teacher_cs21a.jsx, src/teacher_cs21a_order_fix.jsx and src/book_unit_starts_cs21a60.jsx"
   },
   "migration_order": [
     "freeze exact current source and Drive ACL evidence",

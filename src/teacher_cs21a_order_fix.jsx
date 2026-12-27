@@ -848,42 +848,6 @@
               }}
             >
               {!library && <TypeButtons type={type} setType={setType} />}
-
-              <button
-                className="btn"
-                type="button"
-                onClick={() => window.open(
-                  meta?.images_folder_url || driveFolder(selectedLevel.sourceFolder),
-                  '_blank',
-                  'noopener,noreferrer'
-                )}
-              >
-                Imágenes Drive
-              </button>
-
-              <button
-                className="btn"
-                type="button"
-                onClick={() => window.open(
-                  meta?.pdf_view_url || driveView(entry.id),
-                  '_blank',
-                  'noopener,noreferrer'
-                )}
-              >
-                Abrir PDF
-              </button>
-
-              <button
-                className="btn btn-primary"
-                type="button"
-                onClick={() => window.open(
-                  meta?.pdf_download_url || driveDownload(entry.id),
-                  '_blank',
-                  'noopener,noreferrer'
-                )}
-              >
-                Descargar PDF
-              </button>
             </div>
           </div>
 
@@ -935,6 +899,11 @@
       if (!user || user.rol !== 'teacher') return <Base {...props} />;
 
       const screen = activeScreen();
+      // R55: el docente siempre recibe el visor vigente, que lee páginas y audios sin PDF privados.
+      const Viewer = window.__AN_BOOK_RESOURCES_COMPONENT__;
+      if (['libros', 'biblioteca', 'audios'].includes(screen) && typeof Viewer === 'function') {
+        return <Viewer initialType={screen === 'biblioteca' ? 'TB' : 'SB'} />;
+      }
       if (screen === 'libros') return <Books mode="libros" {...props} />;
       if (screen === 'biblioteca') return <Books mode="biblioteca" {...props} />;
 

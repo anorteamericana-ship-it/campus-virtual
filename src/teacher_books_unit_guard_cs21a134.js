@@ -162,7 +162,7 @@
     var Wrapped = function MaterialesViewCS21A135(props){
       var screen = activeScreen();
       var Viewer = window.__AN_BOOK_RESOURCES_COMPONENT__;
-      if (teacherRole() && (screen === 'libros' || screen === 'biblioteca') && typeof Viewer === 'function') {
+      if (teacherRole() && (screen === 'libros' || screen === 'biblioteca' || screen === 'audios') && typeof Viewer === 'function') {
         return window.React.createElement(Viewer, Object.assign({}, props || {}, {
           initialType: screen === 'biblioteca' ? 'TB' : 'SB',
           navigationVersion: VERSION
