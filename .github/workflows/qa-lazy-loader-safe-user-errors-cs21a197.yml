@@ -8,6 +8,8 @@ on:
     paths:
       - 'src/lazy_loader.jsx'
       - 'scripts/qa_lazy_loader_safe_user_errors_cs21a197.mjs'
+      - 'scripts/qa_admin_libros_primera_r56.mjs'
+      - 'src/admin_resources_direct_cs21a74.js'
       - '.github/workflows/qa-lazy-loader-safe-user-errors-cs21a197.yml'
 
 jobs:
@@ -19,6 +21,8 @@ jobs:
           fetch-depth: 0
       - name: Run CS21A197 guard
         run: node scripts/qa_lazy_loader_safe_user_errors_cs21a197.mjs
+      - name: Administración abre Libros y Audios a la primera (R56)
+        run: node scripts/qa_admin_libros_primera_r56.mjs
       - name: Regress CS21A196
         run: node scripts/qa_admin_master_conape_user_copy_cs21a196.mjs
       - name: Regress CS21A195
