@@ -67,7 +67,16 @@
     return component === 'ICANViewNew' || component === 'ClubICANDocenteView';
   }
 
+  // R56: «Libros y Audios» de administración se dibuja sobre la ruta del Panel Maestro. La capa que
+  // cambia uno por otro (admin_resources_direct_cs21a74.js) se instala un instante después de cargarlo.
+  function needsAdminResources(component){
+    return component === 'AdminMasterDashboard';
+  }
+
   function routeEnhancerReady(component){
+    if (needsAdminResources(component)) {
+      return typeof window.AdminMasterDashboard === 'function' && window.AdminMasterDashboard.__cs21a75DirectResources === true;
+    }
     if (needsUnifiedMaterials(component)) {
       return typeof window.MaterialesView === 'function' && window.MaterialesView.__cs21a60UnitStarts === true;
     }
@@ -81,6 +90,10 @@
   }
 
   function waitForRouteEnhancers(component){
+    // Con tope y sin error: si la capa no llega, el Panel Maestro se muestra igual.
+    if (needsAdminResources(component)) {
+      return waitUntil(() => routeEnhancerReady(component), 2000, 'Libros y Audios').catch(() => true);
+    }
     if (!needsUnifiedMaterials(component) && !needsClubICANEnhancer(component)) return Promise.resolve(true);
     return waitUntil(() => routeEnhancerReady(component), 5000,
       needsClubICANEnhancer(component) ? 'Club I CAN' : 'Libros y Audios');
