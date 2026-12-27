@@ -146,6 +146,12 @@ rendered = context.window.MaterialesView({ sample:2 });
 assert.equal(rendered.type, Viewer);
 assert.equal(rendered.props.initialType, 'TB');
 
+activeTab = 'audios';
+rendered = context.window.MaterialesView({ sample:3 });
+assert.equal(rendered.type, Viewer, 'R55: Audios abre el visor de Libros, que trae las pistas por unidad.');
+assert.equal(rendered.props.initialType, 'SB');
+activeTab = 'biblioteca';
+
 context.window.MaterialesView = function LegacyCS21A58(){};
 assert.equal(guard.installAuthority(), true);
 assert.equal(context.window.MaterialesView.__cs21a135BookAuthority, true, 'La autoridad debe recuperarse después de una reinstalación tardía del legado.');

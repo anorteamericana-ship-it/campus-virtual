@@ -17,6 +17,14 @@ must(plans.includes("'descargarPlaneamientoDocenteR54'") && plans.includes('wind
 must(!/drive\.google\.com|'1[\w-]{32}'/.test(plans), 'lesson plans carry no Drive links or IDs');
 must(!fs.existsSync('src/teacher_cs21a_planeamiento32.jsx'), 'old public lesson plan list removed');
 must(contract.lesson_plans_private_delivery?.endpoint === 'descargarPlaneamientoDocenteR54', 'lesson plan delivery documented');
+// R55: el docente no ve botones ni carpetas que no le abren; Audios usa el visor de Libros.
+const books = fs.readFileSync('src/book_unit_starts_cs21a60.jsx', 'utf8');
+const olderBooks = fs.readFileSync('src/teacher_cs21a_order_fix.jsx', 'utf8');
+const bookGuard = fs.readFileSync('src/teacher_books_unit_guard_cs21a134.js', 'utf8');
+must(books.includes("const canRefreshDrive = storedRole === 'admin' || storedRole === 'superadmin';") && books.includes('{!studentMode && canRefreshDrive && <><button') && books.split('Abrir PDF').length === 2, 'book PDF buttons are admin only');
+must(!/Abrir PDF|Descargar PDF|Imágenes Drive/.test(olderBooks) && olderBooks.includes('window.__AN_BOOK_RESOURCES_COMPONENT__'), 'older teacher viewer hands over to the current one');
+must(!viewer.includes('1GR4mLaR5wVpoFJ78P8j5KS') && viewer.includes("['libros', 'biblioteca', 'audios'].includes(screen)"), 'teacher documents list no longer embeds the private folder');
+must(books.includes("screen === 'libros' || screen === 'audios'") && bookGuard.includes("screen === 'audios'"), 'Audio opens the book viewer');
 must(contract.classification === 'SEC-005', 'contract classification');
 must(contract.current_frontend.drive_ids_embedded_in_public_bundle === true, 'public-bundle exposure documented');
 must(contract.drive_acl_evidence.root_folders_expected === 12, '12 teacher root folders expected');

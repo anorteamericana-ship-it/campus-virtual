@@ -37,9 +37,6 @@
       fileDoc('I2', 'Cronograma del módulo · Intermedio II', 'Datos y cronograma institucional del módulo Intermedio II.', '1CajioftRWZyrDXX5XmKOswIIYNB_A7ln'),
     ],
     cronograma_general: [pdfDoc('GEN', 'Cronograma general del programa', 'Cronograma general descargable del programa.', '1cIx_oJCUN1uNE1xHij3dsm_1H49nMXZ9')],
-    biblioteca: [folderDoc('TB', 'Biblioteca digital', 'Teacher Book del nivel correspondiente.', '1GR4mLaR5wVpoFJ78P8j5KS--DCXwWyHH')],
-    libros: [folderDoc('SB/WB', 'Libros de texto', 'Student Book y Workbook.', '1GR4mLaR5wVpoFJ78P8j5KS--DCXwWyHH')],
-    audios: [folderDoc('AUD', 'Audios', 'Audios por unidad.', '1GR4mLaR5wVpoFJ78P8j5KS--DCXwWyHH')],
   };
 
   const TITLES = {
@@ -47,9 +44,6 @@
     syllabus: ['Planificación Académica', 'Syllabus', 'Syllabus oficial del programa con visor interno y descarga.'],
     cronograma_modulo: ['Planificación Académica', 'Cronograma del módulo', 'Cronogramas institucionales por módulo con visor interno y descarga.'],
     cronograma_general: ['Planificación Académica', 'Cronograma general', 'Cronograma general del programa con botón de descarga.'],
-    biblioteca: ['Recursos Didácticos', 'Biblioteca digital', 'Recursos del nivel correspondiente.'],
-    libros: ['Recursos Didácticos', 'Libros de texto', 'Student Book y Workbook.'],
-    audios: ['Recursos Didácticos', 'Audios', 'Audios por unidad.'],
   };
 
   function Header({ data }){
@@ -107,6 +101,12 @@
     if (screen === 'asistencia') return <section style={{ padding:18 }}><Header data={['Gestión Académica','Asistencia','Resumen y accesos de asistencia.']} /><AsistenciaPassthrough props={props}/></section>;
     // R54: el planeamiento por lección es privado y lo entrega el servidor (teacher_cs21a_planeamiento_grouped.jsx).
     if (screen === 'planeamiento' && window.PlaneamientoDocenteR54) return <window.PlaneamientoDocenteR54/>;
+    // R55: Libros, Biblioteca y Audios abren el visor de páginas; la carpeta de Drive es privada.
+    if (['libros', 'biblioteca', 'audios'].includes(screen)) {
+      const Libros = window.__AN_BOOK_RESOURCES_COMPONENT__;
+      if (typeof Libros === 'function') return <Libros initialType={screen === 'biblioteca' ? 'TB' : 'SB'}/>;
+      return <section style={{ padding:18 }}><div role="alert" style={{ padding:18, background:'#fff', border:'1px solid var(--line)', borderRadius:16 }}>{t('El visor visual del libro no está disponible.')}</div></section>;
+    }
     const title = TITLES[screen] || TITLES.info;
     const docs = screen === 'info' ? INFO_DOCS : (PLAN_DOCS[screen] || []);
     return <section data-screen-label={'Docente · CS21A6 · ' + screen} style={{ padding:18 }}>
