@@ -558,21 +558,33 @@ function useEstadoConape(cedula) {
   return estado;
 }
 
+// Dice lo que CONAPE registró, sin asegurar que la persona esté al día.
+function textoConapeSD(estado) {
+  const num = String(estado?.numDesembolso || '').trim();
+  const mes = Number(estado?.periodoMes), anio = Number(estado?.periodoAnio);
+  const en = window.AN_I18N?.getLang?.() === 'en';
+  if (!num) return { principal: studentDashT('Aprobado — pendiente primer desembolso'), detalle: '' };
+  const periodo = mes >= 1 && mes <= 12 && anio
+    ? new Date(anio, mes - 1, 1).toLocaleDateString(en ? 'en-US' : 'es-CR', { month:'long', year:'numeric' }) : '';
+  return {
+    principal: `${studentDashT('Último desembolso registrado por CONAPE')}: ${num}`,
+    detalle: periodo ? `${studentDashT('Período')}: ${periodo}` : ''
+  };
+}
+
 function ConapeBannerDashboardF984({ estado }) {
   if (!estado || !estado.ok) return null;
-  const principal = String(estado.estadoTexto || '').trim();
-  const detalle = String(estado.desembolsoTexto || '').trim();
-  if (!principal && !detalle) return null;
+  const { principal, detalle } = textoConapeSD(estado);
   return (
-    <section className="card" aria-label="Financiamiento CONAPE" style={{
+    <section className="card" aria-label={studentDashT('Financiamiento CONAPE')} style={{
       marginBottom:18, padding:'14px 18px', border:'1px solid color-mix(in srgb,#1565C0 28%,white)',
       background:'linear-gradient(135deg,color-mix(in srgb,#1565C0 10%,white),#fff)',
       display:'flex', alignItems:'center', gap:14, flexWrap:'wrap'
     }}>
       <div style={{ width:42, height:42, borderRadius:14, display:'flex', alignItems:'center', justifyContent:'center', background:'#1565C0', color:'#fff', fontSize:21 }}>🏛️</div>
       <div style={{ flex:1, minWidth:230 }}>
-        <div style={{ fontSize:10, fontWeight:900, letterSpacing:'.13em', textTransform:'uppercase', color:'#0D47A1' }}>Financiamiento CONAPE</div>
-        <div style={{ marginTop:3, fontSize:14.5, fontWeight:850, color:'var(--an-navy-ink)' }}>{principal || 'Estado disponible'}</div>
+        <div style={{ fontSize:10, fontWeight:900, letterSpacing:'.13em', textTransform:'uppercase', color:'#0D47A1' }}>{studentDashT('Financiamiento CONAPE')}</div>
+        <div style={{ marginTop:3, fontSize:14.5, fontWeight:850, color:'var(--an-navy-ink)' }}>{principal}</div>
         {detalle && <div style={{ marginTop:2, fontSize:12, color:'var(--ink-3)' }}>{detalle}</div>}
       </div>
     </section>
@@ -971,9 +983,9 @@ function DashboardPreinscrito({ est, nombreCompleto, acc, esConape, conapeEstado
 
         {esConape && conapeEstado && (
           <div className="card" style={{ padding:'16px 18px', background:'linear-gradient(135deg, #1565C0 0%, #0D47A1 100%)', color:'white' }}>
-            <div style={{ fontSize:10, opacity:0.8, fontWeight:700, letterSpacing:'0.12em', textTransform:'uppercase' }}>Financiamiento CONAPE</div>
-            <div style={{ fontSize:16, fontWeight:700, marginTop:4 }}>{conapeEstado.estadoTexto || '—'}</div>
-            {conapeEstado.desembolsoTexto && <div style={{ fontSize:12, opacity:0.85, marginTop:4 }}>{conapeEstado.desembolsoTexto}</div>}
+            <div style={{ fontSize:10, opacity:0.8, fontWeight:700, letterSpacing:'0.12em', textTransform:'uppercase' }}>{studentDashT('Financiamiento CONAPE')}</div>
+            <div style={{ fontSize:16, fontWeight:700, marginTop:4 }}>{textoConapeSD(conapeEstado).principal}</div>
+            {textoConapeSD(conapeEstado).detalle && <div style={{ fontSize:12, opacity:0.85, marginTop:4 }}>{textoConapeSD(conapeEstado).detalle}</div>}
           </div>
         )}
       </div>

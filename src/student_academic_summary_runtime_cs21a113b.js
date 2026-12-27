@@ -2,7 +2,7 @@
 (function(){
   'use strict';
   const ROUTE='resumen_academico',CSS='styles/student_academic_summary_cs21a113.css?v=F98.4Z6CS21A113';
-  const DEPS=['src/student_portal.jsx?v=F98.4Z6CS21A113','src/student_academic_summary_core_cs21a113.js?v=F98.4Z6CS21A113','src/student_academic_summary_dom_cs21a113.js?v=F98.4Z6CS21A113&r35=A'];
+  const DEPS=['src/student_portal.jsx?v=F98.4Z6CS21A113','src/student_academic_summary_core_cs21a113.js?v=F98.4Z6CS21A113','src/student_academic_summary_dom_cs21a113.js?v=F98.4Z6CS21A113&r35=A&r53=A'];
   let opening=false,cleanup=null,queued=false;
   const sidebar=()=>document.querySelector('.student-sb');
   const eligible=()=>!!sidebar()?.querySelector('[data-nav-id="mi_curso"]');
