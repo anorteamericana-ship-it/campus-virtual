@@ -257,6 +257,8 @@ function oralRepoR57(){const p=state.panel;return !!p&&p.es_reposicion===true&&p
 function oralRepoBloqueadaR57(){return !!state.panel?.es_reposicion&&!(oralRepoR57()&&state.panel.editable===true);}
 function oralRepoSinCierreR57(){return !!state.panel?.es_reposicion&&(oralRepoBloqueadaR57()||state.panel.puede_cerrar!==true);}
 function oralRepoIdentR57(){return oralRepoR57()?{reposicion_id:state.panel.reposicion_id}:{};}
+// R61: día/mes/año, sin hora; lo que no sea una fecha se muestra tal cual.
+function oralFechaVisibleR61(v,vacio='—'){const t=String(v||'').trim(),m=t.match(/^(\d{4})-(\d{2})-(\d{2})/);return m?m[3]+'/'+m[2]+'/'+m[1]:(t||vacio);}
 function oralRepoPlazoR57(){const t=Date.parse(state.panel?.fecha_limite_reposicion||'');return Number.isFinite(t)?new Date(t).toLocaleString('es-CR',{timeZone:'America/Costa_Rica',weekday:'long',day:'numeric',month:'long',hour:'numeric',minute:'2-digit'}):'';}
 const ORAL_REPO_MENSAJES_R57={
  r57_oral_borradores_no_habilitados:'Las reposiciones orales todavía no están habilitadas. Avisá a administración.',
@@ -911,7 +913,7 @@ async function loadPanel(){
       const grupo=String(qs.get('grupo')||'').trim();
       const verifiedGroup=/^[A-Za-z0-9_-]{8,64}$/.test(grupo)?grupo:'';
       const fecha=String(qs.get('fecha')||'').trim();
-      const fechaVisible=/^\d{4}-\d{2}-\d{2}$/.test(fecha)?fecha:'Fecha pendiente de consulta';
+      const fechaVisible=/^\d{4}-\d{2}-\d{2}$/.test(fecha)?oralFechaVisibleR61(fecha):'Fecha pendiente de consulta';
       // Contexto del grupo seleccionado en F80; NO creamos estudiantes
       // ficticios, evaluaciones o fechas de hoy como si fueran oficiales.
       state.panel={cod_grupo:verifiedGroup,nivel,leccion,titulo:meta.label,
@@ -991,7 +993,7 @@ async function loadPanel(){
     document.getElementById('ctx-nivel').textContent=state.panel.nivel||'—';
     document.getElementById('ctx-examen').textContent=state.panel.titulo||'—';
     document.getElementById('ctx-docente').textContent=state.panel.docente||ses.nombre||'—';
-    document.getElementById('ctx-fecha').textContent=oralRepoR57()?(state.panel.fecha||'—'):state.panel.es_reposicion?((state.panel.fecha_aplicacion||state.panel.fecha||'—')+' · tentativa '+(state.panel.fecha_tentativa||'sin coordinar')):(state.panel.fecha||'—');
+    document.getElementById('ctx-fecha').textContent=state.panel.es_reposicion&&!oralRepoR57()?(oralFechaVisibleR61(state.panel.fecha_aplicacion||state.panel.fecha)+' · tentativa '+oralFechaVisibleR61(state.panel.fecha_tentativa,'sin coordinar')):oralFechaVisibleR61(state.panel.fecha_iso||state.panel.fecha);
     if(state.panel.fallback){const w=document.getElementById('warning-box');w.style.display='block';w.textContent=state.panel.fallback;}else document.getElementById('warning-box').style.display='none';
     renderStudents(); renderQBank(); setStatus('Listo · '+((Date.now()-loadingStarted)/1000).toFixed(1)+' s','ok');
     const codigoBuscado=(esHistorial||tarda)?String(qs.get('cod_estudiante')||''):'';const alumnoElegido=state.students.find(x=>String(x.codigo)===codigoBuscado)||

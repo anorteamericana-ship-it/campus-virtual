@@ -36,4 +36,12 @@ assert.ok(/code:j\?\.error/.test(solicitudes) && solicitudes.includes("e?.code==
 // R60: en el teléfono la tabla del oral no se desliza de lado.
 const oralR60 = fs.readFileSync(new URL('../modulos/examen_oral.html', import.meta.url), 'utf8');
 assert.ok(!/\.rubric table\{min-width/.test(oralR60) && /\.rubric tr\{display:grid;grid-template-columns:repeat\(6,/.test(oralR60), 'tabla del oral en el teléfono');
+// R61: fecha del oral en día/mes/año y PDF de la reposición escrita desde administración (solo consulta).
+vm.runInContext(oralR60.match(/function oralFechaVisibleR61[^\r\n]*/)[0], c);
+assert.deepEqual(['2026-11-12T06:00:00.000Z', '2026-11-12', 'Fecha pendiente de consulta', '', null].map(v => c.oralFechaVisibleR61(v)), ['12/11/2026', '12/11/2026', 'Fecha pendiente de consulta', '—', '—'], 'fecha visible del oral');
+for (const n of ['examSaveWrittenPdfF111', 'examHasWrittenPdfF111', 'BackendOperationsPanel']) assert.equal(tomar(modos, n), tomar(paquete, n), n + ' es igual en la fuente y en el paquete');
+vm.runInContext(tomar(paquete, 'examHasWrittenPdfF111'), c);
+assert.deepEqual([['B1_WRITTEN_L18_TEST1_B', 'SI'], ['B1_WRITTEN_L18_TEST1_A', 'SI'], ['B1_WRITTEN_L18_TEST1_B', 'NO'], ['', '']].map(x => c.examHasWrittenPdfF111(...x)), [true, false, false, false], 'el botón sale solo en reposiciones ya enviadas');
+const opsR61 = tomar(paquete, 'BackendOperationsPanel');
+assert.ok(opsR61.includes("'reposConsultarPdfEscritoR57'") && !opsR61.includes('reposGenerarPdfEscritoR57'), 'administración consulta el PDF, no lo genera');
 console.log('R57 EXAMENES OK');
