@@ -114,7 +114,7 @@ const F111_MENU_UI_REVERSALS = [
   ["function vdF111MenuT(label) { return window.AN_I18N?.t(label) || label; }\n", ""],
   ["            {vdF111MenuT(t.label)}\n", "            {t.label}\n"],
   ["            {vdF111MenuT(cat.label)}\n", "            {cat.label}\n"],
-  ["              {vdF111MenuT('La edición de lecciones cerradas estará disponible próximamente.')}\n",
+  ["              {vdF111MenuT('Se completan en Mis Grupos: abrí la clase y tocá «Editar lista».')}\n",
    "              La edición de lecciones cerradas estará disponible próximamente.\n"],
   ["        {vdF111MenuT(accion)}\n", "        {accion}\n"],
   [">{vdF111MenuT('Lec')} {String(pendiente.leccion).padStart(2, '0')}</span>",

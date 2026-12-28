@@ -6,7 +6,8 @@
    ======================================================================== */
 
 /* ── Variables y shell docente ────────────────────────────────────────── */
-.app:has(.teacher-sb) {
+.app:has(.teacher-sb),
+.teacher-ventana {
   --teacher-navy: #002f6c;
   --teacher-navy-dark: #001e47;
   --teacher-red: #da291c;
@@ -536,4 +537,52 @@
   .teacher-page .teacher-roster-top-scroll-grid {
     grid-template-columns: 220px minmax(0,1fr) 132px !important;
   }
+}
+
+/* R70 · Ventanas del docente: salen del marco de la pantalla para que la barra azul no las tape. */
+.teacher-page.teacher-ventana { display: contents; }
+
+/* R70 · En el calendario, el botón corto solo aparece en teléfono. */
+.tv-corto { display: none; }
+
+@media (max-width: 620px) {
+  .tv-largo { display: none; }
+  .tv-corto { display: inline; }
+
+  /* Mis Grupos: nombre y nota más angostos para que se vea la asistencia. */
+  .teacher-page .teacher-roster-fixed-grid,
+  .teacher-page .teacher-roster-top-scroll-grid {
+    grid-template-columns: 136px minmax(0,1fr) 72px !important;
+  }
+  .teacher-page .teacher-roster-identity table,
+  .teacher-page .teacher-roster-identity th,
+  .teacher-page .teacher-roster-identity td { width:136px !important; min-width:136px !important; max-width:136px !important; }
+  .teacher-page .teacher-roster-identity th,
+  .teacher-page .teacher-roster-identity td { padding-left:8px !important; padding-right:6px !important; }
+  .teacher-page .teacher-roster-identity th label { font-size:9px !important; letter-spacing:0 !important; line-height:1.2; margin-bottom:4px !important; }
+  .teacher-page .teacher-roster-final-note th { font-size:8.5px !important; letter-spacing:0 !important; }
+  .teacher-page .teacher-roster-final-note table,
+  .teacher-page .teacher-roster-final-note th,
+  .teacher-page .teacher-roster-final-note td { width:72px !important; min-width:72px !important; max-width:72px !important; }
+  .teacher-page .teacher-roster-final-note th,
+  .teacher-page .teacher-roster-final-note td { padding-left:6px !important; padding-right:6px !important; }
+  .teacher-page .teacher-roster-avatar { display:none !important; }
+  .teacher-page .teacher-roster-nota { flex-direction:column; align-items:flex-start !important; }
+  .teacher-page .teacher-roster-nota .btn { width:60px; white-space:normal !important; }
+
+  /* Cierre de clase: título arriba, botones debajo y una sola columna por estudiante. */
+  .teacher-page .vd-cierre-cabeza { position:relative; padding:12px 14px !important; }
+  .teacher-page .vd-cierre-cabeza > div { flex-direction:column; gap:10px !important; }
+  .teacher-page .vd-cierre-cabeza > div > div:first-child { padding-right:40px; }
+  .teacher-page .vd-cierre-acciones { align-items:flex-start !important; flex-shrink:1 !important; }
+  .teacher-page .vd-cierre-acciones > button[aria-label="Cerrar"] { position:absolute; top:8px; right:8px; padding:10px !important; }
+  .teacher-page .vd-cierre-acciones button { white-space:normal !important; }
+  .teacher-page #vd-modal-body { padding:12px 10px 8px !important; }
+  .teacher-page .vd-cierre-tarjeta { grid-template-columns:minmax(0,1fr) !important; }
+  .teacher-page .vd-cierre-tarjeta > div { grid-column:1 / -1 !important; }
+  .teacher-page .vd-cierre-tarjeta > div:first-child { flex-wrap:wrap; }
+  .teacher-page .vd-cierre-tarjeta > div:first-child > div:nth-child(2) { flex:1 1 calc(100% - 44px) !important; }
+
+  /* El círculo decorativo quedaba detrás de los títulos y no se leían. */
+  .teacher-unified-main::before { opacity:.12; }
 }

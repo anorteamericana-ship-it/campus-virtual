@@ -13,7 +13,7 @@ const bridge=fs.readFileSync('src/att77_bridge.js','utf8');
 for (const needle of [
   "window.F111AttendanceLimit.Panel", "rows:allLessons.map(l=>", "tvLessonKeyF97(l)",
   "rail==='curso'?asistenciaDetalle", "program:meta?.programa",
-  "compact:true", "ROW_H=168", "tvF111Translate(day.label)",
+  "compact:true", "ROW_H=telefono?224:168", "tvF111Translate(day.label)",
   "tvF111Translate('Cronograma del grupo')",
   "tvF111Translate('Elegí el grupo que querés visualizar.')",
   "tvF111Translate('Cumplen asistencia')"

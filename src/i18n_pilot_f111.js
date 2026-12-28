@@ -56,7 +56,7 @@
     "Histórico": "History",
     "Teórica": "Theory",
     "Práctica": "Practice",
-    "La edición de lecciones cerradas estará disponible próximamente.": "Editing closed lessons is not available yet.",
+    "Se completan en Mis Grupos: abrí la clase y tocá «Editar lista».": "Complete them in My Groups: open the class and choose “Edit list”.",
     "Lec": "Lesson",
     "Filtrar asistencia": "Filter Attendance",
     "Desplazar columnas a la izquierda": "Scroll columns left",

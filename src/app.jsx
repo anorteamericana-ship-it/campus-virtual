@@ -17,7 +17,7 @@
 /* global React, ReactDOM, Toast, Sidebar, getSesion, setSesion,
    StudentDashboard, StudentPortalView, NotasView, TareasView, MaterialesView, InfoProgramaView, ICANView, ICANViewNew,
    MensajesView, PagosView, CertificadosView, PerfilView,
-   ExamenOralView, GruposView, AsistenciaView, CronogramaDocenteSeguroF82, ClubICANDocenteView, EnglishLabLiveTeacherView, EnglishLabLiveStudentView,
+   ExamenOralView, GruposView, CronogramaDocenteSeguroF82, ClubICANDocenteView, EnglishLabLiveTeacherView, EnglishLabLiveStudentView,
    AdminDashboard, AdminPerfilView, AdminGruposView, WelcomeBanner, MatriculasView, AdminEstudiantesView,
    CronogramaModulo, CronogramaGrupo, BuscadorEstudiantes, ImportadorBancario, AplicarPago,
    VistaDocente, PanelAdminSupervision, PanelSuspensiones, SolicitudesPagoView,
@@ -223,7 +223,7 @@ function appTeacherGroupLabelF88(code) {
   const raw=String(code||'').trim().toUpperCase();
   const cycle=(raw.split('-').filter(Boolean).pop()||'').trim();
   const m=raw.match(/-(LM|KJ|LJ|L4|SA|SAB|L|K|M|J|V|D)(\d{2})-/) || raw.match(/-(LM|KJ|LJ|L4|SA|SAB|L|K|M|J|V|D)(\d{2})/);
-  const day=({LM:'Lunes y miércoles',KJ:'Martes y jueves',LJ:'Lunes y jueves',L4:'Lunes a jueves',SA:'Sábados',SAB:'Sábados',L:'Lunes',K:'Martes',M:'Miércoles',J:'Jueves',V:'Viernes',D:'Domingos'})[m?.[1]] || 'Grupo';
+  const day=({LM:'Lunes y miércoles',KJ:'Martes y jueves',LJ:'Lunes a jueves',L4:'Lunes a jueves',SA:'Sábados',SAB:'Sábados',L:'Lunes',K:'Martes',M:'Miércoles',J:'Jueves',V:'Viernes',D:'Domingos'})[m?.[1]] || 'Grupo';
   const hours=({'69':'6pm a 9pm','94':'9am a 4pm','96':'9am a 12pm'})[m?.[2]] || '';
   return `${day}${hours?' de '+hours:''}${cycle?' - '+cycle:''}`;
 }
@@ -1050,14 +1050,16 @@ function App() {
 
   useEffect(() => {
     if (rolReal !== 'teacher') { setActiveTeacherState(null); setActiveTeacherCheck({ready:true,error:false}); return undefined; }
-    let live=true,inFlight=false,retryTimer=null;
+    let live=true,inFlight=false,volverAPreguntar=false,retryTimer=null;
     setActiveTeacherCheck({ready:false,error:false});
-    const refresh=async()=>{
-      if(inFlight||!live)return;
+    const refresh=async(aviso)=>{
+      if(!live)return;
+      // Si la clase cambió mientras se consultaba, esa respuesta ya quedó vieja: se pregunta otra vez al terminar.
+      if(inFlight){if(aviso?.type)volverAPreguntar=true;return;}
       inFlight=true;
       try{
         const r=await postAppF87('getDocenteSesionActivaF87',{},30000);
-        if(!live)return;
+        if(!live||volverAPreguntar)return;
         if(!r?.ok)throw Error(r?.error||'Consulta de sesión no disponible');
         // F111: el ciclo < 09/2026 queda fuera del panel operativo
         // sin alterar la sesión académica ni sus filas en Sheets.
@@ -1071,7 +1073,10 @@ function App() {
         // Pero no autorizamos iniciar/cerrar clases hasta comprobar el estado real.
         setActiveTeacherCheck({ready:true,error:true});
         if(!retryTimer)retryTimer=setTimeout(()=>{retryTimer=null;void refresh();},4500);
-      }finally{inFlight=false;}
+      }finally{
+        inFlight=false;
+        if(volverAPreguntar&&live){volverAPreguntar=false;void refresh();}
+      }
     };
     void refresh();
     const timer=setInterval(refresh,30000);
