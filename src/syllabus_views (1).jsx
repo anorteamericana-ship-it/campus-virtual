@@ -1097,14 +1097,7 @@ function ICANViewNew({ toast, role = 'student' }) {
 // ─────────────────────────────────────────────────────────────────────────
 // ADMIN — Horas por docente (calendario + reporte para pagos)
 // ─────────────────────────────────────────────────────────────────────────
-const TEACHER_HOURS_DATA = [
-  { id:'t1', name:'Ricardo Arias Arroyo',  groups:3, totalGiven: 42, totalCancelled: 2, rate: 8500,  avatar:'RA', color:'var(--an-granate)' },
-  { id:'t2', name:'Sofía Méndez',          groups:2, totalGiven: 28, totalCancelled: 1, rate: 7500,  avatar:'SM', color:'var(--an-navy)' },
-  { id:'t3', name:'Kevin Brown',           groups:2, totalGiven: 30, totalCancelled: 0, rate: 8500,  avatar:'KB', color:'var(--an-gold)' },
-  { id:'t4', name:'Ana Castro Mora',       groups:2, totalGiven: 24, totalCancelled: 3, rate: 8500,  avatar:'AC', color:'#5E8C5E' },
-  { id:'t5', name:'Laura Vargas',          groups:1, totalGiven: 12, totalCancelled: 0, rate: 7500,  avatar:'LV', color:'#A0519A' },
-  { id:'t6', name:'Daniel Castro',         groups:2, totalGiven: 22, totalCancelled: 1, rate: 7500,  avatar:'DC', color:'#C06A30' },
-];
+const TEACHER_HOURS_DATA = [];
 
 function AdminHorasDocentesView() {
   const [period, setPeriod] = React.useState('q1-abr'); // q1 | q2 | mes

@@ -4,7 +4,7 @@ window.AN_I18N_UI = {
   // Mi Campus y cuenta
   'Pendiente':'Pending', 'PENDIENTE':'PENDING', 'Sin registros':'No Records', 'Sin registros aún':'No Records Yet',
   'Nivel':'Level', 'NIVEL':'LEVEL', 'Grupo':'Group', 'Código':'Code', 'Cédula':'ID Number', 'Lección':'Lesson',
-  'Mi curso':'My Course', 'Abrir Mi curso':'Open My Course', 'Abrir':'Open', 'Más info':'More Info', 'Ver próximamente':'Coming Soon', 'En diseño':'In Design',
+  'Mi curso':'My Course', 'Abrir':'Open', 'Más info':'More Info', 'Ver próximamente':'Coming Soon', 'En diseño':'In Design',
   'Pendiente de publicar':'Not Yet Published', 'Requiere administración':'Requires Administration', 'Última:':'Latest:', 'evaluación':'assessment',
   'Herramientas principal y de contingencia.':'Main and backup tools.', 'Qué hacer si fallan audio, video o conexión.':'What to do if audio, video or your connection fails.',
   'Antes de empezar tu programa':'Before You Begin Your Program', 'Antes de empezar — Material obligatorio INA':'Before You Begin — Required INA Material',
@@ -195,5 +195,20 @@ window.AN_I18N_UI = {
   'Nota oficial:':'Official grade:', 'Observación de la Academia:':'Note from the Academia:',
   'Examen de reposición':'Make-up exam', 'Examen de reposición autorizado':'Authorized make-up exam',
   'Salir no detiene el tiempo del examen si ya inició. ¿Deseás salir?':'Leaving does not stop the exam timer once it has started. Do you want to leave?',
-  'Estudiante':'Student', 'vacío':'empty', 'Vacío':'Empty'
+  'Estudiante':'Student', 'vacío':'empty', 'Vacío':'Empty',
+  // R71 · Mi Perfil, Resumen, Notas y Biblioteca: avisos cuando algo no carga
+  'No pudimos cargar:':'We could not load:', 'Lo que ves en esta pantalla puede estar incompleto.':'What you see on this screen may be incomplete.',
+  'tu asistencia':'your attendance', 'tu calendario':'your calendar', 'tus notas':'your grades', 'los comentarios de tu docente':'your teacher’s comments',
+  'tu ficha y los comentarios de tu docente':'your student record and your teacher’s comments', 'No cargó':'Not loaded',
+  'No pudimos cargar los comentarios de tu docente.':'We could not load your teacher’s comments.',
+  'No se pudieron actualizar los datos. Intentá de nuevo o escribile a soporte.':'Your details could not be updated. Try again or contact support.',
+  'Se cortó la conexión y no sabemos si se guardó. Estamos actualizando tu ficha: revisá el dato antes de volver a intentarlo.':'The connection was lost and we do not know if it was saved. We are refreshing your record: check it before trying again.',
+  'No se pudo actualizar la fotografía. Intentá de nuevo.':'The photo could not be updated. Try again.',
+  'Se cortó la conexión y no sabemos si la foto se guardó. Estamos actualizando tu ficha: revisala antes de volver a subirla.':'The connection was lost and we do not know if the photo was saved. We are refreshing your record: check it before uploading again.',
+  'Revisá tu conexión e intentá de nuevo.':'Check your connection and try again.', 'Exámenes que requieren atención':'Exams that need your attention',
+  'Ver calendario':'View calendar', 'nota oficial':'official grade', 'parcial':'partial', 'Consultando notas…':'Loading grades…',
+  'No pudimos cargar la biblioteca de este nivel. Intentá de nuevo.':'We could not load this level’s library. Try again.',
+  'No pudimos cargar esta pista. Tocala de nuevo.':'We could not load this track. Tap it again.',
+  'Tu navegador no pudo preparar esta pista. Tocala de nuevo.':'Your browser could not prepare this track. Tap it again.',
+  'La carga tardó demasiado. Intentá de nuevo.':'Loading took too long. Try again.'
 };

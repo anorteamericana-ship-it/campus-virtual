@@ -17,12 +17,10 @@ async function postSyllabus(fn, payload = {}) {
   return await res.json();
 }
 
-const LEVEL_LABEL = {
-  b1:'Básico I', b2:'Básico II',
-  i1:'Intermedio I', i2:'Intermedio II',
-  a1:'Avanzado I', a2:'Avanzado II',
-};
-const DIAS_LABEL = { LM:'Lun/Mié', KJ:'Mar/Jue', LJ:'Lun/Jue', SA:'Sáb' };
+function errorSeguroSV(raw, fallback, contexto) {
+  return typeof window.studentSharedProfileSafeUserError === 'function' ? window.studentSharedProfileSafeUserError(raw, fallback, contexto) : fallback;
+}
+const DIAS_LABEL = { LM:'Lun/Mié', KJ:'Mar/Jue', LJ:'Lun a Jue', SA:'Sáb' };
 
 // FIX STUDENT-PANEL-001-B: inferir el nivel (levelId) desde el código del grupo
 // (B1/B2/I1/I2) cuando el backend no devuelve levelId. Evita caer siempre en
@@ -89,60 +87,6 @@ function useGroupFromSession() {
 }
 
 // (SyllabusLoadingState eliminado — usa <LoadingState/> de primitives.jsx.)
-
-// ─────────────────────────────────────────────────────────────────────────
-// SYLLABUS + SCHEDULE — shared by Materiales, Calendario, Docente, Admin
-// ─────────────────────────────────────────────────────────────────────────
-
-const TODAY = new Date();
-TODAY.setHours(0,0,0,0);
-
-function useScheduleState(grupoInfo, grupo) {
-  const [fechasReales, setFechasReales] = React.useState(null);
-
-  React.useEffect(() => {
-    if (!grupoInfo || !grupo?.code) { setFechasReales(null); return; }
-    let cancelled = false;
-    const nivel = String(grupo.levelId || grupoInfo.levelId || 'b1').toUpperCase();
-    postSyllabus('getFechasGrupo', { cod_grupo: grupo.code, nivel, riel:'curso' })
-      .then(d => { if (!cancelled) setFechasReales(d?.ok && Array.isArray(d.lecciones) ? d.lecciones : []); })
-      .catch(() => { if (!cancelled) setFechasReales([]); });
-    return () => { cancelled = true; };
-  }, [grupoInfo, grupo?.code, grupo?.levelId]);
-
-  const schedule = React.useMemo(() => {
-    if (!grupoInfo || !grupo?.startDate) return [];
-    const base = buildGroupSchedule(grupo?.levelId || grupoInfo.levelId || 'b1', grupo, []);
-    if (!Array.isArray(fechasReales) || !fechasReales.length) return base;
-    const porLeccion = new Map(fechasReales.filter(x => Number(x.leccion) > 0 && String(x.riel || (String(x.tipo).toUpperCase() === 'ICAN' ? 'ican' : 'curso')).toLowerCase() === 'curso').map(x => [Number(x.leccion), x]));
-    return base.map(item => {
-      const real = porLeccion.get(Number(item.n));
-      if (!real?.fecha) return item;
-      const date = new Date(`${String(real.fecha).slice(0,10)}T00:00:00`);
-      const estado = String(real.estado || '').toUpperCase();
-      return {
-        ...item,
-        date: isNaN(date) ? item.date : date,
-        status: real.reprogramada ? 'rescheduled' : (estado === 'CERRADA' ? 'done' : 'scheduled'),
-        backendEstado: estado,
-        horaInicio: real.hora_inicio || '',
-        horaFin: real.hora_fin || '',
-        suspension: real.reprogramada ? { action:'rescheduled', reason:'Cambio aprobado por administración', byName:'Administración', detail:`Fecha original: ${real.fecha_original || '—'}` } : null,
-      };
-    });
-  }, [grupoInfo, grupo, fechasReales]);
-
-  return React.useMemo(() => schedule.map(s => {
-    const st = (() => {
-      if (s.status === 'done') return 'done';
-      if (s.status === 'rescheduled') return s.date < TODAY ? 'done-rescheduled' : 'rescheduled';
-      if (s.date < TODAY) return 'done';
-      if (s.date.toDateString() === TODAY.toDateString()) return 'today';
-      return 'upcoming';
-    })();
-    return { ...s, computedStatus: st };
-  }), [schedule]);
-}
 
 // ─────────────────────────────────────────────────────────────────────────
 // BANNER PRIORIDAD INA — aparece siempre arriba en Materiales
@@ -391,6 +335,7 @@ function extraerUnitDeNombreAudio(nombre) {
 function BibliotecaCatalogoNivel({ nivelCode, codigoUsr, codGrupo, leccionInicial, modoDocente=false }) {
   const catalogoT = value => modoDocente ? value : (window.AN_I18N?.t(value) || value);
   const [estado, setEstado] = React.useState('load');
+  const [intento, setIntento] = React.useState(0);
   const [catalogo, setCatalogo] = React.useState(null);
   const [error, setError] = React.useState('');
   const [unidadPlanActiva, setUnidadPlanActiva] = React.useState('');
@@ -434,16 +379,16 @@ function BibliotecaCatalogoNivel({ nivelCode, codigoUsr, codGrupo, leccionInicia
         setError(r.motivo || 'La biblioteca no está habilitada para tu estado académico.');
         setEstado('blocked');
       } else {
-        setError(r?.mensaje || r?.error || 'No se pudo cargar el catálogo del nivel.');
+        setError(errorSeguroSV(r?.mensaje || r?.error, 'No pudimos cargar la biblioteca de este nivel. Intentá de nuevo.', 'catalogo'));
         setEstado('error');
       }
     }).catch(e => {
       if (!vivo) return;
-      setError(e?.message || 'No se pudo cargar el catálogo del nivel.');
+      setError(errorSeguroSV(e?.message, 'No pudimos cargar la biblioteca de este nivel. Intentá de nuevo.', 'catalogo'));
       setEstado('error');
     });
     return () => { vivo = false; };
-  }, [nivelCode, codigoUsr, codGrupo, leccionInicial, modoDocente]);
+  }, [nivelCode, codigoUsr, codGrupo, leccionInicial, modoDocente, intento]);
 
   React.useEffect(() => {
     if (estado !== 'ok') return;
@@ -489,7 +434,7 @@ function BibliotecaCatalogoNivel({ nivelCode, codigoUsr, codGrupo, leccionInicia
       if (cancelado) return;
       if (!r?.ok || !r?.audio?.base64) {
         setAudioEstado('error');
-        setAudioError(r?.mensaje || r?.error || 'No se pudo cargar la pista seleccionada.');
+        setAudioError(errorSeguroSV(r?.mensaje || r?.error, 'No pudimos cargar esta pista. Tocala de nuevo.', 'audio'));
         return;
       }
 
@@ -508,12 +453,12 @@ function BibliotecaCatalogoNivel({ nivelCode, codigoUsr, codGrupo, leccionInicia
         setAudioEstado('ready');
       } catch (e) {
         setAudioEstado('error');
-        setAudioError(e?.message || 'El navegador no pudo preparar la pista de audio.');
+        setAudioError('Tu navegador no pudo preparar esta pista. Tocala de nuevo.');
       }
     }).catch(e => {
       if (cancelado) return;
       setAudioEstado('error');
-      setAudioError(e?.message || 'No se pudo cargar la pista seleccionada.');
+      setAudioError(errorSeguroSV(e?.message, 'No pudimos cargar esta pista. Tocala de nuevo.', 'audio'));
     });
 
     return () => { cancelado = true; };
@@ -547,6 +492,7 @@ function BibliotecaCatalogoNivel({ nivelCode, codigoUsr, codGrupo, leccionInicia
       <div className="card" style={{ padding:18, marginBottom:18, borderStyle:'dashed' }}>
         <div style={{ fontWeight:800, color:'var(--ink)' }}>{catalogoT("Biblioteca del nivel no disponible")}</div>
         <div style={{ marginTop:5, fontSize:12.5, color:'var(--ink-3)', lineHeight:1.5 }}>{catalogoT(error)}</div>
+        {estado === 'error' && <button type="button" className="btn btn-primary" style={{ marginTop:12 }} onClick={() => setIntento(n => n + 1)}>{catalogoT('Reintentar')}</button>}
       </div>
     );
   }
@@ -895,7 +841,6 @@ function MaterialesView({ initialLesson = null, onNavigate } = {}) {
 
 // ─────────────────────────────────────────────────────────────────────────
 // BIBLIOTECA DEL CURSO — subcomponentes (sin calendario, sin datos falsos)
-// ─────────────────────────────────────────────────────────────────────────
 function BiblioKicker({ icon, children }) {
   return (
     <div style={{ display:'flex', alignItems:'center', gap:7 }}>
@@ -903,333 +848,6 @@ function BiblioKicker({ icon, children }) {
         <Icon name={icon} size={14} className="" />
       </span>
       <span style={{ fontSize:10, fontWeight:700, letterSpacing:'0.12em', textTransform:'uppercase', color:'var(--ink-3)' }}>{children}</span>
-    </div>
-  );
-}
-
-// CALENDARIO — cronograma del grupo con suspender/recuperar
-// ─────────────────────────────────────────────────────────────────────────
-function CalendarioView() {
-  const { grupoInfo, grupo, codGrupo, loading, error, reload } = useGroupFromSession();
-  const schedule = useScheduleState(grupoInfo, grupo);
-  // FIX STUDENT-PANEL-001-B (R2): TODOS los hooks antes de cualquier return
-  // condicional (Rules of Hooks). Antes vivían debajo de los returns de loading
-  // y error, rompiendo el conteo de hooks entre renders.
-  const [month, setMonth] = React.useState(TODAY.getMonth());
-  const [year, setYear] = React.useState(TODAY.getFullYear());
-  const [selectedLesson, setSelectedLesson] = React.useState(null);
-  const [showSuspendModal, setShowSuspendModal] = React.useState(null);
-  if (loading) return <LoadingState title="Cargando datos del grupo…" />;
-  if (error || !grupoInfo || !grupo) {
-    const msg = error === 'autoriz'
-      ? 'No pudimos cargar el calendario de tu grupo. Verificá tu sesión o contactá a la administración.'
-      : 'No pudimos cargar el calendario de tu grupo. Intentá de nuevo o contactá a la administración.';
-    return (
-      <div>
-        <PageHeader kicker="Cronograma del grupo" title={<>Mi <em>Calendario</em></>} />
-        <ErrorState message={msg} onRetry={reload} />
-      </div>
-    );
-  }
-  const nivelLbl = LEVEL_LABEL[grupoInfo.levelId] || grupoInfo.levelId || '—';
-
-  const firstDay = new Date(year, month, 1);
-  const lastDay = new Date(year, month + 1, 0);
-  const startWeekDay = firstDay.getDay();
-  const daysInMonth = lastDay.getDate();
-
-  // Build calendar grid
-  const cells = [];
-  for (let i = 0; i < startWeekDay; i++) cells.push(null);
-  for (let d = 1; d <= daysInMonth; d++) cells.push(new Date(year, month, d));
-
-  // Lessons by date
-  const lessonsByDate = {};
-  schedule.forEach(s => {
-    const k = s.date.toDateString();
-    if (!lessonsByDate[k]) lessonsByDate[k] = [];
-    lessonsByDate[k].push(s);
-  });
-
-  const navMonth = (delta) => {
-    let m = month + delta, y = year;
-    if (m < 0) { m = 11; y--; }
-    if (m > 11) { m = 0; y++; }
-    setMonth(m); setYear(y);
-  };
-
-  return (
-    <div>
-      <PageHeader
-        kicker="Cronograma del grupo"
-        title={<>Mi <em>Calendario</em></>}
-        sub={`${codGrupo} · ${nivelLbl} · ${grupo.scheduleDays} · Inicio ${fmtDateLong(new Date(grupoInfo.startDate))}`}
-        right={
-          <div style={{ display:'flex', gap:8, alignItems:'center' }}>
-            <Chip tone="granate" dot>Lección actual: L{schedule.find(s => s.computedStatus === 'today' || s.computedStatus === 'upcoming')?.n || 1}</Chip>
-          </div>
-        }
-      />
-
-      {/* Legenda de estados */}
-      <div style={{
-        display:'flex', gap:14, flexWrap:'wrap', padding:'10px 14px',
-        background:'var(--surface-2)', border:'1px solid var(--line)',
-        borderRadius:'var(--r-md)', marginBottom:16, fontSize:11,
-      }}>
-        {[
-          ['Completada', 'var(--ok)'],
-          ['Hoy / Próxima', 'var(--an-granate)'],
-          ['Programada', 'var(--an-navy)'],
-          ['Reprogramada', 'var(--an-gold)'],
-          ['Suspendida (cascada)', 'var(--warn)'],
-        ].map(([l,c]) => (
-          <div key={l} style={{ display:'flex', alignItems:'center', gap:6 }}>
-            <span style={{ width:10, height:10, borderRadius:3, background:c }} />
-            <span style={{ color:'var(--ink-2)' }}>{l}</span>
-          </div>
-        ))}
-      </div>
-
-      <div style={{ display:'grid', gridTemplateColumns:'2fr 1fr', gap:16 }}>
-        {/* Calendar grid */}
-        <div className="card" style={{ padding:16 }}>
-          {/* Month nav */}
-          <div style={{ display:'flex', justifyContent:'space-between', alignItems:'center', marginBottom:12 }}>
-            <button className="btn btn-ghost" onClick={() => navMonth(-1)}>← Mes anterior</button>
-            <div style={{ fontFamily:'var(--f-serif)', fontSize:22, fontWeight:500, color:'var(--an-navy-ink)', textTransform:'capitalize' }}>
-              {new Date(year, month, 1).toLocaleDateString('es-CR', { month:'long', year:'numeric' })}
-            </div>
-            <button className="btn btn-ghost" onClick={() => navMonth(1)}>Mes siguiente →</button>
-          </div>
-
-          {/* Weekday headers */}
-          <div style={{ display:'grid', gridTemplateColumns:'repeat(7, 1fr)', gap:4, marginBottom:4 }}>
-            {['Dom','Lun','Mar','Mié','Jue','Vie','Sáb'].map(d => (
-              <div key={d} style={{ fontSize:10, fontWeight:700, letterSpacing:'0.1em', textTransform:'uppercase', color:'var(--ink-3)', textAlign:'center', padding:'4px 0' }}>{d}</div>
-            ))}
-          </div>
-
-          {/* Days */}
-          <div style={{ display:'grid', gridTemplateColumns:'repeat(7, 1fr)', gap:4 }}>
-            {cells.map((d, i) => {
-              if (!d) return <div key={i} />;
-              const lessons = lessonsByDate[d.toDateString()] || [];
-              const isToday = d.toDateString() === TODAY.toDateString();
-              return (
-                <div key={i} style={{
-                  minHeight: 70,
-                  padding: 6,
-                  background: isToday ? 'color-mix(in srgb, var(--an-granate) 8%, white)' : 'var(--surface)',
-                  border: isToday ? '2px solid var(--an-granate)' : '1px solid var(--line)',
-                  borderRadius: 6,
-                  cursor: lessons.length ? 'pointer' : 'default',
-                  opacity: d < TODAY && lessons.length === 0 ? 0.5 : 1,
-                }}
-                onClick={() => lessons[0] && setSelectedLesson(lessons[0])}>
-                  <div style={{
-                    fontSize: 11, fontWeight: isToday ? 700 : 500,
-                    color: isToday ? 'var(--an-granate)' : 'var(--ink-2)',
-                    marginBottom: 3,
-                  }}>{d.getDate()}</div>
-                  {lessons.map(l => (
-                    <div key={l.n} style={{
-                      fontSize: 9, padding:'2px 4px', marginBottom:2, borderRadius:3,
-                      background: l.computedStatus==='done' || l.computedStatus==='done-rescheduled' ? 'var(--ok)'
-                        : l.computedStatus==='today' ? 'var(--an-granate)'
-                        : l.computedStatus==='rescheduled' ? 'var(--an-gold)'
-                        : l.computedStatus==='suspended' ? 'var(--warn)'
-                        : 'var(--an-navy)',
-                      color:'white',
-                      fontWeight:600,
-                      overflow:'hidden', textOverflow:'ellipsis', whiteSpace:'nowrap',
-                    }}>
-                      L{l.n} · {l.kind==='exam-oral' ? 'Oral' : l.kind==='exam-written' ? 'Escrito' : l.unit.replace('Unit ','U')}
-                    </div>
-                  ))}
-                </div>
-              );
-            })}
-          </div>
-        </div>
-
-        {/* Detail panel */}
-        <div className="card" style={{ padding:18, height:'fit-content' }}>
-          {!selectedLesson ? (
-            <>
-              <div style={{ fontSize:11, fontWeight:700, letterSpacing:'0.12em', textTransform:'uppercase', color:'var(--ink-3)', marginBottom:6 }}>
-                Próximas lecciones
-              </div>
-              <div style={{ display:'flex', flexDirection:'column', gap:8 }}>
-                {schedule.filter(s => s.computedStatus === 'today' || s.computedStatus === 'upcoming' || s.computedStatus === 'rescheduled').slice(0,5).map(s => (
-                  <div key={s.n} onClick={() => setSelectedLesson(s)} style={{
-                    padding:'10px 12px', borderRadius:8,
-                    background:'var(--surface-2)', border:'1px solid var(--line)',
-                    cursor:'pointer',
-                  }}>
-                    <div style={{ display:'flex', gap:8, alignItems:'baseline' }}>
-                      <span style={{ fontFamily:'var(--f-mono)', fontSize:10, color:'var(--ink-3)', fontWeight:600 }}>L{String(s.n).padStart(2,'0')}</span>
-                      <span style={{ fontSize:13, fontWeight:600, color:'var(--ink)' }}>{s.title}</span>
-                    </div>
-                    <div style={{ fontSize:11, color:'var(--ink-2)', marginTop:2 }}>{fmtDateLong(s.date)}</div>
-                  </div>
-                ))}
-              </div>
-
-              <div style={{ marginTop:16, paddingTop:14, borderTop:'1px dashed var(--line)', fontSize:11, color:'var(--ink-3)', lineHeight:1.5 }}>
-                <div style={{ fontWeight:700, color:'var(--ink-2)', marginBottom:4 }}>Suspensiones registradas</div>
-                {[].map((s,i) => (
-                  <div key={i} style={{ marginBottom:6 }}>
-                    <strong style={{ color: s.action==='rescheduled'?'var(--an-gold)':'var(--warn)' }}>L{s.lessonN}</strong>
-                    {' · '}{s.reason}
-                    {s.by === 'teacher' && ' · propuesto por docente, aprobado admin'}
-                  </div>
-                ))}
-              </div>
-            </>
-          ) : (
-            <LessonDetailPanel
-              lesson={selectedLesson}
-              onClose={() => setSelectedLesson(null)}
-              onSuspendRequest={() => setShowSuspendModal(selectedLesson)} />
-          )}
-        </div>
-      </div>
-
-      {showSuspendModal && (
-        <SuspendModal lesson={showSuspendModal} onClose={() => setShowSuspendModal(null)} />
-      )}
-    </div>
-  );
-}
-
-function LessonDetailPanel({ lesson, onClose, onSuspendRequest, onOpenMaterials }) {
-  const s = lesson;
-  return (
-    <>
-      <div style={{ display:'flex', justifyContent:'space-between', alignItems:'center', marginBottom:10 }}>
-        <div style={{ fontSize:11, fontWeight:700, letterSpacing:'0.12em', textTransform:'uppercase', color:'var(--an-granate)' }}>
-          Lección {String(s.n).padStart(2,'0')} · {s.unit}
-        </div>
-        <button onClick={onClose} style={{ background:'none', border:'none', color:'var(--ink-3)', cursor:'pointer', fontSize:18, padding:0 }}>✕</button>
-      </div>
-      <div style={{ fontFamily:'var(--f-serif)', fontSize:20, fontWeight:500, letterSpacing:'-0.02em', lineHeight:1.2, color:'var(--an-navy-ink)', marginBottom:6 }}>
-        {s.title}
-      </div>
-      <div style={{ fontSize:12, color:'var(--ink-2)', marginBottom:14 }}>
-        {fmtDateLong(s.date)} · {s.hours}h · Ricardo Arias
-      </div>
-
-      <div style={{ fontSize:10, fontWeight:700, letterSpacing:'0.1em', textTransform:'uppercase', color:'var(--ink-3)', marginBottom:4 }}>Objetivo</div>
-      <div style={{ fontSize:12, color:'var(--ink-2)', marginBottom:12, lineHeight:1.5 }}>{s.objective}</div>
-
-      <div style={{ fontSize:10, fontWeight:700, letterSpacing:'0.1em', textTransform:'uppercase', color:'var(--ink-3)', marginBottom:4 }}>Situación de aprendizaje</div>
-      <div style={{ fontSize:12, color:'var(--ink-2)', marginBottom:14, lineHeight:1.5 }}>{s.activity}</div>
-
-      <div style={{ display:'flex', gap:8, flexDirection:'column' }}>
-        {onOpenMaterials && (
-          <button onClick={onOpenMaterials} className="btn btn-primary" style={{ width:'100%', fontSize:12 }}>
-            → Ver materiales de esta lección
-          </button>
-        )}
-        {(s.computedStatus === 'upcoming' || s.computedStatus === 'today') && (
-          <button onClick={onSuspendRequest} className="btn" style={{ width:'100%', border:'1px solid var(--warn)', color:'var(--warn)', background:'white', fontSize:12 }}>
-            Proponer suspensión / reprogramación
-          </button>
-        )}
-      </div>
-
-      {s.suspension && (
-        <div style={{ marginTop:12, padding:'10px 12px', background:'color-mix(in srgb, var(--warn) 6%, white)', border:'1px dashed var(--warn)', borderRadius:8 }}>
-          <div style={{ fontSize:10, fontWeight:700, color:'var(--warn)', letterSpacing:'0.08em', textTransform:'uppercase' }}>
-            {s.suspension.action === 'rescheduled' ? 'Reprogramada' : 'Suspendida'}
-          </div>
-          <div style={{ fontSize:12, color:'var(--ink)', marginTop:3, fontWeight:600 }}>{s.suspension.reason}</div>
-          <div style={{ fontSize:11, color:'var(--ink-2)', marginTop:3, lineHeight:1.4 }}>
-            Por {s.suspension.byName}
-            {s.suspension.approvedBy && <> · aprobado por {s.suspension.approvedBy}</>}
-            {s.suspension.detail && <><br />{s.suspension.detail}</>}
-          </div>
-        </div>
-      )}
-    </>
-  );
-}
-
-function SuspendModal({ lesson, onClose }) {
-  const [action, setAction] = React.useState('rescheduled'); // suspended | rescheduled
-  const [reason, setReason] = React.useState('Enfermedad del profesor');
-  const [detail, setDetail] = React.useState('');
-  const [newDate, setNewDate] = React.useState('');
-
-  return (
-    <div style={{
-      position:'fixed', inset:0, background:'rgba(20,18,30,0.55)',
-      display:'flex', alignItems:'center', justifyContent:'center',
-      zIndex:100, padding:20,
-    }} onClick={onClose}>
-      <div onClick={e => e.stopPropagation()} style={{
-        background:'var(--surface)', borderRadius:'var(--r-lg)',
-        maxWidth:520, width:'100%', padding:26, boxShadow:'var(--sh-3)',
-      }}>
-        <div style={{ fontSize:10, fontWeight:700, letterSpacing:'0.12em', textTransform:'uppercase', color:'var(--an-granate)' }}>
-          Solicitud de cambio · Lección {lesson.n}
-        </div>
-        <div style={{ fontFamily:'var(--f-serif)', fontSize:22, fontWeight:500, color:'var(--an-navy-ink)', marginTop:4 }}>
-          {lesson.title}
-        </div>
-        <div style={{ fontSize:12, color:'var(--ink-2)', marginTop:2, marginBottom:18 }}>
-          {fmtDateLong(lesson.date)}
-        </div>
-
-        <div style={{ fontSize:11, fontWeight:700, color:'var(--ink-2)', marginBottom:6 }}>Tipo de cambio</div>
-        <div style={{ display:'grid', gridTemplateColumns:'1fr 1fr', gap:8, marginBottom:16 }}>
-          {[
-            ['rescheduled', 'Recuperar en otro día', 'La lección se da en fecha nueva — no afecta al resto'],
-            ['suspended',   'Suspender (cascada)',   'Mueve esta y todas las siguientes un slot adelante'],
-          ].map(([k, l, d]) => (
-            <label key={k} style={{
-              padding:'10px 12px', border:`2px solid ${action===k?'var(--an-granate)':'var(--line)'}`,
-              borderRadius:8, cursor:'pointer',
-              background: action===k ? 'color-mix(in srgb, var(--an-granate) 5%, white)' : 'var(--surface)',
-            }}>
-              <input type="radio" name="action" checked={action===k} onChange={() => setAction(k)} style={{ marginRight:6 }} />
-              <strong style={{ fontSize:12 }}>{l}</strong>
-              <div style={{ fontSize:10, color:'var(--ink-3)', marginTop:3, lineHeight:1.4 }}>{d}</div>
-            </label>
-          ))}
-        </div>
-
-        {action === 'rescheduled' && (
-          <>
-            <div style={{ fontSize:11, fontWeight:700, color:'var(--ink-2)', marginBottom:6 }}>Nueva fecha</div>
-            <input type="date" value={newDate} onChange={e => setNewDate(e.target.value)}
-              style={{ width:'100%', padding:'10px 12px', border:'1px solid var(--line)', borderRadius:8, marginBottom:14, fontFamily:'inherit' }} />
-          </>
-        )}
-
-        <div style={{ fontSize:11, fontWeight:700, color:'var(--ink-2)', marginBottom:6 }}>Motivo</div>
-        <select value={reason} onChange={e => setReason(e.target.value)}
-          style={{ width:'100%', padding:'10px 12px', border:'1px solid var(--line)', borderRadius:8, marginBottom:14, fontFamily:'inherit' }}>
-          {['Feriado oficial','Enfermedad del profesor','Clima / emergencia','Evento institucional','Falta de quórum','Decisión administrativa','Otro'].map(r => (
-            <option key={r}>{r}</option>
-          ))}
-        </select>
-
-        <div style={{ fontSize:11, fontWeight:700, color:'var(--ink-2)', marginBottom:6 }}>Detalle</div>
-        <textarea value={detail} onChange={e => setDetail(e.target.value)} rows={3}
-          placeholder="Ej. Acordamos con los estudiantes por WhatsApp dar la lección el sábado..."
-          style={{ width:'100%', padding:'10px 12px', border:'1px solid var(--line)', borderRadius:8, marginBottom:14, fontFamily:'inherit', fontSize:12, resize:'vertical' }} />
-
-        <div style={{ fontSize:11, color:'var(--ink-3)', padding:'10px 12px', background:'var(--surface-2)', borderRadius:6, marginBottom:16, lineHeight:1.5 }}>
-          ℹ️ Esta solicitud pasará al admin para aprobación. Recibirás notificación por correo.
-        </div>
-
-        <div style={{ display:'flex', gap:8, justifyContent:'flex-end' }}>
-          <button onClick={onClose} className="btn btn-ghost">Cancelar</button>
-          <button onClick={onClose} className="btn btn-primary">Enviar solicitud</button>
-        </div>
-      </div>
     </div>
   );
 }
@@ -1365,7 +983,7 @@ function ICANViewNew({ toast, role = 'student' }) {
               </div>
               <div style={{ fontFamily:'var(--f-serif)', fontSize:24, fontWeight:500, color:'var(--an-navy-ink)', marginTop:2 }}>
                 {asistidas != null
-                  ? `${asistidas} sesión${asistidas === 1 ? '' : 'es'} asistida${asistidas === 1 ? '' : 's'}`
+                  ? `${asistidas} ${asistidas === 1 ? 'sesión' : 'sesiones'} asistida${asistidas === 1 ? '' : 's'}`
                   : 'Asistencia registrada'}
               </div>
               {requeridas != null && (
@@ -1420,185 +1038,6 @@ function ICANViewNew({ toast, role = 'student' }) {
           Tu asistencia al Club I CAN se contabiliza arriba. El detalle por sesión aparecerá acá cuando esté disponible.
         </div>
       )}
-    </div>
-  );
-}
-
-// ─────────────────────────────────────────────────────────────────────────
-// ADMIN — Horas por docente (calendario + reporte para pagos)
-// ─────────────────────────────────────────────────────────────────────────
-const TEACHER_HOURS_DATA = [
-  { id:'t1', name:'Ricardo Arias Arroyo',  groups:3, totalGiven: 42, totalCancelled: 2, rate: 8500,  avatar:'RA', color:'var(--an-granate)' },
-  { id:'t2', name:'Sofía Méndez',          groups:2, totalGiven: 28, totalCancelled: 1, rate: 7500,  avatar:'SM', color:'var(--an-navy)' },
-  { id:'t3', name:'Kevin Brown',           groups:2, totalGiven: 30, totalCancelled: 0, rate: 8500,  avatar:'KB', color:'var(--an-gold)' },
-  { id:'t4', name:'Ana Castro Mora',       groups:2, totalGiven: 24, totalCancelled: 3, rate: 8500,  avatar:'AC', color:'#5E8C5E' },
-  { id:'t5', name:'Laura Vargas',          groups:1, totalGiven: 12, totalCancelled: 0, rate: 7500,  avatar:'LV', color:'#A0519A' },
-  { id:'t6', name:'Daniel Castro',         groups:2, totalGiven: 22, totalCancelled: 1, rate: 7500,  avatar:'DC', color:'#C06A30' },
-];
-
-function AdminHorasDocentesView() {
-  const [period, setPeriod] = React.useState('q1-abr'); // q1 | q2 | mes
-
-  const fmtC = (n) => '₡' + n.toLocaleString('es-CR');
-
-  return (
-    <div>
-      <PageHeader
-        kicker="Reporte de horas · pagos docentes"
-        title={<>Horas por <em>docente</em></>}
-        sub="Calendario de lecciones dadas vs canceladas · base para planilla quincenal"
-        right={
-          <div style={{ display:'flex', gap:6 }}>
-            <button className="btn btn-ghost" style={{ fontSize:12 }}>📊 Excel</button>
-            <button className="btn btn-ghost" style={{ fontSize:12 }}>📄 PDF</button>
-          </div>
-        }
-      />
-
-      {/* Period filter */}
-      <div className="tabs" style={{ marginBottom:16 }}>
-        {[
-          ['q1-abr', '1ª quincena abr'],
-          ['q2-abr', '2ª quincena abr'],
-          ['mes-abr', 'Abril completo'],
-          ['mes-mar', 'Marzo'],
-        ].map(([k,l]) => (
-          <button key={k} className={`tab ${period===k?'active':''}`} onClick={() => setPeriod(k)}>{l}</button>
-        ))}
-      </div>
-
-      {/* KPI summary */}
-      <div style={{ display:'grid', gridTemplateColumns:'repeat(4, 1fr)', gap:12, marginBottom:18 }}>
-        {[
-          ['Horas a pagar', TEACHER_HOURS_DATA.reduce((a,t)=>a+t.totalGiven,0), 'h dadas'],
-          ['Canceladas', TEACHER_HOURS_DATA.reduce((a,t)=>a+t.totalCancelled,0), 'h no pagadas'],
-          ['Total planilla', fmtC(TEACHER_HOURS_DATA.reduce((a,t)=>a+t.totalGiven*t.rate,0)), 'por período'],
-          ['Promedio/docente', Math.round(TEACHER_HOURS_DATA.reduce((a,t)=>a+t.totalGiven,0)/TEACHER_HOURS_DATA.length), 'horas'],
-        ].map(([l,n,s], i) => (
-          <div key={i} className="card" style={{ padding:14 }}>
-            <div style={{ fontSize:10, fontWeight:700, letterSpacing:'0.1em', textTransform:'uppercase', color:'var(--ink-3)' }}>{l}</div>
-            <div style={{ fontFamily:'var(--f-serif)', fontSize:26, fontWeight:500, color:'var(--an-navy-ink)', letterSpacing:'-0.025em', marginTop:3 }}>{n}</div>
-            <div style={{ fontSize:11, color:'var(--ink-3)' }}>{s}</div>
-          </div>
-        ))}
-      </div>
-
-      {/* Tabla resumen */}
-      <div className="card" style={{ padding:0, overflow:'hidden', marginBottom:18 }}>
-        <div style={{ padding:'14px 18px', borderBottom:'1px solid var(--line)', display:'flex', justifyContent:'space-between', alignItems:'center' }}>
-          <div className="card-title">Resumen por docente</div>
-          <div style={{ fontSize:11, color:'var(--ink-3)' }}>Tarifa promedio: ₡8.000/hora</div>
-        </div>
-        <table className="table-soft">
-          <thead>
-            <tr>
-              <th>Docente</th>
-              <th style={{ textAlign:'center' }}>Grupos</th>
-              <th style={{ textAlign:'center' }}>Dadas</th>
-              <th style={{ textAlign:'center' }}>Canceladas</th>
-              <th style={{ textAlign:'right' }}>Tarifa/h</th>
-              <th style={{ textAlign:'right' }}>A pagar</th>
-              <th style={{ textAlign:'center' }}>Estado</th>
-            </tr>
-          </thead>
-          <tbody>
-            {TEACHER_HOURS_DATA.map(t => (
-              <tr key={t.id}>
-                <td>
-                  <div style={{ display:'flex', alignItems:'center', gap:10 }}>
-                    <div style={{ width:32, height:32, borderRadius:'50%', background:t.color, color:'white', fontSize:11, fontWeight:700, display:'flex', alignItems:'center', justifyContent:'center' }}>{t.avatar}</div>
-                    <div>
-                      <div style={{ fontWeight:600, fontSize:13 }}>{t.name}</div>
-                      <div style={{ fontSize:11, color:'var(--ink-3)' }}>{t.groups} grupos activos</div>
-                    </div>
-                  </div>
-                </td>
-                <td style={{ textAlign:'center', fontFamily:'var(--f-mono)' }}>{t.groups}</td>
-                <td style={{ textAlign:'center' }}>
-                  <span style={{ color:'var(--ok)', fontWeight:700, fontFamily:'var(--f-mono)' }}>{t.totalGiven}h</span>
-                </td>
-                <td style={{ textAlign:'center' }}>
-                  {t.totalCancelled > 0 ? (
-                    <span style={{ color:'var(--warn)', fontWeight:700, fontFamily:'var(--f-mono)' }}>{t.totalCancelled}h</span>
-                  ) : <span style={{ color:'var(--ink-3)' }}>—</span>}
-                </td>
-                <td style={{ textAlign:'right', fontFamily:'var(--f-mono)' }}>{fmtC(t.rate)}</td>
-                <td style={{ textAlign:'right', fontWeight:700, fontFamily:'var(--f-mono)' }}>{fmtC(t.totalGiven * t.rate)}</td>
-                <td style={{ textAlign:'center' }}>
-                  <Chip tone="green" dot>Al día</Chip>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-          <tfoot>
-            <tr style={{ background:'var(--surface-2)', fontWeight:700 }}>
-              <td colSpan="2" style={{ padding:'12px 14px', fontSize:13 }}>Total planilla</td>
-              <td style={{ textAlign:'center', fontFamily:'var(--f-mono)', color:'var(--ok)' }}>
-                {TEACHER_HOURS_DATA.reduce((a,t)=>a+t.totalGiven,0)}h
-              </td>
-              <td style={{ textAlign:'center', fontFamily:'var(--f-mono)', color:'var(--warn)' }}>
-                {TEACHER_HOURS_DATA.reduce((a,t)=>a+t.totalCancelled,0)}h
-              </td>
-              <td></td>
-              <td style={{ textAlign:'right', fontFamily:'var(--f-mono)', fontSize:15, color:'var(--an-granate)' }}>
-                {fmtC(TEACHER_HOURS_DATA.reduce((a,t)=>a+t.totalGiven*t.rate,0))}
-              </td>
-              <td></td>
-            </tr>
-          </tfoot>
-        </table>
-      </div>
-
-      {/* Mini calendar grid per teacher */}
-      <div className="card" style={{ padding:18 }}>
-        <div className="card-h">
-          <div className="card-title">Calendario por docente · Abril 2026</div>
-          <div style={{ fontSize:11, color:'var(--ink-3)', display:'flex', gap:14 }}>
-            <span><span style={{ display:'inline-block', width:10, height:10, background:'var(--ok)', borderRadius:2, marginRight:4 }} /> Dada</span>
-            <span><span style={{ display:'inline-block', width:10, height:10, background:'var(--warn)', borderRadius:2, marginRight:4 }} /> Cancelada</span>
-            <span><span style={{ display:'inline-block', width:10, height:10, background:'var(--bg-deep)', borderRadius:2, marginRight:4 }} /> Sin clase</span>
-          </div>
-        </div>
-        <div style={{ display:'flex', flexDirection:'column', gap:10 }}>
-          {TEACHER_HOURS_DATA.map(t => (
-            <TeacherCalendarRow key={t.id} teacher={t} />
-          ))}
-        </div>
-      </div>
-    </div>
-  );
-}
-
-function TeacherCalendarRow({ teacher }) {
-  // Generate 30 days of Abril with random pattern deterministic by teacher id
-  const seed = teacher.id.charCodeAt(1);
-  const days = Array.from({ length: 30 }, (_, i) => {
-    const d = i + 1;
-    const hasClass = (d + seed) % 2 === 0 && ![4,5,11,12,18,19,25,26].includes(d);
-    if (!hasClass) return { d, type: 'none' };
-    const cancelled = (d * seed) % 17 === 0;
-    return { d, type: cancelled ? 'cancelled' : 'given' };
-  });
-
-  return (
-    <div style={{ display:'grid', gridTemplateColumns:'180px 1fr auto', gap:12, alignItems:'center' }}>
-      <div style={{ display:'flex', alignItems:'center', gap:10 }}>
-        <div style={{ width:28, height:28, borderRadius:'50%', background:teacher.color, color:'white', fontSize:10, fontWeight:700, display:'flex', alignItems:'center', justifyContent:'center' }}>{teacher.avatar}</div>
-        <div style={{ fontSize:12, fontWeight:600, overflow:'hidden', textOverflow:'ellipsis', whiteSpace:'nowrap' }}>{teacher.name}</div>
-      </div>
-      <div style={{ display:'grid', gridTemplateColumns:'repeat(30, 1fr)', gap:2 }}>
-        {days.map((d, i) => (
-          <div key={i} title={`Día ${d.d} · ${d.type==='given'?'Dada':d.type==='cancelled'?'Cancelada':'Sin clase'}`} style={{
-            height: 22, borderRadius:3,
-            background: d.type==='given' ? 'var(--ok)' : d.type==='cancelled' ? 'var(--warn)' : 'var(--bg-deep)',
-            opacity: d.type==='none' ? 0.4 : 1,
-          }} />
-        ))}
-      </div>
-      <div style={{ fontSize:11, color:'var(--ink-2)', textAlign:'right', minWidth:90 }}>
-        <div style={{ color:'var(--ok)', fontWeight:700, fontFamily:'var(--f-mono)' }}>{teacher.totalGiven}h dadas</div>
-        {teacher.totalCancelled > 0 && <div style={{ color:'var(--warn)', fontFamily:'var(--f-mono)' }}>{teacher.totalCancelled}h canc.</div>}
-      </div>
     </div>
   );
 }
@@ -1904,4 +1343,4 @@ function InfoProgramaCard({ doc }) {
   );
 }
 
-Object.assign(window, { MaterialesView, InfoProgramaView, CalendarioView, ICANViewNew, AdminHorasDocentesView, WelcomeBanner, PriorityBanner });
+Object.assign(window, { MaterialesView, InfoProgramaView, ICANViewNew, WelcomeBanner, PriorityBanner });

@@ -15,7 +15,7 @@
 // F92.5_20260620_CAMPUS_ESTABLE_CARGA_SEGURA
 // F89_20260620_AVISO_CIERRE_NO_INTRUSIVO_EXPEDIENTE_ESTUDIANTIL
 /* global React, ReactDOM, Toast, Sidebar, getSesion, setSesion,
-   StudentDashboard, StudentPortalView, NotasView, TareasView, MaterialesView, InfoProgramaView, ICANView, ICANViewNew,
+   StudentDashboard, NotasView, MaterialesView, InfoProgramaView, ICANView, ICANViewNew,
    MensajesView, PagosView, CertificadosView, PerfilView,
    ExamenOralView, GruposView, CronogramaDocenteSeguroF82, ClubICANDocenteView, EnglishLabLiveTeacherView, EnglishLabLiveStudentView,
    AdminDashboard, AdminPerfilView, AdminGruposView, WelcomeBanner, MatriculasView, AdminEstudiantesView,

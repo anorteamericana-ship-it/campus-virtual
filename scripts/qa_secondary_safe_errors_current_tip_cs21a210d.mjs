@@ -55,15 +55,11 @@ must(!additional.includes("error:clean(error?.message || error || 'No se pudiero
 must(studentMenu.includes('function studentAcademicSafeUserError(raw, fallback, context = \'\')'),'student academic safe-error helper exists');
 must(studentMenu.includes("'No pudimos preparar esta pantalla. Intentá de nuevo.'"),'student lazy-route copy is safe');
 must(studentMenu.includes("studentAcademicSafeUserError(error, 'No pudimos cargar tu resumen académico. Intentá de nuevo.', 'resumen_academico')"),'student summary catch is sanitized');
-must(studentMenu.includes("studentAcademicSafeUserError(error, 'No pudimos cargar el contenido académico. Intentá de nuevo.', 'catalogo_estudiante')"),'student catalog catch is sanitized');
-must(studentMenu.includes("studentAcademicSafeUserError(error, 'No pudimos cargar el audio. Intentá de nuevo.', 'audio_estudiante')"),'student private-audio catch is sanitized');
 must(!studentMenu.includes('error:error?.message||String(error)'),'student menu no longer writes raw exception into visible error state');
 
-must(portal.includes('function studentPortalSafeUserError(raw, fallback, context = \'\')'),'student portal safe-error helper exists');
-must(portal.includes("studentPortalSafeUserError(d?.error || base?.error, 'No pudimos cargar tu portal. Intentá de nuevo.', 'portal_y_fallback')"),'portal/fallback visible error is sanitized');
+must(!/setState|useState/.test(portal),'R71: student_portal only reads data; the old portal view is gone');
 must(!portal.includes("error:d?.error || base?.error || 'No se pudo cargar el portal.'"),'portal no longer exposes backend raw error');
-must(portal.includes("postStudentPortal('getPortalEstudianteCompleto', { codigo })"),'primary portal endpoint preserved');
-must(portal.includes("postStudentPortal('getEstudiante', { codigo }).catch(() => null)"),'honest portal fallback preserved');
+must(portal.includes('window.postStudentPortal = postStudentPortal'),'academic summary reader preserved');
 
 must(lazy.includes("const VERSION = 'F98.4-Z6-CS21A124'"),'newer CS21A124 lazy loader version is preserved');
 must(lazy.includes("const safeError = 'No pudimos preparar esta pantalla. Recargá e intentá nuevamente.'"),'newer lazy loader keeps safe visible copy');
