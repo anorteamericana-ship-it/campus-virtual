@@ -65,3 +65,11 @@
 /* Ajustes estructurales CL */
 .master-tracking-table tr.tracking-critico td:first-child{box-shadow:inset 4px 0 #c8302a}.master-tracking-table tr.tracking-atencion td:first-child{box-shadow:inset 4px 0 #c49a40}.master-tracking-table tr.tracking-estable td:first-child{box-shadow:inset 4px 0 #2d7b57}.master-tracking-meter{display:grid;grid-template-columns:1fr;gap:4px;min-width:116px;margin:3px 0 7px}.master-tracking-meter>div{display:flex;align-items:center;justify-content:space-between;gap:7px}.master-tracking-meter>div span{font-size:8.5px;color:#747f91}.master-tracking-meter>div b{font-size:8.5px;color:#45536a}.master-tracking-meter>i{display:block;height:6px;border-radius:99px;background:#ece8e0;overflow:hidden}.master-tracking-meter>i>em{display:block;height:100%;border-radius:inherit;background:#315f96}.master-queue-categories>span{display:inline-flex;border-radius:999px;background:#f0ece4;color:#657084;padding:4px 6px;font-size:7.5px;font-weight:900;text-transform:uppercase}.master-tracking-banner>div:last-child{display:grid;justify-items:end;gap:5px}.master-tracking-banner>div:last-child small{color:#8a7b5c;font-size:8.5px}.master-tracking-queue td button small{display:block;margin-top:2px}
 @media(max-width:900px){.master-tracking-banner>div:last-child{justify-items:start}}
+
+/* R68 · Cobranza: mostrar u ocultar gráficos */
+.master-section-heading{flex-wrap:wrap}.master-section-heading>div:first-child{min-width:0;flex:1 1 280px}
+.an-master-cobranza-toggle{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:40px;padding:9px 13px;border:1px solid rgba(0,47,108,.24);border-radius:10px;background:#fff;color:#002f6c;font:800 11px/1.1 Poppins,sans-serif;cursor:pointer;white-space:nowrap;box-shadow:0 2px 8px rgba(0,31,71,.06)}
+.an-master-cobranza-toggle:hover{background:#f3f7fc;border-color:#002f6c}.an-master-cobranza-toggle:focus-visible{outline:3px solid rgba(0,47,108,.22);outline-offset:2px}
+.an-master-cobranza-collapsed-note{flex:1 0 100%;padding:10px 13px;border:1px dashed #d8d0c3;border-radius:10px;background:#faf7f1;color:#766b5e;font:600 11px/1.45 Poppins,sans-serif}
+@media(max-width:760px){.an-master-cobranza-toggle{width:100%}}
+@media(max-width:600px){.master-section-nav{grid-template-columns:repeat(2,minmax(0,1fr))}.master-header{flex-direction:column;align-items:stretch}}

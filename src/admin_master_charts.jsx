@@ -67,7 +67,7 @@ function MasterBarLineChart({ primary = [], compare = [], labels = [], primaryLa
   </div>;
 }
 
-function MasterDonut({ items = [], centerValue = '', centerLabel = '' }) {
+function MasterDonut({ items = [], centerValue = '', centerLabel = '', formatValue = MasterFmtNumber }) {
   const total = items.reduce((s,x)=>s+Number(x.value||0),0) || 1;
   let acc = 0;
   const stops = items.map(x => {
@@ -78,14 +78,14 @@ function MasterDonut({ items = [], centerValue = '', centerLabel = '' }) {
     <div className="master-donut" style={{background:`conic-gradient(${stops || '#ddd 0 100%'})`}}>
       <div><strong>{centerValue}</strong><span>{centerLabel}</span></div>
     </div>
-    <div className="master-donut-legend">{items.map(x=><div key={x.label}><i style={{background:x.color}}/><span>{x.label}</span><strong>{MasterFmtNumber(x.value)}</strong></div>)}</div>
+    <div className="master-donut-legend">{items.map(x=><div key={x.label}><i style={{background:x.color}}/><span>{x.label}</span><strong>{formatValue(x.value)}</strong></div>)}</div>
   </div>;
 }
 
 function MasterFunnel({ items = [] }) {
   const max = Math.max(1, ...items.map(x=>Number(x.value||0)));
   return <div className="master-funnel">{items.map((x,i)=>{
-    const width = 42 + (Number(x.value||0)/max)*58;
+    const width = Number(x.value||0) > 0 ? 42 + (Number(x.value)/max)*58 : 0;
     return <div key={x.label} className="master-funnel-row">
       <div className="master-funnel-label"><span>{x.label}</span><strong>{MasterFmtNumber(x.value)}</strong></div>
       <div className="master-funnel-track"><span style={{width:`${width}%`, background:x.color || '#16294f'}} /></div>
