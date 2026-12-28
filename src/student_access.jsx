@@ -246,7 +246,8 @@ function fetchAccessData(codigo) {
   if (_accessCache[codigo]) return _accessCache[codigo];
   const p = _postAccess('getEstudiante', { codigo })
     .then(d => (d && d.ok) ? d : null)
-    .catch(() => null);
+    .catch(() => null)
+    .then(d => { if (!d && _accessCache[codigo] === p) delete _accessCache[codigo]; return d; }); // un fallo no se recuerda
   _accessCache[codigo] = p;
   return p;
 }

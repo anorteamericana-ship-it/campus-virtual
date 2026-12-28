@@ -270,29 +270,6 @@ function useEstudianteDeSesion() {
 }
 
 // ──────────────────────────────────────────────────────────────────────────
-// estaDesbloqueada / LeccionLocked — preservadas para compatibilidad
-// (cronograma_grupo y otros consumidores siguen importándolas)
-// ──────────────────────────────────────────────────────────────────────────
-function estaDesbloqueada(/* leccionNum, acceso */) {
-  // En esta versión el control de acceso vive en cronograma_grupo (por nivel
-  // académico CA/APR/CNV). Esta función queda como no-op desbloqueada para
-  // no romper consumidores externos.
-  return true;
-}
-function LeccionLocked() {
-  return (
-    <div style={{
-      display:'flex', flexDirection:'column', alignItems:'center', justifyContent:'center',
-      padding:32, gap:8, color:'var(--ink-3)', textAlign:'center',
-    }}>
-      <span style={{ fontSize:28 }}>🔒</span>
-      <div style={{ fontWeight:600, fontSize:14 }}>Lección bloqueada</div>
-      <div style={{ fontSize:12 }}>Completá el nivel anterior para acceder.</div>
-    </div>
-  );
-}
-
-// ──────────────────────────────────────────────────────────────────────────
 // NotasView — expediente académico completo por nivel
 // ──────────────────────────────────────────────────────────────────────────
 const EVAL_SCHEMA_SM = [
@@ -492,10 +469,10 @@ function _smGradeSummaryF108_(nivel,niveles,evaluaciones,reposRows) {
   const registered=rows.filter(row=>row.registrada);
   const sum=Math.round(registered.reduce((v,row)=>v+Number(row.nota||0),0)*100)/100;
   const notaFinal=notaDeNivelSM(niveles,nivel);
-  if (!Array.isArray(evaluaciones)) return {label:'Consultando notas…',registered:registered.length,closed,points:sum};
-  if (closed && notaFinal!=null && notaFinal!=='') return {label:String(notaFinal)+'/100 · nota oficial',registered:registered.length,closed,points:sum};
-  if (registered.length) return {label:String(sum)+'/100 · parcial',registered:registered.length,closed,points:sum};
-  return {label:estado==='CA'?'Sin evaluaciones calificadas':'Sin nota final registrada',registered:0,closed,points:0};
+  if (!Array.isArray(evaluaciones)) return {label:studentGradesT('Consultando notas…'),registered:registered.length,closed,points:sum};
+  if (closed && notaFinal!=null && notaFinal!=='') return {label:String(notaFinal)+'/100 · '+studentGradesT('nota oficial'),registered:registered.length,closed,points:sum};
+  if (registered.length) return {label:String(sum)+'/100 · '+studentGradesT('parcial'),registered:registered.length,closed,points:sum};
+  return {label:studentGradesT(estado==='CA'?'Sin evaluaciones calificadas':'Sin nota final registrada'),registered:0,closed,points:0};
 }
 function _smRowScoreF108_(row) {
   const estado=String(row?.estado||'').toUpperCase();
@@ -595,15 +572,15 @@ function NotasContenido({ data, operational, evaluaciones, evalErr, reposRows, r
   const gradeColor = (g) => g?.startsWith('A')?'var(--ok)':g?.startsWith('B')?'var(--an-navy)':g?.startsWith('C')?'var(--warn)':'var(--danger)';
 
   return <div style={{ display:'flex', flexDirection:'column', gap:18 }}>
-    {activeRepos.length>0&&<section className="card" style={{padding:16}}><div className="card-title">Exámenes que requieren atención · {selected}</div>{activeRepos.map(e=><div key={e.key} style={{padding:'8px 0',display:'flex',justifyContent:'space-between',gap:8}}><strong>{e.titulo}</strong><button className="btn btn-primary" type="button" onClick={()=>onNavigate&&onNavigate('evaluaciones',{tab:'reposiciones'})}>{e.estado==='AUTORIZADA_48H'?'Ver examen':'Ver solicitud'}</button></div>)}</section>}
-    {!nivelActivo&&!operational?.loading&&evaluaciones!==null&&<section className="card" style={{padding:14}}>No se pudo confirmar un único nivel actual. Seleccioná un nivel para consultar las notas verificadas. <button type="button" className="btn btn-ghost" onClick={operational?.reload}>Recargar</button></section>}
+    {activeRepos.length>0&&<section className="card" style={{padding:16}}><div className="card-title">{studentGradesT('Exámenes que requieren atención')} · {selected}</div>{activeRepos.map(e=><div key={e.key} style={{padding:'8px 0',display:'flex',justifyContent:'space-between',gap:8}}><strong>{e.titulo}</strong><button className="btn btn-primary" type="button" onClick={()=>onNavigate&&onNavigate('evaluaciones',{tab:'reposiciones'})}>{studentGradesT(e.estado==='AUTORIZADA_48H'?'Ver examen':'Ver solicitud')}</button></div>)}</section>}
+    {!nivelActivo&&!operational?.loading&&evaluaciones!==null&&<section className="card" style={{padding:14}}>{studentGradesT('No se pudo confirmar un único nivel actual. Seleccioná un nivel para consultar las notas verificadas.')} <button type="button" className="btn btn-ghost" onClick={operational?.reload}>{studentGradesT('Recargar')}</button></section>}
 
     <section className="card" style={{padding:18}}>
       <div className="card-title" style={{marginBottom:14}}>{studentGradesT('Resumen por nivel')}</div>
       <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(180px,1fr))',gap:12}}>{['B1','B2','I1','I2'].map(n=>{const est=estatusDe(niveles,n)||'',resumen=_smGradeSummaryF108_(n,niveles,scopedGrades,reposRows),active=n===selected,color=NIVEL_COLOR_SM[n]||'var(--an-navy)';return <button key={n} type="button" onClick={()=>setSelectedLevel(n)} style={{border:`2px solid ${active?color:'var(--line)'}`,background:active?`color-mix(in srgb, ${color} 8%, white)`:'#fff',borderRadius:18,padding:16,textAlign:'left',cursor:'pointer',fontFamily:'inherit'}}><div style={{display:'flex',justifyContent:'space-between',alignItems:'center'}}><span style={{fontSize:10.5,fontWeight:900,letterSpacing:'.13em',textTransform:'uppercase',color:'var(--ink-3)'}}>{studentGradesLevel(n)}</span>{active&&<span style={{fontSize:10,fontWeight:900,color}}>{n===nivelActivo?studentGradesT('ACTUAL'):studentGradesT('VISTA')}</span>}</div><div style={{fontFamily:'var(--f-serif)',fontSize:28,lineHeight:1,color,marginTop:8}}>{n}</div><div style={{fontSize:12,color:'var(--ink-2)',marginTop:4}}>{resumen.label}</div><div style={{marginTop:8}}><Chip tone={_smChipToneByStatus_(est)} dot>{studentGradesT(ESTATUS_LABEL_SM[est]||est||'Por verificar')}</Chip></div></button>})}</div>
     </section>
 
-    <div className="grid-4"><Stat label={studentGradesT('Nivel consultado')} num={selected||'—'} sub={selected?studentGradesLevel(selected):'Seleccioná un nivel'} pct={0} color={NIVEL_COLOR_SM[selected]}/><Stat label={studentGradesT('Puntos registrados')} num={totalPuntosLabel} suffix={hasOfficialGrades?'/100':''} sub={officialFinal?studentGradesT('Nota oficial del nivel'):hasOfficialGrades?studentGradesT('Acumulado provisional'):studentGradesT('Sin calificaciones registradas')} subTone={estatusNivel==='APR'?'ok':''} pct={hasOfficialGrades?totalPuntos:0} color="var(--an-granate)"/><Stat label={studentGradesT('Evaluaciones registradas')} num={rowsByLevel.length?completedLevel.length+'/'+rowsByLevel.length:'—'} sub={rowsByLevel.length?(rowsByLevel.length-completedLevel.length)+' '+studentGradesT('pendientes o programadas'):'Sin datos verificados'} pct={rowsByLevel.length?(completedLevel.length/rowsByLevel.length)*100:0} color="var(--an-navy)"/><Stat label={studentGradesT('Promedio de evaluaciones')} num={avgLevel||'—'} suffix={avgLevel?'%':''} sub={completedLevel.length?`${completedLevel.length} ${studentGradesT('calificadas')}`:studentGradesT('Sin datos aún')} pct={Number(avgLevel||0)} color="var(--an-gold)"/></div>
+    <div className="grid-4"><Stat label={studentGradesT('Nivel consultado')} num={selected||'—'} sub={selected?studentGradesLevel(selected):studentGradesT('Seleccioná un nivel')} pct={0} color={NIVEL_COLOR_SM[selected]}/><Stat label={studentGradesT('Puntos registrados')} num={totalPuntosLabel} suffix={hasOfficialGrades?'/100':''} sub={officialFinal?studentGradesT('Nota oficial del nivel'):hasOfficialGrades?studentGradesT('Acumulado provisional'):studentGradesT('Sin calificaciones registradas')} subTone={estatusNivel==='APR'?'ok':''} pct={hasOfficialGrades?totalPuntos:0} color="var(--an-granate)"/><Stat label={studentGradesT('Evaluaciones registradas')} num={rowsByLevel.length?completedLevel.length+'/'+rowsByLevel.length:'—'} sub={rowsByLevel.length?(rowsByLevel.length-completedLevel.length)+' '+studentGradesT('pendientes o programadas'):'Sin datos verificados'} pct={rowsByLevel.length?(completedLevel.length/rowsByLevel.length)*100:0} color="var(--an-navy)"/><Stat label={studentGradesT('Promedio de evaluaciones')} num={avgLevel||'—'} suffix={avgLevel?'%':''} sub={completedLevel.length?`${completedLevel.length} ${studentGradesT('calificadas')}`:studentGradesT('Sin datos aún')} pct={Number(avgLevel||0)} color="var(--an-gold)"/></div>
 
     <section className="card" style={{padding:0,overflow:'hidden'}}>
       <div style={{padding:'16px 18px 12px',borderBottom:'1px solid var(--line)',display:'flex',justifyContent:'space-between',gap:12,alignItems:'center',flexWrap:'wrap'}}><div className="card-title">{studentGradesT('Detalle de evaluaciones')}</div><div className="tabs" style={{margin:0}}>{[['all','Todo'],['oral','Orales'],['esc','Escritos'],['prog','Progress Check']].map(([k,l])=><button key={k} className={`tab ${filter===k?'active':''}`} onClick={()=>setFilter(k)}>{studentGradesT(l)}</button>)}</div></div>
@@ -613,53 +590,6 @@ function NotasContenido({ data, operational, evaluaciones, evalErr, reposRows, r
       {(evalErr||reposErr)&&<div style={{padding:'10px 18px',fontSize:11,color:'var(--danger)',borderTop:'1px solid var(--line)'}}>{studentGradesT('Algunos datos no pudieron actualizarse. Recargá la vista.')}</div>}
     </section>
   </div>;
-}
-
-// ──────────────────────────────────────────────────────────────────────────
-// TareasView — pendiente backend
-// ──────────────────────────────────────────────────────────────────────────
-function TareasView() {
-  const usr = useUsuario();
-  return (
-    <div>
-      <PageHeader
-        kicker="Trabajo independiente"
-        title={<>Mis <em>Tareas</em></>}
-        sub="Self-study semanal · conecta tu progreso entre clases"
-      />
-      <GuardSesion usr={usr}>
-        <EmptyState
-          icon="📚"
-          title="Tareas próximamente disponibles"
-          subtitle="Estamos terminando de conectar este módulo con el sistema académico. Pronto podrás ver tus asignaciones y entregas acá."
-        />
-      </GuardSesion>
-    </div>
-  );
-}
-
-// ──────────────────────────────────────────────────────────────────────────
-// MaterialesView (versión simple — la versión completa vive en syllabus_views.jsx)
-// app.jsx usa la de syllabus_views; esta queda como fallback honesto.
-// ──────────────────────────────────────────────────────────────────────────
-function MaterialesViewLegacy() {
-  const usr = useUsuario();
-  return (
-    <div>
-      <PageHeader
-        kicker="Recursos del curso"
-        title={<>Materiales de <em>clase</em></>}
-        sub="PDFs y recursos disponibles del nivel activo"
-      />
-      <GuardSesion usr={usr}>
-        <EmptyState
-          icon="📖"
-          title="Materiales próximamente disponibles"
-          subtitle="El acceso a los PDFs de cada lección está siendo conectado al cronograma del grupo. Mientras tanto podés verlos desde el calendario de lecciones."
-        />
-      </GuardSesion>
-    </div>
-  );
 }
 
 // ──────────────────────────────────────────────────────────────────────────
@@ -1563,8 +1493,6 @@ function SkeletonGrid() {
 
 Object.assign(window, {
   PageHeader, ContactoAdmin,
-  NotasView, TareasView, MensajesView, PagosView,
+  NotasView, MensajesView, PagosView,
   CertificadosView, PerfilView, ExamenOralView,
-  estaDesbloqueada, LeccionLocked,
-  MaterialesViewLegacy,
 });

@@ -116,7 +116,7 @@ function horarioGrupoCompletoSD(grupo, codGrupo) {
   } else {
     const raw = String(codGrupo || '').trim().toUpperCase();
     const m = raw.match(/-(LM|KJ|LJ|L4|SA|SAB|L|K|M|J|V|D)(\d{2})-/) || raw.match(/-(LM|KJ|LJ|L4|SA|SAB|L|K|M|J|V|D)(\d{2})/);
-    const day = ({LM:'Lunes y miércoles',KJ:'Martes y jueves',LJ:'Lunes y jueves',L4:'Lunes a jueves',SA:'Sábados',SAB:'Sábados',L:'Lunes',K:'Martes',M:'Miércoles',J:'Jueves',V:'Viernes',D:'Domingos'})[m?.[1]] || '';
+    const day = ({LM:'Lunes y miércoles',KJ:'Martes y jueves',LJ:'Lunes a jueves',L4:'Lunes a jueves',SA:'Sábados',SAB:'Sábados',L:'Lunes',K:'Martes',M:'Miércoles',J:'Jueves',V:'Viernes',D:'Domingos'})[m?.[1]] || '';
     const hours = ({'69':'6pm a 9pm','94':'9am a 4pm','96':'9am a 12pm'})[m?.[2]] || '';
     base = `${day}${hours ? ' de ' + hours : ''}`.trim();
   }
@@ -193,84 +193,43 @@ function registrosAsistenciaNivelSD(asistencia, nivel, codGrupo) {
   return filtered.length || hasNivel || hasGrupo ? filtered : all;
 }
 
-function useRetroalimentacion(codigo) {
-  const [data, setData] = React.useState(null);
+// R71 · Lectura de Mi Perfil. Distingue «no cargó» de «sin registros» y permite reintentar solo lo que falló.
+// `payload` vacío = todavía no hay con qué preguntar; `lista` = arreglo que la respuesta debe traer.
+function useLecturaSD(fn, payload, lista) {
+  const clave = payload ? JSON.stringify(payload) : '';
+  const [lectura, setLectura] = React.useState({ data:null, fallo:false });
+  const [intento, setIntento] = React.useState(0);
   React.useEffect(() => {
-    if (!codigo) return;
+    setLectura({ data:null, fallo:false });
+    if (!clave) return undefined;
     let cancelled = false;
-    postStudentDash('getRetroalimentacionEstudiante', { codigo })
-      .then(d => { if (!cancelled && d?.ok) setData(d); })
-      .catch(() => {});
+    const listo = (d) => {
+      if (cancelled) return;
+      const sirve = !!d?.ok && Array.isArray(d[lista]);
+      setLectura({ data:sirve ? d : null, fallo:!sirve });
+    };
+    postStudentDash(fn, JSON.parse(clave)).then(listo).catch(() => listo(null));
     return () => { cancelled = true; };
-  }, [codigo]);
-  return data;
+  }, [fn, clave, lista, intento]);
+  return { ...lectura, reintentar:() => setIntento(n => n + 1) };
 }
 
-// Asistencia: llamada directa al endpoint
-function useAsistencia(codigo) {
-  const [data, setData] = React.useState(null);
-  React.useEffect(() => {
-    if (!codigo) return;
-    let cancelled = false;
-    postStudentDash('getAsistenciaEstudiante', { codigo })
-      .then(d => { if (!cancelled && d?.ok) setData(d); })
-      .catch(() => {});
-    return () => { cancelled = true; };
-  }, [codigo]);
-  return data;
+function AvisoLecturaSD({ lecturas }) {
+  const malas = lecturas.filter(([, lectura]) => lectura.fallo);
+  if (!malas.length) return null;
+  return (
+    <div role="alert" className="card" style={{ marginBottom:18, padding:'14px 18px', display:'flex', alignItems:'center', gap:12, flexWrap:'wrap', background:'color-mix(in srgb, var(--danger) 6%, white)', border:'1px solid color-mix(in srgb, var(--danger) 35%, white)' }}>
+      <div style={{ flex:1, minWidth:220, fontSize:13, lineHeight:1.5, color:'var(--ink-2)' }}>
+        <strong style={{ color:'var(--an-navy-ink)' }}>{studentDashT('No pudimos cargar:')} {malas.map(([nombre]) => studentDashT(nombre)).join(', ')}.</strong>{' '}
+        {studentDashT('Lo que ves en esta pantalla puede estar incompleto.')}
+      </div>
+      <button type="button" className="btn btn-primary" onClick={() => malas.forEach(([, lectura]) => lectura.reintentar())}>{studentDashT('Reintentar')}</button>
+    </div>
+  );
 }
-
-// Evaluaciones reales (getEvaluacionesEstudiante) — para la tarjeta "Mis notas".
-function useEvaluaciones(codigo) {
-  const [data, setData] = React.useState(null); // null=cargando · []=sin datos
-  React.useEffect(() => {
-    if (!codigo) { setData([]); return; }
-    let cancelled = false;
-    postStudentDash('getEvaluacionesEstudiante', { codigo })
-      .then(d => {
-        if (cancelled) return;
-        setData(d?.ok && Array.isArray(d.evaluaciones) ? d.evaluaciones : []);
-      })
-      .catch(() => { if (!cancelled) setData([]); });
-    return () => { cancelled = true; };
-  }, [codigo]);
-  return data;
-}
-
-// Club I CAN (getICANEstudiante) — compartido por la tarjeta-módulo y el KPI.
-function useICAN(codigo, enabled = true) {
-  const [data, setData] = React.useState(null);
-  React.useEffect(() => {
-    if (!codigo || !enabled) return;
-    let cancelled = false;
-    postStudentDash('getICANEstudiante', { codigo })
-      .then(d => { if (!cancelled && d?.ok) setData(d); })
-      .catch(() => {});
-    return () => { cancelled = true; };
-  }, [codigo, enabled]);
-  return data;
-}
-
-// Próximas lecciones: usa getFechasGrupo del nivel activo.
-// STUDENT-DASHBOARD-002 (caso 1794): si falta codGrupo o nivel, devolvemos []
-// (vacío honesto) en lugar de dejar el estado en `null` para siempre (que
-// mostraba un skeleton infinito). Así distinguimos "cargando" de "sin publicar".
-function useProximasLecciones(codGrupo, nivel) {
-  const [lecciones, setLecciones] = React.useState(null);
-  React.useEffect(() => {
-    if (!codGrupo || !nivel) { setLecciones([]); return; }
-    let cancelled = false;
-    setLecciones(null);
-    postStudentDash('getFechasGrupo', { cod_grupo: codGrupo, nivel, riel:'curso' })
-      .then(d => {
-        if (cancelled) return;
-        if (d?.ok && Array.isArray(d.lecciones)) setLecciones(d.lecciones);
-        else setLecciones([]);
-      })
-      .catch(() => { if (!cancelled) setLecciones([]); });
-    return () => { cancelled = true; };
-  }, [codGrupo, nivel]);
-  return lecciones; // null = cargando · [] = sin datos/sin publicar · [...] = ok
+function errorSeguroSD(raw, fallback, contexto) {
+  return typeof window.studentSharedProfileSafeUserError === 'function'
+    ? window.studentSharedProfileSafeUserError(raw, fallback, contexto) : fallback;
 }
 
 const NIVEL_NOMBRE = { B1:'Básico I', B2:'Básico II', I1:'Intermedio I', I2:'Intermedio II' };
@@ -286,9 +245,9 @@ function fmtFechaCorta(iso) {
 }
 function diasEntreSD(iso) {
   if (!iso) return null;
-  const d = new Date(iso + 'T00:00:00');
+  const d = new Date(iso + 'T00:00:00Z');
   if (isNaN(d)) return null;
-  const h = new Date(); h.setHours(0,0,0,0);
+  const h = new Date(fechaHoyAcademiaF111() + 'T00:00:00Z');
   return Math.round((d - h) / 86400000);
 }
 
@@ -393,19 +352,10 @@ function buildEventoConsultaSD(item, forcedKind = '') {
     raw: item,
   };
 }
-function buildICANEventoDesdeDataSD(data) {
-  const sesiones = Array.isArray(data?.sesiones) ? data.sesiones : Array.isArray(data?.historial) ? data.historial : Array.isArray(data?.registros) ? data.registros : [];
-  const futura = sesiones
-    .map(s => ({ ...s, __fecha: fechaDeItemSD(s) }))
-    .filter(s => s.__fecha)
-    .sort((a,b) => String(a.__fecha).localeCompare(String(b.__fecha)))
-    .find(s => diasEntreSD(s.__fecha) != null && diasEntreSD(s.__fecha) >= 0);
-  return futura ? buildEventoConsultaSD({ ...futura, tipo:'ICAN', fecha:futura.__fecha }, 'ICAN') : null;
-}
 function esAsistenciaIcanSD(a) {
   return [a?.riel, a?.RIEL, a?.tipo_leccion, a?.TIPO_LECCION, a?.tipo, a?.TIPO].some(v => /^(CLUB)?ICAN$/.test(String(v || '').toUpperCase().replace(/[\s_-]/g, '')));
 }
-function buildRegistroAcademicoSD({ asistenciaRows, lecciones, evaluaciones, retroData, icanData, nivel, codGrupo, notaActiva, asistPct, asistPresentes, asistTotal }) {
+function buildRegistroAcademicoSD({ asistenciaRows, lecciones, evaluaciones, retroData, nivel, codGrupo, notaActiva, asistPct, asistPresentes, asistTotal }) {
   const todayIso = fechaHoyAcademiaF111();
   const retroItems = Array.isArray(retroData?.retroalimentacion) ? retroData.retroalimentacion : [];
   const leccionesArr = Array.isArray(lecciones) ? lecciones : [];
@@ -418,8 +368,7 @@ function buildRegistroAcademicoSD({ asistenciaRows, lecciones, evaluaciones, ret
     const n = extraerLeccionNumSD(a);
     if (n > 0 && n <= 16) icanPorSesion.set(n, a);
   });
-  const sesionesICAN = icanPorSesion.size ? Array.from(icanPorSesion.keys()).sort((a,b) => a - b).map(n => icanPorSesion.get(n))
-    : Array.isArray(icanData?.sesiones) ? icanData.sesiones : Array.isArray(icanData?.historial) ? icanData.historial : Array.isArray(icanData?.registros) ? icanData.registros : [];
+  const sesionesICAN = Array.from(icanPorSesion.keys()).sort((a,b) => a - b).map(n => icanPorSesion.get(n));
 
   const lessonByNum = new Map();
   leccionesArr.forEach(l => {
@@ -656,12 +605,16 @@ function StudentDashboard({ toast, onNavigate }) {
   const esINA        = programa === 'INA' || programa === 'CON_INA';
 
   // Hooks que dependen de los datos derivados — siempre se ejecutan.
-  const asistencia    = useAsistencia(codigo);
-  const retroData     = useRetroalimentacion(codigo);
-  const lecciones     = useProximasLecciones(codGrupoSeleccionado, nivelSeleccionado);
+  const lecturaAsistencia = useLecturaSD('getAsistenciaEstudiante', codigo && { codigo }, 'asistencia');
+  const lecturaRetro      = useLecturaSD('getRetroalimentacionEstudiante', codigo && { codigo }, 'retroalimentacion');
+  const lecturaCalendario = useLecturaSD('getFechasGrupo', codGrupoSeleccionado && nivelSeleccionado && { cod_grupo:codGrupoSeleccionado, nivel:nivelSeleccionado, riel:'curso' }, 'lecciones');
+  const lecturaNotas      = useLecturaSD('getEvaluacionesEstudiante', codigo && { codigo }, 'evaluaciones');
+  const asistencia    = lecturaAsistencia.data;
+  const retroData     = lecturaRetro.data;
+  const lecciones     = lecturaCalendario.data?.lecciones;
+  const evaluaciones  = lecturaNotas.data?.evaluaciones;
+  const avancePorNivel = React.useRef({}); // porcentaje real de cada nivel ya consultado
   const conapeEstado  = useEstadoConape(esConape ? cedula : null);
-  const evaluaciones  = useEvaluaciones(codigo);
-  const icanData      = useICAN(codigo, esINA);
   // F111 0826: la primera fila GRUPOS no es necesariamente el docente B1.
   // Resolver el docente del nivel vigente a través del endpoint institucional,
   // sin cambiar ninguna asignación académica.
@@ -718,7 +671,6 @@ function StudentDashboard({ toast, onNavigate }) {
   const docente      = (nivelSeleccionado === nivelReal && docenteVigenteF111.grupo === String(codGrupo || '').trim())
     ? (docenteVigenteF111.nombre || 'Por confirmar')
     : 'Por confirmar';
-  const docenteCorto = docente ? docente.split(' ').slice(0,2).join(' ') : '';
   const horarioCurso = horarioGrupoCompletoSD(grupo, codGrupo);
 
   // Nombre COMPLETO (no solo el primer nombre).
@@ -767,14 +719,13 @@ function StudentDashboard({ toast, onNavigate }) {
     proximoOralEvento = buildEventoConsultaSD(firstUpcoming(l => tipoEventoPorLeccionSD(extraerLeccionNumSD(l), l.tipo || l.TIPO) === 'EVAL_ORAL'), 'EVAL_ORAL');
     proximoEscritoEvento = buildEventoConsultaSD(firstUpcoming(l => tipoEventoPorLeccionSD(extraerLeccionNumSD(l), l.tipo || l.TIPO) === 'EVAL_ESCRITO'), 'EVAL_ESCRITO');
   }
-  if (!proximoIcanEvento) proximoIcanEvento = buildICANEventoDesdeDataSD(icanData);
   const cronoPublicado = Array.isArray(lecciones) && lecciones.length > 0;
+  if (cronoPublicado) avancePorNivel.current[nivelSeleccionado] = progresoPct;
   const registroAcademico = buildRegistroAcademicoSD({
     asistenciaRows: asistenciaVista,
     lecciones,
     evaluaciones,
     retroData,
-    icanData,
     nivel: nivelSeleccionado,
     codGrupo: codGrupoSeleccionado,
     notaActiva,
@@ -792,6 +743,7 @@ function StudentDashboard({ toast, onNavigate }) {
       nota:notaDeNivel(niveles,n),
       registro: raw && typeof raw === 'object' ? (raw.reg_certificados || raw.cert_num || '') : '',
       grupo: grupoDeNivelSD(niveles,n,codGrupo),
+      avance: avancePorNivel.current[n] ?? 0,
     };
   });
 
@@ -836,13 +788,15 @@ function StudentDashboard({ toast, onNavigate }) {
         horario={horarioCurso}
         programa={programa}
         contactos={contactosEstudiante}
-        progresoPct={progresoPct}
+        progresoPct={lecturaCalendario.fallo ? null : progresoPct}
         cerradas={cerradas}
         totalLecciones={totalLecciones}
         onNavigate={go}
         expanded={mostrarPanelDatos}
         onReload={reload}
       />
+
+      <AvisoLecturaSD lecturas={[['tu asistencia', lecturaAsistencia], ['tu calendario', lecturaCalendario], ['tus notas', lecturaNotas], ['los comentarios de tu docente', lecturaRetro]]} />
 
       {/* 3. CONAPE: una sola aparición, únicamente con convenio y respuesta real. */}
       {esConape && conapeEstado && <ConapeBannerDashboardF984 estado={conapeEstado} />}
@@ -888,11 +842,10 @@ function StudentDashboard({ toast, onNavigate }) {
       {/* 12. Tus módulos. Solo módulos operativos o con datos honestos. */}
       <DashSection title="Tu expediente" />
       <div className="grid-mods" style={{ marginBottom:20 }}>
-        <ModInfoCurso nivelReal={nivelSeleccionado} codGrupo={codGrupoSeleccionado} grupo={grupo} programa={programa} onNavigate={go} />
+        <ModInfoCurso nivelReal={nivelSeleccionado} codGrupo={codGrupoSeleccionado} grupo={grupo} docente={docente} programa={programa} onNavigate={go} />
         <ModEstadoCuenta pendientes={pendientes} niveles={niveles} esConape={esConape} conapeEstado={conapeEstado} onNavigate={go} />
         <ModCertificados niveles={niveles} onNavigate={go} />
-        <ModRetro retroData={retroData} onNavigate={go} />
-        {false && esINA && <ModICAN esINA={esINA} icanData={icanData} onNavigate={go} />}{/* F111: hide non-ready I CAN tile for student demo; keep underlying records. */}
+        <ModRetro retroData={retroData} fallo={lecturaRetro.fallo} onNavigate={go} />
       </div>
 
       {/* 13. Elementos adicionales útiles: bloqueo parcial, verificación y ayuda. */}
@@ -1098,15 +1051,14 @@ function DatosAcademicosInicio({ academicStatus, est, grupo, nombreCompleto, cod
   const codigoVisible = String(codigo || est.REC_M || est.rec_m || est.CODIGO || est.codigo || '').trim();
   const ultimosCedula = String(cedula || '').replace(/\D/g,'').slice(-4);
   const cedulaSegura = ultimosCedula ? '•••-•••-'+ultimosCedula : 'Pendiente';
-  const grupoLabel = codGrupo || 'Pendiente';
-  const initials = (nombreCompleto || 'EE').split(/\s+/).filter(Boolean).slice(0,2).map(w => (w[0]||'')).join('').toUpperCase() || 'EE';
+  const grupoLabel = codGrupo || studentDashT('Pendiente');
 
   const programaRows = [
-    ['Código', codigoVisible || 'Pendiente'],
+    ['Código', codigoVisible || studentDashT('Pendiente')],
     ['Grupo', grupoLabel],
     ['Horario', programaFicha.horario, programaFicha.horasSemanales],
-    ['Nivel', nivelReal ? (NIVEL_NOMBRE[nivelReal] || nivelReal) : 'Pendiente'],
-    ['Teacher', docente || 'Pendiente'],
+    ['Nivel', nivelReal ? (NIVEL_NOMBRE[nivelReal] || nivelReal) : studentDashT('Pendiente')],
+    ['Teacher', docente || studentDashT('Pendiente')],
     ['Programa', programaReal || 'Programa pendiente', programaFicha.modalidad],
   ];
 
@@ -1140,10 +1092,13 @@ function DatosAcademicosInicio({ academicStatus, est, grupo, nombreCompleto, cod
         setMensaje({ tipo:'ok', texto: res.mensaje || 'Información de contacto actualizada correctamente.' });
         if (onReload) setTimeout(() => onReload(), 350);
       } else {
-        setMensaje({ tipo:'err', texto: res?.mensaje || res?.error || 'No se pudieron actualizar los datos.' });
+        setMensaje({ tipo:'err', texto:errorSeguroSD(res?.mensaje || res?.error, 'No se pudieron actualizar los datos. Intentá de nuevo o escribile a soporte.', 'actualizar_contacto') });
       }
     } catch (err) {
-      setMensaje({ tipo:'err', texto: err?.message || 'No se pudieron actualizar los datos.' });
+      // La respuesta se perdió y el dato pudo quedar guardado: se vuelve a leer la ficha para mostrar lo que hay de verdad.
+      console.warn('[MiPerfil] actualizar_contacto', err?.message || err);
+      setMensaje({ tipo:'err', texto:'Se cortó la conexión y no sabemos si se guardó. Estamos actualizando tu ficha: revisá el dato antes de volver a intentarlo.' });
+      if (onReload) onReload();
     } finally {
       setGuardando(false);
     }
@@ -1180,10 +1135,12 @@ function DatosAcademicosInicio({ academicStatus, est, grupo, nombreCompleto, cod
         setMensajeFoto({ tipo:'ok', texto:res?.mensaje || 'Fotografía actualizada correctamente.' });
         if (onReload) setTimeout(() => onReload(),350);
       } else {
-        setMensajeFoto({ tipo:'err', texto:res?.mensaje || res?.error || 'No se pudo actualizar la fotografía.' });
+        setMensajeFoto({ tipo:'err', texto:errorSeguroSD(res?.mensaje || res?.error, 'No se pudo actualizar la fotografía. Intentá de nuevo.', 'foto_perfil') });
       }
     } catch (err) {
-      setMensajeFoto({ tipo:'err', texto:err?.message || 'No se pudo actualizar la fotografía.' });
+      console.warn('[MiPerfil] foto_perfil', err?.message || err);
+      setMensajeFoto({ tipo:'err', texto:'Se cortó la conexión y no sabemos si la foto se guardó. Estamos actualizando tu ficha: revisala antes de volver a subirla.' });
+      if (onReload) onReload();
     } finally {setSubiendoFoto(false);}
   };
 
@@ -1251,7 +1208,7 @@ function DatosAcademicosInicio({ academicStatus, est, grupo, nombreCompleto, cod
 
       {mensajeFoto && (
         <div className={`campus-d-photo-message ${mensajeFoto.tipo === 'ok' ? 'ok' : 'err'}`}>
-          {mensajeFoto.texto}
+          {studentDashT(mensajeFoto.texto)}
         </div>
       )}
 
@@ -1261,11 +1218,11 @@ function DatosAcademicosInicio({ academicStatus, est, grupo, nombreCompleto, cod
       <div className="campus-d-contact-strip">
         <div className="campus-d-contact-item">
           <div className="campus-d-contact-label">{studentDashT("Correo")}</div>
-          <div className="campus-d-contact-value" title={contactosVista.correo_principal || ''}>{contactosVista.correo_principal || 'Pendiente'}</div>
+          <div className="campus-d-contact-value" title={contactosVista.correo_principal || ''}>{contactosVista.correo_principal || studentDashT('Pendiente')}</div>
         </div>
         <div className="campus-d-contact-item">
           <div className="campus-d-contact-label">{studentDashT("Teléfono")}</div>
-          <div className="campus-d-contact-value">{contactosVista.telefono_principal || 'Pendiente'}</div>
+          <div className="campus-d-contact-value">{contactosVista.telefono_principal || studentDashT('Pendiente')}</div>
         </div>
         <div className="campus-d-contact-item">
           <div className="campus-d-contact-label">{studentDashT("Cédula")}</div>
@@ -1307,7 +1264,7 @@ function DatosAcademicosInicio({ academicStatus, est, grupo, nombreCompleto, cod
           <div className="campus-d-panel-grid">
             <div className="campus-d-panel-item">
               <div style={labelStyle}>{studentDashT('Nombre completo')}</div>
-              <div style={valueStyle}>{nombreCompleto || 'Pendiente'}</div>
+              <div style={valueStyle}>{nombreCompleto || studentDashT('Pendiente')}</div>
             </div>
             <div className="campus-d-panel-item">
               <div style={labelStyle}>{studentDashT('Cédula')}</div>
@@ -1315,7 +1272,7 @@ function DatosAcademicosInicio({ academicStatus, est, grupo, nombreCompleto, cod
             </div>
             <div className="campus-d-panel-item">
               <div style={labelStyle}>{studentDashT('Correo electrónico actual')}</div>
-              <div style={{ ...valueStyle, whiteSpace:'nowrap', overflow:'hidden', textOverflow:'ellipsis', wordBreak:'normal', fontSize:12.25 }}>{contactosVista.correo_principal || 'Pendiente'}</div>
+              <div style={{ ...valueStyle, whiteSpace:'nowrap', overflow:'hidden', textOverflow:'ellipsis', wordBreak:'normal', fontSize:12.25 }}>{contactosVista.correo_principal || studentDashT('Pendiente')}</div>
               {adicionales(contactosVista.correos_adicionales, studentDashT('No hay correos adicionales registrados.'))}
               {editando && (
                 <div style={{ marginTop:10, paddingTop:10, borderTop:'1px dashed var(--line)' }}>
@@ -1330,7 +1287,7 @@ function DatosAcademicosInicio({ academicStatus, est, grupo, nombreCompleto, cod
             </div>
             <div className="campus-d-panel-item">
               <div style={labelStyle}>{studentDashT('Teléfono actual')}</div>
-              <div style={valueStyle}>{contactosVista.telefono_principal || 'Pendiente'}</div>
+              <div style={valueStyle}>{contactosVista.telefono_principal || studentDashT('Pendiente')}</div>
               {adicionales(contactosVista.telefonos_adicionales, studentDashT('No hay teléfonos adicionales registrados.'))}
               {editando && (
                 <div style={{ marginTop:10, paddingTop:10, borderTop:'1px dashed var(--line)' }}>
@@ -1347,7 +1304,7 @@ function DatosAcademicosInicio({ academicStatus, est, grupo, nombreCompleto, cod
 
           {mensaje && (
             <div style={{ marginTop:12, padding:'10px 12px', borderRadius:4, border:`1px solid ${mensaje.tipo==='ok' ? 'color-mix(in srgb, var(--ok) 35%, white)' : 'color-mix(in srgb, var(--danger) 35%, white)'}`, background:mensaje.tipo==='ok' ? 'color-mix(in srgb, var(--ok) 8%, white)' : 'color-mix(in srgb, var(--danger) 8%, white)', color:mensaje.tipo==='ok' ? '#25683B' : '#9C2F2F', fontSize:11.5, lineHeight:1.5 }}>
-              {mensaje.texto}
+              {studentDashT(mensaje.texto)}
             </div>
           )}
         </section>
@@ -1394,11 +1351,11 @@ function OrientacionInicialCampus({ codigo, nombreCompleto, codGrupo, nivelReal,
         </div>
       </div>
       <div style={{ display:'grid', gridTemplateColumns:'repeat(auto-fit,minmax(160px,1fr))', gap:10, padding:16, background:'color-mix(in srgb, var(--bg-deep) 30%, white)' }}>
-        <div style={datoStyle}><div style={labelStyle}>{studentDashT('Estudiante')}</div><div style={valueStyle}>{nombreCompleto || 'Pendiente'}</div></div>
+        <div style={datoStyle}><div style={labelStyle}>{studentDashT('Estudiante')}</div><div style={valueStyle}>{nombreCompleto || studentDashT('Pendiente')}</div></div>
         <div style={datoStyle}><div style={labelStyle}>{studentDashT('Grupo y horario')}</div><div style={valueStyle}>{horario || (sufijoGrupoSD(codGrupo) ? 'Grupo ' + sufijoGrupoSD(codGrupo) : 'Pendiente')}</div></div>
         <div style={datoStyle}><div style={labelStyle}>{studentDashT('Nivel')}</div><div style={valueStyle}>{nivelReal ? (NIVEL_NOMBRE[nivelReal] || nivelReal) : 'Pendiente'}</div></div>
-        <div style={datoStyle}><div style={labelStyle}>Teacher</div><div style={valueStyle}>{docente || 'Pendiente'}</div></div>
-        <div style={datoStyle}><div style={labelStyle}>{studentDashT('Horario')}</div><div style={valueStyle}>{horario || 'Pendiente'}</div></div>
+        <div style={datoStyle}><div style={labelStyle}>Teacher</div><div style={valueStyle}>{docente || studentDashT('Pendiente')}</div></div>
+        <div style={datoStyle}><div style={labelStyle}>{studentDashT('Horario')}</div><div style={valueStyle}>{horario || studentDashT('Pendiente')}</div></div>
       </div>
       <div style={{ padding:'14px 16px', display:'flex', gap:10, flexWrap:'wrap', alignItems:'center', justifyContent:'space-between', background:'#fff' }}>
         <div style={{ fontSize:12, color:'var(--ink-3)', lineHeight:1.45, maxWidth:620 }}>
@@ -1697,7 +1654,7 @@ function RutaAcademicaDashboard({ niveles, nivelActivo, nivelSeleccionado, onSel
           const selected=n===nivelSeleccionado, active=n===nivelActivo;
           const locked=academicConape&&est==="PE";
           const color=NIVEL_COLOR[n] || 'var(--an-navy)';
-          const pct=['APR','CNV'].includes(est)?100:est==='CA'?55:['RPB','REP'].includes(est)?100:locked?0:8;
+          const pct=['APR','CNV','RPB','REP'].includes(est)?100:est==='CA'?item.avance:0;
           return (
             <button key={n} type="button" disabled={locked} onClick={()=>!locked && onSelect && onSelect(n)} aria-pressed={selected}
               style={{ appearance:'none', textAlign:'left', cursor:'pointer', fontFamily:'inherit', border:`2px solid ${selected?color:'var(--line)'}`, borderRadius:16, padding:14, background:selected?`color-mix(in srgb, ${color} 8%, white)`:'#fff', boxShadow:selected?'0 10px 24px rgba(0,30,71,.08)':'none', transition:'transform .16s ease,border-color .16s ease', minWidth:0 }}>
@@ -1722,8 +1679,8 @@ function RutaAcademicaDashboard({ niveles, nivelActivo, nivelSeleccionado, onSel
 function AccesosRapidosDashboard({ onNavigate }) {
   const translate = value => window.AN_I18N?.t(value) || value;
   const items = [
-    ['cronograma_grupo',translate('Cronograma'),'🗓️',translate('Mi curso')],
-    ['materiales',translate('Materiales'),'📚',translate('Mi curso')],
+    ['cronograma_grupo',translate('Cronograma'),'🗓️',translate('Calendario académico')],
+    ['materiales',translate('Materiales'),'📚',translate('Biblioteca del curso')],
     ['examenes',translate('Evaluaciones'),'📝',translate('Próximas y activas')],
     ['notas',translate('Resultados'),'📊',translate('Notas y retroalimentación')],
   ];
@@ -2007,46 +1964,14 @@ function ModTile({ icon, emoji, title, status, statusLabel, children, cta = 'Abr
   );
 }
 
-function ModNotas({ niveles, nivelReal, notaActiva, evaluaciones, onNavigate }) {
-  const evs = Array.isArray(evaluaciones) ? evaluaciones : [];
-  const conNota = evs.filter(e => e.nota != null);
-  const ultima = conNota.length ? conNota[conNota.length - 1] : null;
-  const hay = notaActiva != null || conNota.length > 0;
-  return (
-    <ModTile icon="grades" title="Mis notas" status={hay ? 'ok' : 'empty'}
-             statusLabel={hay ? 'Disponible' : 'Sin registros'} cta="Ver notas" onClick={() => onNavigate('notas')}>
-      {hay ? (
-        <>
-          {notaActiva != null && (
-            <div><strong style={{ color:'var(--ink)' }}>{notaActiva}/100</strong> · nota acumulada {nivelReal ? `(${nivelReal})` : ''}</div>
-          )}
-          {ultima
-            ? <div style={{ marginTop:2 }}>Última: {ultima.titulo || ultima.tipo || 'evaluación'} {ultima.nota != null ? `· ${ultima.nota}${ultima.max ? '/'+ultima.max : ''}` : ''}</div>
-            : <div style={{ marginTop:2, color:'var(--ink-3)' }}>{conNota.length} evaluación{conNota.length===1?'':'es'} registrada{conNota.length===1?'':'s'}.</div>}
-        </>
-      ) : (
-        <span style={{ color:'var(--ink-3)' }}>{studentDashT("Aún no tenés evaluaciones registradas.")}</span>
-      )}
-    </ModTile>
-  );
-}
-
-function ModTareas({ onNavigate }) {
-  return (
-    <ModTile icon="homework" title="Tareas" status="soon" cta="Abrir" onClick={() => onNavigate('tareas')}>
-      <span style={{ color:'var(--ink-3)' }}>{studentDashT("Aún no hay tareas asignadas. Este módulo se habilitará pronto.")}</span>
-    </ModTile>
-  );
-}
-
-function ModInfoCurso({ nivelReal, codGrupo, grupo, programa, onNavigate }) {
-  const docente  = grupo.DOCENTE || '';
+function ModInfoCurso({ nivelReal, codGrupo, grupo, docente:docenteVigente, programa, onNavigate }) {
+  const docente  = docenteVigente === 'Por confirmar' ? '' : docenteVigente; // el mismo docente del encabezado
   const horario  = horarioGrupoCompletoSD(grupo, codGrupo);
   const modalidad = studentDashT(programa === 'INA' || programa === 'CON_INA' ? 'INA' : 'Programa propio');
   const hay = !!(codGrupo || docente || horario);
   return (
     <ModTile icon="doc" emoji="📚" title="Mi curso" status={hay ? 'ok' : 'empty'}
-             statusLabel={hay ? 'Disponible' : 'Sin registros'} cta="Abrir Mi curso" onClick={() => onNavigate('mi_curso')}>
+             statusLabel={hay ? 'Disponible' : 'Sin registros'} cta="Ver calendario" onClick={() => onNavigate('mi_curso')}>
       {hay ? (
         <div style={{ display:'flex', flexDirection:'column', gap:2 }}>
           <div>{nivelReal ? (studentDashT(NIVEL_NOMBRE[nivelReal] || nivelReal)) : studentDashT('Nivel actual')} · {modalidad}</div>
@@ -2056,37 +1981,6 @@ function ModInfoCurso({ nivelReal, codGrupo, grupo, programa, onNavigate }) {
       ) : (
         <span style={{ color:'var(--ink-3)' }}>{studentDashT("Los datos de tu grupo aparecerán cuando se asigne.")}</span>
       )}
-    </ModTile>
-  );
-}
-
-function ModICAN({ esINA, icanData, onNavigate }) {
-  if (!esINA) {
-    return (
-      <ModTile icon="ican" emoji="🎤" title="Club I CAN" status="empty" statusLabel="No aplica" cta="Más info" onClick={() => onNavigate('ican')}>
-        <span style={{ color:'var(--ink-3)' }}>El Club I CAN está disponible para el programa INA.</span>
-      </ModTile>
-    );
-  }
-  const asistidas  = icanData?.asistidas;
-  const requeridas = icanData?.requeridas;
-  const hay = asistidas != null || requeridas != null;
-  return (
-    <ModTile icon="ican" emoji="🎤" title="Club I CAN" status={hay ? 'ok' : 'empty'}
-             statusLabel={hay ? 'Disponible' : 'Sin registros'} cta="Ver Club I CAN" onClick={() => onNavigate('ican')}>
-      {hay ? (
-        <div><strong style={{ color:'var(--ink)' }}>{asistidas ?? '—'}{requeridas ? `/${requeridas}` : ''}</strong> sesiones asistidas · asistencia flexible</div>
-      ) : (
-        <span style={{ color:'var(--ink-3)' }}>Aún no hay registros de Club I CAN para tu usuario.</span>
-      )}
-    </ModTile>
-  );
-}
-
-function ModMensajes({ onNavigate }) {
-  return (
-    <ModTile icon="messages" title="Mensajes" status="soon" cta="Abrir" onClick={() => onNavigate('mensajes')}>
-      <span style={{ color:'var(--ink-3)' }}>{studentDashT("No hay mensajes por el momento. Módulo de mensajería pendiente.")}</span>
     </ModTile>
   );
 }
@@ -2143,28 +2037,20 @@ function ModCertificados({ niveles, onNavigate }) {
   );
 }
 
-function ModInsignias({ onNavigate }) {
-  return (
-    <ModTile icon="certificates" title="Insignias y retos" status="soon" statusLabel="En diseño" cta="Ver próximamente" onClick={() => onNavigate('dashboard')}>
-      <span style={{ color:'var(--ink-3)' }}>Aquí aparecerán los logros de retos, juegos de inglés y competencias entre estudiantes o grupos. No se muestran premios ficticios antes de definir las reglas.</span>
-    </ModTile>
-  );
-}
-
-function ModRetro({ retroData, onNavigate }) {
+function ModRetro({ retroData, fallo, onNavigate }) {
   const items = Array.isArray(retroData?.retroalimentacion) ? retroData.retroalimentacion : [];
   const hay = items.length > 0;
   const ultimo = hay ? items[items.length - 1] : null;
   return (
     <ModTile icon="messages" emoji="💬" title="Retroalimentación" status={hay ? 'ok' : 'empty'}
-             statusLabel={hay ? 'Disponible' : 'Sin registros'} cta="Ver notas" onClick={() => onNavigate('notas')}>
+             statusLabel={hay ? 'Disponible' : fallo ? 'No cargó' : 'Sin registros'} cta="Ver notas" onClick={() => onNavigate('notas')}>
       {hay ? (
         <div>
           <div style={{ color:'var(--ink-3)', fontSize:11, marginBottom:2 }}>{retroData.total || items.length} {studentDashT((retroData.total||items.length)===1?'comentario':'comentarios')} {studentDashT('de tu profe')}</div>
           <div style={{ display:'-webkit-box', WebkitLineClamp:2, WebkitBoxOrient:'vertical', overflow:'hidden' }}>“{ultimo.comentario}”</div>
         </div>
       ) : (
-        <span style={{ color:'var(--ink-3)' }}>{studentDashT('Aún no hay retroalimentación registrada.')}</span>
+        <span style={{ color:'var(--ink-3)' }}>{studentDashT(fallo ? 'No pudimos cargar los comentarios de tu docente.' : 'Aún no hay retroalimentación registrada.')}</span>
       )}
     </ModTile>
   );
@@ -2182,36 +2068,6 @@ function DashSection({ title, hint }) {
       <h2 style={{ fontFamily:'Poppins, system-ui, sans-serif', fontSize:20, fontWeight:800, letterSpacing:'-0.01em', margin:0, color:'#002F6C' }}>{studentDashT(title)}</h2>
       {hint && <span style={{ fontSize:11, color:'var(--ink-3)' }}>{hint}</span>}
     </div>
-  );
-}
-
-function ICANStat({ icanData }) {
-  const asistidas = icanData?.asistidas;
-  const requeridas = icanData?.requeridas;
-  return (
-    <Stat
-      label="I CAN asistidas"
-      num={asistidas != null ? String(asistidas) : '—'}
-      suffix={requeridas ? `/${requeridas}` : ''}
-      sub={asistidas != null ? 'Club de conversación' : 'Sin registros aún'}
-      subTone={asistidas != null && requeridas && asistidas >= requeridas * 0.8 ? 'ok' : ''}
-      pct={asistidas && requeridas ? (asistidas/requeridas)*100 : 0}
-      color="var(--an-gold)"
-    />
-  );
-}
-
-function NivelChip({ nivel, estatus, activo }) {
-  const c = NIVEL_COLOR[nivel] || 'var(--ink-3)';
-  const ESTATUS_LABEL = { CA:'Cursando', APR:'Aprobado', CNV:'Convalidado', PE:'Pendiente', RPB:'Reprobado' };
-  const label = ESTATUS_LABEL[estatus] || estatus;
-  const bg = activo ? c : 'transparent';
-  const fg = activo ? 'white' : c;
-  return (
-    <span style={{ display:'inline-flex', alignItems:'center', gap:6, padding:'4px 10px', borderRadius:'var(--r-pill)', background:bg, border:`1.5px solid ${c}`, color:fg, fontSize:11, fontWeight:700, letterSpacing:'0.04em' }}>
-      <strong style={{ fontFamily:'var(--f-mono)' }}>{nivel}</strong>
-      <span style={{ opacity: activo ? 1 : 0.85 }}>· {studentDashT(label)}</span>
-    </span>
   );
 }
 
@@ -2247,22 +2103,6 @@ function SkeletonDashboard() {
           </div>
         ))}
       </div>
-    </div>
-  );
-}
-
-function SkeletonList({ rows = 3 }) {
-  return (
-    <div>
-      {Array.from({ length: rows }).map((_, i) => (
-        <div key={i} style={{ display:'flex', alignItems:'center', gap:12, padding:'10px 4px', borderBottom: i < rows-1 ? '1px solid var(--line)' : 'none' }}>
-          <div style={{ width:50, height:46, borderRadius:6, background:'var(--bg-deep)' }} />
-          <div style={{ flex:1 }}>
-            <div style={{ background:'var(--bg-deep)', height:12, width:'60%', borderRadius:4, marginBottom:6 }} />
-            <div style={{ background:'var(--bg-deep)', height:10, width:'40%', borderRadius:4 }} />
-          </div>
-        </div>
-      ))}
     </div>
   );
 }

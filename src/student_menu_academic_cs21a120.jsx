@@ -15,16 +15,7 @@
     'libros_audios_estudiante',
     'recursos_adicionales',
   ]);
-  const LEVEL_NAMES = { B1:'Básico I', B2:'Básico II', I1:'Intermedio I', I2:'Intermedio II' };
-  const BOOK_NAMES = { B1:'Interchange Intro', B2:'Interchange 1', I1:'Interchange 2', I2:'Interchange 3' };
   const studentAcademicT = label => window.AN_I18N?.t(label) || label;
-  const studentAcademicLevel = level => window.AN_I18N?.getLang?.()==='en' ? window.AN_I18N.level(level) : (LEVEL_NAMES[level]||level);
-  const PLAN_DOCS = {
-    B1:'1yTq26DzSwAwajHqH_I8RfN2Z-DHoM_Jl',
-    B2:'1DbJ2-1SGEjxCMccQA2l8YuANehWm8qC9',
-    I1:'1110cof4beNl_ME7HMOgDmHCx0N_Ux-kc',
-    I2:'1CajioftRWZyrDXX5XmKOswIIYNB_A7ln',
-  };
   const DOCS = {
     syllabus:{
       eyebrow:'Planificación Académica',
@@ -55,16 +46,6 @@
   function clean(value){ return String(value == null ? '' : value).replace(/\s+/g,' ').trim(); }
   function roleOf(user){ return clean(user?.rol || user?.role).toLowerCase(); }
   function currentGroup(user){ return clean(user?.grupoActivo || user?.grupo || user?.grupos?.[0]); }
-  function currentLevel(user){
-    const direct = clean(user?.nivel_activo || user?.NIVEL_ACTIVO || user?.nivel || user?.NIVEL).toUpperCase();
-    if (LEVEL_NAMES[direct]) return direct;
-    const statuses = user?.niveles_estatus || user?.NIVELES_ESTATUS || {};
-    const active = ['B1','B2','I1','I2'].find(code => clean(statuses?.[code]).toUpperCase() === 'CA');
-    if (active) return active;
-    const match = currentGroup(user).toUpperCase().match(/(?:^|[-_])(B1|B2|I1|I2)(?:[-_]|$)/);
-    return match ? match[1] : 'B1';
-  }
-
   function isFreeStudent(user){
     const tipo = clean(user?.tipoUsuario || user?.tipo_usuario || user?.origen || user?.ORIGEN || user?.etapa || user?.ETAPA).toLowerCase();
     if (/gratis|free|prospect|prematric|lead|formulario/.test(tipo)) return true;
@@ -72,29 +53,6 @@
     const group = currentGroup(user);
     const level = clean(user?.nivel_activo || user?.NIVEL_ACTIVO || user?.estatus_activo || user?.ESTATUS_ACTIVO);
     return !code && !group && !level;
-  }
-
-  function token(){ return typeof window.getSessionToken === 'function' ? window.getSessionToken() : ''; }
-  async function post(fn, payload={}, timeout=90000){
-    const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
-    const timer = ctrl ? setTimeout(()=>ctrl.abort(), timeout) : null;
-    try {
-      const response = await fetch(`${window.APPS_SCRIPT_URL}?fn=${encodeURIComponent(fn)}`, {
-        method:'POST',
-        headers:{'Content-Type':'text/plain;charset=utf-8'},
-        body:JSON.stringify({ fn, token:token(), ...payload }),
-        signal:ctrl ? ctrl.signal : undefined,
-      });
-      const raw = await response.text();
-      let data = null;
-      try { data = raw ? JSON.parse(raw) : null; }
-      catch (_) { throw new Error('El servidor devolvió una respuesta inválida.'); }
-      if (!response.ok || !data?.ok) throw new Error(data?.mensaje || data?.error || `HTTP ${response.status}`);
-      return data;
-    } catch (error) {
-      if (error?.name === 'AbortError') throw new Error('La carga tardó demasiado.');
-      throw error;
-    } finally { if (timer) clearTimeout(timer); }
   }
 
   function studentAcademicSafeUserError(raw, fallback, context = '') {
@@ -209,7 +167,8 @@
     document.body.classList.add('an-student-academic-route-open');
     document.body.classList.remove('an-mobile-nav-open');
     if (!overlayRoot) overlayRoot = ReactDOM.createRoot(host);
-    overlayRoot.render(<StudentCustomRouteCS21A120 key={route} route={route} onNavigate={resolveStandardNavigation}/>);
+    const Resguardo = typeof VistaErrorBoundary === 'function' ? VistaErrorBoundary : React.Fragment; // aviso con reintento en vez de página en blanco
+    overlayRoot.render(<Resguardo key={route}><StudentCustomRouteCS21A120 route={route} onNavigate={resolveStandardNavigation}/></Resguardo>);
     if (push && routeFromHash() !== route) {
       try { history.pushState({ anStudentAcademic:true, route },'', '#'+route); } catch (_) { location.hash = route; }
     }
@@ -266,8 +225,8 @@
       }
       window.anLazyCampus.loadMany([
         'src/student_portal.jsx?v=F98.4Z6CS21A120&demo=F111STUDENTDEMO20261104',
-        'src/student_academic_summary_core_cs21a113.js?v=F98.4Z6CS21A120',
-        'src/student_academic_summary_dom_cs21a113.js?v=F111PC01G1EVAL20261023&academic=F111ACADCONAPE20261203&demo=F111STUDENTDEMO20261104&fb=F111STUDENTFEEDBACK20261104A&r35=A&r53=A'
+        'src/student_academic_summary_core_cs21a113.js?v=F98.4Z6CS21A120&r71=A',
+        'src/student_academic_summary_dom_cs21a113.js?v=F111PC01G1EVAL20261023&academic=F111ACADCONAPE20261203&demo=F111STUDENTDEMO20261104&fb=F111STUDENTFEEDBACK20261104A&r35=A&r53=A&r71=A'
       ]).then(()=>{
         if(typeof window.mountStudentAcademicSummaryCS21A113!=='function') throw new Error('No se pudo preparar Resumen Académico.');
         setState({loading:false,error:''});
@@ -284,138 +243,35 @@
   }
 
   function DocumentViewerRouteCS21A120({ type }){
-    const user=session();
-    const level=currentLevel(user);
-    const meta = type === 'plan_estudio'
-      ? { eyebrow:'Planificación Académica', title:'Plan de Estudio', desc:`${studentAcademicT('Plan de estudio oficial de')} ${studentAcademicLevel(level)}.`, id:PLAN_DOCS[level] }
-      : DOCS[type];
+    const meta = DOCS[type];
     const preview = `https://drive.google.com/file/d/${meta.id}/preview`;
     const download = `https://drive.google.com/uc?export=download&id=${meta.id}`;
     return <section className="sa120-page">
-      <ScreenHeader eyebrow={meta.eyebrow} title={meta.title} desc={meta.desc} right={type==='plan_estudio'?<span className="sa120-level-chip">{level} · {studentAcademicLevel(level)}</span>:null}/>
+      <ScreenHeader eyebrow={meta.eyebrow} title={meta.title} desc={meta.desc}/>
       <div className="sa120-doc">
-        <div className="sa120-doc-head"><div><strong>{studentAcademicT(meta.title)}</strong><span>{type==='plan_estudio'?BOOK_NAMES[level]:studentAcademicT('Documento institucional oficial')}</span></div><button className="btn btn-primary" onClick={()=>window.open(download,'_blank','noopener,noreferrer')} >{studentAcademicT('Descargar')}</button></div>
+        <div className="sa120-doc-head"><div><strong>{studentAcademicT(meta.title)}</strong><span>{studentAcademicT('Documento institucional oficial')}</span></div><button className="btn btn-primary" onClick={()=>window.open(download,'_blank','noopener,noreferrer')} >{studentAcademicT('Descargar')}</button></div>
         <iframe title={studentAcademicT(meta.title)} src={preview} allow="autoplay"/>
       </div>
     </section>;
   }
 
-  function useStudentCatalogCS21A120(){
-    const user=React.useMemo(session,[]);
-    const level=currentLevel(user);
-    const group=currentGroup(user);
-    const code=clean(user?.codigo||user?.CODIGO||user?.cedula||user?.CEDULA);
-    const [state,setState]=React.useState({loading:true,error:'',catalog:null});
-    const load=React.useCallback(()=>{
-      setState({loading:true,error:'',catalog:null});
-      post('getBibliotecaNivelEstudiante',{nivel:level,codigo:code,cod_grupo:group,vista:'estudiante'}).then(response=>{
-        if(response?.acceso===false)throw new Error(response?.motivo||'La biblioteca no está habilitada para tu estado académico.');
-        if(!response?.catalogo)throw new Error('No se encontró el catálogo del nivel.');
-        setState({loading:false,error:'',catalog:response.catalogo});
-      }).catch(error=>setState({loading:false,error:studentAcademicSafeUserError(error, 'No pudimos cargar el contenido académico. Intentá de nuevo.', 'catalogo_estudiante'),catalog:null}));
-    },[level,group,code]);
-    React.useEffect(load,[load]);
-    return{...state,load,level,group,code};
-  }
-
-  function FieldCS21A120({ label, value }){
-    if(!clean(value))return null;
-    return <div className="sa120-field"><span>{studentAcademicT(label)}</span><p>{value}</p></div>;
-  }
-
-  function StudentPlaneamientoRouteCS21A120(){
-    const data=useStudentCatalogCS21A120();
-    const [unitKey,setUnitKey]=React.useState('');
-    const [lessonOpen,setLessonOpen]=React.useState(null);
-    React.useEffect(()=>{setUnitKey('');setLessonOpen(null);},[data.level]);
-    if(data.loading)return <LoadingCard text={studentAcademicT("Cargando el planeamiento estudiantil…")}/>;
-    if(data.error)return <ErrorCard text={data.error} onRetry={data.load}/>;
-    const units=data.catalog?.planeamiento_unidades||[];
-    const unit=units.find(item=>String(item.key)===String(unitKey))||null;
-    return <section className="sa120-page">
-      <ScreenHeader eyebrow="Planificación Académica" title="Planeamiento por lección" desc="Versión estudiantil del planeamiento oficial de tu nivel." right={<span className="sa120-level-chip">{data.level} · {studentAcademicLevel(data.level)}</span>}/>
-      <div className="sa120-card">
-        <label className="sa120-label" htmlFor="sa120-unit">{studentAcademicT("Seleccionar unidad")}</label>
-        <select id="sa120-unit" value={unitKey} onChange={event=>{setUnitKey(event.target.value);setLessonOpen(null);}}>
-          <option value="">{studentAcademicT("Elegí una unidad")}</option>
-          {units.map(item=><option key={item.key} value={item.key}>{item.label}{item.titulo_unidad?` · ${item.titulo_unidad}`:''}</option>)}
-        </select>
-        {!units.length&&<div className="sa120-empty">{studentAcademicT("No hay planeamientos publicados para este nivel.")}</div>}
-      </div>
-      {unit&&<div className="sa120-lessons">
-        <div className="sa120-unit-head"><strong>{unit.label}</strong><span>{unit.titulo_unidad||''}</span></div>
-        {(unit.lecciones||[]).map(lesson=>{
-          const open=Number(lessonOpen)===Number(lesson.leccion);
-          return <article key={lesson.leccion} className="sa120-lesson">
-            <button type="button" className="sa120-lesson-head" onClick={()=>setLessonOpen(open?null:lesson.leccion)}>
-              <span><small>{lesson.leccion_label||`${studentAcademicT('LECCIÓN')} ${String(lesson.leccion).padStart(2,'0')}`}</small><strong>{lesson.titulo_unidad||unit.titulo_unidad||studentAcademicT('Planeamiento')}</strong></span><b>{open?'−':'+'}</b>
-            </button>
-            {open&&<div className="sa120-lesson-body">
-              <FieldCS21A120 label="Asignatura" value={lesson.asignatura}/>
-              <FieldCS21A120 label="Tema / Objetivo general" value={lesson.tema_objetivo_general}/>
-              <FieldCS21A120 label="Speaking" value={lesson.speaking}/>
-              <FieldCS21A120 label="Grammar" value={lesson.grammar}/>
-              <FieldCS21A120 label="Pronunciation / Listening" value={lesson.pronunciation_listening}/>
-              <FieldCS21A120 label="Writing / Reading" value={lesson.writing_reading}/>
-            </div>}
-          </article>;
-        })}
-      </div>}
-    </section>;
-  }
-
-  function AudioPlayerCS21A120({ track, level, code, group }){
-    const [state,setState]=React.useState({loading:true,error:'',src:''});
+  // Planeamiento, Plan de Estudio, Libros y Recursos los pinta student_content_access; aquí solo se espera a que cargue.
+  const CONTENT_ROUTES = new Set(['planeamiento_estudiante','plan_estudio_estudiante','libros_audios_estudiante','recursos_adicionales']);
+  function StudentContentRouteCS21A120({ route }){
+    const [error,setError]=React.useState('');
+    const [intento,setIntento]=React.useState(0);
     React.useEffect(()=>{
-      let live=true,url='';
-      setState({loading:true,error:'',src:''});
-      post('getAudioPistaEstudiante',{nivel:level,codigo:code,cod_grupo:group,archivo_id:track.id}).then(response=>{
-        if(!response?.audio?.base64)throw new Error(response?.mensaje||'No se pudo cargar la pista.');
-        const binary=atob(response.audio.base64);const bytes=new Uint8Array(binary.length);for(let i=0;i<binary.length;i++)bytes[i]=binary.charCodeAt(i);
-        url=URL.createObjectURL(new Blob([bytes],{type:response.audio.mime||'audio/mpeg'}));
-        if(live)setState({loading:false,error:'',src:url});
-      }).catch(error=>live&&setState({loading:false,error:studentAcademicSafeUserError(error, 'No pudimos cargar el audio. Intentá de nuevo.', 'audio_estudiante'),src:''}));
-      return()=>{live=false;if(url)try{URL.revokeObjectURL(url);}catch(_){}};
-    },[track.id,level,code,group]);
-    if(state.loading)return <span className="sa120-audio-state">{studentAcademicT("Cargando audio…")}</span>;
-    if(state.error)return <span className="sa120-audio-state error">{state.error}</span>;
-    return <audio controls preload="metadata" src={state.src}/>;
-  }
-
-  function StudentBooksAudiosRouteCS21A120(){
-    const data=useStudentCatalogCS21A120();
-    const [audioUnit,setAudioUnit]=React.useState('');
-    const [track,setTrack]=React.useState(null);
-    React.useEffect(()=>{setAudioUnit('');setTrack(null);},[data.level]);
-    if(data.loading)return <LoadingCard text={studentAcademicT("Cargando libros y audios…")}/>;
-    if(data.error)return <ErrorCard text={data.error} onRetry={data.load}/>;
-    const books=(data.catalog?.libros||[]).filter(item=>clean(item?.categoria).toLowerCase()!=='teacher_book');
-    const units=data.catalog?.audios_unidades||[];
-    const unit=units.find((item,index)=>String(item.key??item.label??index)===String(audioUnit))||null;
-    return <section className="sa120-page">
-      <ScreenHeader eyebrow="Recursos Didácticos" title="Libros y Audios" desc={`${studentAcademicT('Material oficial de')} ${studentAcademicLevel(data.level)}.`} right={<span className="sa120-level-chip">{data.level} · {BOOK_NAMES[data.level]}</span>}/>
-      <div className="sa120-card">
-        <h2>{studentAcademicT("Libros del nivel")}</h2>
-        <div className="sa120-books">{books.map(item=><a key={item.id||item.nombre} href={item.url} target="_blank" rel="noopener noreferrer"><span>📘</span><div><strong>{item.nombre}</strong><small>{item.categoria_label||studentAcademicT('Abrir libro oficial')}</small></div></a>)}</div>
-        {!books.length&&<div className="sa120-empty">{studentAcademicT("No hay libros visibles publicados para este nivel.")}</div>}
-      </div>
-      <div className="sa120-card">
-        <h2>{studentAcademicT("Audios por unidad")}</h2>
-        <label className="sa120-label" htmlFor="sa120-audio-unit">{studentAcademicT("Seleccionar unidad")}</label>
-        <select id="sa120-audio-unit" value={audioUnit} onChange={event=>{setAudioUnit(event.target.value);setTrack(null);}}>
-          <option value="">{studentAcademicT("Elegí una unidad")}</option>
-          {units.map((item,index)=>{const key=String(item.key??item.label??index);return <option key={key} value={key}>{item.label||item.nombre||`${studentAcademicT('Unidad')} ${index+1}`}</option>;})}
-        </select>
-        {unit&&<div className="sa120-tracks">{(unit.pistas||[]).map(item=><article key={item.id||item.nombre} className={track?.id===item.id?'active':''}><button onClick={()=>setTrack(item)}><span>▶</span><strong>{item.nombre}</strong></button>{track?.id===item.id&&<AudioPlayerCS21A120 track={item} level={data.level} code={data.code} group={data.group}/>}</article>)}</div>}
-        {unit&&!(unit.pistas||[]).length&&<div className="sa120-empty">{studentAcademicT("Esta unidad no tiene audios publicados.")}</div>}
-      </div>
-    </section>;
-  }
-
-  function StudentAdditionalResourcesRouteCS21A120(){
-    const Component=window.AdditionalResourcesPanel;
-    if(typeof Component!=='function')return <ErrorCard text="No pudimos preparar Recursos adicionales. Intentá de nuevo."/>;
-    return <Component/>;
+      let vueltas=0;
+      setError('');
+      if(intento)window.anCargarContenidoEstudiante?.();
+      const reloj=window.setInterval(()=>{
+        const vista=window.StudentContentAccessCS21A125;
+        if(vista?.open){window.clearInterval(reloj);vista.open(route,false);}
+        else if(++vueltas>200){window.clearInterval(reloj);setError('No pudimos preparar esta pantalla. Intentá de nuevo.');}
+      },100);
+      return()=>window.clearInterval(reloj);
+    },[route,intento]);
+    return error?<ErrorCard text={error} onRetry={()=>setIntento(n=>n+1)}/>:<LoadingCard/>;
   }
 
   function StudentCustomRouteCS21A120({ route, onNavigate }){
@@ -425,11 +281,8 @@
     }
     if(route==='resumen_academico')return <StudentSummaryRouteCS21A120 onNavigate={onNavigate}/>;
     if(route==='syllabus_estudiante')return <DocumentViewerRouteCS21A120 type="syllabus"/>;
-    if(route==='planeamiento_estudiante')return <StudentPlaneamientoRouteCS21A120/>;
-    if(route==='plan_estudio_estudiante')return <DocumentViewerRouteCS21A120 type="plan_estudio"/>;
+    if(CONTENT_ROUTES.has(route))return <StudentContentRouteCS21A120 route={route}/>;
     if(route==='cronograma_general_estudiante')return <DocumentViewerRouteCS21A120 type="cronograma_general"/>;
-    if(route==='libros_audios_estudiante')return <StudentBooksAudiosRouteCS21A120/>;
-    if(route==='recursos_adicionales')return <StudentAdditionalResourcesRouteCS21A120/>;
     return <ErrorCard text="La ruta académica solicitada no existe."/>;
   }
 
@@ -560,8 +413,7 @@
 
   const restoreRoute=()=>{
     const route=routeFromHash();
-    const contentRoute=['planeamiento_estudiante','libros_audios_estudiante','recursos_adicionales','plan_estudio_estudiante'].includes(route);
-    if(route&&!contentRoute)openOverlay(route,false);
+    if(route&&!CONTENT_ROUTES.has(route))openOverlay(route,false);
     else if(document.body.classList.contains('an-student-academic-route-open'))closeOverlay(true);
   };
   window.addEventListener('popstate',restoreRoute);

@@ -17,7 +17,7 @@ on:
       - 'src/student_planeamiento_pdf_catalog_cs21a129.js'
       - 'src/student_books_proxy_cs21a126.jsx'
       - 'src/student_tasks_menu_cs21a126.js'
-      - 'src/student_calendar_cleanup_cs21a126.js'
+      - 'src/student_experience.jsx'
       - 'src/program_info_shared_cs21a119.jsx'
       - 'styles/student_menu_academic_cs21a120.css'
       - 'styles/student_content_access_cs21a125.css'
@@ -43,7 +43,7 @@ on:
       - 'src/student_planeamiento_pdf_catalog_cs21a129.js'
       - 'src/student_books_proxy_cs21a126.jsx'
       - 'src/student_tasks_menu_cs21a126.js'
-      - 'src/student_calendar_cleanup_cs21a126.js'
+      - 'src/student_experience.jsx'
       - 'src/program_info_shared_cs21a119.jsx'
       - 'styles/student_menu_academic_cs21a120.css'
       - 'styles/student_content_access_cs21a125.css'
@@ -96,7 +96,6 @@ jobs:
       - name: Check JavaScript files
         run: |
           node --check src/student_tasks_menu_cs21a126.js
-          node --check src/student_calendar_cleanup_cs21a126.js
           node --check src/student_menu_academic_guard_cs21a120.js
           node --check src/student_planeamiento_pdf_catalog_cs21a129.js
       - name: Verify student academic contract
@@ -107,7 +106,7 @@ jobs:
           const proxy = read('src/student_books_proxy_cs21a126.jsx');
           const viewer = read('src/book_unit_starts_cs21a60.jsx');
           const tasks = read('src/student_tasks_menu_cs21a126.js');
-          const calendar = read('src/student_calendar_cleanup_cs21a126.js');
+          const calendar = read('src/student_experience.jsx');
           const access = read('src/student_content_access_cs21a125.jsx');
           const booksCss = read('styles/student_books_audios_cs21a126.css');
           const lessonCss = read('styles/student_planeamiento_pdfs_cs21a129.css');
@@ -140,7 +139,7 @@ jobs:
             [!/drive\.google\.com|Abrir PDF|Descargar PDF/.test(proxy), 'R54: Libros muestra páginas y no ofrece PDF privados.'],
             [viewer.includes("studentMode ? ['SB', 'WB']"), 'El visor compartido restringe el modo estudiante a SB/WB.'],
             [tasks.includes("evaluations.insertAdjacentElement('afterend',button)"), 'Tareas se inserta inmediatamente después de Evaluaciones.'],
-            [calendar.includes('if(tabs)tabs.remove()'), 'Calendario académico elimina las pestañas heredadas.'],
+            [!calendar.split('function StudentEvaluationsView')[0].includes('className="student-tabs'), 'Calendario académico no lleva pestañas.'],
             [access.includes("['CA','APR','CNV']") && access.includes('LEVELS.slice(0,i+1)'), 'El fallback conserva acceso acumulativo CA/APR/CNV.'],
             [booksCss.includes('min-width:0!important;width:100%!important'), 'El libro abierto cabe completo en móvil.'],
             [access.includes('__AN_STUDENT_PLANEAMIENTO_PDFS_CS21A129__'), 'Planeamiento consume el catálogo de PDFs estudiantil.'],

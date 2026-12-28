@@ -10,7 +10,7 @@
   const up=v=>String(v??'').trim().toUpperCase();
   const num=(v,d=null)=>v===''||v==null?d:(Number.isFinite(Number(v))?Number(v):d);
   const arr=(v,keys=[])=>{if(Array.isArray(v))return v;const k=keys.find(x=>Array.isArray(v?.[x]));return k?v[k]:[];};
-  const date=v=>{const s=String(v||'').slice(0,10);if(!s)return'—';const d=new Date(s+'T12:00:00');return isNaN(d)?s:d.toLocaleDateString('es-CR',{day:'2-digit',month:'short',year:'numeric'});};
+  const date=v=>{const t=String(v||'').trim();if(!t)return'—';const m=t.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})/),s=m?`${m[3]}-${m[2].padStart(2,'0')}-${m[1].padStart(2,'0')}`:t;const d=new Date(/^\d{4}-\d{2}-\d{2}/.test(s)?s.slice(0,10)+'T12:00:00':s);return isNaN(d)?t:d.toLocaleDateString(window.AN_I18N?.getLang?.()==='en'?'en-US':'es-CR',{day:'2-digit',month:'short',year:'numeric'});};
   const name=v=>String(v||'Estudiante').trim().toLowerCase().replace(/(^|\s)\S/g,x=>x.toUpperCase());
   const group=r=>String(r?.cod_grupo||r?.COD_GRUPO||r?.grupo||r?.GRUPO||'').trim();
   const lesson=r=>Number(r?.leccion_num||r?.LECCION_NUM||r?.leccion||r?.LECCION||0)||0;

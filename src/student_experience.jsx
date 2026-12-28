@@ -44,35 +44,19 @@ function StudentComingSoonF984({ title, body, items = [] }) {
   );
 }
 
-function StudentCourseView({ initialTab='cronograma', onTabChange, onNavigate, initialLesson=null }) {
-  const showTasksTabF111 = false; // Student demonstration: preserve route/component without exposing the tab.
-  const allowed = ['cronograma','materiales',...(showTasksTabF111?['tareas']:[])];
-  const normalized = allowed.includes(initialTab) ? initialTab : 'cronograma';
-  const [tab, setTab] = React.useState(normalized);
-  React.useEffect(() => setTab(normalized), [normalized]);
-  const choose = (next) => { setTab(next); if (onTabChange) onTabChange(next); };
-
+// El menú ya separa Calendario académico y Libros; aquí se muestra una sola pantalla a la vez, sin pestañas.
+// «Materiales» es la biblioteca del curso, adonde llevan Mi Perfil y los botones de cada clase.
+function StudentCourseView({ initialTab='cronograma', onNavigate, initialLesson=null }) {
+  const materiales = initialTab === 'materiales';
   return (
-    <div className="student-page student-page-course" data-screen-label="Estudiante · Mi curso" style={{ padding:'28px 32px 60px', maxWidth:1280, margin:'0 auto' }}>
-      <StudentSectionHeaderF984 title={studentExperienceT('Mi curso')} />
-      <div className="student-tabs" style={STUDENT_TAB_STYLE_F984} role="tablist" aria-label={studentExperienceT('Secciones de Mi curso')}>
-        <StudentTabButtonF984 active={tab==='cronograma'} onClick={()=>choose('cronograma')}>{studentExperienceT("Cronograma")}</StudentTabButtonF984>
-        <StudentTabButtonF984 active={tab==='materiales'} onClick={()=>choose('materiales')}>{studentExperienceT("Materiales")}</StudentTabButtonF984>
-        {showTasksTabF111 && <StudentTabButtonF984 active={tab==='tareas'} onClick={()=>choose('tareas')}>{studentExperienceT('Tareas')}</StudentTabButtonF984>}
-      </div>
-      <div role="tabpanel">
-        {tab==='cronograma' && (typeof window.CronogramaGrupo === 'function'
-          ? <window.CronogramaGrupo rol="student" onNavigate={onNavigate} />
-          : <EmptyState icon="🗓️" title={studentExperienceT('Cronograma no disponible')} subtitle={studentExperienceT('No fue posible cargar la pantalla de cronograma.')} />)}
-        {tab==='materiales' && (typeof window.MaterialesView === 'function'
-          ? <window.MaterialesView initialLesson={initialLesson} onNavigate={onNavigate} />
-          : <EmptyState icon="📚" title={studentExperienceT('Materiales no disponibles')} subtitle={studentExperienceT('No fue posible cargar la biblioteca del curso.')} />)}
-        {showTasksTabF111 && tab==='tareas' && <StudentComingSoonF984
-          title={studentExperienceT('Tareas · Próximamente')}
-          body="Este espacio queda reservado dentro de Mi curso. No se muestran tareas ficticias mientras no exista el flujo completo de publicación, entrega y revisión."
-          items={['Grupo, nivel y lección vinculados','Fecha de publicación y fecha límite','Instrucciones y archivos adjuntos','Entrega del estudiante','Revisión docente y retroalimentación','Estados: pendiente, entregada, atrasada y revisada']}
-        />}
-      </div>
+    <div className="student-page student-page-course" data-screen-label={materiales ? 'Estudiante · Biblioteca del curso' : 'Estudiante · Calendario académico'} style={{ padding:'28px 32px 60px', maxWidth:1280, margin:'0 auto' }}>
+      {!materiales && <StudentSectionHeaderF984 title={studentExperienceT('Calendario académico')} />}
+      {!materiales && (typeof window.CronogramaGrupo === 'function'
+        ? <window.CronogramaGrupo rol="student" onNavigate={onNavigate} />
+        : <EmptyState icon="🗓️" title={studentExperienceT('Cronograma no disponible')} subtitle={studentExperienceT('No fue posible cargar la pantalla de cronograma.')} />)}
+      {materiales && (typeof window.MaterialesView === 'function'
+        ? <window.MaterialesView initialLesson={initialLesson} onNavigate={onNavigate} />
+        : <EmptyState icon="📚" title={studentExperienceT('Materiales no disponibles')} subtitle={studentExperienceT('No fue posible cargar la biblioteca del curso.')} />)}
     </div>
   );
 }

@@ -25,7 +25,7 @@ must(src.includes("if(!allowed.length&&/^AN0726-/.test(code))allowed.push('B1');
 must(src.includes("demo:/^AN(?:0626|0726)-/.test(code)"),'demo marker preserved');
 must(src.includes("post('getAccesoContenidoEstudiante',{codigo})"),'access endpoint preserved');
 must(src.includes("post('getBibliotecaNivelEstudiante',{nivel:level,codigo,cod_grupo:group,vista:'estudiante'})"),'catalog endpoint/payload preserved');
-must(src.includes("post('getAudioPistaEstudiante',{nivel,codigo,cod_grupo:group,archivo_id:track.id})"),'audio endpoint/payload preserved');
+must(src.includes("post('getAudioPistaEstudiante',{nivel:level,codigo,cod_grupo:group,archivo_id:track.id})"),'audio endpoint/payload preserved (R71: antes pedía la pista sin nivel)');
 must(src.includes("body:JSON.stringify({fn,token:token(),...payload})"),'token in body preserved');
 
 // Drive/catalog/audio behavior: frozen; no ACL operations introduced.
@@ -44,6 +44,16 @@ must(!/patchEnglishLab|queueLab|MutationObserver/.test(src),'old English LAB pat
 // Prove the large shared source differs from the exact base only by the intended AD edits.
 let restored=src;
 function reverseOnce(newText,oldText,label){const count=restored.split(newText).length-1;must(count===1,`reverse ${label} count=${count}`);restored=restored.replace(newText,()=>oldText);}
+// R71: primero se deshacen, uno por uno, los cambios revisados de esta entrega.
+reverseOnce("const corte=new AbortController(),reloj=setTimeout(()=>corte.abort(),90000);let r,raw;try{r=await fetch(","const r=await fetch(","R71 tope de espera");
+reverseOnce(",...payload}),signal:corte.signal});raw=await r.text();}catch(e){throw e?.name==='AbortError'?new Error('La carga tardó demasiado. Intentá de nuevo.'):e;}finally{clearTimeout(reloj);}",",...payload})});const raw=await r.text();","R71 cierre de la espera");
+reverseOnce("return fallback; /* R71: el respaldo no se guarda; la próxima vez se vuelve a preguntar */}).finally","ACCESS_CACHE.value=fallback;return fallback;}).finally","R71 respaldo sin guardar");
+reverseOnce("const Resguardo=typeof VistaErrorBoundary==='function'?VistaErrorBoundary:React.Fragment;/* si algo falla se ve un aviso con reintento, no una página en blanco */root.render(<Resguardo key={route}><ContentAccessRoute route={route}/></Resguardo>);","root.render(<ContentAccessRoute route={route}/>);","R71 resguardo");
+reverseOnce(",[intento,setIntento]=React.useState(0);React.useEffect(()=>{let live=true,url='';setState({loading:true,error:'',src:''});post('getAudioPistaEstudiante',{nivel:level,",";React.useEffect(()=>{let live=true,url='';post('getAudioPistaEstudiante',{nivel,","R71 nivel de la pista");
+reverseOnce("archivo_id:track.id}).then(r=>{if(!live)return;const bin","archivo_id:track.id}).then(r=>{const bin","R71 pista cerrada");
+reverseOnce("{type:r.audio.mime||'audio/mpeg'}));setState(","{type:r.audio.mime||'audio/mpeg'}));if(live)setState(","R71 pista lista");
+reverseOnce("},[track.id,level,codigo,group,intento]);","},[track.id,level,codigo,group]);","R71 reintento");
+reverseOnce("<small className=\"error\" role=\"alert\">{studentContentT(state.error)} <button type=\"button\" className=\"btn btn-ghost\" onClick={()=>setIntento(n=>n+1)}>{studentContentT('Reintentar')}</button></small>","<small className=\"error\">{state.error}</small>","R71 aviso de la pista");
 reverseOnce("  document.addEventListener('click',e=>{const item",labViejo+"  document.addEventListener('click',e=>{const item",'R52 lab patch');
 reverseOnce("if(currentRoute)close(true);},true);","if(currentRoute)close(true);if(route==='academia_play')queueLab();},true);",'R52 lab queue');
 reverseOnce("ensureCss();loadAccess(false);\n","ensureCss();loadAccess(false).then(patchEnglishLab);\n",'R52 lab boot');
