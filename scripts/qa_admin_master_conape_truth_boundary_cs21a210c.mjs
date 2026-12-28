@@ -24,9 +24,9 @@ const inherited210b=text('scripts/qa_admin_master_conape_effective_safe_cs21a210
 const inherited195=text('scripts/qa_admin_master_conape_safe_errors_cs21a195.mjs');
 const inherited196=text('scripts/qa_admin_master_conape_user_copy_cs21a196.mjs');
 
-must(data.includes("if(liveRef.current){if(!silent)setMsg('La verificación de morosidad ya está en curso.');return{ok:false,busy:true}}"),'busy mora refresh returns explicit failure state');
+must(!data.includes('ya está en curso')&&data.includes('result=await run.promise'),'R67: a running mora check is awaited, never reported as the final result');
 must(data.includes("if(!rowsRef.current.length)return{ok:true,empty:true}"),'empty mora refresh returns explicit empty state');
-must(data.includes("return{ok:false}}finally{liveRef.current=false}"),'mora failure returns explicit failure state');
+must(data.includes("catch(error){return{ok:false,aviso:masterConapeSafeUserError("),'mora failure returns explicit failure state');
 must(data.includes("const moraResult=await refreshMora(false);if(!moraResult?.ok)return"),'joint refresh stops after mora failure/busy');
 must(data.includes("if(moraResult.empty){setMsg(result.mensaje||'CONAPE actualizado. No había registros para verificar morosidad.');return}"),'empty refresh uses truthful separate copy');
 must(data.includes("setMsg(result.mensaje||'CONAPE y morosidad oficial actualizados.')"),'joint success remains only after both operations succeed');
