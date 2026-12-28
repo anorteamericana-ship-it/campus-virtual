@@ -4941,6 +4941,22 @@ function agCambioOpcionGrupo(g) {
   return `${nivel} · ${tipo} · ${periodo} · inicia ${inicio} · ${horario} · ${agCambioEstadoGrupo(g?.comentario)} · ${g?.cupo ?? 0} cupos · ${g?.grupo || ''}`;
 }
 
+// R64: las ventanas van fuera del marco; dentro de él la barra azul del teléfono les queda encima.
+// En teléfono la ventana usa toda la pantalla disponible y el encabezado no se pierde al bajar.
+const AK_VENTANA_CSS=`@media (max-width:760px){
+  .ak-vent{padding:10px!important}
+  .ak-vent-hoja{width:100%!important;max-height:100%!important;overflow-x:hidden!important;overflow-y:auto!important;overscroll-behavior:contain}
+  .ak-vent-cabeza{position:sticky;top:0;z-index:1;padding:12px 14px!important}
+  #ak-cambio-academico-title{font-size:17px!important;line-height:1.25}
+  .ak-vent-cuerpo{padding:14px!important}
+  .ak-vent-cerrar{flex:none;width:44px!important;height:44px!important}
+  .ak-vent-dos{grid-template-columns:minmax(0,1fr)!important}
+}`;
+function AkVentana({ children }) {
+  const ventana=<><style>{AK_VENTANA_CSS}</style>{children}</>;
+  return typeof ReactDOM!=='undefined'&&ReactDOM.createPortal?ReactDOM.createPortal(ventana,document.body):ventana;
+}
+
 function AkCambioAcademicoWizard({ codigo, nivel, infoNivel, onClose, onSuccess }) {
   const [contexto, setContexto] = React.useState(null);
   const [loading, setLoading] = React.useState(true);
@@ -5094,14 +5110,14 @@ function AkCambioAcademicoWizard({ codigo, nivel, infoNivel, onClose, onSuccess 
   }
 
   return (
-    <div role="dialog" aria-modal="true" aria-labelledby="ak-cambio-academico-title" style={{ position:'fixed', inset:0, zIndex:2500, background:'rgba(7,20,40,.72)', display:'flex', alignItems:'center', justifyContent:'center', padding:18 }}>
-      <div style={{ width:'min(1120px,96vw)', maxHeight:'92vh', overflowY:'auto', background:'#F8F6F2', borderRadius:16, boxShadow:'0 28px 80px rgba(0,0,0,.35)', border:'1px solid #DDE4EC' }}>
-        <div style={{ padding:'18px 20px', background:'#0D2B51', color:'white', borderRadius:'16px 16px 0 0', display:'flex', justifyContent:'space-between', gap:16, alignItems:'center' }}>
+    <AkVentana><div role="dialog" aria-modal="true" aria-labelledby="ak-cambio-academico-title" className="ak-vent" style={{ position:'fixed', inset:0, zIndex:2500, background:'rgba(7,20,40,.72)', display:'flex', alignItems:'center', justifyContent:'center', padding:18 }}>
+      <div className="ak-vent-hoja" style={{ width:'min(1120px,96vw)', maxHeight:'92vh', overflowY:'auto', background:'#F8F6F2', borderRadius:16, boxShadow:'0 28px 80px rgba(0,0,0,.35)', border:'1px solid #DDE4EC' }}>
+        <div className="ak-vent-cabeza" style={{ padding:'18px 20px', background:'#0D2B51', color:'white', borderRadius:'16px 16px 0 0', display:'flex', justifyContent:'space-between', gap:16, alignItems:'center' }}>
           <div><div style={{ fontSize:10, letterSpacing:'.15em', fontWeight:900, textTransform:'uppercase', opacity:.72 }}>Expediente individual</div><div id="ak-cambio-academico-title" style={{ fontSize:21, fontWeight:900, marginTop:3 }}>Evaluar cambio académico · {NIVEL_LABEL_P[nivel]}</div><div style={{ fontSize:11.5, opacity:.82, marginTop:3 }}>Estudiante {codigo} · operación individual con simulación obligatoria</div></div>
-          <button type="button" onClick={onClose} disabled={ejecutando} style={{ width:34, height:34, borderRadius:999, border:'1px solid rgba(255,255,255,.4)', background:'rgba(255,255,255,.1)', color:'white', fontSize:20, cursor:'pointer' }}>×</button>
+          <button type="button" className="ak-vent-cerrar" aria-label="Cerrar" onClick={onClose} disabled={ejecutando} style={{ width:34, height:34, borderRadius:999, border:'1px solid rgba(255,255,255,.4)', background:'rgba(255,255,255,.1)', color:'white', fontSize:20, cursor:'pointer' }}>×</button>
         </div>
 
-        <div style={{ padding:20 }}>
+        <div className="ak-vent-cuerpo" style={{ padding:20 }}>
           {loading && <div style={{ padding:35, textAlign:'center', color:'#667085', fontWeight:800 }}>Preparando expediente académico, grupo, intentos y pagos…</div>}
           {error && <div style={{ marginBottom:14, padding:'11px 13px', borderRadius:10, background:'#FFEBEE', border:'1px solid #F2B8B8', color:'#B42318', fontSize:12, fontWeight:800 }}>{error}</div>}
 
@@ -5117,7 +5133,7 @@ function AkCambioAcademicoWizard({ codigo, nivel, infoNivel, onClose, onSuccess 
             {actividad?.actividad_total > 0 && <div style={{marginBottom:12,padding:'11px 13px',borderRadius:10,background:'#F7F4EF',border:'1px solid #DDD6CE',color:'#615850'}}><div style={{fontWeight:950,fontSize:11.5}}>Actividad académica previa detectada</div><div style={{fontSize:9.5,marginTop:4}}>Notas: {actividad.actividad_notas || 0} · Asistencia: {actividad.actividad_asistencia || 0} · Presentes: {actividad.asistencia_presentes || 0} · Ausentes: {actividad.asistencia_ausentes || 0}</div><div style={{fontSize:9.2,marginTop:4,color:'#756D65'}}>La consecuencia administrativa se mostrará al simular, usando las advertencias que devuelva el backend.</div></div>}
             {!!(contexto.bloqueos || []).length && <div style={{marginBottom:14,padding:'12px 14px',borderRadius:10,background:'#FFEBEE',border:'1px solid #F2B8B8',color:'#B42318'}}><b>Expediente bloqueado.</b>{(contexto.bloqueos||[]).map((x,i)=><div key={i} style={{marginTop:5,fontSize:11.5}}>• {x}</div>)}</div>}
 
-            <div style={{ display:'grid', gridTemplateColumns:'repeat(auto-fit,minmax(280px,1fr))', gap:14 }}>
+            <div className="ak-vent-dos" style={{ display:'grid', gridTemplateColumns:'repeat(auto-fit,minmax(280px,1fr))', gap:14 }}>
               <div style={{ background:'white', border:'1px solid #E0E6ED', borderRadius:13, padding:15 }}>
                 <div style={{ fontSize:10, fontWeight:900, letterSpacing:'.1em', textTransform:'uppercase', color:'#667085', marginBottom:10 }}>1. Tipo de movimiento</div>
                 {!casoSoloVariante&&<div style={{display:'grid',gap:8}}>{casosVisibles.map(c => <button key={c.codigo} type="button" aria-pressed={tipoCaso===c.codigo} disabled={!c.habilitado} onClick={()=>c.habilitado&&cambiarCaso(c.codigo)} style={{textAlign:'left',padding:'10px 11px',borderRadius:10,border:`1px solid ${tipoCaso===c.codigo?'#174E8C':'#D8E0EA'}`,background:tipoCaso===c.codigo?'#EAF3FF':'white',color:c.habilitado?'#14213D':'#8B929A',cursor:c.habilitado?'pointer':'not-allowed',opacity:c.habilitado?1:.62}}><div style={{fontSize:11.5,fontWeight:950}}>{c.label}</div><div style={{fontSize:9.8,lineHeight:1.35,marginTop:3,color:c.habilitado?'#667085':'#9AA1A8'}}>{c.habilitado?c.descripcion:c.razon}</div></button>)}</div>}
@@ -5134,7 +5150,7 @@ function AkCambioAcademicoWizard({ codigo, nivel, infoNivel, onClose, onSuccess 
                   {!candidatos.length&&<option value="">Sin destinos compatibles</option>}
                   {candidatos.map(g => <option key={g.grupo} value={g.grupo} disabled={!g.seleccionable}>{agCambioOpcionGrupo(g)}</option>)}
                 </select>
-                {candidato&&<div style={{marginTop:9,padding:'11px 12px',borderRadius:10,background:candidato.seleccionable?'#E8F5E9':'#FFF3E0',border:`1px solid ${candidato.seleccionable?'#BFE4C3':'#F0C27B'}`,color:candidato.seleccionable?'#246B2A':'#8A5200'}}><div style={{display:'flex',gap:6,flexWrap:'wrap',marginBottom:8}}><span style={{padding:'4px 7px',borderRadius:999,background:'white',border:'1px solid currentColor',fontSize:9,fontWeight:950}}>{candidato.nivel_nombre || NIVEL_LABEL_P[candidato.nivel] || candidato.nivel}</span><span style={{padding:'4px 7px',borderRadius:999,background:'white',border:'1px solid currentColor',fontSize:9,fontWeight:950}}>{candidato.tipo_periodo_nombre || agCambioTipoPeriodo(candidato.tipo_periodo)}</span><span style={{padding:'4px 7px',borderRadius:999,background:'white',border:'1px solid currentColor',fontSize:9,fontWeight:950}}>{agCambioEstadoGrupo(candidato.comentario)}</span>{variantePago==='SOLO_FUTURO'&&<span style={{padding:'4px 7px',borderRadius:999,background:'#EEF4FF',border:'1px solid #BFD2ED',color:'#244A7C',fontSize:9,fontWeight:950}}>Aplica desde {candidato.aplica_desde_nivel || 'siguiente nivel'}</span>}</div><div style={{display:'grid',gridTemplateColumns:'repeat(2,minmax(150px,1fr))',gap:'6px 14px',fontSize:10.5,lineHeight:1.35}}><div><b>Periodo:</b> {candidato.periodo_corto || 'Sin definir'}</div><div><b>Inicio:</b> {agCambioFecha(candidato.fecha_inicio)}</div><div><b>Horario:</b> {agCambioDias(candidato.dias)} · {agCambioHora12(candidato.hora_ini)}–{agCambioHora12(candidato.hora_fin)}</div><div><b>Docente:</b> {candidato.docente || 'Sin docente'}</div><div><b>Código:</b> {candidato.grupo}</div><div><b>Cupo:</b> {candidato.cupo} disponible(s) de {candidato.capacidad}</div></div><div style={{marginTop:8,paddingTop:7,borderTop:'1px dashed currentColor',fontSize:10.5,fontWeight:850,lineHeight:1.4}}>{candidato.recomendacion}</div></div>}
+                {candidato&&<div style={{marginTop:9,padding:'11px 12px',borderRadius:10,background:candidato.seleccionable?'#E8F5E9':'#FFF3E0',border:`1px solid ${candidato.seleccionable?'#BFE4C3':'#F0C27B'}`,color:candidato.seleccionable?'#246B2A':'#8A5200'}}><div style={{display:'flex',gap:6,flexWrap:'wrap',marginBottom:8}}><span style={{padding:'4px 7px',borderRadius:999,background:'white',border:'1px solid currentColor',fontSize:9,fontWeight:950}}>{candidato.nivel_nombre || NIVEL_LABEL_P[candidato.nivel] || candidato.nivel}</span><span style={{padding:'4px 7px',borderRadius:999,background:'white',border:'1px solid currentColor',fontSize:9,fontWeight:950}}>{candidato.tipo_periodo_nombre || agCambioTipoPeriodo(candidato.tipo_periodo)}</span><span style={{padding:'4px 7px',borderRadius:999,background:'white',border:'1px solid currentColor',fontSize:9,fontWeight:950}}>{agCambioEstadoGrupo(candidato.comentario)}</span>{variantePago==='SOLO_FUTURO'&&<span style={{padding:'4px 7px',borderRadius:999,background:'#EEF4FF',border:'1px solid #BFD2ED',color:'#244A7C',fontSize:9,fontWeight:950}}>Aplica desde {candidato.aplica_desde_nivel || 'siguiente nivel'}</span>}</div><div className="ak-vent-dos" style={{display:'grid',gridTemplateColumns:'repeat(2,minmax(150px,1fr))',gap:'6px 14px',fontSize:10.5,lineHeight:1.35}}><div><b>Periodo:</b> {candidato.periodo_corto || 'Sin definir'}</div><div><b>Inicio:</b> {agCambioFecha(candidato.fecha_inicio)}</div><div><b>Horario:</b> {agCambioDias(candidato.dias)} · {agCambioHora12(candidato.hora_ini)}–{agCambioHora12(candidato.hora_fin)}</div><div><b>Docente:</b> {candidato.docente || 'Sin docente'}</div><div><b>Código:</b> {candidato.grupo}</div><div><b>Cupo:</b> {candidato.cupo} disponible(s) de {candidato.capacidad}</div></div><div style={{marginTop:8,paddingTop:7,borderTop:'1px dashed currentColor',fontSize:10.5,fontWeight:850,lineHeight:1.4}}>{candidato.recomendacion}</div></div>}
                 <label style={{display:'block',fontSize:10,fontWeight:900,margin:'12px 0 5px'}}>Motivo oficial</label>
                 <select value={motivo} onChange={e=>{setMotivo(e.target.value);resetSimulacion();}} style={{ width:'100%', padding:'10px 11px', borderRadius:9, border:'1px solid #BFC9D6', background:'white', fontWeight:800, color:'#14213D' }}><option value="">Seleccionar motivo…</option>{motivos.map(m=><option key={m} value={m}>{m}</option>)}</select>
                 {motivo==='Otro'&&<textarea value={detalleOtro} onChange={e=>{setDetalleOtro(e.target.value);resetSimulacion();}} rows={3} maxLength={500} placeholder="Explique el motivo (15–500 caracteres)" style={{width:'100%',boxSizing:'border-box',marginTop:8,padding:9,borderRadius:9,border:'1px solid #BFC9D6',resize:'vertical',fontFamily:'inherit'}}/>}
@@ -5152,7 +5168,7 @@ function AkCambioAcademicoWizard({ codigo, nivel, infoNivel, onClose, onSuccess 
 
             {simulacion&&<div style={{marginTop:16,display:'grid',gap:13}}>
               <div style={{padding:'10px 12px',borderRadius:10,background:'#EEF4FF',border:'1px solid #C9D9F1',color:'#244A7C',fontSize:10.5,lineHeight:1.45}}><b>{simulacion.caso_label || casoInfo.label || 'Cambio académico'}</b>{varianteSim ? ` · Variante ${varianteSim.letra}: ${varianteSim.label}` : ''}{simulacion.variante_pago==='SOLO_FUTURO'&&<div style={{marginTop:4}}>DESPUÉS representa la continuidad desde <b>{despues.aplica_desde_nivel || candidato?.aplica_desde_nivel || 'el siguiente nivel'}</b>; el nivel actual no se modifica.</div>}</div>
-              <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(280px,1fr))',gap:12}}><Comparador label="ANTES" obj={antes} tono="antes"/><Comparador label="DESPUÉS" obj={despues} tono="despues"/></div>
+              <div className="ak-vent-dos" style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(280px,1fr))',gap:12}}><Comparador label="ANTES" obj={antes} tono="antes"/><Comparador label="DESPUÉS" obj={despues} tono="despues"/></div>
 
               <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(165px,1fr))',gap:9}}><AgIndMetric label="Nuevo intento" value={fin.nuevo_intento?'SÍ':'NO'} warn={false}/><AgIndMetric label="Matrícula nueva" value={fin.nueva_matricula?'SÍ':'NO'} warn={false}/><AgIndMetric label="Cuotas nuevas" value={fin.nuevas_cuotas?'SÍ':'NO'} warn={false}/><AgIndMetric label="Certificado" value={fin.certificado_convalidado?'CONVALIDADO':fin.certificado_nuevo?'PENDIENTE':'SIN CAMBIO'} warn={false}/><AgIndMetric label="Pagos anteriores" value={fin.convalida_pagos?'CONSERVADOS':simulacion.variante_pago==='SIN_CONVALIDAR_PAGOS'?'NO APLICAN':'SIN CAMBIO'} warn={simulacion.variante_pago==='SIN_CONVALIDAR_PAGOS'}/><AgIndMetric label="CONAPE" value={conape.estado||'—'} warn={conape.requiere_modificacion===true} sub={(conape.formularios||[]).join(' · ')}/></div>
 
@@ -5167,7 +5183,7 @@ function AkCambioAcademicoWizard({ codigo, nivel, infoNivel, onClose, onSuccess 
           </>}
         </div>
       </div>
-    </div>
+    </div></AkVentana>
   );
 }
 
@@ -5184,7 +5200,7 @@ function AkComentarioAdminModal({ codigo, comentarioAdmin, onClose, onSaved }) {
       onClose?.();
     }catch(e){alert(adminStudentsSafeUserError(e?.message||String(e), 'No se pudo completar la operación. Intentá de nuevo.', 'admin_operacion'));}finally{setComentarioBusy(false);}
   }
-  return <div style={{position:'fixed',inset:0,zIndex:2750,background:'rgba(7,20,40,.58)',display:'flex',alignItems:'center',justifyContent:'center',padding:18}}><div style={{width:'min(620px,94vw)',background:'white',borderRadius:14,boxShadow:'0 24px 70px rgba(0,0,0,.35)',overflow:'hidden'}}><div style={{padding:'13px 15px',background:'#173A67',color:'white',fontWeight:950}}>Comentario interno · {codigo}</div><div style={{padding:15}}><div style={{fontSize:10,color:'#667085',marginBottom:7}}>Este comentario es interno y queda asociado al expediente del estudiante. Solo administración autorizada puede leerlo o modificarlo.</div><textarea value={comentarioValue} onChange={e=>setComentarioValue(e.target.value)} maxLength={3000} rows={7} style={{width:'100%',resize:'vertical',border:'1px solid #CCD6E2',borderRadius:9,padding:10,fontFamily:'inherit',fontSize:12,lineHeight:1.45,boxSizing:'border-box'}}/><div style={{display:'flex',justifyContent:'space-between',alignItems:'center',gap:10,marginTop:10}}><span style={{fontSize:9,color:'#8A8178'}}>{comentarioValue.length}/3000</span><div style={{display:'flex',gap:7}}><button type="button" onClick={onClose} disabled={comentarioBusy} style={{padding:'8px 11px',borderRadius:8,border:'1px solid #CCD6E2',background:'white',fontWeight:850,cursor:'pointer'}}>Cancelar</button><button type="button" onClick={guardarComentario} disabled={comentarioBusy} style={{padding:'8px 12px',borderRadius:8,border:'1px solid #173A67',background:'#173A67',color:'white',fontWeight:950,cursor:'pointer'}}>{comentarioBusy?'Guardando…':'Guardar comentario'}</button></div></div></div></div></div>;
+  return <AkVentana><div role="dialog" aria-modal="true" aria-label="Comentario interno" className="ak-vent" style={{position:'fixed',inset:0,zIndex:2750,background:'rgba(7,20,40,.58)',display:'flex',alignItems:'center',justifyContent:'center',padding:18}}><div className="ak-vent-hoja" style={{width:'min(620px,94vw)',background:'white',borderRadius:14,boxShadow:'0 24px 70px rgba(0,0,0,.35)',overflow:'hidden'}}><div className="ak-vent-cabeza" style={{padding:'13px 15px',background:'#173A67',color:'white',fontWeight:950}}>Comentario interno · {codigo}</div><div style={{padding:15}}><div style={{fontSize:10,color:'#667085',marginBottom:7}}>Este comentario es interno y queda asociado al expediente del estudiante. Solo administración autorizada puede leerlo o modificarlo.</div><textarea value={comentarioValue} onChange={e=>setComentarioValue(e.target.value)} maxLength={3000} rows={7} style={{width:'100%',resize:'vertical',border:'1px solid #CCD6E2',borderRadius:9,padding:10,fontFamily:'inherit',fontSize:12,lineHeight:1.45,boxSizing:'border-box'}}/><div style={{display:'flex',justifyContent:'space-between',alignItems:'center',gap:10,marginTop:10}}><span style={{fontSize:9,color:'#8A8178'}}>{comentarioValue.length}/3000</span><div style={{display:'flex',gap:7}}><button type="button" onClick={onClose} disabled={comentarioBusy} style={{padding:'8px 11px',borderRadius:8,border:'1px solid #CCD6E2',background:'white',fontWeight:850,cursor:'pointer'}}>Cancelar</button><button type="button" onClick={guardarComentario} disabled={comentarioBusy} style={{padding:'8px 12px',borderRadius:8,border:'1px solid #173A67',background:'#173A67',color:'white',fontWeight:950,cursor:'pointer'}}>{comentarioBusy?'Guardando…':'Guardar comentario'}</button></div></div></div></div></div></AkVentana>;
 }
 
 // Costa Rica no cambia de hora: siempre UTC-6. Un texto sin zona ya viene en hora local.
@@ -5430,7 +5446,7 @@ function AkHistorialCambiosModal({ codigo, onClose, onReverted, onConapeClosed }
     try{const resp=await postAdminStudents('marcarConstanciaTrasladoEntregada',{cambio_id:r.CAMBIO_ID});if(!resp?.ok)throw new Error(resp?.error||'No se pudo registrar la entrega.');cargar();}
     catch(e){alert(adminStudentsSafeUserError(e?.message||String(e), 'No se pudo completar la operación. Intentá de nuevo.', 'admin_operacion'));}finally{setDocBusy('');}
   }
-  const ventana=<div className="ak-hist-fondo" style={{position:'fixed',inset:0,zIndex:2500,background:'rgba(7,20,40,.68)',display:'flex',alignItems:'center',justifyContent:'center'}}><style>{AK_HISTORIAL_CSS}</style><div className="ak-hist-ventana" style={{overflowY:'auto',background:'white',borderRadius:15,boxShadow:'0 28px 80px rgba(0,0,0,.35)'}}>
+  return <AkVentana><div className="ak-hist-fondo" style={{position:'fixed',inset:0,zIndex:2500,background:'rgba(7,20,40,.68)',display:'flex',alignItems:'center',justifyContent:'center'}}><style>{AK_HISTORIAL_CSS}</style><div className="ak-hist-ventana" style={{overflowY:'auto',background:'white',borderRadius:15,boxShadow:'0 28px 80px rgba(0,0,0,.35)'}}>
     <div className="ak-hist-cabeza" style={{padding:'16px 18px',background:'#0D2B51',color:'white',display:'flex',justifyContent:'space-between',alignItems:'center',borderRadius:'15px 15px 0 0'}}><div><div style={{fontSize:10,fontWeight:900,letterSpacing:'.12em',textTransform:'uppercase',opacity:.7}}>Auditoría inmutable</div><div style={{fontSize:20,fontWeight:900}}>Historial y documentos de cambios</div></div><button type="button" className="ak-hist-cerrar" aria-label="Cerrar" onClick={onClose} style={{background:'none',border:'none',color:'white',fontSize:24,cursor:'pointer'}}>×</button></div>
     <div className="ak-hist-cuerpo">{estado.loading?<div style={{padding:25,textAlign:'center'}}>Cargando historial…</div>:estado.error?<div style={{padding:12,background:'#FFEBEE',color:'#B42318',borderRadius:9}}>{estado.error}</div>:!estado.rows.length?<div style={{padding:25,textAlign:'center',color:'#667085'}}>No existen cambios registrados.</div>:<div style={{display:'grid',gap:9}}>{estado.rows.map(r=>{
       const simple=String(r.TIPO_OPERACION||'').toUpperCase()==='TRASLADO_SIMPLE';
@@ -5476,9 +5492,7 @@ function AkHistorialCambiosModal({ codigo, onClose, onReverted, onConapeClosed }
         </div>}
       </div>;
     })}</div>}</div>
-  </div></div>;
-  // Fuera del marco: dentro de él la barra azul del teléfono queda por encima de la ventana.
-  return typeof ReactDOM!=='undefined'&&ReactDOM.createPortal?ReactDOM.createPortal(ventana,document.body):ventana;
+  </div></div></AkVentana>;
 }
 
 // Consulta individual: costo contractual por nivel, incluso cuando sigue PE.

@@ -84,9 +84,10 @@ function Modal({estudiante,nivel,onClose,onSuccess}){
   }
 
   const msg=busy==='check'?'Verificando siguiente nivel…':busy==='save'?'Guardando cambio académico…':busy==='fresh'?'Actualizando ficha del estudiante…':'';
-  return <div style={{position:'fixed',inset:0,zIndex:10000,background:'#00153088',display:'flex',alignItems:'center',justifyContent:'center',padding:18}}>
-    <div style={{width:'min(580px,96vw)',background:'#fff',borderRadius:16,overflow:'hidden',boxShadow:'0 24px 70px #0005'}}>
-      <div style={{padding:'16px 19px',background:'#0d2b51',color:'#fff'}}>
+  const Marco=window.AkVentana||React.Fragment;
+  return <Marco><div className="ak-vent" style={{position:'fixed',inset:0,zIndex:10000,background:'#00153088',display:'flex',alignItems:'center',justifyContent:'center',padding:18}}>
+    <div className="ak-vent-hoja" style={{width:'min(580px,96vw)',background:'#fff',borderRadius:16,overflow:'hidden',boxShadow:'0 24px 70px #0005'}}>
+      <div className="ak-vent-cabeza" style={{padding:'16px 19px',background:'#0d2b51',color:'#fff'}}>
         <small>Consulta individual</small><h3 style={{margin:'3px 0'}}>Cambiar estatus · {LABEL[nv]||nv}</h3><div>{estudiante?.display||codigo} · actual <b>{actual}</b></div>
       </div>
       <div style={{padding:18}}>
@@ -98,7 +99,7 @@ function Modal({estudiante,nivel,onClose,onSuccess}){
         <div style={{display:'flex',justifyContent:'flex-end',gap:8}}>{busy==='conape'?<button onClick={()=>fresh(saved||{ok:true})}>Cerrar con datos reales</button>:<><button disabled={!!busy} onClick={onClose}>Cancelar</button><button disabled={!!busy||pregunta&&!choice} onClick={save} style={{background:'#002f6c',color:'#fff'}}>Guardar cambio</button></>}</div>
       </div>
     </div>
-  </div>;
+  </div></Marco>;
 }
 
 function apply(){
@@ -144,9 +145,10 @@ function ReversalModal({codigo,operaciones,onClose,onDone}){
     onDone?.(d);
   }
 
-  return <div role="dialog" aria-modal="true" style={{position:'fixed',inset:0,zIndex:13000,background:'rgba(0,20,46,.62)',display:'flex',alignItems:'center',justifyContent:'center',padding:18}} onMouseDown={e=>{if(e.target===e.currentTarget&&!busy)onClose?.()}}>
-    <div style={{width:'min(760px,97vw)',maxHeight:'92vh',overflow:'auto',background:'#fff',borderRadius:16,boxShadow:'0 28px 80px rgba(0,0,0,.32)'}}>
-      <div style={{padding:'16px 19px',background:'#7A1E2C',color:'#fff'}}><small style={{fontWeight:900,letterSpacing:'.08em'}}>SUPERADMIN · OPERACIÓN INTEGRAL</small><h3 style={{margin:'4px 0 2px'}}>↶ Revertir pago y restaurar expediente</h3><div style={{fontSize:11,opacity:.9}}>Se revierte la operación completa y se conserva la trayectoria académica exacta.</div></div>
+  const Marco=window.AkVentana||React.Fragment;
+  return <Marco><div role="dialog" aria-modal="true" className="ak-vent" style={{position:'fixed',inset:0,zIndex:13000,background:'rgba(0,20,46,.62)',display:'flex',alignItems:'center',justifyContent:'center',padding:18}} onMouseDown={e=>{if(e.target===e.currentTarget&&!busy)onClose?.()}}>
+    <div className="ak-vent-hoja" style={{width:'min(760px,97vw)',maxHeight:'92vh',overflow:'auto',background:'#fff',borderRadius:16,boxShadow:'0 28px 80px rgba(0,0,0,.32)'}}>
+      <div className="ak-vent-cabeza" style={{padding:'16px 19px',background:'#7A1E2C',color:'#fff'}}><small style={{fontWeight:900,letterSpacing:'.08em'}}>SUPERADMIN · OPERACIÓN INTEGRAL</small><h3 style={{margin:'4px 0 2px'}}>↶ Revertir pago y restaurar expediente</h3><div style={{fontSize:11,opacity:.9}}>Se revierte la operación completa y se conserva la trayectoria académica exacta.</div></div>
       <div style={{padding:18}}>
         {!operaciones?.length?<div style={{padding:18,borderRadius:10,background:'#F7F5F2',color:'#667085'}}>No hay operaciones confirmadas disponibles para reversión en este estudiante.</div>:<div style={{display:'grid',gap:8}}>{operaciones.map((item,idx)=><button key={item.operacion_id} type="button" onClick={()=>setSelected(item.operacion_id)} disabled={busy} style={{width:'100%',textAlign:'left',padding:'11px 12px',borderRadius:10,border:`2px solid ${item.operacion_id===op?.operacion_id?'#9F2636':'#DDD6CE'}`,background:item.operacion_id===op?.operacion_id?'#FFF2F3':'#fff',cursor:'pointer'}}><div style={{display:'flex',justifyContent:'space-between',gap:10,flexWrap:'wrap'}}><b style={{color:'#14213D'}}>{idx===0?'Más reciente · ':''}{item.creado_en||'Sin fecha'}</b><b style={{color:'#7A1E2C'}}>{cash(item.monto_total)}</b></div><div style={{marginTop:4,fontSize:10,color:'#596273'}}>Comprobante {item.documento||'—'} · Recibos {(item.recibos||[]).join(', ')||'—'}</div><div style={{marginTop:5,fontSize:9,color:'#756D65'}}>{(item.rubros||[]).map(r=>`${rubroLabel(r.tipo)} ${cash(r.monto)}`).join(' · ')}</div><div style={{marginTop:5,fontSize:9,fontWeight:850,color:'#1F5E38'}}>{academicLine(item.academico)}</div></button>)}</div>}
         <label style={{display:'block',marginTop:14}}><span style={{display:'block',fontSize:9,fontWeight:950,textTransform:'uppercase',letterSpacing:'.08em',color:'#756D65',marginBottom:5}}>Motivo obligatorio</span><textarea value={motivo} onChange={e=>setMotivo(e.target.value)} disabled={busy||!op} maxLength={500} style={{width:'100%',boxSizing:'border-box',minHeight:72,padding:10,border:'1px solid #D7C9C9',borderRadius:9,fontFamily:'inherit'}}/></label>
@@ -154,7 +156,7 @@ function ReversalModal({codigo,operaciones,onClose,onDone}){
         <div style={{display:'flex',justifyContent:'flex-end',gap:8,marginTop:14}}><button type="button" onClick={onClose} disabled={busy} style={{padding:'9px 13px',borderRadius:8,border:'1px solid #D7DCE2',background:'#fff',fontWeight:900}}>Cancelar</button><button type="button" onClick={submit} disabled={busy||!op||clean(motivo).length<8} style={{padding:'9px 14px',borderRadius:8,border:0,background:busy||!op?'#D7D7D7':'#9F2636',color:'#fff',fontWeight:950,cursor:busy?'wait':'pointer'}}>{busy?'Revirtiendo y restaurando…':'↶ Confirmar reversión integral'}</button></div>
       </div>
     </div>
-  </div>;
+  </div></Marco>;
 }
 
 function ReversalControl({codigo,onRefresh}){
