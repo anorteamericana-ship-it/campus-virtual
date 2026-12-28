@@ -1,229 +1,319 @@
-/* global React */
-// F98.4-Z6-CM · QA integral + apertura directa y conciliación ESTATUS/INTENTOS.
-// ─────────────────────────────────────────────────────────────────────────
-// Vista "Todos los grupos" — solo admin / superadmin
-// F98.4-Z6-AP · calendario superadmin + mora por POST autenticado
-// Se monta dentro de CronogramaGrupo cuando codGrupo === '__TODOS__'.
-//
-// Switch SEMANA / MES. Las lecciones de TODOS los grupos activos se apilan
-// en cada día con el orden:
-//   1. hora ASC (turnoOrden 1 = 9am antes que 2 = 6pm)
-//   2. apertura al final de su franja
-//   3. nivel DESC (I2 > I1 > B2 > B1)
-//   4. lección DESC (mayor primero)
-//   5. estudiantes DESC
-//
-// Marca: navy / granate / crema / Poppins. Tarjetas blancas.
-// ─────────────────────────────────────────────────────────────────────────
-
+/* global React, ReactDOM, cgTipoLeccion, cgScheduleFromCode, etiquetaEvaluacionCG, hoyCostaRicaCG */
+// Calendario general (todos los grupos) y Seguimiento del grupo · solo admin y superadmin.
+// CronogramaGrupo muestra TodosLosGruposView cuando se elige «Todos los grupos».
 const TODOS_NIVEL_COLOR = { B1:'#E5A823', B2:'#E8372A', I1:'#2B7FC1', I2:'#4CAF50' };
-const TODOS_NIVEL_LABEL = {
-  B1:'Básico I', B2:'Básico II', I1:'Intermedio I', I2:'Intermedio II',
+const TODOS_NIVEL_LABEL = { B1:'Básico I', B2:'Básico II', I1:'Intermedio I', I2:'Intermedio II' };
+const TODOS_MESES = ['Enero','Febrero','Marzo','Abril','Mayo','Junio','Julio','Agosto','Septiembre','Octubre','Noviembre','Diciembre'];
+const TODOS_DIAS = ['Domingo','Lunes','Martes','Miércoles','Jueves','Viernes','Sábado'];
+const TODOS_ESTADO = {
+  ACTIVO:   { label:'En curso',   fg:'#166534', bg:'#ECFDF3', borde:'#BBF7D0', orden:1 },
+  REVISAR:  { label:'Revisar',    fg:'#92400E', bg:'#FFF7ED', borde:'#FED7AA', orden:2 },
+  APERTURA: { label:'Apertura',   fg:'#9A3412', bg:'#FFF4E6', borde:'#FDBA74', orden:3 },
+  CERRADO:  { label:'Completado', fg:'#475569', bg:'#F1F5F9', borde:'#CBD5E1', orden:4 },
 };
-const TODOS_NIVEL_ORDEN  = { I2:4, I1:3, B2:2, B1:1 }; // mayor → primero
-const TODOS_APERTURA_COL = '#F57C00';
-const TODOS_NIVEL_BG = { B1:'#FFF4CE', B2:'#FFE2DE', I1:'#E1F0FA', I2:'#E3F3E0' };
-const TODOS_APERTURA_BG = '#FFE0BF';
-const TODOS_HORA_LABEL   = { 1:'9a', 2:'6p' };
-// Nota: la asignación de "tonos por código" del prompt anterior se descartó —
-// ahora cada grupo se distingue por su FILA (Gantt), no por un tono propio.
-// El color sigue indicando el NIVEL.
+const TODOS_FILTROS = [['TODOS','Todos'],['ACTIVO','En curso'],['REVISAR','Revisar'],['APERTURA','Aperturas'],['CERRADO','Completados']];
 
-const TODOS_MESES = [
-  'Enero','Febrero','Marzo','Abril','Mayo','Junio',
-  'Julio','Agosto','Septiembre','Octubre','Noviembre','Diciembre',
-];
-const TODOS_MESES_CORTO = [
-  'ene','feb','mar','abr','may','jun','jul','ago','sep','oct','nov','dic',
-];
-const TODOS_DIAS_LARGO  = ['Domingo','Lunes','Martes','Miércoles','Jueves','Viernes','Sábado'];
-const TODOS_DIAS_SHORT  = ['Dom','Lun','Mar','Mié','Jue','Vie','Sáb'];
-const TODOS_DIAS_LUN0   = ['Lun','Mar','Mié','Jue','Vie','Sáb','Dom'];
-
-function tParseISO(iso){ return iso ? new Date(iso+'T00:00:00') : null; }
-function tIsoOf(d){
-  const y = d.getFullYear();
-  const m = String(d.getMonth()+1).padStart(2,'0');
-  const day = String(d.getDate()).padStart(2,'0');
-  return `${y}-${m}-${day}`;
+function todosTexto(v) { return String(v == null ? '' : v).trim(); }
+function todosNorm(v) { return todosTexto(v).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().replace(/\s+/g, ' '); }
+function todosFecha(iso) { const d = new Date(todosTexto(iso).slice(0, 10) + 'T00:00:00'); return Number.isNaN(d.getTime()) ? null : d; }
+function todosIso(d) { return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; }
+function todosMasDias(d, n) { return new Date(d.getFullYear(), d.getMonth(), d.getDate() + n); }
+function todosLunes(d) { return todosMasDias(d, d.getDay() === 0 ? -6 : 1 - d.getDay()); }
+function todosFechaLarga(iso) {
+  const d = todosFecha(iso);
+  return d ? `${TODOS_DIAS[d.getDay()]} ${d.getDate()} de ${TODOS_MESES[d.getMonth()].toLowerCase()} de ${d.getFullYear()}` : '—';
 }
-function tMondayOf(date){
-  const d = new Date(date); d.setHours(0,0,0,0);
-  const dow = d.getDay(); // 0=Sun, 1=Mon..6=Sat
-  const diff = dow === 0 ? -6 : 1 - dow;
-  d.setDate(d.getDate() + diff);
-  return d;
+function todosTituloSemana(lunes, dias) {
+  const fin = todosMasDias(lunes, dias - 1), mes = d => TODOS_MESES[d.getMonth()].toLowerCase();
+  const desde = lunes.getMonth() === fin.getMonth() ? `${lunes.getDate()}`
+    : `${lunes.getDate()} de ${mes(lunes)}${lunes.getFullYear() === fin.getFullYear() ? '' : ` de ${lunes.getFullYear()}`}`;
+  return `Semana del ${desde} al ${fin.getDate()} de ${mes(fin)} de ${fin.getFullYear()}`;
 }
-function tAddDays(d, n){
-  const r = new Date(d); r.setDate(r.getDate() + n); return r;
-}
-function tSameDate(a,b){
-  return a.getFullYear()===b.getFullYear() &&
-         a.getMonth()===b.getMonth() &&
-         a.getDate()===b.getDate();
-}
-function tFmtRangoSemana(monday){
-  const end = tAddDays(monday, 5); // hasta sábado por defecto
-  const m1 = TODOS_MESES_CORTO[monday.getMonth()];
-  const m2 = TODOS_MESES_CORTO[end.getMonth()];
-  if (monday.getMonth() === end.getMonth()) {
-    return `Semana del ${monday.getDate()} al ${end.getDate()} de ${TODOS_MESES[monday.getMonth()]}`;
-  }
-  return `Semana del ${monday.getDate()} ${m1} al ${end.getDate()} ${m2}`;
-}
-function tFmtFechaLarga(iso){
-  const d = tParseISO(iso); if (!d) return '—';
-  return `${TODOS_DIAS_LARGO[d.getDay()]} ${d.getDate()} de ${TODOS_MESES[d.getMonth()]} ${d.getFullYear()}`;
-}
-
-// Etiqueta corta para el "+N más" expandido / detalle
-const TODOS_TIPO_LBL = {
-  CLASE:'Clase regular',
-  PROGRESS_CHECK:'Progress Check',
-  EVAL_ORAL:'Examen Oral',
-  EVAL_ESCRITO:'Examen Escrito',
-  ICAN:'Sesión I CAN',
-  APERTURA:'Apertura proyectada',
-};
-
-// ─────────────────────────────────────────────────────────────────
-// COMPONENTE PRINCIPAL
-// ─────────────────────────────────────────────────────────────────
-const TODOS_SCRIPT_URL = window.APPS_SCRIPT_URL;
-
-// CAL-RESTORE-GLOBAL-001:
-// La vista global NO debe depender ciegamente del resumen de getGruposActivos,
-// porque ese resumen puede llegar incompleto o pisarse luego con cachés auxiliares.
-// Para el panel "Todos los grupos" usamos el resumen solo como primera pintura y,
-// después, refrescamos cada grupo con getFechasGrupo (misma fuente fina que la
-// vista individual) para preservar estados CERRADA/HOY/PROGRAMADA reales.
-function todosNum(v) {
-  const n = Number(v);
-  return Number.isFinite(n) ? n : null;
-}
-function todosText(v, fallback = '') {
-  return (v === null || v === undefined) ? fallback : String(v).trim();
-}
-
-// CAL-GLOBAL-FIX-002:
-// Normaliza cualquier etiqueta de nivel que venga del backend. Algunos endpoints
-// devuelven B1/B2/I1/I2 y otros devuelven texto visible como "Básico II".
-// Si se manda "BÁSICO II" a getFechasGrupo, el backend puede responder vacío;
-// por eso convertimos siempre a la clave corta antes de ordenar o pedir fechas.
 function todosNivelId(v) {
-  const raw = todosText(v, 'B1');
-  const up = raw
-    .normalize('NFD').replace(/[\u0300-\u036f]/g, '')
-    .toUpperCase().trim();
-  if (['B1','BASICO I','BASICO 1','BASIC I','BASIC 1'].includes(up)) return 'B1';
-  if (['B2','BASICO II','BASICO 2','BASIC II','BASIC 2'].includes(up)) return 'B2';
-  if (['I1','INTERMEDIO I','INTERMEDIO 1','INTERMEDIATE I','INTERMEDIATE 1'].includes(up)) return 'I1';
-  if (['I2','INTERMEDIO II','INTERMEDIO 2','INTERMEDIATE II','INTERMEDIATE 2'].includes(up)) return 'I2';
-  return up || 'B1';
+  const t = todosNorm(v);
+  return ({ 'BASICO I':'B1', 'BASICO 1':'B1', 'BASICO II':'B2', 'BASICO 2':'B2', 'INTERMEDIO I':'I1', 'INTERMEDIO 1':'I1', 'INTERMEDIO II':'I2', 'INTERMEDIO 2':'I2' })[t] || t || 'B1';
 }
-
-function todosNormDias(v) {
-  return todosText(v)
-    .normalize('NFD').replace(/[\u0300-\u036f]/g, '')
-    .toUpperCase().replace(/\s+/g, ' ').trim();
+function todosCategoria(g) {
+  const raw = todosNorm(g?.estadoCategoria || g?.estadoGrupo || g?.comentario);
+  if (g?.esApertura || raw === 'PROYECTADO' || raw === 'APERTURA') return 'APERTURA';
+  if (raw === 'COMPLETADO' || raw === 'CERRADO' || raw === 'FINALIZADO') return 'CERRADO';
+  if (raw === 'ACTIVO' || raw === 'EN CURSO' || raw === 'CURSANDO') return 'ACTIVO';
+  return 'REVISAR';
 }
-
-// Devuelve días JavaScript: 1=Lun ... 6=Sáb.
-// Soporta códigos LM/KJ/LJ/SA y textos reales de GRUPOS como LUN/MIÉ y MAR/JUE.
-function todosDiasApertura(grupo) {
-  const raw = todosNormDias(grupo?.diasCode || grupo?.dias || '');
-  const codeSeg = todosNormDias(String(grupo?.code || '').split('-')[1] || '').replace(/[0-9]/g, '');
-  const v = `${raw} ${codeSeg}`;
-  if (/\bSA\b|SAB/.test(v)) return [6];
-  if (/\bLJ\b|LUN[^A-Z]*JUE|LUNES[^A-Z]*JUEVES|LUN[- A]JUE/.test(v)) return [1,2,3,4];
-  if (/\bKJ\b|MAR[^A-Z]*JUE|MARTES[^A-Z]*JUEVES/.test(v)) return [2,4];
-  if (/\bLM\b|LUN[^A-Z]*MIE|LUNES[^A-Z]*MIERCOLES/.test(v)) return [1,3];
-  // Respaldo por código del grupo: LM18, KJ18, LM69, SA94, etc.
-  if (codeSeg.startsWith('SA')) return [6];
-  if (codeSeg.startsWith('LJ')) return [1,2,3,4];
-  if (codeSeg.startsWith('KJ')) return [2,4];
-  if (codeSeg.startsWith('LM')) return [1,3];
+// Días de clase del grupo (1 = lunes … 6 = sábado), por el código o por el texto de días.
+function todosDiasClase(g) {
+  const cod = cgScheduleFromCode(g?.code).dias || '';
+  const t = `${todosNorm(g?.dias)} ${todosNorm(g?.diasCode)} ${cod}`;
+  if (/\bL4\b|\bLJ\b|LUN[^,/Y]*\bA\b[^,/Y]*JUE|LUN\W*JUE/.test(t)) return [1, 2, 3, 4];
+  if (/\bSA\b|SAB/.test(t)) return [6];
+  if (/\bKJ\b|MAR[^A-Z]*(Y )?JUE|MARTES[^A-Z]*(Y )?JUE/.test(t)) return [2, 4];
+  if (/\bLM\b|LUN[^A-Z]*(Y )?MIE|LUNES[^A-Z]*(Y )?MIE/.test(t)) return [1, 3];
   return [];
 }
-
-function todosFechaApertura(grupo) {
-  const directa = todosText(grupo?.aperturaFechaInicio || grupo?.fechaInicio || grupo?.fecha_inicio);
-  if (directa) return tParseISO(directa);
-  const primera = Array.isArray(grupo?.lecciones)
-    ? grupo.lecciones.find(l => l && l.fecha && (grupo.esApertura || todosText(l.tipo).toUpperCase() === 'APERTURA'))
-    : null;
-  return primera?.fecha ? tParseISO(primera.fecha) : null;
+// Un grupo por código, con su nivel, sus lecciones en orden y su estado real:
+// «En curso» sin clases de hoy en adelante pasa a «Revisar».
+function todosPreparar(grupos, hoyIso) {
+  const unicos = new Map();
+  (Array.isArray(grupos) ? grupos : []).forEach(g => {
+    const code = todosTexto(g?.code || g?.cod_grupo || g?.codigoBase);
+    if (!code || unicos.has(code)) return;
+    const programa = todosNorm(g.programa), conPC = programa === 'INA' || programa === 'CON_INA';
+    const lecciones = (Array.isArray(g.lecciones) ? g.lecciones : []).filter(l => l && todosTexto(l.fecha)).map(l => {
+      const lec = { ...l, leccion:Number(l.leccion || 0), fecha:todosTexto(l.fecha).slice(0, 10), estado:todosNorm(l.estado) || 'PROGRAMADA' };
+      return { ...lec, tipo:cgTipoLeccion({ ...lec, tipo:todosNorm(l.tipo || l.tipo_leccion) }, conPC) };
+    }).sort((a, b) => a.fecha.localeCompare(b.fecha) || a.leccion - b.leccion);
+    let estado = todosCategoria(g);
+    if (estado === 'ACTIVO' && !lecciones.some(l => l.tipo !== 'ICAN' && l.leccion > 0 && l.fecha >= hoyIso)) estado = 'REVISAR';
+    const docente = todosTexto(g.docente);
+    unicos.set(code, { ...g, code, nivelId:todosNivelId(g.nivelId || g.nivel), lecciones, estado,
+      docente:!docente || todosNorm(docente) === 'POR DEFINIR' ? 'Por definir' : docente,
+      horario:[todosTexto(g.dias || g.diasCode), todosTexto(g.hora)].filter(Boolean).join(' · ') });
+  });
+  return [...unicos.values()];
 }
-
-// F98.4-Z6-AH: una apertura B1 se muestra en cada día de su horario desde
-// la semana operativa actual hasta su fecha oficial de inicio. Así el Super
-// Admin ve LUN/MIÉ o MAR/JUE en el calendario aun cuando el grupo no inició.
-function todosCrearMarcadoresApertura(grupo) {
-  if (!grupo?.esApertura) return [];
-  const inicio = todosFechaApertura(grupo);
-  const dias = todosDiasApertura(grupo);
-  if (!inicio || !dias.length) return [];
-  inicio.setHours(0,0,0,0);
-  const hoy = new Date(); hoy.setHours(0,0,0,0);
-  const desde = tMondayOf(hoy);
-  if (inicio < desde) return [];
-  const out = [];
-  for (let d = new Date(desde); d <= inicio; d = tAddDays(d, 1)) {
-    if (!dias.includes(d.getDay())) continue;
-    out.push({
-      leccion: 0,
-      fecha: tIsoOf(d),
-      tipo: 'APERTURA',
-      estado: 'APERTURA',
-      fecha_inicio: tIsoOf(inicio),
-    });
+function todosContar(grupos) {
+  const n = { TODOS:grupos.length, ACTIVO:0, REVISAR:0, APERTURA:0, CERRADO:0 };
+  grupos.forEach(g => { n[g.estado] += 1; });
+  return n;
+}
+// Igual que la lista de grupos: primero el año, después el número (0126 = grupo 01 de 2026).
+function todosNumero(code) { return cgNumeroGrupo(code) ?? 999999; }
+function todosOrdenar(grupos, modo) {
+  const hora = g => todosTexto(g.hora_i) || '99', dia = g => todosDiasClase(g)[0] || 9;
+  return grupos.slice().sort((a, b) =>
+    (modo === 'ESTADO' ? TODOS_ESTADO[a.estado].orden - TODOS_ESTADO[b.estado].orden : 0) ||
+    (modo === 'HORARIO' ? hora(a).localeCompare(hora(b)) || dia(a) - dia(b) : 0) ||
+    todosNumero(a.code) - todosNumero(b.code) || a.code.localeCompare(b.code));
+}
+// Un grupo por abrir se marca en cada día de su horario, de esta semana hasta su fecha de inicio.
+function todosMarcasApertura(g, desde, dias, hoy) {
+  const inicio = g.estado === 'APERTURA' ? todosFecha(g.aperturaFechaInicio || g.fechaInicioNivel) : null;
+  if (!inicio) return [];
+  const clase = todosDiasClase(g), piso = todosLunes(hoy), conLeccion = new Set(g.lecciones.map(l => l.fecha)), out = [];
+  for (let i = 0; i < dias; i += 1) {
+    const d = todosMasDias(desde, i), iso = todosIso(d);
+    if (d >= piso && d <= inicio && clase.includes(d.getDay()) && !conLeccion.has(iso)) out.push({ leccion:0, fecha:iso, tipo:'APERTURA', estado:'APERTURA' });
   }
   return out;
 }
-function todosPickCa(grupo, moraInfo) {
-  const caGrupo = todosNum(grupo && grupo.estudiantes);
-  const caMora  = todosNum(moraInfo && moraInfo.ca);
-  // Si el grupo trae estudiantes reales (>0), no permitimos que un caché viejo
-  // de mora lo pinte como 0st un segundo después.
-  if (caGrupo !== null && caGrupo > 0) return caGrupo;
-  if (caMora !== null) return caMora;
-  return caGrupo;
+// Mapa fecha → [{ grupo, lec }] del tramo visible.
+function todosMapa(grupos, desde, dias, hoy) {
+  const ini = todosIso(desde), fin = todosIso(todosMasDias(desde, dias - 1)), mapa = new Map();
+  grupos.forEach(g => g.lecciones.concat(todosMarcasApertura(g, desde, dias, hoy)).forEach(lec => {
+    if (lec.fecha < ini || lec.fecha > fin) return;
+    if (!mapa.has(lec.fecha)) mapa.set(lec.fecha, []);
+    mapa.get(lec.fecha).push({ grupo:g, lec });
+  }));
+  return mapa;
 }
-function todosPickMora(moraInfo) {
-  const mr = todosNum(moraInfo && moraInfo.mora);
-  return mr === null ? null : mr;
+function todosSinClase(lec) { return lec.tipo === 'FERIADO' || lec.estado === 'FERIADO' ? 'Feriado' : lec.tipo !== 'APERTURA' && lec.leccion < 1 ? 'Sin clase' : ''; }
+function todosDada(lec) { return ['CERRADA', 'CALCULADA', 'PRE_CAMPUS'].includes(lec.estado); }
+function todosEtiqueta(lec) {
+  if (lec.tipo === 'APERTURA') return 'Apertura';
+  if (todosSinClase(lec)) return todosSinClase(lec);
+  const n = String(lec.leccion).padStart(2, '0');
+  if (lec.tipo === 'ICAN') return `I CAN ${n}`;
+  return `L${n}${({ EVAL_ORAL:' · Oral', EVAL_ESCRITO:' · Escrito', PROGRESS_CHECK:' · PC' })[lec.tipo] || ''}`;
 }
-function todosNormalizarLeccion(l) {
-  if (!l || !l.fecha) return null;
-  const estado = todosText(l.estado, 'CALCULADA').toUpperCase() || 'CALCULADA';
-  return {
-    ...l,
-    leccion: todosNum(l.leccion) || 0,
-    fecha: todosText(l.fecha),
-    tipo: todosText(l.tipo || l.tipo_leccion || l.tipoLeccion, 'CLASE'),
-    estado,
-  };
+function todosTitulo(lec) {
+  if (lec.tipo === 'APERTURA') return 'Grupo por abrir';
+  if (todosSinClase(lec)) return todosSinClase(lec);
+  if (lec.tipo === 'ICAN') return `Sesión I CAN ${lec.leccion}`;
+  const extra = etiquetaEvaluacionCG(lec.tipo, lec.leccion, true) || (lec.tipo === 'PROGRESS_CHECK' ? 'Progress Check' : '');
+  return `Lección ${lec.leccion}${extra ? ` · ${extra}` : ''}`;
 }
-function todosNormalizarGrupo(g) {
-  if (!g || !g.code) return null;
-  const nivelId = todosNivelId(g.nivelId || g.nivel || 'B1');
-  const baseLecciones = Array.isArray(g.lecciones)
-    ? g.lecciones.map(todosNormalizarLeccion).filter(Boolean)
-    : [];
-  // Compatible con backend AH y también con AG: si AG mandó un único
-  // marcador en FECHA_INICIO, se usa como referencia y se expande aquí.
-  const lecciones = g.esApertura ? todosCrearMarcadoresApertura({ ...g, lecciones:baseLecciones }) : baseLecciones;
-  lecciones.sort((a,b) => String(a.fecha || '').localeCompare(String(b.fecha || '')) || ((a.leccion || 0) - (b.leccion || 0)));
-  return {
-    ...g,
-    code: todosText(g.code),
-    nivelId,
-    nivel: g.nivel || TODOS_NIVEL_LABEL[nivelId] || nivelId,
-    lecciones,
-    estudiantes: todosNum(g.estudiantes) ?? 0,
-    turnoOrden: todosNum(g.turnoOrden) ?? 99,
-  };
+function todosEstadoLeccion(lec, hoyIso) {
+  if (lec.tipo === 'APERTURA') return 'Todavía no inicia';
+  if (todosSinClase(lec)) return todosSinClase(lec);
+  if (todosDada(lec)) return lec.estado === 'CERRADA' ? 'Cerrada' : 'Dada';
+  if (lec.fecha === hoyIso) return 'Hoy';
+  return lec.fecha < hoyIso ? 'Ya pasó y no se ha cerrado' : 'Programada';
 }
+
+function TodosBoton({ onClick, etiqueta, children }) {
+  return <button type="button" onClick={onClick} aria-label={etiqueta} style={{ minWidth:38, height:36, padding:'0 10px', border:'1px solid #D8DEE8', background:'#FFF', borderRadius:8, cursor:'pointer', fontSize:children.length > 1 ? 12.5 : 18, fontWeight:800, color:'#334155', fontFamily:'inherit' }}>{children}</button>;
+}
+function TodosPastilla({ item, conGrupo, hoyIso, onAbrir }) {
+  const { grupo, lec } = item, dada = todosDada(lec), apagada = !!todosSinClase(lec);
+  const texto = todosEtiqueta(lec);
+  return (
+    <button type="button" onClick={() => onAbrir(item)}
+      aria-label={`${grupo.code}, ${TODOS_NIVEL_LABEL[grupo.nivelId] || grupo.nivelId}, ${todosTitulo(lec)}, ${todosFechaLarga(lec.fecha)}, ${todosEstadoLeccion(lec, hoyIso)}`}
+      title={`${grupo.code} · ${todosTitulo(lec)} · ${todosEstadoLeccion(lec, hoyIso)}`}
+      style={{ width:'100%', display:'block', border:'1px solid #D8DEE8', borderLeft:`4px solid ${apagada ? '#94A3B8' : TODOS_NIVEL_COLOR[grupo.nivelId] || '#64748B'}`, background:dada || apagada ? '#F4F6F9' : '#FFF', borderRadius:6, padding:conGrupo ? '4px 5px' : '6px 7px', cursor:'pointer', textAlign:'left', fontSize:conGrupo ? 10.5 : 11.5, fontWeight:800, color:dada || apagada ? '#52606F' : '#1E293B', fontFamily:'inherit', lineHeight:1.3 }}>
+      {dada ? '✓ ' : ''}{conGrupo ? `${grupo.code.split('-').pop()} ${grupo.nivelId} · ` : ''}{texto}
+    </button>
+  );
+}
+function TodosSemana({ grupos, lunes, dias, mapa, hoyIso, onAbrir }) {
+  const porGrupo = new Map();
+  mapa.forEach((items, iso) => items.forEach(it => { const k = `${it.grupo.code}|${iso}`; porGrupo.set(k, (porGrupo.get(k) || []).concat(it)); }));
+  const fechas = Array.from({ length:dias }, (_, i) => todosMasDias(lunes, i));
+  const fija = { position:'sticky', left:0, zIndex:1 };
+  return (
+    <div role="region" aria-label="Clases de la semana por grupo" tabIndex={0} style={{ border:'1px solid #D9E0EA', borderRadius:12, overflow:'auto', background:'#D9E0EA' }}>
+      <div style={{ display:'grid', gridTemplateColumns:`clamp(132px,26vw,300px) repeat(${dias},minmax(108px,1fr))`, gap:1, minWidth:132 + dias * 109 }}>
+        <div style={{ ...fija, background:'#F8FAFC', padding:10, fontSize:11.5, fontWeight:900, color:'#334155' }}>Grupo</div>
+        {fechas.map(d => {
+          const hoy = todosIso(d) === hoyIso;
+          return (
+            <div key={todosIso(d)} aria-current={hoy ? 'date' : undefined} style={{ background:hoy ? '#DCE8FF' : '#F8FAFC', padding:8, textAlign:'center', color:hoy ? '#0B1F3A' : '#334155' }}>
+              <div style={{ fontSize:10.5, fontWeight:hoy ? 800 : 600 }}>{TODOS_DIAS[d.getDay()].slice(0, 3)}{hoy ? ' · hoy' : ''}</div>
+              <strong>{d.getDate()}</strong>
+            </div>
+          );
+        })}
+        {grupos.map(g => (
+          <React.Fragment key={g.code}>
+            <div style={{ ...fija, background:'#FFF', padding:'9px 10px', borderLeft:`4px solid ${TODOS_NIVEL_COLOR[g.nivelId] || '#64748B'}`, minWidth:0, overflowWrap:'anywhere' }}>
+              <div style={{ display:'flex', gap:'4px 7px', flexWrap:'wrap', alignItems:'center', fontSize:12.5 }}>
+                <strong>{g.code}</strong><span style={{ color:'#475569', fontWeight:700 }}>{g.nivelId}</span><TodosEstado estado={g.estado} />
+              </div>
+              <div style={{ fontSize:11, color:'#475569', marginTop:3 }}>{g.horario || 'Horario no indicado'}</div>
+              <div style={{ fontSize:11, color:'#5B6776' }}>{g.docente}</div>
+            </div>
+            {fechas.map(d => (
+              <div key={todosIso(d)} style={{ background:'#FFF', minHeight:70, padding:6, display:'flex', flexDirection:'column', gap:5, minWidth:0 }}>
+                {(porGrupo.get(`${g.code}|${todosIso(d)}`) || []).map((it, i) => <TodosPastilla key={i} item={it} hoyIso={hoyIso} onAbrir={onAbrir} />)}
+              </div>
+            ))}
+          </React.Fragment>
+        ))}
+      </div>
+    </div>
+  );
+}
+function TodosEstado({ estado }) {
+  const m = TODOS_ESTADO[estado];
+  return <span style={{ background:m.bg, color:m.fg, border:`1px solid ${m.borde}`, borderRadius:999, padding:'1px 7px', fontSize:10, fontWeight:800, whiteSpace:'nowrap' }}>{m.label}</span>;
+}
+function TodosMes({ mes, desde, mapa, hoyIso, onAbrir }) {
+  const [abierto, setAbierto] = React.useState('');
+  const semanas = Math.ceil((((mes.getDay() + 6) % 7) + new Date(mes.getFullYear(), mes.getMonth() + 1, 0).getDate()) / 7);
+  return (
+    <div role="region" aria-label="Clases del mes" tabIndex={0} style={{ border:'1px solid #D9E0EA', borderRadius:12, overflow:'auto', background:'#D9E0EA' }}>
+      <div style={{ display:'grid', gridTemplateColumns:'repeat(7,minmax(108px,1fr))', gap:1, minWidth:762 }}>
+        {[1, 2, 3, 4, 5, 6, 0].map(n => <div key={n} style={{ background:'#F8FAFC', padding:8, textAlign:'center', fontSize:11, fontWeight:800, color:'#475569' }}>{TODOS_DIAS[n].slice(0, 3)}</div>)}
+        {Array.from({ length:semanas * 7 }, (_, i) => {
+          const d = todosMasDias(desde, i), iso = todosIso(d), items = mapa.get(iso) || [], dentro = d.getMonth() === mes.getMonth();
+          const visibles = abierto === iso ? items : items.slice(0, 6), hoy = iso === hoyIso;
+          return (
+            <div key={iso} style={{ background:dentro ? '#FFF' : '#F1F4F8', minHeight:104, padding:6, minWidth:0 }}>
+              <div aria-current={hoy ? 'date' : undefined} style={{ fontSize:11, fontWeight:900, marginBottom:5, color:dentro ? '#334155' : '#5B6776' }}>
+                <span style={hoy ? { background:'#0B1F3A', color:'#FFF', borderRadius:999, padding:'2px 7px' } : undefined}>{d.getDate()}</span>
+              </div>
+              <div style={{ display:'grid', gap:3 }}>
+                {visibles.map((it, k) => <TodosPastilla key={k} item={it} conGrupo hoyIso={hoyIso} onAbrir={onAbrir} />)}
+                {items.length > 6 && (
+                  <button type="button" aria-expanded={abierto === iso} onClick={() => setAbierto(abierto === iso ? '' : iso)} style={{ border:0, background:'transparent', padding:'4px 2px', textAlign:'left', cursor:'pointer', fontSize:10.5, fontWeight:800, color:'#1D4E89', textDecoration:'underline', fontFamily:'inherit' }}>
+                    {abierto === iso ? 'Ver menos' : `Ver ${items.length - 6} más`}
+                  </button>
+                )}
+              </div>
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+function TodosDetalle({ item, hoyIso, onCerrar, onNavigate }) {
+  const { grupo, lec } = item, cerrarRef = React.useRef(null);
+  React.useEffect(() => {
+    const antes = document.activeElement;
+    cerrarRef.current?.focus();
+    const tecla = e => { if (e.key === 'Escape') onCerrar(); };
+    document.addEventListener('keydown', tecla);
+    return () => { document.removeEventListener('keydown', tecla); antes?.focus?.(); };
+  }, [onCerrar]);
+  const datos = [['Fecha', todosFechaLarga(lec.fecha)], ['Estado', todosEstadoLeccion(lec, hoyIso)], ['Nivel', TODOS_NIVEL_LABEL[grupo.nivelId] || grupo.nivelId], ['Horario', grupo.horario || 'No indicado'], ['Docente', grupo.docente]];
+  if (lec.tipo === 'APERTURA') datos.splice(1, 1, ['Inicia', todosFechaLarga(grupo.aperturaFechaInicio || grupo.fechaInicioNivel)]);
+  return ReactDOM.createPortal(
+    <div onClick={e => { if (e.target === e.currentTarget) onCerrar(); }} style={{ position:'fixed', inset:0, zIndex:1400, background:'rgba(15,23,42,.42)', display:'flex', justifyContent:'flex-end' }}>
+      <div role="dialog" aria-modal="true" aria-label={`${grupo.code}, ${todosTitulo(lec)}`} style={{ width:'100%', maxWidth:390, height:'100%', overflowY:'auto', background:'#FFF', boxShadow:'-16px 0 48px rgba(15,23,42,.25)', padding:18, boxSizing:'border-box' }}>
+        <div style={{ display:'flex', justifyContent:'space-between', gap:10, alignItems:'flex-start' }}>
+          <div style={{ minWidth:0 }}>
+            <div style={{ fontFamily:'var(--f-mono)', fontSize:12, fontWeight:800, color:'#475569', overflowWrap:'anywhere' }}>{grupo.code}</div>
+            <div style={{ marginTop:5, fontFamily:'var(--f-serif)', fontSize:23, lineHeight:1.2, color:'#0F172A' }}>{todosTitulo(lec)}</div>
+          </div>
+          <button ref={cerrarRef} type="button" onClick={onCerrar} aria-label="Cerrar" style={{ border:0, background:'#F1F5F9', width:36, height:36, flex:'0 0 auto', borderRadius:999, cursor:'pointer', fontSize:20, color:'#334155' }}>×</button>
+        </div>
+        <dl style={{ margin:'18px 0 0', display:'grid', gap:11, fontSize:13.5, color:'#334155' }}>
+          {datos.map(([k, v]) => <div key={k}><dt style={{ fontSize:11.5, color:'#5B6776' }}>{k}</dt><dd style={{ margin:'1px 0 0', fontWeight:700 }}>{v}</dd></div>)}
+        </dl>
+        {typeof onNavigate === 'function' && (
+          <button type="button" onClick={() => { onNavigate('estudiantes', { grupo:grupo.code }); onCerrar(); }} style={{ marginTop:20, width:'100%', minHeight:42, border:0, borderRadius:9, padding:'10px 12px', background:'#0B1F3A', color:'#FFF', fontSize:13, fontWeight:800, cursor:'pointer', fontFamily:'inherit' }}>Ver estudiantes del grupo</button>
+        )}
+      </div>
+    </div>, document.body);
+}
+function TodosLosGruposView({ gruposReales, onNavigate }) {
+  const hoyIso = hoyCostaRicaCG();
+  const hoy = React.useMemo(() => todosFecha(hoyIso), [hoyIso]);
+  const [filtro, setFiltro] = React.useState('TODOS');
+  const [orden, setOrden] = React.useState('NUMERO');
+  const [vista, setVista] = React.useState('SEMANA');
+  const [lunes, setLunes] = React.useState(() => todosLunes(hoy));
+  const [mes, setMes] = React.useState(() => new Date(hoy.getFullYear(), hoy.getMonth(), 1));
+  const [elegida, setElegida] = React.useState(null);
+  const cerrar = React.useCallback(() => setElegida(null), []);
+  const todos = React.useMemo(() => todosPreparar(gruposReales, hoyIso), [gruposReales, hoyIso]);
+  const cuenta = React.useMemo(() => todosContar(todos), [todos]);
+  const visibles = React.useMemo(() => todosOrdenar(filtro === 'TODOS' ? todos : todos.filter(g => g.estado === filtro), orden), [todos, filtro, orden]);
+  const semana = vista === 'SEMANA', desde = semana ? lunes : todosLunes(mes);
+  const mapa = React.useMemo(() => todosMapa(visibles, desde, semana ? 7 : 42, hoy), [visibles, +desde, semana, hoy]);
+  // El domingo solo aparece si alguien tiene clase ese día.
+  const dias = mapa.has(todosIso(todosMasDias(lunes, 6))) ? 7 : 6;
+  const mover = n => (semana ? setLunes(todosMasDias(lunes, 7 * n)) : setMes(new Date(mes.getFullYear(), mes.getMonth() + n, 1)));
+  const irAHoy = () => { setLunes(todosLunes(hoy)); setMes(new Date(hoy.getFullYear(), hoy.getMonth(), 1)); };
+  return (
+    <div data-calendario-general style={{ marginTop:14 }}>
+      <div style={{ background:'#FFF', border:'1px solid #E1E7EF', borderRadius:14, padding:'13px 14px', marginBottom:12 }}>
+        <div style={{ display:'flex', justifyContent:'space-between', gap:10, alignItems:'center', flexWrap:'wrap' }}>
+          <div role="group" aria-label="Grupos que se muestran" style={{ display:'flex', gap:7, flexWrap:'wrap' }}>
+            {TODOS_FILTROS.map(([id, label]) => (
+              <button key={id} type="button" aria-pressed={filtro === id} onClick={() => setFiltro(id)} style={{ minHeight:36, border:`1px solid ${filtro === id ? '#0B1F3A' : '#D8DEE8'}`, background:filtro === id ? '#0B1F3A' : '#FFF', color:filtro === id ? '#FFF' : '#334155', borderRadius:999, padding:'7px 12px', fontSize:12, fontWeight:800, cursor:'pointer', fontFamily:'inherit' }}>{label} {cuenta[id]}</button>
+            ))}
+          </div>
+          <div style={{ display:'flex', gap:10, flexWrap:'wrap', alignItems:'center' }}>
+            <label style={{ fontSize:12, fontWeight:800, color:'#334155' }}>Ordenar{' '}
+              <select value={orden} onChange={e => setOrden(e.target.value)} style={{ minHeight:36, border:'1px solid #D8DEE8', borderRadius:8, background:'#FFF', padding:'0 8px', fontSize:12.5, fontFamily:'inherit' }}>
+                <option value="NUMERO">por número</option><option value="ESTADO">por estado</option><option value="HORARIO">por horario</option>
+              </select>
+            </label>
+            <div role="group" aria-label="Vista" style={{ display:'flex', padding:3, background:'#F1F5F9', borderRadius:9, gap:2 }}>
+              {[['SEMANA', 'Semana'], ['MES', 'Mes']].map(([id, label]) => (
+                <button key={id} type="button" aria-pressed={vista === id} onClick={() => setVista(id)} style={{ minHeight:32, border:0, borderRadius:7, padding:'6px 12px', background:vista === id ? '#FFF' : 'transparent', boxShadow:vista === id ? '0 1px 4px rgba(15,23,42,.16)' : 'none', fontSize:12, fontWeight:800, color:'#334155', cursor:'pointer', fontFamily:'inherit' }}>{label}</button>
+              ))}
+            </div>
+          </div>
+        </div>
+        {cuenta.REVISAR > 0 && (
+          <div style={{ marginTop:10, padding:'8px 10px', borderRadius:9, background:'#FFF7ED', border:'1px solid #FED7AA', color:'#92400E', fontSize:12, lineHeight:1.45, fontWeight:700 }}>
+            {cuenta.REVISAR === 1 ? 'Hay 1 grupo por revisar' : `Hay ${cuenta.REVISAR} grupos por revisar`}: no tiene{cuenta.REVISAR === 1 ? '' : 'n'} clases de hoy en adelante en el calendario, o su estado no está claro. Aquí no se cambia nada solo.
+          </div>
+        )}
+      </div>
+      <div style={{ display:'flex', justifyContent:'space-between', alignItems:'center', gap:10, marginBottom:9, flexWrap:'wrap' }}>
+        <div style={{ display:'flex', gap:6 }}>
+          <TodosBoton onClick={() => mover(-1)} etiqueta={semana ? 'Semana anterior' : 'Mes anterior'}>‹</TodosBoton>
+          <TodosBoton onClick={irAHoy}>Hoy</TodosBoton>
+          <TodosBoton onClick={() => mover(1)} etiqueta={semana ? 'Semana siguiente' : 'Mes siguiente'}>›</TodosBoton>
+        </div>
+        <strong aria-live="polite" style={{ fontSize:14 }}>{semana ? todosTituloSemana(lunes, dias) : `${TODOS_MESES[mes.getMonth()]} ${mes.getFullYear()}`}</strong>
+        <span style={{ fontSize:11.5, color:'#5B6776' }}>{visibles.length} de {cuenta.TODOS} grupos</span>
+      </div>
+      {!visibles.length
+        ? <div style={{ padding:30, textAlign:'center', border:'1px solid #E1E7EF', borderRadius:12, color:'#5B6776', background:'#FFF' }}>{todos.length ? 'No hay grupos en este filtro.' : 'Todavía no hay grupos para mostrar.'}</div>
+        : semana
+          ? <TodosSemana grupos={visibles} lunes={lunes} dias={dias} mapa={mapa} hoyIso={hoyIso} onAbrir={setElegida} />
+          : <TodosMes key={+mes} mes={mes} desde={desde} mapa={mapa} hoyIso={hoyIso} onAbrir={setElegida} />}
+      {elegida && <TodosDetalle item={elegida} hoyIso={hoyIso} onCerrar={cerrar} onNavigate={onNavigate} />}
+    </div>
+  );
+}
+
+const TODOS_SCRIPT_URL = window.APPS_SCRIPT_URL;
 // R68: una consulta se puede repetir; un guardado se manda una sola vez y se le da más tiempo.
 const TODOS_SIN_CONFIRMACION = 'No recibimos la confirmación a tiempo. Puede haber quedado guardado: revisá antes de repetirlo.';
 async function todosPost(fn, payload = {}, timeoutMs = 20000) {
@@ -262,1076 +352,7 @@ async function todosPost(fn, payload = {}, timeoutMs = 20000) {
   throw lastError;
 }
 
-// Formatea el campo `actualizado` del caché de mora (yyyy-mm-dd hh:mm) en
-// la etiqueta corta "26-may 17:26" que usa el header.
-function tFmtMoraActualizado(s) {
-  if (!s) return null;
-  // Acepta "2026-05-26 17:26" o ISO.
-  const m = /^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2})/.exec(s);
-  if (!m) return s;
-  const [, , mm, dd, hh, mi] = m;
-  const idx = parseInt(mm, 10) - 1;
-  const meses = ['ene','feb','mar','abr','may','jun','jul','ago','sep','oct','nov','dic'];
-  return `${parseInt(dd,10)}-${meses[idx] || mm} ${hh}:${mi}`;
-}
-
-function todosCategoriaGrupo(g) {
-  const raw = todosText(g?.estadoCategoria || g?.estadoGrupo || g?.comentario).toUpperCase();
-  if (g?.esApertura || raw === 'PROYECTADO') return 'PROYECTADO';
-  if (raw === 'COMPLETADO' || raw === 'CERRADO') return 'COMPLETADO';
-  return 'ACTIVO';
-}
-
-function todosFechaReferenciaGrupo(g) {
-  return todosText(g?.fechaUltimaLeccion || g?.fechaInicioNivel || g?.aperturaFechaInicio);
-}
-
-function todosModalidadGrupo(g) {
-  const directa = todosText(g?.modalidad);
-  if (directa) return directa;
-  const tipo = todosText(g?.tipoPeriodo).toUpperCase();
-  if (tipo === 'B') return 'Bimestre';
-  if (tipo === 'C') return 'Cuatrimestre';
-  const code = todosText(g?.code).toUpperCase();
-  return /-B\d-/.test(code) ? 'Bimestre' : (/-C\d-/.test(code) ? 'Cuatrimestre' : '');
-}
-
-function TodosLosGruposView({ gruposReales, onNavigate, grupoInicial, seguimientoInicial }) {
-  const [gruposDetalle, setGruposDetalle] = React.useState(null);
-  const [alcance, setAlcance] = React.useState('completo'); // completo | activos | completados
-  const [sub, setSub] = React.useState('semana');
-  const [weekStart, setWeekStart] = React.useState(() => tMondayOf(new Date()));
-  const [monthCursor, setMonthCursor] = React.useState(() => {
-    const d = new Date(); d.setDate(1); d.setHours(0,0,0,0); return d;
-  });
-  const [detalle, setDetalle] = React.useState(null);
-  const [selectedKey, setSelectedKey] = React.useState('');
-  const [selectedGroupCode, setSelectedGroupCode] = React.useState('');
-  const [expandedDay, setExpandedDay] = React.useState(null);
-  const [seguimientoGrupo, setSeguimientoGrupo] = React.useState(null);
-  const seguimientoInicialRef = React.useRef('');
-
-  const gruposBase = React.useMemo(() => {
-    const base = Array.isArray(gruposDetalle) ? gruposDetalle : (Array.isArray(gruposReales) ? gruposReales : []);
-    return base.map(todosNormalizarGrupo).filter(Boolean);
-  }, [gruposReales, gruposDetalle]);
-
-  // CM: al navegar desde Panel Maestro se abre directamente el seguimiento
-  // del grupo/nivel solicitado, sin desviar al panel general de estudiantes.
-  React.useEffect(() => {
-    const init = seguimientoInicial || (grupoInicial ? { grupo:grupoInicial } : null);
-    const code = todosText(init?.grupo || grupoInicial);
-    const level = todosNivelId(init?.nivel || '');
-    if (!code || !seguimientoInicial || !gruposBase.length) return;
-    const key = `${code}|${level || 'AUTO'}|${todosText(init?.codigo)}`;
-    if (seguimientoInicialRef.current === key) return;
-    const match = gruposBase.find(g => g.code === code && (!level || g.nivelId === level))
-      || gruposBase.find(g => g.code === code);
-    if (!match) return;
-    seguimientoInicialRef.current = key;
-    setAlcance(todosCategoriaGrupo(match) === 'COMPLETADO' ? 'completados' : 'activos');
-    setSelectedGroupCode(match.code);
-    setSeguimientoGrupo({ ...match, codigoInicial:todosText(init?.codigo) });
-  }, [seguimientoInicial, grupoInicial, gruposBase]);
-
-  React.useEffect(() => {
-    if (!seguimientoInicial) seguimientoInicialRef.current = '';
-  }, [seguimientoInicial]);
-
-  React.useEffect(() => {
-    const base = (Array.isArray(gruposReales) ? gruposReales : [])
-      .map(todosNormalizarGrupo)
-      .filter(Boolean);
-    setGruposDetalle(base);
-  }, [gruposReales]);
-
-  const conteos = React.useMemo(() => {
-    const activos = gruposBase.filter(g => todosCategoriaGrupo(g) === 'ACTIVO').length;
-    const completados = gruposBase.filter(g => todosCategoriaGrupo(g) === 'COMPLETADO').length;
-    const proyectados = gruposBase.filter(g => todosCategoriaGrupo(g) === 'PROYECTADO').length;
-    return { total:gruposBase.length, activos, completados, proyectados };
-  }, [gruposBase]);
-
-  const safeGruposReales = React.useMemo(() => gruposBase.filter(g => {
-    const cat = todosCategoriaGrupo(g);
-    if (alcance === 'activos') return cat === 'ACTIVO';
-    if (alcance === 'completados') return cat === 'COMPLETADO';
-    return true;
-  }), [gruposBase, alcance]);
-
-  React.useEffect(() => {
-    setDetalle(null);
-    setSelectedKey('');
-    setSelectedGroupCode('');
-    setExpandedDay(null);
-    if (alcance === 'completados') {
-      const fechas = gruposBase.map(todosFechaReferenciaGrupo).filter(Boolean).sort();
-      const ultima = fechas[fechas.length - 1];
-      const d = tParseISO(ultima);
-      if (d) {
-        setWeekStart(tMondayOf(d));
-        const m = new Date(d); m.setDate(1); setMonthCursor(m);
-      }
-    } else {
-      const hoy = new Date(); hoy.setHours(0,0,0,0);
-      setWeekStart(tMondayOf(hoy));
-      const m = new Date(hoy); m.setDate(1); setMonthCursor(m);
-    }
-  }, [alcance]); // eslint-disable-line
-
-  const [moraMap, setMoraMap] = React.useState(null);
-  const [moraFecha, setMoraFecha] = React.useState(null);
-  const [moraLoading, setMoraLoading] = React.useState(false);
-  const [moraUpdating, setMoraUpdating] = React.useState(false);
-  const [moraError, setMoraError] = React.useState(null);
-  const [moraUnsupported, setMoraUnsupported] = React.useState(false);
-
-  const cargarMora = React.useCallback(async () => {
-    setMoraLoading(true); setMoraError(null); setMoraUnsupported(false);
-    try {
-      const d = await todosPost('getMoraGrupos', {}, 25000);
-      if (d?.ok && d.grupos && typeof d.grupos === 'object') {
-        const m = new Map();
-        for (const code of Object.keys(d.grupos)) m.set(code, d.grupos[code]);
-        setMoraMap(m);
-        setMoraFecha(d.actualizado || null);
-      } else {
-        setMoraMap(null);
-        setMoraError(d?.error || 'Sin caché de mora');
-      }
-    } catch (e) {
-      setMoraMap(null);
-      setMoraError(e?.message || 'Error de red al leer mora');
-    } finally {
-      setMoraLoading(false);
-    }
-  }, []);
-
-  React.useEffect(() => { cargarMora(); }, [cargarMora]);
-
-  const actualizarMora = React.useCallback(async () => {
-    if (moraUpdating) return;
-    setMoraUpdating(true); setMoraError(null);
-    try {
-      const d = await todosPost('actualizarMoraCache', {}, 120000);
-      if (!d?.ok) throw new Error(d?.error || 'Falló actualización');
-      await cargarMora();
-    } catch (e) {
-      setMoraError(e?.message || 'No se pudo actualizar la mora, reintentá');
-    } finally {
-      setMoraUpdating(false);
-    }
-  }, [cargarMora, moraUpdating]);
-
-  const items = React.useMemo(() => {
-    const out = [];
-    for (const g of safeGruposReales) {
-      if (!Array.isArray(g.lecciones)) continue;
-      for (const l of g.lecciones) {
-        if (!l || !l.fecha) continue;
-        out.push({ grupo:g, leccion:l });
-      }
-    }
-    return out;
-  }, [safeGruposReales]);
-
-  const gruposOrdenados = React.useMemo(() => {
-    const arr = [...safeGruposReales];
-    arr.sort((a,b) => {
-      const ca = todosCategoriaGrupo(a), cb = todosCategoriaGrupo(b);
-      const rank = { ACTIVO:1, PROYECTADO:2, COMPLETADO:3 };
-      if ((rank[ca] || 9) !== (rank[cb] || 9)) return (rank[ca] || 9) - (rank[cb] || 9);
-      if (ca === 'COMPLETADO' && cb === 'COMPLETADO') {
-        const fa = todosFechaReferenciaGrupo(a), fb = todosFechaReferenciaGrupo(b);
-        if (fa !== fb) return fb.localeCompare(fa);
-      }
-      const ta = a.turnoOrden ?? 99, tb = b.turnoOrden ?? 99;
-      if (ta !== tb) return ta - tb;
-      const na = TODOS_NIVEL_ORDEN[a.nivelId] || 0, nb = TODOS_NIVEL_ORDEN[b.nivelId] || 0;
-      if (na !== nb) return nb - na;
-      const la = a.leccionActual || 0, lb = b.leccionActual || 0;
-      if (la !== lb) return lb - la;
-      const ea = a.estudiantes || 0, eb = b.estudiantes || 0;
-      if (ea !== eb) return eb - ea;
-      return (a.code || '').localeCompare(b.code || '');
-    });
-    return arr;
-  }, [safeGruposReales]);
-
-  const byGrupoDate = React.useMemo(() => {
-    const out = new Map();
-    for (const g of safeGruposReales) {
-      const m = new Map();
-      if (Array.isArray(g.lecciones)) {
-        for (const l of g.lecciones) {
-          if (!l?.fecha) continue;
-          if (!m.has(l.fecha)) m.set(l.fecha, []);
-          m.get(l.fecha).push(l);
-        }
-      }
-      for (const list of m.values()) list.sort((a,b) => (a.leccion || 0) - (b.leccion || 0));
-      out.set(g.code, m);
-    }
-    return out;
-  }, [safeGruposReales]);
-
-  const byDate = React.useMemo(() => {
-    const m = new Map();
-    for (const it of items) {
-      const k = it.leccion.fecha;
-      if (!m.has(k)) m.set(k, []);
-      m.get(k).push(it);
-    }
-    for (const [fecha, list] of m) {
-      const porGrupo = new Map();
-      for (const it of list) {
-        const code = it.grupo.code;
-        if (!porGrupo.has(code)) porGrupo.set(code, { grupo:it.grupo, lecciones:[] });
-        porGrupo.get(code).lecciones.push(it.leccion);
-      }
-      for (const bloque of porGrupo.values()) {
-        bloque.lecciones.sort((a,b) => (a.leccion || 0) - (b.leccion || 0));
-        bloque.lecMax = Math.max(...bloque.lecciones.map(l => l.leccion || 0));
-      }
-      const bloques = Array.from(porGrupo.values());
-      bloques.sort((A,B) => {
-        const ga=A.grupo, gb=B.grupo;
-        const ca=todosCategoriaGrupo(ga), cb=todosCategoriaGrupo(gb);
-        const rank={ACTIVO:1,PROYECTADO:2,COMPLETADO:3};
-        if ((rank[ca]||9)!==(rank[cb]||9)) return (rank[ca]||9)-(rank[cb]||9);
-        const ta=ga.turnoOrden??99, tb=gb.turnoOrden??99;
-        if (ta!==tb) return ta-tb;
-        const na=TODOS_NIVEL_ORDEN[ga.nivelId]||0, nb=TODOS_NIVEL_ORDEN[gb.nivelId]||0;
-        if (na!==nb) return nb-na;
-        return B.lecMax-A.lecMax;
-      });
-      const flat=[];
-      for (const b of bloques) for (const l of b.lecciones) flat.push({grupo:b.grupo, leccion:l});
-      m.set(fecha, flat);
-    }
-    return m;
-  }, [items]);
-
-  const stats = React.useMemo(() => {
-    const estudiantes = safeGruposReales
-      .filter(g => todosCategoriaGrupo(g) !== 'COMPLETADO')
-      .reduce((s,g) => s + (g.estudiantes || 0), 0);
-    return { totalGrupos:safeGruposReales.length, estudiantes };
-  }, [safeGruposReales]);
-
-  const alcanceLabel = alcance === 'activos' ? 'grupos activos' : alcance === 'completados' ? 'grupos completados' : 'cronograma completo';
-
-  return (
-    <div style={{ marginTop:14 }}>
-      <div className="card" style={{ padding:'14px 18px', marginBottom:14 }}>
-        <div style={{ display:'flex', justifyContent:'space-between', alignItems:'center', gap:12, flexWrap:'wrap' }}>
-          <div style={{ display:'flex', padding:4, background:'var(--bg-deep)', borderRadius:'var(--r-md)', gap:3, flexWrap:'wrap' }}>
-            {[
-              { id:'completo', label:'Cronograma completo', n:conteos.total },
-              { id:'activos', label:'Grupos activos', n:conteos.activos },
-              { id:'completados', label:'Grupos completados', n:conteos.completados },
-            ].map(opt => {
-              const active = alcance === opt.id;
-              return <button key={opt.id} onClick={() => setAlcance(opt.id)} style={{
-                padding:'8px 13px', borderRadius:'var(--r-sm)', border:'none',
-                background:active ? 'var(--surface)' : 'transparent',
-                boxShadow:active ? 'var(--sh-1)' : 'none', cursor:'pointer',
-                fontWeight:800, fontSize:12, color:active ? 'var(--ink)' : 'var(--ink-3)',
-                fontFamily:'inherit', display:'inline-flex', alignItems:'center', gap:7,
-              }}>{opt.label}<span style={{fontFamily:'var(--f-mono)',fontSize:10,padding:'2px 6px',borderRadius:999,background:active?'var(--an-navy)':'var(--surface-2)',color:active?'#fff':'var(--ink-3)'}}>{opt.n}</span></button>;
-            })}
-          </div>
-          <div style={{ display:'flex', padding:4, background:'var(--bg-deep)', borderRadius:'var(--r-md)', gap:2 }}>
-            {[{id:'semana',label:'Semana'},{id:'mes',label:'Mes'}].map(opt => {
-              const active=sub===opt.id;
-              return <button key={opt.id} onClick={() => setSub(opt.id)} style={{
-                padding:'7px 16px',borderRadius:'var(--r-sm)',border:'none',
-                background:active?'var(--surface)':'transparent',boxShadow:active?'var(--sh-1)':'none',
-                cursor:'pointer',fontWeight:700,fontSize:12,color:active?'var(--ink)':'var(--ink-3)',fontFamily:'inherit',
-              }}>{opt.label}</button>;
-            })}
-          </div>
-        </div>
-
-        <div style={{ marginTop:12, paddingTop:12, borderTop:'1px solid var(--line)', display:'flex', justifyContent:'space-between', alignItems:'center', gap:14, flexWrap:'wrap' }}>
-          <div style={{ display:'flex', gap:22, alignItems:'baseline', flexWrap:'wrap' }}>
-            <StatPill n={stats.totalGrupos} l={alcanceLabel} />
-            {alcance !== 'completados' && <StatPill n={stats.estudiantes} l="estudiantes activos" />}
-            {alcance === 'completo' && conteos.proyectados > 0 && <StatPill n={conteos.proyectados} l="aperturas" color={TODOS_APERTURA_COL} />}
-          </div>
-
-          {alcance !== 'completados' && !moraUnsupported && moraMap !== null && (
-            <div style={{ display:'flex', alignItems:'center', gap:9, flexWrap:'wrap' }}>
-              <span style={{fontSize:10,fontWeight:700,color:moraError?'#C8302A':'var(--ink-3)'}}>
-                {moraError ? `⚠ ${moraError}` : (moraFecha ? `Mora actualizada ${tFmtMoraActualizado(moraFecha)}` : (moraLoading ? 'Cargando mora…' : 'Mora sin calcular'))}
-              </span>
-              <button onClick={actualizarMora} disabled={moraUpdating} style={{
-                padding:'6px 10px',border:'1px solid var(--line)',background:'var(--surface)',borderRadius:'var(--r-sm)',
-                fontSize:11,fontWeight:800,color:'var(--ink-2)',cursor:moraUpdating?'wait':'pointer',fontFamily:'inherit',opacity:moraUpdating ? .65 : 1,
-              }}>{moraUpdating?'Actualizando…':'Actualizar mora'}</button>
-            </div>
-          )}
-        </div>
-      </div>
-
-      {sub === 'semana' ? (
-        <TodosVistaSemana
-          weekStart={weekStart}
-          setWeekStart={setWeekStart}
-          gruposOrdenados={gruposOrdenados}
-          byGrupoDate={byGrupoDate}
-          moraMap={moraMap}
-          alcance={alcance}
-          vacioLabel={alcanceLabel}
-          selectedKey={selectedKey}
-          selectedGroupCode={selectedGroupCode}
-          onAbrir={(it) => { setSelectedKey(todosItemKey(it)); setSelectedGroupCode(it?.grupo?.code || ''); setDetalle(it); }}
-        />
-      ) : (
-        <TodosVistaMes
-          monthCursor={monthCursor}
-          setMonthCursor={setMonthCursor}
-          byDate={byDate}
-          moraMap={moraMap}
-          expandedDay={expandedDay}
-          setExpandedDay={setExpandedDay}
-          selectedKey={selectedKey}
-          selectedGroupCode={selectedGroupCode}
-          onAbrir={(it) => { setSelectedKey(todosItemKey(it)); setSelectedGroupCode(it?.grupo?.code || ''); setDetalle(it); }}
-        />
-      )}
-
-      {detalle && (
-        <DetalleModal
-          item={detalle}
-          moraMap={moraMap}
-          onNavigate={onNavigate}
-          onSeguimiento={(grupo) => {
-            setSeguimientoGrupo(grupo);
-            setDetalle(null);
-            setSelectedKey('');
-          }}
-          onCerrar={() => { setDetalle(null); setSelectedKey(''); }}
-        />
-      )}
-
-      {seguimientoGrupo && (
-        <SeguimientoRosterModal
-          grupo={seguimientoGrupo}
-          onCerrar={() => setSeguimientoGrupo(null)}
-          onNavigate={onNavigate}
-        />
-      )}
-    </div>
-  );
-}
-
-
-// ─────────────────────────────────────────────────────────────────
-// VISTA SEMANA — Gantt: filas = grupos, columnas = días
-// ─────────────────────────────────────────────────────────────────
-function TodosVistaSemana({ weekStart, setWeekStart, gruposOrdenados, byGrupoDate, moraMap, alcance, vacioLabel, selectedKey, selectedGroupCode, onAbrir }) {
-  // Siempre Lun-Sáb (6 columnas). Si algún grupo tiene clase domingo igual
-  // se ve porque su celda existe — pero rara vez ocurre en la academia.
-  const days = React.useMemo(() => {
-    const arr = [];
-    for (let i = 0; i < 6; i++) arr.push(tAddDays(weekStart, i));
-    return arr;
-  }, [weekStart]);
-
-  const today = React.useMemo(() => { const d = new Date(); d.setHours(0,0,0,0); return d; }, []);
-
-  const gruposVisibles = React.useMemo(() => {
-    const fechas = new Set(days.map(tIsoOf));
-    return gruposOrdenados.filter(g => {
-      const cat = todosCategoriaGrupo(g);
-      if (alcance === 'completados') return true;
-      if (cat === 'ACTIVO' || cat === 'PROYECTADO') return true;
-      const cells = byGrupoDate.get(g.code);
-      if (!cells) return false;
-      for (const iso of fechas) if ((cells.get(iso) || []).length) return true;
-      return false;
-    });
-  }, [days, gruposOrdenados, byGrupoDate, alcance]);
-
-  // Ajustada para caber de lunes a sábado sin scroll horizontal en escritorio.
-  const COL_LABEL = 'clamp(176px, 16vw, 220px)';
-
-  return (
-    <div className="card" style={{ padding:0, overflow:'hidden' }}>
-      {/* Nav semana */}
-      <div style={{
-        padding:'12px 18px',
-        borderBottom:'1px solid var(--line)',
-        display:'flex', alignItems:'center', justifyContent:'space-between',
-        gap:14, flexWrap:'wrap',
-      }}>
-        <div style={{ display:'flex', gap:6 }}>
-          <NavBtn onClick={() => setWeekStart(tAddDays(weekStart, -7))} ariaLabel="Semana anterior">
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><polyline points="15 18 9 12 15 6"/></svg>
-          </NavBtn>
-          <button
-            onClick={() => setWeekStart(tMondayOf(new Date()))}
-            style={{
-              padding:'6px 14px', border:'1.5px solid var(--line)',
-              background:'var(--surface)', borderRadius:'var(--r-sm)',
-              fontSize:12, fontWeight:600, color:'var(--ink-2)',
-              cursor:'pointer', fontFamily:'inherit',
-            }}>Hoy</button>
-          <NavBtn onClick={() => setWeekStart(tAddDays(weekStart, +7))} ariaLabel="Semana siguiente">
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><polyline points="9 18 15 12 9 6"/></svg>
-          </NavBtn>
-        </div>
-        <div style={{
-          fontFamily:'var(--f-sans)', fontSize:16, fontWeight:600,
-          color:'var(--ink)', letterSpacing:'-0.01em',
-        }}>
-          {tFmtRangoSemana(weekStart)}
-        </div>
-        <div style={{ fontSize:11, color:'var(--ink-3)' }}>
-          {gruposVisibles.length} grupos en esta semana
-        </div>
-      </div>
-
-      {/* Grilla Gantt */}
-      <div>
-        <div style={{
-          display:'grid',
-          gridTemplateColumns:`${COL_LABEL} repeat(6, minmax(0, 1fr))`,
-          width:'100%', background:'var(--line)', gap:1,
-          borderTop:'1px solid var(--line)',
-        }}>
-          {/* ── Header row ───────────────────────────────────────── */}
-          <div style={{
-            background:'var(--bg-deep)',
-            padding:'10px 12px',
-            display:'flex', alignItems:'center',
-            position:'sticky', left:0, zIndex:2,
-          }}>
-            <span style={{
-              fontSize:10, fontWeight:800, letterSpacing:'0.16em',
-              textTransform:'uppercase', color:'var(--ink-3)',
-            }}>Grupo</span>
-          </div>
-          {days.map((d, i) => {
-            const isToday = tSameDate(d, today);
-            return (
-              <div key={i} style={{
-                background: isToday
-                  ? 'color-mix(in srgb, var(--an-navy) 8%, var(--bg-deep))'
-                  : 'var(--bg-deep)',
-                padding:'10px 12px',
-                display:'flex', alignItems:'baseline', justifyContent:'center', gap:8,
-                borderBottom: isToday ? '2px solid var(--an-navy)' : 'none',
-              }}>
-                <span style={{
-                  fontSize:10, fontWeight:800, letterSpacing:'0.14em',
-                  textTransform:'uppercase',
-                  color: isToday ? 'var(--an-navy)' : 'var(--ink-3)',
-                }}>{TODOS_DIAS_LUN0[i]}</span>
-                <span style={{
-                  fontFamily:'var(--f-sans)',
-                  fontSize:18, fontWeight:700,
-                  color: isToday ? 'var(--an-navy)' : 'var(--ink)',
-                  letterSpacing:'-0.02em', lineHeight:1,
-                }}>{d.getDate()}</span>
-              </div>
-            );
-          })}
-
-          {/* ── Filas (un grupo por fila) ────────────────────────── */}
-          {gruposVisibles.length === 0 && (
-            <div style={{
-              gridColumn:'1 / -1',
-              background:'var(--surface)', padding:'40px 18px',
-              textAlign:'center', color:'var(--ink-3)', fontSize:13,
-            }}>
-              No hay {vacioLabel || 'grupos'} para mostrar en esta vista.
-            </div>
-          )}
-          {gruposVisibles.map(g => {
-            const color = g.esApertura
-              ? TODOS_APERTURA_COL
-              : (TODOS_NIVEL_COLOR[g.nivelId] || TODOS_APERTURA_COL);
-            const cells = byGrupoDate.get(g.code) || new Map();
-            const horaLbl = TODOS_HORA_LABEL[g.turnoOrden] || '';
-            return (
-              <React.Fragment key={g.code}>
-                {/* Etiqueta del grupo */}
-                <div style={{
-                  background:'var(--surface)',
-                  padding:'12px 12px 12px 14px',
-                  borderLeft:`4px solid ${color}`,
-                  display:'flex', alignItems:'center', gap:10, minWidth:0,
-                  position:'sticky', left:0, zIndex:1,
-                  opacity: 1,
-                }}>
-                  <div style={{ minWidth:0, flex:1 }}>
-                    <div style={{ display:'flex', alignItems:'center', gap:7, minWidth:0 }}>
-                      <span style={{
-                        fontFamily:'var(--f-mono)', fontSize:12.5, fontWeight:800,
-                        color:'var(--ink)', whiteSpace:'nowrap', overflow:'hidden',
-                        textOverflow:'ellipsis', letterSpacing:'0.01em',
-                      }}>{todosShortCode(g.code)}</span>
-                      <span style={{
-                        fontSize:8.5, fontWeight:900, padding:'2px 6px', borderRadius:999,
-                        background:`color-mix(in srgb, ${color} 14%, white)`, color, letterSpacing:'.06em', flexShrink:0,
-                      }}>{g.nivelId}</span>
-                    </div>
-                    <div style={{ fontSize:10.5, color:'var(--ink-2)', marginTop:4, fontWeight:700, whiteSpace:'nowrap', overflow:'hidden', textOverflow:'ellipsis' }}>
-                      {g.dias || 'Horario no indicado'}{g.hora ? ` · ${g.hora}` : ''}
-                    </div>
-                    <div style={{ fontSize:9.5, color:'var(--ink-3)', marginTop:3, whiteSpace:'nowrap', overflow:'hidden', textOverflow:'ellipsis' }}>
-                      {todosModalidadGrupo(g) || 'Modalidad no indicada'} · {g.docente || 'Docente por definir'}
-                    </div>
-                  </div>
-                  <div style={{ display:'flex', flexDirection:'column', alignItems:'flex-end', gap:4, flexShrink:0 }}>
-                    <span style={{
-                      fontSize:7.5,fontWeight:900,padding:'2px 6px',borderRadius:999,
-                      background:todosCategoriaGrupo(g)==='COMPLETADO'?'#ECE8E2':todosCategoriaGrupo(g)==='PROYECTADO'?TODOS_APERTURA_BG:'#E7F3EC',
-                      color:todosCategoriaGrupo(g)==='COMPLETADO'?'#5E554C':todosCategoriaGrupo(g)==='PROYECTADO'?TODOS_APERTURA_COL:'#24633E',letterSpacing:'.05em',
-                    }}>{todosCategoriaGrupo(g)==='COMPLETADO'?'CERRADO':todosCategoriaGrupo(g)==='PROYECTADO'?'APERTURA':'ACTIVO'}</span>
-                    {todosCategoriaGrupo(g)==='COMPLETADO' ? (
-                      <span style={{fontSize:8.5,fontFamily:'var(--f-mono)',color:'var(--ink-3)',fontWeight:700}}>{g.fechaUltimaLeccion || 'sin fecha'}</span>
-                    ) : (
-                      <span style={{fontSize:9,fontFamily:'var(--f-mono)',color:'var(--ink-3)',fontWeight:700}}>{g.estudiantes || 0} est</span>
-                    )}
-                  </div>
-                </div>
-
-                {/* Celdas día por día */}
-                {days.map((d, i) => {
-                  const iso = tIsoOf(d);
-                  const list = cells.get(iso) || [];
-                  const isToday = tSameDate(d, today);
-                  return (
-                    <div key={i} style={{
-                      background: isToday
-                        ? 'color-mix(in srgb, var(--an-navy) 3%, var(--surface))'
-                        : 'var(--surface)',
-                      padding:'7px 6px',
-                      display:'flex', flexDirection:'column', gap:6,
-                      minHeight:78,
-                      justifyContent: list.length ? 'flex-start' : 'center',
-                    }}>
-                      {list.length ? list.map((lec, idx) => {
-                        const item = { grupo:g, leccion:lec };
-                        return (
-                          <PillLeccion
-                            key={idx}
-                            item={item}
-                            moraMap={moraMap}
-                            selected={selectedGroupCode === g.code}
-                            onClick={() => onAbrir(item)}
-                            compact
-                          />
-                        );
-                      }) : (
-                        <div style={{
-                          textAlign:'center', fontSize:11, fontWeight:700,
-                          color:'var(--ink-3)', opacity:0.45,
-                          letterSpacing:'0.04em',
-                        }}>—</div>
-                      )}
-                    </div>
-                  );
-                })}
-              </React.Fragment>
-            );
-          })}
-        </div>
-      </div>
-    </div>
-  );
-}
-
-// ─────────────────────────────────────────────────────────────────
-// VISTA MES
-// ─────────────────────────────────────────────────────────────────
-const MES_VISIBLE_PILLS = 4;
-
-function TodosVistaMes({ monthCursor, setMonthCursor, byDate, moraMap, expandedDay, setExpandedDay, selectedKey, selectedGroupCode, onAbrir }) {
-  const year  = monthCursor.getFullYear();
-  const month = monthCursor.getMonth();
-  const today = React.useMemo(() => { const d=new Date(); d.setHours(0,0,0,0); return d; }, []);
-
-  // Celdas (Lun-Sáb). Domingo se excluye porque la operación académica
-  // de esta vista se trabaja de lunes a sábado.
-  const celdas = React.useMemo(() => {
-    const ultimo = new Date(year, month + 1, 0);
-    const fechas = [];
-    for (let dia = 1; dia <= ultimo.getDate(); dia++) {
-      const fecha = new Date(year, month, dia);
-      if (fecha.getDay() !== 0) fechas.push(fecha);
-    }
-    const primera = fechas[0] || new Date(year, month, 1);
-    const dowPrim = (primera.getDay() + 6) % 7; // Lun=0 ... Sáb=5
-    const total = Math.ceil((dowPrim + fechas.length) / 6) * 6;
-    const out = [];
-    for (let i = 0; i < total; i++) {
-      const idx = i - dowPrim;
-      const fecha = idx >= 0 && idx < fechas.length ? fechas[idx] : null;
-      const iso = fecha ? tIsoOf(fecha) : null;
-      out.push({ diaNum: fecha ? fecha.getDate() : null, dentro: !!fecha, fecha, iso });
-    }
-    return out;
-  }, [year, month]);
-
-  const navMes = (delta) => {
-    const d = new Date(year, month + delta, 1);
-    setMonthCursor(d);
-  };
-
-  return (
-    <div className="card" style={{ padding:0, overflow:'hidden' }}>
-      {/* Nav mes */}
-      <div style={{
-        padding:'12px 18px',
-        borderBottom:'1px solid var(--line)',
-        display:'flex', alignItems:'center', justifyContent:'space-between',
-        gap:14, flexWrap:'wrap',
-      }}>
-        <div style={{ display:'flex', gap:6 }}>
-          <NavBtn onClick={() => navMes(-1)} ariaLabel="Mes anterior">
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><polyline points="15 18 9 12 15 6"/></svg>
-          </NavBtn>
-          <button
-            onClick={() => { const d=new Date(); d.setDate(1); d.setHours(0,0,0,0); setMonthCursor(d); }}
-            style={{
-              padding:'6px 14px', border:'1.5px solid var(--line)',
-              background:'var(--surface)', borderRadius:'var(--r-sm)',
-              fontSize:12, fontWeight:600, color:'var(--ink-2)',
-              cursor:'pointer', fontFamily:'inherit',
-            }}>Hoy</button>
-          <NavBtn onClick={() => navMes(+1)} ariaLabel="Mes siguiente">
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><polyline points="9 18 15 12 9 6"/></svg>
-          </NavBtn>
-        </div>
-        <div style={{
-          fontFamily:'var(--f-serif)', fontSize:24, fontWeight:500,
-          color:'var(--ink)', letterSpacing:'-0.02em',
-        }}>
-          {TODOS_MESES[month]} {year}
-        </div>
-        <div style={{ fontSize:11, color:'var(--ink-3)' }}>
-          Click sobre una lección para ver detalle
-        </div>
-      </div>
-
-      {/* DOW header */}
-      <div style={{
-        display:'grid', gridTemplateColumns:'repeat(6, 1fr)',
-        padding:'10px 10px', borderBottom:'1px solid var(--line)',
-        background:'var(--surface-2)',
-      }}>
-        {TODOS_DIAS_LUN0.slice(0,6).map((d, i) => (
-          <div key={i} style={{
-            textAlign:'center', fontSize:10, fontWeight:800,
-            letterSpacing:'0.14em',
-            color: i >= 5 ? 'var(--ink-3)' : 'var(--ink-2)',
-          }}>{d}</div>
-        ))}
-      </div>
-
-      {/* Celdas */}
-      <div style={{
-        display:'grid', gridTemplateColumns:'repeat(6, 1fr)',
-        gap:1, background:'var(--line)',
-      }}>
-        {celdas.map((c, i) => {
-          if (!c.dentro) {
-            return <div key={i} style={{ background:'var(--bg-deep)', minHeight:148 }} />;
-          }
-          const list = byDate.get(c.iso) || [];
-          const isToday = tSameDate(c.fecha, today);
-          const visibles = list.slice(0, MES_VISIBLE_PILLS);
-          const restantes = list.length - visibles.length;
-
-          return (
-            <div key={i} style={{
-              background: isToday ? 'color-mix(in srgb, var(--an-granate) 4%, var(--surface))' : 'var(--surface)',
-              padding:'9px 9px 10px',
-              minHeight:148,
-              display:'flex', flexDirection:'column', gap:6,
-            }}>
-              <div style={{
-                display:'flex', justifyContent:'space-between', alignItems:'baseline',
-                marginBottom:2,
-              }}>
-                <span style={{
-                  fontFamily:'var(--f-mono)', fontSize:13, fontWeight:800,
-                  color: isToday ? 'var(--an-granate)' : 'var(--ink-2)',
-                }}>{c.diaNum}</span>
-                {list.length > 0 && (
-                  <span style={{
-                    fontSize:10, fontWeight:800, color:'var(--ink-2)',
-                    fontFamily:'var(--f-mono)',
-                    padding:'2px 6px', borderRadius:'var(--r-pill)', background:'var(--bg-deep)',
-                  }}>{list.length}</span>
-                )}
-              </div>
-              {visibles.map((it, idx) => (
-                <PillLeccion key={idx} item={it} compact
-                  moraMap={moraMap}
-                  selected={selectedGroupCode === it.grupo.code}
-                  onClick={() => onAbrir(it)} />
-              ))}
-              {restantes > 0 && (
-                <button
-                  onClick={() => setExpandedDay(c.iso)}
-                  style={{
-                    padding:'5px 8px', background:'var(--surface)',
-                    border:'1px dashed var(--line-2, var(--line))',
-                    borderRadius:6, fontSize:11, fontWeight:800,
-                    color:'var(--ink-2)', cursor:'pointer', fontFamily:'inherit',
-                    marginTop:1,
-                  }}>
-                  +{restantes} más
-                </button>
-              )}
-            </div>
-          );
-        })}
-      </div>
-
-      {expandedDay && (
-        <DiaExpandidoModal
-          iso={expandedDay}
-          items={byDate.get(expandedDay) || []}
-          moraMap={moraMap}
-          onCerrar={() => setExpandedDay(null)}
-          onAbrir={(it) => { setExpandedDay(null); onAbrir(it); }}
-        />
-      )}
-    </div>
-  );
-}
-
-// ─────────────────────────────────────────────────────────────────
-// PILL — una lección. Color por NIVEL (no por grupo); estilo soft.
-// ─────────────────────────────────────────────────────────────────
-function todosShortCode(code) {
-  const parts = String(code || '').split('-').filter(Boolean);
-  if (parts.length >= 3) return `${parts[0]}-${parts[1]}-${parts[parts.length - 1]}`;
-  return String(code || '—');
-}
-
-function todosItemKey(item) {
-  if (!item || !item.grupo || !item.leccion) return '';
-  return [item.grupo.code || '', item.leccion.fecha || '', item.leccion.tipo || '', item.leccion.leccion || 0].join('|');
-}
-
-function PillLeccion({ item, compact, moraMap, onClick, selected=false }) {
-  const { grupo, leccion } = item;
-  const esApertura = !!grupo.esApertura;
-  const esICAN     = leccion.tipo === 'ICAN';
-  const esEval     = leccion.tipo === 'EVAL_ORAL' || leccion.tipo === 'EVAL_ESCRITO';
-  const esPC       = leccion.tipo === 'PROGRESS_CHECK';
-  const cerrada    = leccion.estado === 'CERRADA';
-  const hoy        = leccion.estado === 'HOY';
-
-  const color = esApertura
-    ? TODOS_APERTURA_COL
-    : (TODOS_NIVEL_COLOR[grupo.nivelId] || TODOS_APERTURA_COL);
-
-  // Fondo sólido pastel: evita que las clases cerradas (especialmente SA)
-  // parezcan transparentes sobre la grilla.
-  const bg     = esApertura ? TODOS_APERTURA_BG : (TODOS_NIVEL_BG[grupo.nivelId] || '#F7F3EE');
-  const bgHoy  = `color-mix(in srgb, ${color} 24%, white)`;
-  const bgSel  = `color-mix(in srgb, ${color} 34%, white)`;
-  const border = `color-mix(in srgb, ${color} 58%, white)`;
-  const horaLbl = TODOS_HORA_LABEL[grupo.turnoOrden] || '';
-  const shortCode = todosShortCode(grupo.code);
-
-  const moraInfo = moraMap && moraMap.get ? moraMap.get(grupo.code) : null;
-  const ca = todosPickCa(grupo, moraInfo);
-  const mr = todosPickMora(moraInfo);
-  const mostrarMora = !esApertura && !!moraInfo;
-
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      title={`${grupo.code} · ${grupo.docente} · ${grupo.hora || ''}`}
-      aria-pressed={selected}
-      style={{
-        display:'flex', flexDirection:'column', alignItems:'stretch', gap: compact ? 3 : 5,
-        padding: compact ? '7px 8px' : '8px 10px',
-        minHeight: compact ? 46 : 54,
-        background: selected ? bgSel : (hoy ? bgHoy : bg),
-        borderTop:    `1px solid ${border}`,
-        borderRight:  `1px solid ${border}`,
-        borderBottom: `1px solid ${border}`,
-        borderLeft:   `4px solid ${color}`,
-        borderRadius: 7,
-        cursor:'pointer', textAlign:'left', fontFamily:'inherit',
-        color:'var(--ink)',
-        // F98.4-Z6-AH: ninguna lección se vuelve transparente.
-        // El estado cerrado se distingue con ✓, no reduciendo legibilidad.
-        opacity: 1,
-        overflow:'hidden', minWidth:0, lineHeight:1.15,
-        transition:'background .12s, transform .12s, box-shadow .12s',
-        boxShadow: selected ? `0 0 0 2px ${color}77, 0 8px 16px rgba(0,0,0,0.08)` : (hoy ? `0 0 0 1px ${color}55` : 'none'),
-      }}
-      onMouseEnter={e => { e.currentTarget.style.background = selected ? bgSel : bgHoy; e.currentTarget.style.transform = 'translateY(-1px)'; }}
-      onMouseLeave={e => { e.currentTarget.style.background = selected ? bgSel : (hoy ? bgHoy : bg); e.currentTarget.style.transform = 'none'; }}
-    >
-      <div style={{ display:'flex', alignItems:'center', justifyContent:'space-between', gap:6, minWidth:0 }}>
-        <span style={{
-          minWidth:0, overflow:'hidden', textOverflow:'ellipsis', whiteSpace:'nowrap',
-          fontFamily:'var(--f-mono)', fontSize: compact ? 10.5 : 11.5,
-          fontWeight:900, color:'var(--ink)', letterSpacing:'0.01em',
-        }}>{shortCode}</span>
-        <span style={{
-          flexShrink:0, fontSize: compact ? 9 : 10, fontWeight:900,
-          padding:'2px 6px', borderRadius:'var(--r-pill)',
-          background:`color-mix(in srgb, ${color} 14%, white)`, color,
-          fontFamily:'var(--f-mono)',
-        }}>{esApertura ? 'B1' : (grupo.nivelId || '—')}</span>
-      </div>
-
-      <div style={{ display:'flex', alignItems:'center', gap:5, flexWrap:'wrap' }}>
-        {horaLbl && (
-          <span style={{ fontFamily:'var(--f-mono)', fontSize: compact ? 9.5 : 10.5, fontWeight:900, color }}>
-            {horaLbl}
-          </span>
-        )}
-        {esApertura ? (
-          <span style={{ fontSize: compact ? 9.5 : 10.5, fontWeight:900, color, letterSpacing:'0.08em', textTransform:'uppercase' }}>Apertura</span>
-        ) : (
-          <span style={{ fontFamily:'var(--f-mono)', fontSize: compact ? 10.5 : 11.5, fontWeight:900, color:'var(--ink)' }}>
-            L{String(leccion.leccion || '—').padStart(2,'0')}
-          </span>
-        )}
-        {esICAN && <PillBadge color={color} label="I CAN" />}
-        {esEval && <PillBadge color={color} label={leccion.tipo === 'EVAL_ORAL' ? 'ORAL' : 'ESCR'} />}
-        {esPC && !esEval && <PillBadge color={color} label="PC" />}
-        {selected && <PillBadge color={'var(--an-navy)'} label={'SELECCIONADO'} />}
-        {cerrada && <span style={{ marginLeft:selected ? 0 : 'auto', fontSize:11, color, fontWeight:900 }}>✓</span>}
-      </div>
-
-      {mostrarMora && (ca !== null || mr !== null) && (
-        <div style={{
-          display:'flex', alignItems:'center', gap:5, flexWrap:'wrap',
-          fontFamily:'var(--f-mono)', fontSize: compact ? 9.5 : 10.5,
-          fontWeight:800, color:'var(--ink-2)', whiteSpace:'nowrap', marginTop:1,
-        }}>
-          {ca !== null && <span style={{ color:'var(--ink-2)' }}>{ca} estudiantes</span>}
-          {mr !== null ? (
-            mr > 0
-              ? <span style={{ color:'#C8302A', fontWeight:900 }}>{mr} mora</span>
-              : <span style={{ color:'var(--ink-3)', opacity:0.75 }}>0 mora</span>
-          ) : <span style={{ color:'var(--ink-3)', opacity:0.55 }}>mora …</span>}
-        </div>
-      )}
-    </button>
-  );
-}
-
-function PillBadge({ color, label }) {
-  return (
-    <span style={{
-      fontSize:8, fontWeight:800,
-      padding:'1px 5px', borderRadius:3,
-      background: color, color:'#FFFFFF',
-      letterSpacing:'0.06em',
-      whiteSpace:'nowrap',
-    }}>{label}</span>
-  );
-}
-
-// ─────────────────────────────────────────────────────────────────
-// MODAL "+N más" — todas las lecciones de un día
-// ─────────────────────────────────────────────────────────────────
-function DiaExpandidoModal({ iso, items, moraMap, onCerrar, onAbrir }) {
-  React.useEffect(() => {
-    document.body.style.overflow = 'hidden';
-    const onKey = (e) => { if (e.key === 'Escape') onCerrar(); };
-    window.addEventListener('keydown', onKey);
-    return () => {
-      document.body.style.overflow = '';
-      window.removeEventListener('keydown', onKey);
-    };
-  }, [onCerrar]);
-
-  return (
-    <div
-      onClick={(e) => { if (e.target === e.currentTarget) onCerrar(); }}
-      style={{
-        position:'fixed', inset:0, zIndex:1100,
-        background:'rgba(20, 16, 12, 0.55)', backdropFilter:'blur(3px)',
-        display:'flex', alignItems:'center', justifyContent:'center',
-        padding:20,
-      }}>
-      <div style={{
-        width:'100%', maxWidth:480,
-        maxHeight:'calc(100vh - 48px)',
-        background:'var(--surface)',
-        borderRadius:'var(--r-lg, 12px)',
-        boxShadow:'0 24px 64px rgba(0,0,0,0.4)',
-        overflow:'hidden',
-        display:'flex', flexDirection:'column',
-      }}>
-        <div style={{
-          padding:'16px 22px 12px',
-          borderBottom:'1px solid var(--line)',
-          display:'flex', alignItems:'center', justifyContent:'space-between',
-        }}>
-          <div>
-            <div style={{
-              fontSize:10, fontWeight:800, letterSpacing:'0.16em',
-              textTransform:'uppercase', color:'var(--ink-3)',
-            }}>{items.length} lecciones</div>
-            <div style={{
-              fontFamily:'var(--f-serif)', fontSize:24, fontWeight:500,
-              color:'var(--ink)', letterSpacing:'-0.015em',
-            }}>
-              {tFmtFechaLarga(iso)}
-            </div>
-          </div>
-          <button onClick={onCerrar}
-            style={{ background:'none', border:'none', cursor:'pointer',
-                     padding:6, color:'var(--ink-3)', lineHeight:0 }}>
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-                 strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-              <path d="M18 6L6 18M6 6l12 12"/>
-            </svg>
-          </button>
-        </div>
-        <div style={{
-          flex:1, overflowY:'auto', padding:'12px 18px 16px',
-          display:'flex', flexDirection:'column', gap:6,
-        }}>
-          {items.map((it, i) => (
-            <PillLeccion key={i} item={it}
-              moraMap={moraMap}
-              onClick={() => onAbrir(it)} />
-          ))}
-        </div>
-      </div>
-    </div>
-  );
-}
-
-// ─────────────────────────────────────────────────────────────────
-// MODAL DETALLE de una lección en Todos
-// (no llama getLeccionDetalle — info viene del propio item)
-// ─────────────────────────────────────────────────────────────────
-function DetalleModal({ item, moraMap, onNavigate, onSeguimiento, onCerrar }) {
-  React.useEffect(() => {
-    document.body.style.overflow = 'hidden';
-    const onKey = (e) => { if (e.key === 'Escape') onCerrar(); };
-    window.addEventListener('keydown', onKey);
-    return () => {
-      document.body.style.overflow = '';
-      window.removeEventListener('keydown', onKey);
-    };
-  }, [onCerrar]);
-
-  const { grupo, leccion } = item;
-  const categoria = todosCategoriaGrupo(grupo);
-  const esApertura = categoria === 'PROYECTADO';
-  const esCompletado = categoria === 'COMPLETADO';
-  const colorNivel = esApertura ? TODOS_APERTURA_COL : (TODOS_NIVEL_COLOR[grupo.nivelId] || TODOS_APERTURA_COL);
-  const moraInfo = moraMap && moraMap.get ? moraMap.get(grupo.code) : null;
-  const moraCa = todosPickCa(grupo, moraInfo);
-  const moraMr = todosPickMora(moraInfo);
-
-  const verEstudiantes = () => {
-    if (!onNavigate) return;
-    onNavigate('estudiantes', { grupo:grupo.code });
-    onCerrar();
-  };
-
-  const verSeguimiento = () => {
-    if (!onSeguimiento) return;
-    onSeguimiento(grupo);
-  };
-
-  const estadoLabel =
-    leccion.estado === 'CERRADA' ? 'Clase dada' :
-    leccion.estado === 'HOY' ? 'Hoy' :
-    leccion.estado === 'PROGRAMADA' ? 'Programada' :
-    leccion.estado === 'CALCULADA' ? 'Proyectada' :
-    leccion.estado === 'FERIADO' ? 'Feriado' :
-    leccion.estado || 'Sin estado';
-
-  const categoriaLabel = esCompletado ? 'Grupo cerrado' : esApertura ? 'Apertura proyectada' : 'Grupo activo';
-
-  return (
-    <div onClick={(e) => { if (e.target === e.currentTarget) onCerrar(); }} style={{
-      position:'fixed',inset:0,zIndex:1100,background:'rgba(20,16,12,.55)',backdropFilter:'blur(3px)',
-      display:'flex',alignItems:'stretch',justifyContent:'flex-end',
-    }}>
-      <div style={{
-        width:'100%',maxWidth:390,height:'100%',background:'var(--surface)',boxShadow:'-16px 0 48px rgba(0,0,0,.32)',
-        overflow:'hidden',display:'flex',flexDirection:'column',animation:'an-slide-in-right .18s ease-out',
-      }}>
-        <div style={{height:5,background:colorNivel}} />
-        <div style={{padding:'18px 20px 15px',borderBottom:'1px solid var(--line)',display:'flex',alignItems:'flex-start',justifyContent:'space-between',gap:14}}>
-          <div style={{minWidth:0}}>
-            <div style={{fontSize:10,fontWeight:900,letterSpacing:'.14em',textTransform:'uppercase',color:'var(--ink-3)',marginBottom:5}}>{categoriaLabel}</div>
-            <div style={{fontFamily:'var(--f-sans)',fontSize:21,fontWeight:700,color:'var(--ink)',letterSpacing:'-.02em',lineHeight:1.15}}>{tFmtFechaLarga(leccion.fecha)}</div>
-            <div style={{display:'flex',gap:7,alignItems:'center',flexWrap:'wrap',marginTop:8}}>
-              <span style={{padding:'3px 8px',borderRadius:999,background:`color-mix(in srgb, ${colorNivel} 13%, white)`,color:colorNivel,fontSize:10,fontWeight:900}}>{grupo.nivelId} · {grupo.nivel || TODOS_NIVEL_LABEL[grupo.nivelId]}</span>
-              <span style={{fontSize:11,fontWeight:800,color:'var(--ink-2)'}}>{estadoLabel}</span>
-            </div>
-          </div>
-          <button onClick={onCerrar} aria-label="Cerrar" style={{background:'none',border:'none',cursor:'pointer',padding:6,color:'var(--ink-3)',lineHeight:0,flexShrink:0}}>
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M18 6L6 18M6 6l12 12"/></svg>
-          </button>
-        </div>
-
-        <div style={{flex:1,overflowY:'auto',padding:'16px 20px',display:'flex',flexDirection:'column',gap:12}}>
-          <div style={{padding:'14px',background:'var(--bg-deep)',borderRadius:'var(--r-md)',border:'1px solid var(--line)'}}>
-            <div style={{fontFamily:'var(--f-mono)',fontWeight:800,fontSize:14,color:'var(--ink)',wordBreak:'break-word'}}>{grupo.code}</div>
-            <div style={{display:'grid',gridTemplateColumns:'1fr 1fr',gap:'10px 12px',marginTop:12}}>
-              <Campo label="Horario" value={`${grupo.dias || '—'}${grupo.hora ? ` · ${grupo.hora}` : ''}`} />
-              <Campo label="Modalidad" value={todosModalidadGrupo(grupo) || '—'} />
-              <Campo label="Docente" value={grupo.docente || '—'} />
-              <Campo label={esCompletado ? 'Último nivel' : 'Estado'} value={esCompletado ? (grupo.nivel || grupo.nivelId) : categoriaLabel} />
-              {esCompletado && <Campo label="Cierre" value={grupo.fechaUltimaLeccion || '—'} mono />}
-              {!esCompletado && <Campo label="Estudiantes" value={moraCa !== null && moraCa !== undefined ? moraCa : (grupo.estudiantes || 0)} mono />}
-              {!esCompletado && <Campo label="Mora" value={moraMr === null || moraMr === undefined ? '—' : moraMr} mono />}
-              {grupo.periodoInicio && <Campo label="Periodo" value={`${grupo.periodoInicio}${grupo.anioInicio ? ` ${grupo.anioInicio}` : ''}`} />}
-            </div>
-            {!esApertura && (
-              <div style={{display:'grid',gridTemplateColumns:onNavigate?'1fr 1fr':'1fr',gap:8,marginTop:12}}>
-                {onNavigate && (
-                  <button onClick={verEstudiantes} style={{
-                    padding:'9px 12px',display:'inline-flex',alignItems:'center',justifyContent:'center',gap:7,
-                    background:'var(--surface)',color:'var(--an-navy)',border:'1.5px solid var(--an-navy)',borderRadius:'var(--r-sm)',fontSize:12,fontWeight:800,cursor:'pointer',fontFamily:'inherit',
-                  }}>Consulta individual</button>
-                )}
-                <button onClick={verSeguimiento} style={{
-                  padding:'9px 12px',display:'inline-flex',alignItems:'center',justifyContent:'center',gap:7,
-                  background:'var(--an-navy)',color:'#fff',border:'1.5px solid var(--an-navy)',borderRadius:'var(--r-sm)',fontSize:12,fontWeight:800,cursor:'pointer',fontFamily:'inherit',
-                }}>Seguimiento del grupo</button>
-              </div>
-            )}
-          </div>
-
-          <div style={{padding:'14px',background:'var(--surface)',border:'1px solid var(--line)',borderRadius:'var(--r-md)'}}>
-            <div style={{fontSize:10,fontWeight:800,letterSpacing:'.13em',textTransform:'uppercase',color:'var(--ink-3)',marginBottom:6}}>Lección</div>
-            <div style={{fontFamily:'var(--f-sans)',fontSize:16,fontWeight:700,color:'var(--ink)'}}>{TODOS_TIPO_LBL[leccion.tipo] || leccion.tipo || 'Clase regular'}</div>
-            <div style={{display:'grid',gridTemplateColumns:'1fr 1fr',gap:'10px 12px',marginTop:11}}>
-              <Campo label="Número" value={leccion.leccion || '—'} mono />
-              <Campo label="Estado" value={estadoLabel} />
-            </div>
-          </div>
-
-          {esApertura && grupo.aperturaFechaInicio && (
-            <div style={{padding:'10px 12px',background:TODOS_APERTURA_BG,border:`1px solid color-mix(in srgb, ${TODOS_APERTURA_COL} 35%, white)`,borderRadius:'var(--r-sm)',fontSize:12,color:'#6F4300'}}>
-              Inicio previsto: <strong>{grupo.aperturaFechaInicio}</strong>
-            </div>
-          )}
-        </div>
-      </div>
-    </div>
-  );
-}
-
-
+// ── Seguimiento del grupo ──
 // ─────────────────────────────────────────────────────────────────
 // SEGUIMIENTO DE GRUPO · FASE 1
 // Roster conciliado. Todavía no calcula riesgo de deserción: primero valida
@@ -2088,67 +1109,4 @@ function SeguimientoRosterModal({ grupo, onCerrar, onNavigate }) {
   );
 }
 
-// ─────────────────────────────────────────────────────────────────
-// Helpers UI
-// ─────────────────────────────────────────────────────────────────
-function StatPill({ n, l, color }) {
-  return (
-    <div style={{ display:'flex', alignItems:'baseline', gap:6 }}>
-      <span style={{
-        fontFamily:'var(--f-sans)', fontSize:22, fontWeight:700,
-        color: color || 'var(--ink)', letterSpacing:'-0.02em',
-      }}>{n}</span>
-      <span style={{ fontSize:11, color:'var(--ink-3)', fontWeight:600 }}>{l}</span>
-    </div>
-  );
-}
-
-function NavBtn({ onClick, ariaLabel, children }) {
-  return (
-    <button
-      onClick={onClick}
-      aria-label={ariaLabel}
-      style={{
-        width:32, height:32, padding:0,
-        border:'1.5px solid var(--line)',
-        background:'var(--surface)', borderRadius:'var(--r-sm)',
-        display:'inline-flex', alignItems:'center', justifyContent:'center',
-        color:'var(--ink-2)', cursor:'pointer',
-      }}>
-      {children}
-    </button>
-  );
-}
-
-function Campo({ label, value, mono }) {
-  return (
-    <div style={{ minWidth:0 }}>
-      <div style={{
-        fontSize:9, fontWeight:700, letterSpacing:'0.12em',
-        textTransform:'uppercase', color:'var(--ink-3)',
-      }}>{label}</div>
-      <div style={{
-        fontSize:13, fontWeight:600, color:'var(--ink)',
-        fontFamily: mono ? 'var(--f-mono)' : 'inherit',
-        marginTop:1,
-        overflow:'hidden', textOverflow:'ellipsis', whiteSpace:'nowrap',
-      }}>{value}</div>
-    </div>
-  );
-}
-
-// Animación slide-in (idempotente)
-(function injectTodosKeyframes(){
-  if (document.getElementById('an-todos-anim')) return;
-  const el = document.createElement('style');
-  el.id = 'an-todos-anim';
-  el.textContent =
-    '@keyframes an-slide-in-right{from{transform:translateX(20px);opacity:0}to{transform:translateX(0);opacity:1}}';
-  document.head.appendChild(el);
-})();
-
 Object.assign(window, { TodosLosGruposView, SeguimientoRosterModal });
-
-
-// Exponer para cronograma_grupo.jsx cuando los scripts se cargan con Babel en navegador.
-window.TodosLosGruposView = TodosLosGruposView;

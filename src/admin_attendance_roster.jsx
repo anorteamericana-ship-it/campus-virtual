@@ -8,6 +8,11 @@ function attSafeError(raw, fallback) {
   try { console.error('[Asistencia de grupos]', String(raw || fallback)); } catch (_) {}
   return String(fallback || 'No se pudo completar la operación.');
 }
+// El servidor explica el motivo en palabras; los códigos internos no se muestran.
+function attMotivo(r,fallback){
+  const t=[r?.mensaje,r?.error].map(x=>String(x||'').trim()).find(x=>/\s/.test(x)&&!/exception|error:|script/i.test(x));
+  return r?.error==='sesion_requerida'?'Tu sesión venció: volvé a entrar.':t||fallback;
+}
 function attCode(v){return String(v == null ? '' : v).trim();}
 function attUpper(v){return attCode(v).toUpperCase();}
 function attCell(data, lec, code){
@@ -44,6 +49,9 @@ function AttendanceGroupsSuperadminView(){
   const [reason,setReason]=React.useState(''),[loading,setLoading]=React.useState(false);
   const [saving,setSaving]=React.useState(false),[error,setError]=React.useState('');
   const [notice,setNotice]=React.useState(''),[showGrid,setShowGrid]=React.useState(true);
+  // Cada consulta lleva turno: si se cambia de grupo mientras carga, la respuesta vieja se descarta.
+  const turno=React.useRef(0);
+  const cambiarSeleccion=()=>{turno.current++;setLoading(false);setData(null);setSelected(0);setError('');setNotice('');};
 
   React.useEffect(()=>{
     let alive=true;
@@ -126,9 +134,11 @@ function AttendanceGroupsSuperadminView(){
 
   const reload=React.useCallback(async(silent=false)=>{
     if(!group||!level)return null;
+    const yo=++turno.current;
     if(!silent){setLoading(true);setError('');setNotice('');}
     try{
       const x=await window.fetchAuditoriaAcademicaGrupo({cod_grupo:group,nivel:level});
+      if(yo!==turno.current)return null;
       if(!x?.ok)throw new Error(x?.error||'Auditoría no disponible');
       setData(x);
       const found=Array.isArray(x.lecciones)?x.lecciones.filter(l=>attLessonType(l)!=='ICAN'):[];
@@ -144,8 +154,8 @@ function AttendanceGroupsSuperadminView(){
         setSelected(Number((registered||ordered[0]||{}).leccion)||0);
       }
       return x;
-    }catch(e){setError(attSafeError(e?.message,'No pudimos cargar la lista. Intentá de nuevo.'));return null;}
-    finally{if(!silent)setLoading(false);}
+    }catch(e){if(yo===turno.current)setError(attSafeError(e?.message,'No pudimos cargar la lista. Intentá de nuevo.'));return null;}
+    finally{if(!silent&&yo===turno.current)setLoading(false);}
   },[group,level,selected]);
 
   async function save(){
@@ -165,9 +175,9 @@ function AttendanceGroupsSuperadminView(){
           asistencias:changes.att,notas:[],justificacion:reason.trim(),
           editado_por:attCode(user.nombre||user.usuario||'SUPERADMIN')
         });
-        if(!result?.ok)throw new Error(result?.error||'El backend rechazó la asistencia.');
+        if(!result?.ok)throw new Error(attMotivo(result,'No se guardó la asistencia. Intentá de nuevo en un momento.'));
         attSaved=Number(result.asistencia_editada||0)+Number(result.ausencias_agregadas||0);
-        if(attSaved!==changes.att.length)throw new Error('La asistencia NO se guardó completa: el servidor confirmó '+attSaved+' de '+changes.att.length+' cambios. No reintentar a ciegas.');
+        if(attSaved!==changes.att.length)throw new Error('La asistencia no se guardó completa: se confirmaron '+attSaved+' de '+changes.att.length+' cambios. Revisá la lista antes de repetir.');
       }
       if(changes.retro.length){
         const result=await window.fetchEditarRetroPCCerrada({
@@ -175,18 +185,18 @@ function AttendanceGroupsSuperadminView(){
           leccion_num:selected,lista:changes.retro,
           editado_por:attCode(user.nombre||user.usuario||'SUPERADMIN')
         });
-        if(!result?.ok)throw new Error(result?.error||'El backend rechazó los comentarios.');
+        if(!result?.ok)throw new Error((attSaved?'La asistencia sí se guardó. ':'')+attMotivo(result,'No se guardaron los comentarios. Intentá de nuevo en un momento.'));
         retroSaved=Number(result.actualizados||0)+Number(result.agregados||0);
-        if(retroSaved!==changes.retro.length)throw new Error('Se confirmó '+retroSaved+' de '+changes.retro.length+' comentarios. Revisá la lista.');
+        if(retroSaved!==changes.retro.length)throw new Error('Se confirmaron '+retroSaved+' de '+changes.retro.length+' comentarios. Revisá la lista antes de repetir.');
       }
       const after=await reload(true);
-      if(!after)throw new Error('Se guardó, pero no fue posible verificar el resultado. Revisar antes de repetir.');
+      if(!after)throw new Error('Se guardó, pero no pudimos volver a leer la lista para comprobarlo. Tocá «Actualizar lista» y revisá antes de repetir.');
       const mismatches=changes.att.filter(a=>attCell(after,selected,a.cod_estudiante).presente!==a.presente);
       const noteMismatch=changes.retro.filter(a=>String(attCell(after,selected,a.cod_estudiante).retro||'')!==a.comentario);
-      if(mismatches.length||noteMismatch.length)throw new Error('El readback no coincide: '+mismatches.length+' asistencias y '+noteMismatch.length+' comentarios pendientes de verificar.');
+      if(mismatches.length||noteMismatch.length)throw new Error('Al volver a leer la lista, '+mismatches.length+' asistencias y '+noteMismatch.length+' comentarios no quedaron como los enviaste. Revisalos antes de repetir.');
       setNotice('Guardado y verificado: '+attSaved+' asistencias y '+retroSaved+' comentarios. Se conservan las demás filas.');
     }catch(e){
-      setError('No se pudo certificar el guardado. '+String(e?.message||'Revisá los registros antes de reintentar.'));
+      setError(String(e?.message||'No pudimos confirmar el guardado. Revisá la lista antes de repetir.'));
       // Recuperar el estado del servidor si hubo alguna escritura parcial.
       if(attSaved||retroSaved)await reload(true);
     }finally{setSaving(false);}
@@ -210,7 +220,7 @@ function AttendanceGroupsSuperadminView(){
     <section style={{...card,display:'flex',alignItems:'end',flexWrap:'wrap',gap:12}}>
       <div style={{flex:'1 1 260px'}}><label style={labelStyle}>Grupo</label>
         <select aria-label="Grupo de asistencia" style={{...filterStyle,width:'100%'}} value={group} disabled={groupsLoading||saving}
-          onChange={e=>{const code=e.target.value;setGroup(code);setData(null);setSelected(0);setError('');setNotice('');
+          onChange={e=>{const code=e.target.value;setGroup(code);cambiarSeleccion();
             const g=groups.find(z=>z.code===code);const n=attUpper(g?.nivelId||g?.nivel);if(['B1','B2','I1','I2'].includes(n))setLevel(n);
           }}>
           {groupsLoading?<option value="">Cargando grupos…</option>:!groups.length?<option value="">Sin grupos disponibles</option>:
@@ -219,7 +229,7 @@ function AttendanceGroupsSuperadminView(){
       </div>
       <div style={{flex:'0 1 160px'}}><label style={labelStyle}>Nivel</label>
         <select aria-label="Nivel de asistencia" style={{...filterStyle,width:'100%'}} value={level} disabled={saving}
-          onChange={e=>{setLevel(e.target.value);setData(null);setSelected(0);}}>
+          onChange={e=>{setLevel(e.target.value);cambiarSeleccion();}}>
           {[['B1','Básico I'],['B2','Básico II'],['I1','Intermedio I'],['I2','Intermedio II']].map(([n,label])=>
             <option key={n} value={n}>{n} · {label}</option>)}
         </select>

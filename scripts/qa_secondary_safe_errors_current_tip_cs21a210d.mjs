@@ -37,8 +37,7 @@ must(book.includes("setError(bookResourcesSafeUserError(reason, 'No se pudo actu
 must(!book.includes("setError(String(reason?.message || reason || 'No se pudo cargar el libro.'))"),'raw book load exception is not user-visible');
 
 must(crono.includes('function cronoSafeUserError(raw, fallback, context = \'\')'),'cronograma safe-error helper exists');
-must(crono.includes("'No hay grupos en curso o proyectados asignados a este docente.'"),'teacher group copy is operational');
-must(crono.includes("cronoSafeUserError(e, 'No se pudo cargar la agenda docente. Intentá de nuevo.', 'agenda_docente')"),'teacher agenda error is sanitized');
+must(!crono.includes('AgendaDocenteResumenF72'),'R72: el docente usa su propia pantalla de asistencia');
 must(crono.includes("cronoSafeUserError(e, 'No se pudieron guardar los cambios. Intentá de nuevo.', 'guardar_leccion')"),'lesson-save error is sanitized');
 must(!crono.includes('No hay grupos en curso o proyectados para este docente según APOLLO.GRUPOS. Revisá columna DOCENTE y fechas de inicio.'),'internal APOLLO/column copy removed from teacher UI');
 must(!crono.includes("'Error de conexión cargando grupos docentes desde GRUPOS: ' + (e?.message || e)"),'raw cronograma network error removed from UI');

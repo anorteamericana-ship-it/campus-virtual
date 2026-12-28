@@ -55,16 +55,16 @@ function CalendarioGrupoOperativo({ rol = 'superadmin', onNavigate, grupoInicial
   },[onNavigate,abrirGrupo]);
 
   return (
-    <section data-screen-label="Calendario académico" style={{padding:24}}>
+    <section data-screen-label="Calendario académico" style={{padding:'clamp(8px,2.4vw,24px)'}}>
       <div style={{display:'flex',justifyContent:'space-between',alignItems:'flex-start',gap:18,marginBottom:18,flexWrap:'wrap'}}>
-        <div style={{minWidth:260}}>
+        <div style={{minWidth:0,flex:'1 1 260px'}}>
           <div style={{fontSize:10,fontWeight:800,letterSpacing:'0.22em',textTransform:'uppercase',color:'var(--ink-3)',marginBottom:6}}>Gestión académica</div>
-          <h1 style={{fontFamily:'var(--f-serif)',fontWeight:500,letterSpacing:'-0.03em',fontSize:36,lineHeight:1.05,margin:'0 0 6px',color:'var(--ink)'}}>Calendario académico</h1>
-          <div style={{fontSize:13.5,color:'var(--ink-2)',lineHeight:1.5,maxWidth:820}}>GRUPOS.COMENTARIO define el nivel operativo: Completado, En curso o Proyectado. Los cambios académicos se realizan únicamente desde el expediente individual de cada estudiante.</div>
+          <h1 style={{fontFamily:'var(--f-serif)',fontWeight:500,letterSpacing:'-0.03em',fontSize:'clamp(27px,5vw,36px)',lineHeight:1.05,margin:'0 0 6px',color:'var(--ink)'}}>Calendario académico</h1>
+          <div style={{fontSize:13.5,color:'var(--ink-2)',lineHeight:1.5,maxWidth:820}}>Elegí un grupo para ver sus lecciones y, más abajo, sus estudiantes.</div>
         </div>
-        <div style={{display:'flex',gap:10,alignItems:'center',flexWrap:'wrap'}}>
-          <div style={{display:'flex',alignItems:'center',gap:6,padding:5,border:'1px solid var(--line)',borderRadius:10,background:'white'}}>
-            <input value={consultaGrupo} onChange={e=>setConsultaGrupo(e.target.value)} onKeyDown={e=>{if(e.key==='Enter'&&consultaGrupo.trim())abrirGrupo(consultaGrupo.trim())}} placeholder="Consultar grupo por código" style={{width:205,border:0,outline:'none',padding:'5px 7px',fontFamily:'var(--f-mono)',fontSize:11}}/>
+        <div style={{display:'flex',gap:10,alignItems:'center',flexWrap:'wrap',minWidth:0,maxWidth:'100%'}}>
+          <div style={{display:'flex',alignItems:'center',gap:6,padding:5,minWidth:0,maxWidth:'100%',boxSizing:'border-box',border:'1px solid var(--line)',borderRadius:10,background:'white'}}>
+            <input value={consultaGrupo} onChange={e=>setConsultaGrupo(e.target.value)} onKeyDown={e=>{if(e.key==='Enter'&&consultaGrupo.trim())abrirGrupo(consultaGrupo.trim())}} placeholder="Consultar grupo por código" aria-label="Código del grupo" style={{width:205,minWidth:0,flex:'0 1 auto',border:0,outline:'none',padding:'5px 7px',fontFamily:'var(--f-mono)',fontSize:11}}/>
             <button type="button" onClick={()=>consultaGrupo.trim()&&abrirGrupo(consultaGrupo.trim())} style={{padding:'7px 9px',border:0,borderRadius:7,background:'var(--an-navy)',color:'white',fontWeight:900,cursor:'pointer'}}>Consultar</button>
           </div>
           {grupoSeleccionado&&<div style={{padding:'8px 12px',borderRadius:'var(--r-pill)',background:'color-mix(in srgb, var(--an-navy) 9%, white)',border:'1px solid color-mix(in srgb, var(--an-navy) 18%, white)',color:'var(--an-navy-ink)',fontSize:12,fontWeight:800,fontFamily:'var(--f-mono)'}}>Grupo activo · {grupoSeleccionado}</div>}
@@ -73,15 +73,15 @@ function CalendarioGrupoOperativo({ rol = 'superadmin', onNavigate, grupoInicial
       </div>
 
       <div style={{marginBottom:14,padding:'11px 14px',borderRadius:11,background:'#EEF4FF',border:'1px solid #C9D9F1',color:'#244A7C',fontSize:11.5,lineHeight:1.5,fontWeight:750}}>
-        <b>Operación individual:</b> no existe fusión ni traslado masivo. Abrí un grupo, seleccioná al estudiante y usá <b>Evaluar cambio académico</b> en el nivel correspondiente.
+        Los cambios de grupo o de nivel se hacen estudiante por estudiante: abrí el grupo, elegí al estudiante y usá <b>Evaluar cambio académico</b> en el nivel que corresponde.
       </div>
 
       <div style={{background:'var(--surface)',border:'1px solid var(--line)',borderRadius:'var(--r-lg)',boxShadow:'var(--sh-1)',overflow:'hidden',marginBottom:22}}>
         <div style={{padding:'12px 16px',borderBottom:'1px solid var(--line)',display:'flex',justifyContent:'space-between',alignItems:'center',gap:12,flexWrap:'wrap',background:'linear-gradient(180deg,#fff,var(--surface-2))'}}>
-          <div><div style={{fontSize:10,fontWeight:800,letterSpacing:'0.16em',textTransform:'uppercase',color:'var(--ink-3)'}}>Calendario de grupos</div><div style={{fontSize:13,color:'var(--ink-2)',marginTop:2}}>El nivel y color se toman primero de GRUPOS.COMENTARIO; el calendario es respaldo.</div></div>
+          <div><div style={{fontSize:10,fontWeight:800,letterSpacing:'0.16em',textTransform:'uppercase',color:'var(--ink-3)'}}>Calendario de grupos</div><div style={{fontSize:13,color:'var(--ink-2)',marginTop:2}}>El color indica el nivel de cada grupo.</div></div>
           <div style={{fontSize:11,color:'var(--ink-3)',fontWeight:700}}>Tocá una lección para abrir el grupo.</div>
         </div>
-        <div style={{padding:14}}><CronogramaGrupo rol={rol} onNavigate={handleNavigateFromCronograma} grupoInicial={grupoInicial} seguimientoInicial={seguimientoInicial} /></div>
+        <div style={{padding:'clamp(6px,1.6vw,14px)'}}><CronogramaGrupo rol={rol} onNavigate={handleNavigateFromCronograma} grupoInicial={grupoInicial} seguimientoInicial={seguimientoInicial} /></div>
       </div>
 
       <div id="calgrupo-estudiantes-panel" style={{background:'var(--surface)',border:'1px solid var(--line)',borderRadius:'var(--r-lg)',boxShadow:'var(--sh-1)',overflow:'visible'}}>

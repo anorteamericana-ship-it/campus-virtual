@@ -279,26 +279,27 @@ const NIVEL_META = {
   i2: { nombre:'Intermedio II', emoji:'🟢', color:'#4CAF50', css:'var(--lvl-inter2)', toneChip:'green'},
 };
 
-// Construye lista de docentes desde grupos reales de APOLLO (getAdminDashboard)
+// Lista de docentes: los activos de la hoja DOCENTES más los que ya tienen grupo.
 // grupos = data.grupos del dashboard — cada uno tiene: code, docente, schedule, nivelId
 // Retorna: [{ id, nombre, grupos:[{code, schedule, nivelId, horarioCod}] }]
 // horarioCod: extrae "LM69", "KJ69", "SA94", "LJ69" del código del grupo
-function buildDocentesActivos(grupos) {
+function buildDocentesActivos(grupos, catalogo = []) {
   const map = {};
+  const clave = n => String(n || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, ' ').trim().toLowerCase();
+  // Un docente activo sin grupos también se puede elegir.
+  (catalogo || []).forEach(d => {
+    const nombre = String(d?.nombre || '').trim();
+    if (nombre && !map[clave(nombre)]) map[clave(nombre)] = { id: nombre, nombre, grupos: [] };
+  });
   (grupos || []).forEach(g => {
     const nombre = (g.docente || '').trim();
     if (!nombre || nombre === 'POR DEFINIR') return;
-    if (!map[nombre]) {
-      map[nombre] = {
-        id:     nombre,
-        nombre: nombre,
-        grupos: [],
-      };
-    }
+    const k = clave(nombre);
+    if (!map[k]) map[k] = { id: nombre, nombre, grupos: [] };
     // Extraer segmento horario del código: B1-LM69-C3-0126 → "LM69"
     const partes = (g.code || '').split('-');
     const horarioCod = partes.length >= 2 ? partes[1] : '';
-    map[nombre].grupos.push({
+    map[k].grupos.push({
       code:       g.code,
       schedule:   g.schedule || '',
       nivelId:    g.nivelId  || '',
@@ -561,18 +562,25 @@ function siguientePeriodoAcademico(year, mesInicial, modalidad) {
     : { year, mes:next };
 }
 
-// Fechas de inicio válidas (primero de cada período, no feriado)
-function fechasValidas(modalidad) {
-  const year = 2026;
-  const candidatos = modalidad === 'super_intensivo'
-    ? [ // Inicio de bimestre
-        new Date(year,0,5), new Date(year,2,2), new Date(year,4,4),
-        new Date(year,6,6), new Date(year,8,1), new Date(year,10,2),
-      ]
-    : [ // Inicio de cuatrimestre
-        new Date(year,0,5), new Date(year,4,4), new Date(year,8,1),
-      ];
-  return candidatos.filter(d => !FERIADOS_CR.has(d.toISOString().slice(0,10)));
+// «Enero de 2027».
+function mesConMayuscula(fecha) {
+  const t = fecha.toLocaleDateString('es-CR', { month:'long', year:'numeric' });
+  return t.charAt(0).toUpperCase() + t.slice(1);
+}
+
+// Próximos inicios de período desde hoy, en los días del grupo y sin feriados.
+function fechasValidas(modalidad, diasSemana) {
+  const hoy = new Date(); hoy.setHours(0,0,0,0);
+  const dias = diasSemana && diasSemana.length ? diasSemana : [1,3];
+  const cuantas = modalidad === 'super_intensivo' ? 6 : 3;
+  const out = [];
+  let p = periodoBaseDesdeFecha(hoy, modalidad);
+  while (out.length < cuantas) {
+    const d = sugerirInicioPeriodo(p.year, p.mes, dias, modalidad);
+    if (d >= hoy) out.push(d);
+    p = siguientePeriodoAcademico(p.year, p.mes, modalidad);
+  }
+  return out;
 }
 
 // Opciones de días según modalidad
@@ -586,7 +594,7 @@ const DIAS_OPTIONS = {
 const initState = () => ({
   modelo:'ina', niveles:['b1'], modalidad:'intensivo',
   dias:'Lun/Mié', diasCustom:'', horaInicio:'18:00', fechaInicio:null,
-  docente:'', entrega:'virtual', linkZoom:'', salon:'', capacidad:12,
+  docente:'', capacidad:12,
   matricula:20000, matriculaObligatoria:true,
   cuota:89000,
   certificadosPorNivel:{
@@ -606,7 +614,6 @@ const initState = () => ({
   fechasNivelManual:{}, // distingue fechas editadas por el admin de las sugerencias automáticas
   // I CAN — solo aplica a grupos INA
   icanDias:[],             // números de día: [5]=Vie, [2,4]=Mar+Jue
-  icanFechaPrimero:null,   // fecha del primer I CAN
   icanHoraInicio:'18:00',
   icanHoraFin:'20:00',
   icanDocente:'',          // guarda el id del docente (se convierte a nombre al enviar)
@@ -684,11 +691,16 @@ function WizardCrearGrupo({ onClose, onCrear, grupos }) {
   const [form, setForm] = React.useState(initState());
   const [errors, setErrors]     = React.useState({});
   const [guardando, setGuardando] = React.useState(false);
-  const [avisoManual, setAvisoManual] = React.useState(false);
   const [becasConfig, setBecasConfig] = React.useState([]);
   const [becasLoading, setBecasLoading] = React.useState(false);
   const adminPreview = adminPreviewMode();
   const set = (k, v) => setForm(f => ({ ...f, [k]: v }));
+  // Un toque fuera de la ventana no borra lo que ya se llenó.
+  const cerrar = () => {
+    if (guardando) return;
+    if (step > 1 && !window.confirm('¿Cerrar sin abrir el grupo? Se pierde lo que llenaste.')) return;
+    onClose();
+  };
   const setModelo = (modelo) => setForm(f => ({
     ...f,
     modelo,
@@ -709,8 +721,17 @@ function WizardCrearGrupo({ onClose, onCrear, grupos }) {
     certificadoPrograma: modelo === 'ina' ? 35000 : 45000,
   }));
 
-  // Docentes reales construidos desde APOLLO — se recalcula cuando cambian los grupos
-  const docentesActivos = React.useMemo(() => buildDocentesActivos(grupos), [grupos]);
+  const [catalogo, setCatalogo] = React.useState({ estado:'cargando', docentes:[] });
+  const cargarCatalogo = React.useCallback(() => {
+    if (adminPreviewMode() || !window.fetchDocentesActivos) { setCatalogo({ estado:'ok', docentes:[] }); return; }
+    setCatalogo({ estado:'cargando', docentes:[] });
+    window.fetchDocentesActivos().then(r => {
+      if (!r?.ok) console.warn('[Admin Views] getDocentesActivos', r?.error);
+      setCatalogo(r?.ok ? { estado:'ok', docentes:r.docentes || [] } : { estado:'error', docentes:[] });
+    });
+  }, []);
+  React.useEffect(() => { cargarCatalogo(); }, [cargarCatalogo]);
+  const docentesActivos = React.useMemo(() => buildDocentesActivos(grupos, catalogo.docentes), [grupos, catalogo.docentes]);
 
   React.useEffect(() => {
     let cancel = false;
@@ -837,11 +858,12 @@ function WizardCrearGrupo({ onClose, onCrear, grupos }) {
     const icanDiasCod = (form.icanDias || []).map(n => ICAN_LETRA[n]).join('');  // ej "V" o "KJ"
     const icanDocenteObj = docentesActivos.find(d => d.id === form.icanDocente);
 
-    // Intentar guardar en Apps Script con timeout de 5 s
+    // Crear el grupo y su calendario tarda: con 5 segundos casi siempre parecía fallar.
     setGuardando(true);
+    const controller = new AbortController();
+    const tid = setTimeout(() => controller.abort(), 120000);
+    let data = null;
     try {
-      const controller = new AbortController();
-      const tid = setTimeout(() => controller.abort(), 5000);
       const res = await fetch(`${SCRIPT_URL_AV}?fn=crearGrupo`, {
         method: 'POST',
         body: JSON.stringify({
@@ -903,22 +925,22 @@ function WizardCrearGrupo({ onClose, onCrear, grupos }) {
         }),
         signal: controller.signal,
       });
-      clearTimeout(tid);
-      const data = await res.json();
-      if (!data.ok) {
-        setAvisoManual(true);
-        window.alert('El servidor rechazó la creación. Revisá horario, capacidad y datos del grupo.');return;
-      } else if (data.fecha_ajustada) {
-        window.alert('Aviso del calendario: ' + data.fecha_ajustada);
-      }
-    } catch(_) {
-      setAvisoManual(true);
-      window.alert('No se pudo confirmar la creación. Verificá si el grupo existe antes de reintentar.');return;
+      data = await res.json();
+    } catch(e) {
+      console.warn('[Admin Views] crearGrupo sin confirmar', e);
+      window.alert(`No recibimos la confirmación a tiempo. El grupo ${code} puede haber quedado creado: buscalo en el Calendario académico antes de repetirlo.`);
+      return;
     } finally {
+      clearTimeout(tid);
       setGuardando(false);
     }
+    if (!data?.ok) {
+      console.warn('[Admin Views] crearGrupo', data?.error);
+      window.alert(motivoGrupoNoCreado(data, code));
+      return;
+    }
 
-    onCrear(code);
+    onCrear(code, { disponible: form.disponibleInscripcion === true, calendario: data.calendario || null, ajustes: data.fechas_ajustadas || [] });
     onClose();
   };
 
@@ -926,19 +948,19 @@ function WizardCrearGrupo({ onClose, onCrear, grupos }) {
 
   return (
     <div style={{
-      position:'fixed', inset:0, background:'rgba(10,8,20,0.7)', zIndex:300,
-      display:'flex', alignItems:'center', justifyContent:'center', padding:20,
-    }} onClick={e => e.target === e.currentTarget && onClose()}>
-      <div style={{
+      position:'fixed', inset:0, background:'rgba(10,8,20,0.7)', zIndex:1400,
+      display:'flex', alignItems:'center', justifyContent:'center', padding:'clamp(6px,2vw,20px)',
+    }} onClick={e => e.target === e.currentTarget && step === 1 && cerrar()}>
+      <div role="dialog" aria-modal="true" aria-label="Abrir nuevo grupo" style={{
         background:'var(--surface)', borderRadius:'var(--r-xl)',
-        width:'100%', maxWidth:980, maxHeight:'90vh',
+        width:'100%', maxWidth:980, maxHeight:'min(94vh, 94dvh)',
         display:'flex', flexDirection:'column',
         boxShadow:'0 24px 80px rgba(0,0,0,0.4)',
         overflow:'hidden',
       }}>
         {/* Header */}
         <div style={{
-          padding:'18px 28px', borderBottom:'1px solid var(--line)',
+          padding:'clamp(10px,2.4vw,18px) clamp(12px,3vw,28px)', borderBottom:'1px solid var(--line)', gap:10,
           display:'flex', alignItems:'center', justifyContent:'space-between', flexShrink:0,
           background: `linear-gradient(135deg, color-mix(in srgb, ${nivel.color} 8%, white) 0%, var(--surface) 100%)`,
         }}>
@@ -959,7 +981,7 @@ function WizardCrearGrupo({ onClose, onCrear, grupos }) {
             </div>
           </div>
           {/* Step progress dots */}
-          <div style={{ display:'flex', gap:6, alignItems:'center' }}>
+          <div className="wz-puntos" style={{ display:'flex', gap:6, alignItems:'center' }}>
             {STEPS_LABELS.map((_,i) => (
               <div key={i} style={{
                 width: i+1===step ? 28 : 10, height:10,
@@ -969,15 +991,16 @@ function WizardCrearGrupo({ onClose, onCrear, grupos }) {
               }} />
             ))}
           </div>
-          <button onClick={onClose} style={{ background:'none', border:'none', fontSize:24, color:'var(--ink-3)', cursor:'pointer', padding:4, lineHeight:1 }}>×</button>
+          <button onClick={cerrar} aria-label="Cerrar" style={{ background:'none', border:'none', fontSize:24, color:'var(--ink-3)', cursor:'pointer', padding:4, lineHeight:1 }}>×</button>
         </div>
 
         {/* Body — sidebar steps + content */}
-        <div style={{ display:'grid', gridTemplateColumns: step===4 ? '200px 1fr 260px' : '200px 1fr', flex:1, overflow:'hidden' }}>
+        <div className={`wz-cuerpo${step===4 ? ' wz-con-precios' : ''}`}>
           {/* Left sidebar: step list */}
-          <div style={{ borderRight:'1px solid var(--line)', padding:'20px 12px', background:'var(--surface-2)', overflowY:'auto' }}>
+          <div className="wz-pasos" style={{ borderRight:'1px solid var(--line)', padding:'20px 12px', background:'var(--surface-2)', overflowY:'auto' }}>
             {STEPS_LABELS.map((l, i) => (
-              <div key={i} onClick={() => i+1 < step && setStep(i+1)} style={{
+              <button type="button" key={i} disabled={i+1 >= step} onClick={() => setStep(i+1)} style={{
+                width:'100%', textAlign:'left', fontFamily:'inherit',
                 display:'flex', alignItems:'center', gap:10,
                 padding:'10px 12px', borderRadius:'var(--r-md)', marginBottom:4,
                 background: i+1===step ? `color-mix(in srgb, ${nivel.color} 10%, white)` : 'transparent',
@@ -996,7 +1019,7 @@ function WizardCrearGrupo({ onClose, onCrear, grupos }) {
                 <div style={{ fontSize:12, fontWeight: i+1===step ? 700 : 500, color: i+1===step ? 'var(--ink)' : 'var(--ink-2)' }}>
                   {l}
                 </div>
-              </div>
+              </button>
             ))}
 
             {/* Mini summary sidebar */}
@@ -1019,10 +1042,10 @@ function WizardCrearGrupo({ onClose, onCrear, grupos }) {
           </div>
 
           {/* Main content */}
-          <div style={{ overflowY:'auto', padding:'28px 32px' }}>
+          <div className="wz-contenido">
             {step===1 && <Step1 form={form} set={set} setModelo={setModelo} errors={errors} nivel={nivel} />}
             {step===2 && <Step2 form={form} set={set} errors={errors} nivel={nivel} nCuotas={nCuotas} docentesActivos={docentesActivos} />}
-            {step===3 && <Step3 form={form} set={set} errors={errors} nivel={nivel} docentesActivos={docentesActivos} nuevoHorarioCod={(() => { const p=(DIAS_CODIGO[diasGrupoEfectivos(form)]||'')+horaCodigoGrupo(form); return p; })()} />}
+            {step===3 && <Step3 catalogo={catalogo.estado} onReintentar={cargarCatalogo} form={form} set={set} errors={errors} nivel={nivel} docentesActivos={docentesActivos} nuevoHorarioCod={(() => { const p=(DIAS_CODIGO[diasGrupoEfectivos(form)]||'')+horaCodigoGrupo(form); return p; })()} />}
             {step===4 && <Step4 form={form} set={set} errors={errors} nivel={nivel} nCuotas={nCuotas}
               matFinal={matFinal} cuotasFinal={cuotasFinal} descuento={descuento}
               becasConfig={becasConfig} becasLoading={becasLoading} selectedBeca={selectedBeca} />}
@@ -1044,14 +1067,11 @@ function WizardCrearGrupo({ onClose, onCrear, grupos }) {
 
         {/* Footer nav */}
         <div style={{
-          padding:'16px 28px', borderTop:'1px solid var(--line)',
+          padding:'clamp(9px,2vw,16px) clamp(12px,3vw,28px)', borderTop:'1px solid var(--line)', gap:10,
           display:'flex', justifyContent:'space-between', alignItems:'center',
           background:'var(--surface-2)', flexShrink:0,
         }}>
           <button onClick={prev} disabled={step===1} className="btn btn-ghost">← Anterior</button>
-          <div style={{ fontSize:11, color:'var(--ink-3)' }}>
-            Paso {step} de 6 — {form.nivel && nivel.nombre}
-          </div>
           {step < 6
             ? <button onClick={next} className="btn btn-primary" style={{ background: nivel.color, borderColor: nivel.color, minWidth:140 }}>
                 Siguiente →
@@ -1067,6 +1087,22 @@ function WizardCrearGrupo({ onClose, onCrear, grupos }) {
       </div>
     </div>
   );
+}
+
+// El servidor responde con un código; acá se explica qué corregir.
+function motivoGrupoNoCreado(data, code) {
+  const error = String(data?.error || '');
+  const motivos = [
+    [/^duplicado/, `Ya existe un grupo con el código ${code}.`],
+    [/^capacidad/, 'La capacidad no está permitida para este programa.'],
+    [/^horarios_solapados/, 'El Club I CAN choca con las clases del grupo. Cambiá el día o la hora.'],
+    [/ican/, 'Revisá los días y el horario del Club I CAN.'],
+    [/^(codigo_hora|codigo_dias|duracion|horario|dias|hora)/, 'Los días y la hora no corresponden a la modalidad. Revisá el paso 2.'],
+    [/^(fecha_inicio|sin_dia_clase)/, 'La fecha de inicio no es válida. Revisá el paso 2.'],
+    [/sesion|autoriz|token/i, 'Tu sesión venció o no tiene permiso para abrir grupos. Volvé a entrar.'],
+  ];
+  const hit = motivos.find(([re]) => re.test(error));
+  return `No se abrió el grupo. ${hit ? hit[1] : (data?.mensaje || 'Revisá los datos e intentá de nuevo.')}`;
 }
 
 // ─────────────────────────────────────────────────────────────────────────
@@ -1106,7 +1142,7 @@ function Step1({ form, set, setModelo, errors, nivel }) {
       <div style={{ fontSize:11, color:'var(--ink-3)', marginBottom:10 }}>
         Seleccioná uno o varios niveles. El color del wizard refleja el primer nivel seleccionado.
       </div>
-      <div style={{ display:'grid', gridTemplateColumns:'repeat(4, 1fr)', gap:10, marginBottom:8 }}>
+      <div style={{ display:'grid', gridTemplateColumns:'repeat(auto-fit, minmax(110px, 1fr))', gap:10, marginBottom:8 }}>
         {Object.entries(NIVEL_META).map(([k, m]) => {
           const sel = form.niveles.includes(k);
           return (
@@ -1132,7 +1168,7 @@ function Step1({ form, set, setModelo, errors, nivel }) {
                   borderRadius:'50%', background:m.color, color:'white',
                   fontSize:10, fontWeight:700,
                   display:'flex', alignItems:'center', justifyContent:'center',
-                }}>\u2713</div>
+                }}>✓</div>
               )}
               <span style={{ fontSize:28 }}>{m.emoji}</span>
               <span style={{ fontWeight:700, fontSize:12, color: sel ? m.color : 'var(--ink-2)', textAlign:'center' }}>{m.nombre}</span>
@@ -1142,12 +1178,12 @@ function Step1({ form, set, setModelo, errors, nivel }) {
       </div>
       {form.niveles.length === 4 && (
         <div style={{ padding:'10px 14px', background:'color-mix(in srgb, var(--ok) 8%, white)', border:'1px solid var(--ok)', borderRadius:'var(--r-md)', fontSize:12, color:'var(--ok)', fontWeight:600, marginBottom:16 }}>
-          \u2713 Programa completo \u2014 el estudiante podr\u00e1 optar al T\u00edtulo del Programa al finalizar los 4 niveles sin convalidar
+          ✓ Programa completo — el estudiante podrá optar al Título del Programa al finalizar los 4 niveles sin convalidar
         </div>
       )}
       {form.niveles.length > 1 && form.niveles.length < 4 && (
         <div style={{ padding:'10px 14px', background:'color-mix(in srgb, var(--warn) 8%, white)', border:'1px solid var(--warn)', borderRadius:'var(--r-md)', fontSize:12, color:'#7A5000', marginBottom:16 }}>
-          \u26a0\ufe0f Con {form.niveles.length} niveles el estudiante no podr\u00e1 acreditar el T\u00edtulo del Programa completo.
+          ⚠️ Con {form.niveles.length} niveles el estudiante no podrá acreditar el Título del Programa completo.
         </div>
       )}
       {errors.nivel && <ErrMsg>{errors.nivel}</ErrMsg>}
@@ -1175,7 +1211,7 @@ function Step1({ form, set, setModelo, errors, nivel }) {
 // ─────────────────────────────────────────────────────────────────────────
 function Step2({ form, set, errors, nivel, nCuotas, docentesActivos = [] }) {
   const diasOpts = DIAS_OPTIONS[form.modalidad] || [];
-  const fechasOpts = fechasValidas(form.modalidad);
+  const fechasOpts = fechasValidas(form.modalidad, parseDias(diasGrupoEfectivos(form)));
   const diasEfectivos = diasGrupoEfectivos(form);
   const bloquesDia = bloquesPorDiaGrupo(form);
   const bloquesSemana = Math.max(1, parseDias(diasEfectivos).length) * bloquesDia;
@@ -1414,11 +1450,11 @@ function Step2({ form, set, errors, nivel, nCuotas, docentesActivos = [] }) {
 
       <SectionTitle error={errors.fechaInicio}>Fecha de inicio</SectionTitle>
       <div style={{ fontSize:11, color:'var(--ink-3)', marginBottom:10 }}>
-        Solo se muestran fechas válidas según el calendario académico y feriados de Costa Rica.
+        Próximos inicios según el calendario académico y los feriados de Costa Rica.
       </div>
-      <div style={{ display:'grid', gridTemplateColumns:'repeat(3, 1fr)', gap:10, marginBottom:16 }}>
+      <div style={{ display:'grid', gridTemplateColumns:'repeat(auto-fit, minmax(118px, 1fr))', gap:10, marginBottom:16 }}>
         {fechasOpts.map((f, i) => {
-          const iso = f.toISOString().slice(0,10);
+          const iso = isoLocal(f);
           const sel = form.fechaInicio === iso;
           return (
             <button key={i} onClick={() => setFechaInicioPrograma(iso)} style={{
@@ -1430,8 +1466,8 @@ function Step2({ form, set, errors, nivel, nCuotas, docentesActivos = [] }) {
               <div style={{ fontFamily:'var(--f-serif)', fontSize:22, fontWeight:500, color: sel ? nivel.color : 'var(--ink)', lineHeight:1 }}>
                 {f.getDate()}
               </div>
-              <div style={{ fontSize:11, color: sel ? nivel.color : 'var(--ink-2)', fontWeight:600, marginTop:2, textTransform:'capitalize' }}>
-                {f.toLocaleDateString('es-CR',{month:'long', year:'numeric'})}
+              <div style={{ fontSize:11, color: sel ? nivel.color : 'var(--ink-2)', fontWeight:600, marginTop:2 }}>
+                {mesConMayuscula(f)}
               </div>
             </button>
           );
@@ -1441,7 +1477,7 @@ function Step2({ form, set, errors, nivel, nCuotas, docentesActivos = [] }) {
 
       <div style={{ marginTop:12, marginBottom:16 }}>
         <div style={{ fontSize:11, fontWeight:700, color:'var(--ink-2)', letterSpacing:'0.1em', textTransform:'uppercase', marginBottom:6 }}>
-          O eleg\u00ed cualquier fecha
+          O elegí cualquier fecha
         </div>
         <input type="date" value={form.fechaInicio||''}
           onChange={e => setFechaInicioPrograma(e.target.value)}
@@ -1457,7 +1493,7 @@ function Step2({ form, set, errors, nivel, nCuotas, docentesActivos = [] }) {
           if ([3,4,7,8,11,0].includes(mes)) return null;
           return (
             <div style={{ marginTop:8, padding:'8px 12px', background:'color-mix(in srgb, var(--warn) 10%, white)', border:'1px solid var(--warn)', borderRadius:'var(--r-md)', fontSize:12, color:'#7A5000' }}>
-              \u26a0\ufe0f El fin estimado ({fmtCR(fin)}) se sale del per\u00edodo est\u00e1ndar. Pod\u00e9s continuar \u2014 es solo una advertencia.
+              ⚠️ El fin estimado ({fmtCR(fin)}) se sale del período estándar. Podés continuar — es solo una advertencia.
             </div>
           );
         })()}
@@ -1593,13 +1629,7 @@ function Step2({ form, set, errors, nivel, nCuotas, docentesActivos = [] }) {
             })}
           </div>
 
-          <div style={{ display:'grid', gridTemplateColumns:'1fr 1fr 1fr', gap:12, marginBottom:12 }}>
-            <div>
-              <label style={{ fontSize:11, fontWeight:600, color:'var(--ink-2)' }}>Fecha primer I CAN</label>
-              <input type="date" value={form.icanFechaPrimero || ''}
-                onChange={e => set('icanFechaPrimero', e.target.value)}
-                style={{ width:'100%', padding:8, borderRadius:'var(--r-sm)', border:'1px solid var(--line)', fontFamily:'inherit' }} />
-            </div>
+          <div style={{ display:'grid', gridTemplateColumns:'1fr 1fr', gap:12, marginBottom:12 }}>
             <div>
               <label style={{ fontSize:11, fontWeight:600, color:'var(--ink-2)' }}>Hora inicio</label>
               <input type="time" value={form.icanHoraInicio}
@@ -1643,7 +1673,7 @@ function Step2({ form, set, errors, nivel, nCuotas, docentesActivos = [] }) {
 // ─────────────────────────────────────────────────────────────────────────
 // PASO 3 — Docente y salón
 // ─────────────────────────────────────────────────────────────────────────
-function Step3({ form, set, errors, nivel, docentesActivos, nuevoHorarioCod }) {
+function Step3({ catalogo, onReintentar, form, set, errors, nivel, docentesActivos, nuevoHorarioCod }) {
   const docenteSel = docentesActivos.find(d => d.id === form.docente);
   const conflict   = docenteSel && nuevoHorarioCod
     ? detectarConflictoDocente(docenteSel, nuevoHorarioCod)
@@ -1663,7 +1693,13 @@ function Step3({ form, set, errors, nivel, docentesActivos, nuevoHorarioCod }) {
 
       {docentesActivos.length === 0 && (
         <div style={{ padding:'16px', background:'var(--surface-2)', borderRadius:'var(--r-md)', fontSize:13, color:'var(--ink-3)', marginBottom:16 }}>
-          No hay docentes registrados en APOLLO. Asignales grupos desde la hoja GRUPOS.
+          {catalogo === 'cargando' ? 'Cargando docentes…' : 'No encontramos docentes activos.'}
+        </div>
+      )}
+      {catalogo === 'error' && (
+        <div role="alert" style={{ padding:'10px 14px', background:'color-mix(in srgb, var(--warn) 10%, white)', border:'1px solid var(--warn)', borderRadius:'var(--r-md)', fontSize:12, color:'#7A5000', marginBottom:14 }}>
+          No pudimos cargar la lista completa de docentes: abajo solo salen los que ya tienen grupo.{' '}
+          <button type="button" onClick={onReintentar} style={{ background:'none', border:0, padding:0, color:'inherit', fontWeight:700, textDecoration:'underline', cursor:'pointer', fontFamily:'inherit', fontSize:12 }}>Reintentar</button>
         </div>
       )}
 
@@ -1720,38 +1756,6 @@ function Step3({ form, set, errors, nivel, docentesActivos, nuevoHorarioCod }) {
       {conflict && (
         <div style={{ padding:'10px 14px', background:'color-mix(in srgb, var(--danger) 8%, white)', border:'1px solid var(--danger)', borderRadius:'var(--r-md)', fontSize:12, color:'var(--danger)', marginBottom:16, fontWeight:600 }}>
           ⛔ El docente seleccionado ya tiene un grupo en este horario ({nuevoHorarioCod}). Seleccioná otro docente o cambiá el horario.
-        </div>
-      )}
-
-      <SectionTitle>Modalidad de entrega</SectionTitle>
-      <div style={{ display:'flex', gap:8, marginBottom:20 }}>
-        {[['virtual','Virtual (Zoom/Meet)'],['presencial','Presencial'],['mixta','Mixta']].map(([k,l]) => (
-          <button key={k} onClick={() => set('entrega',k)} style={{
-            padding:'8px 14px', borderRadius:'var(--r-md)',
-            border:`2px solid ${form.entrega===k ? nivel.color : 'var(--line)'}`,
-            background: form.entrega===k ? `color-mix(in srgb, ${nivel.color} 10%, white)` : 'var(--surface)',
-            fontWeight: form.entrega===k ? 700 : 500, fontSize:12, cursor:'pointer',
-            color: form.entrega===k ? nivel.color : 'var(--ink-2)',
-          }}>{l}</button>
-        ))}
-      </div>
-
-      {(form.entrega==='virtual'||form.entrega==='mixta') && (
-        <div style={{ marginBottom:16 }}>
-          <label style={{ fontSize:11, fontWeight:700, color:'var(--ink-2)', letterSpacing:'0.1em', textTransform:'uppercase', display:'block', marginBottom:6 }}>
-            Link de Zoom / Meet
-          </label>
-          <input value={form.linkZoom} onChange={e => set('linkZoom',e.target.value)}
-            placeholder="https://zoom.us/j/..." style={{ width:'100%', padding:'10px 12px', border:'1px solid var(--line)', borderRadius:'var(--r-md)', fontFamily:'inherit' }} />
-        </div>
-      )}
-      {(form.entrega==='presencial'||form.entrega==='mixta') && (
-        <div style={{ marginBottom:16 }}>
-          <label style={{ fontSize:11, fontWeight:700, color:'var(--ink-2)', letterSpacing:'0.1em', textTransform:'uppercase', display:'block', marginBottom:6 }}>
-            Salón / Aula
-          </label>
-          <input value={form.salon} onChange={e => set('salon',e.target.value)}
-            placeholder="Ej: Aula A1, Sala Azul..." style={{ width:'100%', padding:'10px 12px', border:'1px solid var(--line)', borderRadius:'var(--r-md)', fontFamily:'inherit' }} />
         </div>
       )}
 
@@ -1822,7 +1826,7 @@ function Step4({ form, set, errors, nivel, nCuotas, matFinal, cuotasFinal, descu
           const obligatorio = !!c.obligatorio;
           return (
             <div key={niv} style={{
-              display:'grid', gridTemplateColumns:'1fr 160px auto', alignItems:'center', gap:12,
+              display:'grid', gridTemplateColumns:'minmax(0,1fr) minmax(90px,160px) auto', alignItems:'center', gap:12,
               padding:'10px 14px', background:'var(--surface-2)', borderRadius:'var(--r-md)',
               borderLeft:`4px solid ${m.color}`,
             }}>
@@ -1854,7 +1858,7 @@ function Step4({ form, set, errors, nivel, nCuotas, matFinal, cuotasFinal, descu
         })}
       </div>
       {form.niveles.length === 4 && (
-        <div style={{ display:'grid', gridTemplateColumns:'1fr 160px auto', alignItems:'center', gap:12, padding:'10px 14px', background:'color-mix(in srgb, var(--an-navy) 6%, white)', borderRadius:'var(--r-md)', borderLeft:'4px solid var(--an-navy)', marginBottom:8 }}>
+        <div style={{ display:'grid', gridTemplateColumns:'minmax(0,1fr) minmax(90px,160px) auto', alignItems:'center', gap:12, padding:'10px 14px', background:'color-mix(in srgb, var(--an-navy) 6%, white)', borderRadius:'var(--r-md)', borderLeft:'4px solid var(--an-navy)', marginBottom:8 }}>
           <div style={{ display:'flex', alignItems:'center', gap:8 }}>
             <span style={{ fontSize:16 }}>🎓</span>
             <span style={{ fontWeight:600, fontSize:13, color:'var(--an-navy-ink)' }}>Título del Programa Completo</span>
@@ -1911,7 +1915,7 @@ function Step4({ form, set, errors, nivel, nCuotas, matFinal, cuotasFinal, descu
         );
       })}
 
-      <div style={{ display:'grid', gridTemplateColumns:'2fr 1fr 1.2fr auto auto', gap:8, alignItems:'center', padding:'10px 12px', background:'var(--surface-2)', borderRadius:8, marginBottom:20 }}>
+      <div className="wz-rubro" style={{ display:'grid', gap:8, alignItems:'center', padding:'10px 12px', background:'var(--surface-2)', borderRadius:8, marginBottom:20 }}>
         <input placeholder="Nombre del rubro" value={nuevoRubro.nombre} onChange={e => setNuevoRubro(r => ({...r, nombre:e.target.value}))}
           style={{ padding:'7px 10px', border:'1px solid var(--line)', borderRadius:6, fontFamily:'inherit' }} />
         <input type="number" placeholder="Monto" value={nuevoRubro.monto||''} onChange={e => setNuevoRubro(r => ({...r, monto:Number(e.target.value)}))}
@@ -2242,7 +2246,6 @@ function Step5({ form, set, nivel }) {
     const diasIcan = Array.isArray(form.icanDias) ? form.icanDias : [];
     if (!diasIcan.length) return out;
 
-    const primeroPrograma = parseDateLocal(form.icanFechaPrimero);
     cronogramasPorNivel.forEach((curso, idx) => {
       const sesiones = [];
       out[curso.nivel] = sesiones;
@@ -2262,8 +2265,6 @@ function Step5({ form, set, nivel }) {
       }
 
       let cur = new Date(iniNivel);
-      // "Fecha primer I CAN" solo gobierna el primer nivel del programa.
-      if (idx === 0 && primeroPrograma && primeroPrograma > cur) cur = new Date(primeroPrograma);
 
       while (cur <= limite && sesiones.length < 16) {
         const iso = isoLocal(cur);
@@ -2290,7 +2291,7 @@ function Step5({ form, set, nivel }) {
     });
     return out;
   }, [
-    form.modelo, form.icanDias, form.icanFechaPrimero, form.icanHoraInicio, form.icanHoraFin,
+    form.modelo, form.icanDias, form.icanHoraInicio, form.icanHoraFin,
     cronogramasPorNivel, leccionesPorFecha,
   ]);
 
@@ -2376,11 +2377,11 @@ function Step5({ form, set, nivel }) {
     const cur = new Date(primer);
     cur.setDate(1 - primer.getDay());
     for (let i = 0; i < 42; i++) { celdas.push(new Date(cur)); cur.setDate(cur.getDate()+1); }
-    const nombre = primer.toLocaleDateString('es-CR',{month:'long',year:'numeric'});
+    const nombre = mesConMayuscula(primer);
     return (
       <div style={{ marginBottom:24 }}>
         <div style={{ display:'flex', alignItems:'center', justifyContent:'space-between', marginBottom:8 }}>
-          <div style={{ fontFamily:'var(--f-serif)', fontSize:16, fontWeight:500, color:'var(--an-navy-ink)', textTransform:'capitalize' }}>{nombre}</div>
+          <div style={{ fontFamily:'var(--f-serif)', fontSize:16, fontWeight:500, color:'var(--an-navy-ink)' }}>{nombre}</div>
           {vista === 'completo' && (
             <button onClick={() => { setMesFoco({year,month}); setVista('mes'); }} className="btn btn-ghost" style={{ fontSize:11, padding:'4px 10px' }}>Ver mes →</button>
           )}
@@ -2560,8 +2561,8 @@ function Step5({ form, set, nivel }) {
         {vista === 'mes' && mesFoco && (
           <div style={{ display:'flex', gap:4, marginLeft:'auto', alignItems:'center' }}>
             <button onClick={() => setMesFoco(f => { const d=new Date(f.year,f.month-1,1); return {year:d.getFullYear(),month:d.getMonth()}; })} className="btn btn-ghost" style={{ padding:'4px 8px' }}>‹</button>
-            <span style={{ fontSize:11, color:'var(--ink-2)', minWidth:120, textAlign:'center', textTransform:'capitalize' }}>
-              {new Date(mesFoco.year,mesFoco.month,1).toLocaleDateString('es-CR',{month:'long',year:'numeric'})}
+            <span style={{ fontSize:11, color:'var(--ink-2)', minWidth:120, textAlign:'center' }}>
+              {mesConMayuscula(new Date(mesFoco.year,mesFoco.month,1))}
             </span>
             <button onClick={() => setMesFoco(f => { const d=new Date(f.year,f.month+1,1); return {year:d.getFullYear(),month:d.getMonth()}; })} className="btn btn-ghost" style={{ padding:'4px 8px' }}>›</button>
           </div>
@@ -2650,12 +2651,12 @@ function Step6({ form, nivel, nCuotas, matFinal, cuotasFinal, totalNivel, totalP
       }}>
         <div style={{ position:'absolute', right:-20, top:-20, width:120, height:120, borderRadius:'50%', background: nivel.color, opacity:0.2 }} />
         <div style={{ fontSize:10, fontWeight:700, letterSpacing:'0.18em', textTransform:'uppercase', opacity:0.75 }}>Código del grupo asignado</div>
-        <div style={{ fontFamily:'var(--f-mono)', fontSize:42, fontWeight:700, letterSpacing:'0.04em', marginTop:4 }}>{code}</div>
-        <div style={{ fontSize:12, opacity:0.8 }}>Listo para recibir estudiantes al confirmar</div>
+        <div style={{ fontFamily:'var(--f-mono)', fontSize:'clamp(22px,5.4vw,42px)', fontWeight:700, letterSpacing:'0.04em', marginTop:4 }}>{code}</div>
+        <div style={{ fontSize:12, opacity:0.8 }}>Al confirmar se crea el grupo con su calendario de lecciones</div>
       </div>
 
       {/* Tarjeta resumen */}
-      <div style={{ display:'grid', gridTemplateColumns:'1fr 1fr', gap:16, marginBottom:20 }}>
+      <div style={{ display:'grid', gridTemplateColumns:'repeat(auto-fit, minmax(min(100%, 230px), 1fr))', gap:12, marginBottom:20 }}>
         {[
           ['Modelo', form.modelo==='ina' ? 'Con INA · 128h' : 'Sin INA · 96h'],
           ['Nivel', `${nivel.emoji} ${nivel.nombre}`],
@@ -2665,7 +2666,6 @@ function Step6({ form, nivel, nCuotas, matFinal, cuotasFinal, totalNivel, totalP
           ['Fecha inicio', form.fechaInicio ? fmtCR(parseDateLocal(form.fechaInicio)) : '—'],
           ['Fin estimado', cr.length ? fmtCR(cr[cr.length-1].fecha) : '—'],
           ['Capacidad', `${form.capacidad} estudiantes`],
-          ['Entrega', form.entrega],
           ['Beca', becaLabel],
           ['Precio cuota', fmtMoney(form.cuota)],
           ['Precio matrícula', form.matriculaObligatoria ? fmtMoney(form.matricula) : 'Opcional'],
@@ -2683,7 +2683,7 @@ function Step6({ form, nivel, nCuotas, matFinal, cuotasFinal, totalNivel, totalP
         <div className="card-h">
           <div className="card-title" style={{ fontSize:16 }}>Estructura de precios</div>
         </div>
-        <div style={{ display:'grid', gridTemplateColumns:'repeat(3, 1fr)', gap:12 }}>
+        <div style={{ display:'grid', gridTemplateColumns:'repeat(auto-fit, minmax(130px, 1fr))', gap:12 }}>
           <PrecioBox label={`Matrícula${!form.matriculaObligatoria?' (opcional)':''}`}
             base={form.matricula} final={form.matriculaObligatoria ? matFinal : 0}
             desc={descuento} color={nivel.color} />
@@ -2810,7 +2810,7 @@ function AdminGruposView() {
   const [becaDestacada, setBecaDestacada] = React.useState(null);
   const [toast, setToast] = React.useState(null);
 
-  const handleCrear = (code) => { setNewGroupCode(code); refetch(); };
+  const handleCrear = (code, info = {}) => { setNewGroupCode({ code, ...info }); refetch(); };
   const showToast = (t) => {
     const msg = typeof t === 'string' ? t : t.msg;
     const tipo = typeof t === 'string' ? 'ok' : (t.tipo || 'ok');
@@ -2851,20 +2851,22 @@ function AdminGruposView() {
             <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/>
           </svg>
           <div>
-            <strong style={{ color:'var(--ok)' }}>¡Grupo {newGroupCode} creado!</strong>
-            <span style={{ fontSize:12, color:'var(--ink-2)', marginLeft:8 }}>Activo y disponible para matrículas.</span>
+            <strong style={{ color:'var(--ok)' }}>¡Grupo {newGroupCode.code} creado!</strong>
+            <div style={{ fontSize:12, color:'var(--ink-2)', marginTop:3, lineHeight:1.5 }}>
+              {newGroupCode.disponible ? 'Ya aparece en el formulario de inscripción.' : 'No aparece en el formulario de inscripción: podés habilitarlo en Aperturas.'}
+              {newGroupCode.calendario && (newGroupCode.calendario.ok
+                ? ` Su calendario quedó con ${newGroupCode.calendario.lecciones} lecciones${newGroupCode.calendario.ican ? ` y ${newGroupCode.calendario.ican} sesiones de I CAN` : ''}.`
+                : ' Su calendario de lecciones no se generó: abrilo en Aperturas y usá «Editar y recalcular».')}
+              {(newGroupCode.ajustes || []).length > 0 && ` Se corrió la fecha de inicio al primer día de clases: ${newGroupCode.ajustes.map(a => `${a.nivel} ${fmtCR(parseDateLocal(a.efectiva))}`).join('; ')}.`}
+            </div>
           </div>
-          <button onClick={() => setNewGroupCode(null)} style={{ marginLeft:'auto', background:'none', border:'none', color:'var(--ink-3)', cursor:'pointer', fontSize:18 }}>×</button>
+          <button onClick={() => setNewGroupCode(null)} aria-label="Cerrar aviso" style={{ marginLeft:'auto', background:'none', border:'none', color:'var(--ink-3)', cursor:'pointer', fontSize:18 }}>×</button>
         </div>
       )}
 
       {/* Gestión de becas (Fase 3.8) */}
       <window.BecasTabla destacada={becaDestacada} onToast={showToast} />
 
-      <p className="bk-redirect-note">
-        Para ver grupos activos usá <em>Calendario</em>. Para ver estudiantes por grupo usá <em>Estudiantes</em>.
-      </p>
-      <p className="bk-soon">Funcionalidades avanzadas de grupos próximamente.</p>
 
       {showWizard && (
         <WizardCrearGrupo
