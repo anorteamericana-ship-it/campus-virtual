@@ -40,4 +40,4 @@ jobs:
       - name: Regress SEC004 Admin preview isolation
         run: node scripts/qa_sec004_admin_preview_readonly_cs21a198c.mjs
       - name: Diff hygiene against exact stacked base
-        run: git diff --check aafc10ff6f99edec321acfbe69b0639207ba4fac...HEAD -- ':!00_DOCUMENTACION/**'
+        run: git diff --check origin/main...HEAD -- ':!00_DOCUMENTACION/**'

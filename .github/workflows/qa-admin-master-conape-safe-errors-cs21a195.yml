@@ -26,4 +26,4 @@ jobs:
       - name: Regress CS21A193
         run: node scripts/qa_sec002_admin_academic_docs_cs21a193.mjs
       - name: Diff hygiene against stacked base
-        run: git diff --check origin/security/admin-private-certificate-delivery-cs21a194...HEAD -- ':!00_DOCUMENTACION/**'
+        run: git diff --check origin/main...HEAD -- ':!00_DOCUMENTACION/**'
