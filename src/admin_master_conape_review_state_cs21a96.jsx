@@ -3,7 +3,8 @@
 'use strict';
 const N=window.ANMasterConape96;if(!N)throw Error('CS21A98 core no cargado');
 const{clean,reviewStepValue,isAcademicDisbursement01,post,masterConapeSafeUserError}=N;
-const LOCAL_GUARD_MS=18000,FULL_RECONCILE_MS=20000;
+// R67 · Al volver a la pestaña se consulta de una vez; quieto alcanza con estos ritmos.
+const LOCAL_GUARD_MS=18000,DELTA_MS=15000,FULL_RECONCILE_MS=60000;
 function eligible(row){return!!row&&row.followupEligible!==false&&isAcademicDisbursement01(row)}
 function serverStep(row){return row?.appliedInSystem?0:reviewStepValue(row?.reviewStep)}
 function shallowSame(a,b){const ak=Object.keys(a||{}),bk=Object.keys(b||{});return ak.length===bk.length&&ak.every(k=>Number(a[k]||0)===Number(b[k]||0))}
@@ -50,7 +51,7 @@ function useConapeReview(all,setMsg){
    }catch(_){}finally{busy=false}
   }
   pollRef.current=poll;poll(true);
-  const deltaTimer=setInterval(()=>poll(false),4000),fullTimer=setInterval(()=>poll(true),FULL_RECONCILE_MS),wake=()=>poll(true);
+  const deltaTimer=setInterval(()=>poll(false),DELTA_MS),fullTimer=setInterval(()=>poll(true),FULL_RECONCILE_MS),wake=()=>poll(true);
   window.addEventListener('focus',wake);
   return()=>{active=false;pollRef.current=null;clearInterval(deltaTimer);clearInterval(fullTimer);window.removeEventListener('focus',wake)};
  },[]);
@@ -60,7 +61,7 @@ function useConapeReview(all,setMsg){
   setReviewBusy(id);setMsg('');localRef.current[id]={step:next,at:Date.now(),confirmed:false};
   setReviewSteps(current=>({...current,[id]:next}));
   try{
-   const result=await post('setConapeRevisionSemaforo',{movimiento_id:id,paso:next}),saved=reviewStepValue(result.paso);
+   const result=await post('setConapeRevisionSemaforo',{movimiento_id:id,paso:next,periodo:N.academicPeriodForMovement?.(row)||0}),saved=reviewStepValue(result.paso);
    localRef.current[id]={step:saved,at:Date.now(),confirmed:true};
    setReviewSteps(current=>({...current,[id]:saved}));
    setMsg(saved===4?'Revisión final marcada y guardada. Permanecerá así hasta que el desembolso académico 01 pase a cerrados.':`Revisión ${saved} de 4 guardada.`);

@@ -1,14 +1,14 @@
 /* F98.4-Z6-CS21A49 · Seguimiento inmediato horizontal profesional + WA con 3 plantillas. */
 .master-conape-month-card{overflow:hidden}
 .master-conape-month-card>header p{margin:2px 0 0;font-size:9.5px;color:#64748b}
-.master-conape-month-table-wrap{width:100%;max-width:100%;overflow-x:hidden;border:1px solid #e3ddd3;border-radius:12px;background:#fff}
-.master-conape-month-table{width:100%!important;min-width:0!important;table-layout:fixed!important;border-collapse:separate;border-spacing:0}
-.master-conape-month-table colgroup col:nth-child(1){width:8%!important}
-.master-conape-month-table colgroup col:nth-child(2){width:22%!important}
-.master-conape-month-table colgroup col:nth-child(3){width:29%!important}
-.master-conape-month-table colgroup col:nth-child(4){width:14%!important}
-.master-conape-month-table colgroup col:nth-child(5){width:14%!important}
-.master-conape-month-table colgroup col:nth-child(6){width:13%!important}
+.master-conape-month-table-wrap{width:100%;max-width:100%;overflow-x:auto;border:1px solid #e3ddd3;border-radius:12px;background:#fff}
+.master-conape-month-table{width:100%!important;min-width:840px!important;table-layout:fixed!important;border-collapse:separate;border-spacing:0}
+.master-conape-month-table colgroup col:nth-child(1){width:7%!important}
+.master-conape-month-table colgroup col:nth-child(2){width:20%!important}
+.master-conape-month-table colgroup col:nth-child(3){width:35.6%!important}
+.master-conape-month-table colgroup col:nth-child(4){width:14.3%!important}
+.master-conape-month-table colgroup col:nth-child(5){width:9.1%!important}
+.master-conape-month-table colgroup col:nth-child(6){width:14%!important}
 .master-conape-month-table th,.master-conape-month-table td{box-sizing:border-box;min-width:0}
 .master-conape-month-table thead th{padding:8px 7px;background:#f7f3ed;border-bottom:1px solid #ddd5ca;color:#725f49;font-size:8.3px;font-weight:950;letter-spacing:.08em;text-transform:uppercase;text-align:left;white-space:nowrap}
 .master-conape-month-table thead th:first-child{text-align:center}
@@ -66,6 +66,47 @@
 .master-conape-applied{margin-top:10px;border:1px solid #c9d8cc;border-radius:10px;overflow:hidden}
 .master-conape-applied>summary{padding:9px 12px;font-weight:900;color:#2a6338;cursor:pointer;background:#f6faf6}
 @media(max-width:1180px){
-  .master-conape-month-table colgroup col:nth-child(1){width:8%!important}.master-conape-month-table colgroup col:nth-child(2){width:21%!important}.master-conape-month-table colgroup col:nth-child(3){width:30%!important}.master-conape-month-table colgroup col:nth-child(4){width:13%!important}.master-conape-month-table colgroup col:nth-child(5){width:14%!important}.master-conape-month-table colgroup col:nth-child(6){width:14%!important}
   .master-conape-month-table td{padding:6px 5px}.master-conape-code-input{padding:9px 2px;font-size:16px}.master-conape-student-name{font-size:12px}.master-conape-history-level{font-size:7.8px}.master-conape-history-period{font-size:7.4px}.master-conape-history-status{font-size:7.3px}.master-wa-picker{grid-template-columns:21px minmax(0,1fr) 21px}.master-wa-picker button{width:21px;height:22px}.master-wa-picker span{font-size:7.6px}.master-wa-action{font-size:8px}
+}
+.master-wa-settled{padding:5px 6px;border:1px solid #a9d5b4;border-radius:8px;background:#e5f5e9;color:#1f6a32;font-size:9px;font-weight:900;line-height:1.25;text-align:center}
+.master-wa-action[data-settled="true"]{background:#fff;color:#1d6a39;border:1px solid #75a984;box-shadow:none}
+/* R67 · En una portátil (1366 px) el WhatsApp quedaba fuera de la caja. */
+@media(min-width:1241px) and (max-width:1480px){
+  .master-conape-code-input{font-size:15px;letter-spacing:0;padding:9px 1px}
+  .master-conape-student-name{white-space:normal}
+  .master-conape-history-item[data-has-alert="true"]{grid-template-columns:minmax(76px,1fr) auto auto minmax(128px,auto)!important}
+}
+@media(min-width:901px) and (max-width:1240px){
+  .master-conape-controls{grid-template-columns:repeat(2,minmax(0,1fr))!important}
+  .master-conape-search,.master-conape-group-filter{grid-column:1/-1!important;min-width:0!important}
+  .master-conape-sort-priorities{grid-template-columns:repeat(3,minmax(0,1fr))!important}
+}
+/* R67 · En teléfono y tableta cada estudiante es una tarjeta: la tabla no cabía y dejaba el WhatsApp fuera. */
+@media(max-width:1240px){
+  .master-conape-month-table-wrap{overflow:visible;border:0;background:transparent}
+  .master-conape-month-table{min-width:0!important}
+  .master-conape-month-table,.master-conape-month-table tbody,.master-conape-month-table tbody tr,.master-conape-month-table tbody td{display:block;width:100%!important;box-sizing:border-box}
+  .master-conape-month-table colgroup,.master-conape-month-table thead{display:none}
+  .master-conape-month-table tbody tr{margin:0 0 10px;padding:0 0 4px;border:1px solid #e3ddd3;border-radius:12px;overflow:hidden}
+  .master-conape-month-table tbody tr td,.master-conape-month-table tbody tr+tr td{border:0!important}
+  .master-conape-month-table tbody td.master-conape-code-cell{padding:10px 10px 0!important;text-align:left}
+  .master-conape-code-input{width:96px;padding:8px 4px;font-size:17px}
+  .master-conape-month-table tbody td.master-conape-student-cell{padding:8px 10px 10px}
+  .master-conape-student-name{white-space:normal;font-size:14px}
+  .master-conape-campus-line{white-space:normal;flex-wrap:wrap}
+  .master-conape-detail-btn,.master-conape-consulta-btn{min-height:34px;padding:7px 12px;font-size:11px}
+  .master-review-dot{width:36px!important;height:36px!important;font-size:13px!important}
+  .master-conape-aligned-row{grid-template-columns:minmax(0,1fr)!important;padding:4px 0;border-top:1px solid #eee9df;border-bottom:0!important}
+  .master-conape-aligned-row>div+div{border-left:0!important}
+  .master-conape-aligned-row>div{padding:4px 10px!important}
+  .master-conape-aligned-row[data-has-movement="false"]>div:not(.master-conape-aligned-academic){display:none}
+  .master-conape-history-item[data-has-alert="true"]{grid-template-columns:minmax(0,1fr) auto auto!important}
+  .master-conape-history-item[data-has-alert="true"] .master-conape-history-alert{grid-column:1/-1}
+  .master-conape-history-level{font-size:11px}.master-conape-history-period,.master-conape-history-status{font-size:10px}
+  .master-conape-period-extra{font-size:10.5px}.master-conape-period-block .master-conape-period-primary{font-size:12px}
+  .master-conape-detected-value{display:none!important}.master-conape-detected-full{margin:0!important;font-size:10.5px!important}
+  .master-conape-detected-full::before{content:"Detectado "}.master-conape-period-primary::before{content:"Desembolso "}
+  .master-wa-picker{grid-template-columns:40px minmax(0,1fr) 40px;gap:6px}
+  .master-wa-picker button{width:40px;height:40px}.master-wa-picker span{padding:11px 4px;font-size:12px}.master-wa-picker span b{font-size:12px}
+  .master-wa-action{min-height:44px;font-size:13px}.master-wa-settled{font-size:12px;padding:8px}
 }
