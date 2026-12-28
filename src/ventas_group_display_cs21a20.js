@@ -8,7 +8,7 @@
     LM: 'LUN/MIE',
     KJ: 'MAR/JUE',
     MJ: 'MAR/JUE',
-    LJ: 'LUN/JUE',
+    LJ: 'LUN A JUE',
     L4: 'LUN A JUE',
     SA: 'SAB',
     VI: 'VIE',

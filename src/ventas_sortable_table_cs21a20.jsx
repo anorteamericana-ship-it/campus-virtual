@@ -34,46 +34,45 @@
     const active=sort.key===col.key,direction=active?sort.dir:'',ariaSort=!active?'none':direction==='asc'?'ascending':'descending';
     return <th aria-sort={ariaSort}><button type="button" className={`vx-sort-head${active?' active':''}`} onClick={()=>onSort(col.key)} title={`Ordenar por ${col.label}`}><span>{col.label}</span><span className="vx-sort-icon" aria-hidden="true">{active?(direction==='asc'?'▲':'▼'):'↕'}</span></button></th>;
   }
+  // Botón «Registrar en CONAPE»: el mismo para la tabla y para las tarjetas del teléfono.
+  function BotonConape({p,onChanged,onToast}){
+    const state=text(p?.conape_estado||p?.estado_conape_raw||p?.estado_conape||'').toUpperCase();
+    const falta=text(p?.financiamiento).toUpperCase()==='CONAPE'&&text(p?.conape_motor).toUpperCase()==='PROSPECTACION_V2'&&(!state||state==='SIN REGISTRO CONAPE');
+    return falta&&window.ConapeRecruitRowButtonC35?<window.ConapeRecruitRowButtonC35 prospecto={p} onChanged={onChanged} onToast={onToast}/>:null;
+  }
   function ConapeStateCell({p,onChanged,onToast}){
     const isConape=text(p?.financiamiento||p?.FINANCIAMIENTO).toUpperCase()==='CONAPE';
     if(!isConape)return <span aria-label="No aplica CONAPE">—</span>;
     const state=text(p?.conape_estado||p?.estado_conape_raw||p?.estado_conape||'');
     const isV2=text(p?.conape_motor).toUpperCase()==='PROSPECTACION_V2';
-    const noRegistro=isV2&&(!state||state.toUpperCase()==='SIN REGISTRO CONAPE');
     const tone=String(p?.estado_ventas_color||'').toLowerCase();
     const palette=tone==='verde'?{bg:'#E8F7ED',fg:'#237342'}:tone==='amarillo'?{bg:'#FFF3DF',fg:'#8B5700'}:{bg:'#FDECEC',fg:'#A91E16'};
     return <div style={{display:'flex',flexDirection:'column',gap:5,alignItems:'flex-start'}}>
       <span className="vx-badge" style={{background:palette.bg,color:palette.fg,whiteSpace:'normal',lineHeight:1.15}} title={state}>{state||'Sin registro'}</span>
       {isV2&&p?.conape_ultimo_desembolso?<small style={{fontSize:10.5,color:'var(--v-ink-3)'}}>Código {text(p.conape_ultimo_desembolso)}</small>:null}
-      {noRegistro&&window.ConapeRecruitRowButtonC35?<window.ConapeRecruitRowButtonC35 prospecto={p} onChanged={onChanged} onToast={onToast}/>:null}
+      <BotonConape p={p} onChanged={onChanged} onToast={onToast}/>
     </div>;
   }
   function SortableProspectoTable({lista,onOpen,onChanged,onToast}){
     const [sort,setSort]=React.useState({key:'',dir:'asc'});
-    const [conapeEtapas,setConapeEtapas]=React.useState({});
     const rows=React.useMemo(()=>{const base=(Array.isArray(lista)?lista:[]).map((p,i)=>({p,i}));if(!sort.key)return base.map(x=>x.p);return base.sort((a,b)=>compareRows(a,b,sort.key,sort.dir)).map(x=>x.p);},[lista,sort]);
     const onSort=key=>setSort(prev=>prev.key===key?{key,dir:prev.dir==='asc'?'desc':'asc'}:{key,dir:'asc'});
-    const handleConapeChanged=change=>{
-      const ced=digits(change?.cedula),estado=text(change?.estado_conape_raw||change?.estado_conape);
-      if(ced&&estado)setConapeEtapas(prev=>({...prev,[ced]:estado}));
-      if(typeof onChanged==='function')onChanged(change);
-    };
     return <div className="vx-tablecard"><div className="vx-table-scroll"><table className="vx-table">
       <colgroup><col style={{width:'7.5%'}}/><col style={{width:'16.5%'}}/><col style={{width:'9%'}}/><col style={{width:'10%'}}/><col style={{width:'8.5%'}}/><col style={{width:'8%'}}/><col style={{width:'11%'}}/><col style={{width:'9%'}}/><col style={{width:'4.5%'}}/><col style={{width:'9%'}}/><col style={{width:'6%'}}/></colgroup>
       <thead><tr>{COLS.map(col=><SortHeader key={col.key} col={col} sort={sort} onSort={onSort}/>)}<th>CONAPE</th><th>Acción</th></tr></thead>
-      <tbody>{rows.map((p,i)=>{const dias=window.diasDesde(p.fecha_registro),prio=window.calcularPrioridadProspecto(p),est=window.calcularEstadoEstudianteVentas(p),ced=digits(p.cedula),etapa=text(conapeEtapas[ced]||etapaVisible(p));return <tr key={p.cedula||p.id||i} className={prio.nivel==='rojo'?'vx-row-rojo':''} onClick={()=>onOpen(p)}>
+      <tbody>{rows.map((p,i)=>{const dias=window.diasDesde(p.fecha_registro),prio=window.calcularPrioridadProspecto(p),est=window.calcularEstadoEstudianteVentas(p),etapa=etapaVisible(p);return <tr key={p.cedula||p.id||i} className={prio.nivel==='rojo'?'vx-row-rojo':''} onClick={()=>onOpen(p)}>
         <td className="vx-td-ced" title={text(p.cedula)}>{p.cedula}</td><td className="vx-td-name" title={text(p.nombre)}>{p.nombre}</td>
         <td title={text(window.fmtTelV(p.telefono))}><span className="vx-tel"><window.WaLink tel={p.whatsapp||p.telefono} className="vx-wa-mini"><window.Vico d={window.VI.wa} size={15} fill="currentColor"/></window.WaLink>{window.fmtTelV(p.telefono)}</span></td>
         <td className="vx-td-grupo" title={text(p.grupo_tentativo||'—')}>{p.grupo_tentativo||'—'}</td><td className="vx-td-prog" title={text(window.progLabel(p.programa))}>{window.progLabel(p.programa)}</td><td><window.FinBadge financiamiento={p.financiamiento}/></td>
         <td title={etapa}><window.EtapaBadge etapa={etapa}/></td><td><window.EstadoBadge est={est}/></td><td className="vx-td-dias">{dias!=null?<><b>{dias}</b> d</>:'—'}</td>
-        <td onClick={e=>e.stopPropagation()}><ConapeStateCell p={p} onChanged={handleConapeChanged} onToast={onToast}/></td>
+        <td onClick={e=>e.stopPropagation()}><ConapeStateCell p={p} onChanged={onChanged} onToast={onToast}/></td>
         <td onClick={e=>e.stopPropagation()}><div className="vx-rowacts" style={{flexDirection:'column',alignItems:'flex-start',gap:5}}>{p?.conape_accion?<small style={{maxWidth:180,lineHeight:1.2,color:p?.conape_alerta?'#A91E16':'var(--v-ink-2)',fontWeight:p?.conape_alerta?700:600}}>{p.conape_accion}</small>:null}<button className="vx-iconbtn ver" onClick={()=>onOpen(p)}><window.Vico d={window.VI.eye} size={13}/> Ver</button></div></td>
       </tr>;})}</tbody>
     </table></div></div>;
   }
   function FilterBarTelefono({filtro,setFiltro,resultCount}){
     const upd=(key,value)=>setFiltro(prev=>({...prev,[key]:value})),limpiar=()=>setFiltro({etapa:'',fin:'',q:''}),activos=filtro.etapa||filtro.fin||filtro.q;
-    return <div className="vx-filters"><div className="vx-field"><span className="vx-field-lbl">Financiamiento</span><select className="vx-select" value={filtro.fin} onChange={e=>upd('fin',e.target.value)}><option value="">Todos</option><option value="CONAPE">CONAPE</option><option value="BECA">Beca 25%</option><option value="PROPIO">Pago propio</option></select></div><div className="vx-field vx-search"><span className="vx-field-lbl">Buscar</span><div className="vx-search-box"><window.Vico d={window.VI.search} size={15}/><input type="search" inputMode="search" placeholder="Nombre, cédula o teléfono…" aria-label="Buscar por nombre, cédula o teléfono" value={filtro.q} onChange={e=>upd('q',e.target.value)}/></div></div>{activos?<button className="vx-clear" onClick={limpiar}>Limpiar filtros</button>:null}<div className="vx-result-count">{resultCount} prospecto{resultCount===1?'':'s'}</div></div>;
+    return <div className="vx-filters"><div className="vx-field"><span className="vx-field-lbl">Financiamiento</span><select className="vx-select" value={filtro.fin} onChange={e=>upd('fin',e.target.value)}><option value="">Todos</option><option value="CONAPE">CONAPE</option><option value="BECA">Beca</option><option value="PROPIO">Pago propio</option></select></div><div className="vx-field vx-search"><span className="vx-field-lbl">Buscar</span><div className="vx-search-box"><window.Vico d={window.VI.search} size={15}/><input type="search" inputMode="search" placeholder="Nombre, cédula o teléfono…" aria-label="Buscar por nombre, cédula o teléfono" value={filtro.q} onChange={e=>upd('q',e.target.value)}/></div></div>{activos?<button className="vx-clear" onClick={limpiar}>Limpiar filtros</button>:null}<div className="vx-result-count">{resultCount} prospecto{resultCount===1?'':'s'}</div></div>;
   }
-  window.FilterBar=FilterBarTelefono;window.ProspectoTable=SortableProspectoTable;
+  window.FilterBar=FilterBarTelefono;window.ProspectoTable=SortableProspectoTable;window.VentasBotonConape=BotonConape;
 })();

@@ -14,7 +14,7 @@
    - Sin sesión / sin token → redirección a login.html.
    - Rol permitido: superadmin | admin | ventas. Otro rol → "No autorizado".
    ============================================================================ */
-const { useState, useEffect, useMemo, useCallback } = React;
+const { useState, useEffect, useMemo, useCallback, useRef } = React;
 const sleepV = ms => new Promise(r => setTimeout(r, ms));
 
 // Roles con acceso al panel de ventas.
@@ -22,6 +22,9 @@ const sleepV = ms => new Promise(r => setTimeout(r, ms));
 const VX_SIN_ASESOR = '__SIN_ASESOR__';
 
 const VX_ROLES_PERMITIDOS = ['superadmin', 'admin', 'ventas'];
+
+// R74: la ficha usa la cédula con guiones y la lista sin guiones; se comparan solo los dígitos.
+const vxDigitos = v => String(v == null ? '' : v).replace(/\D/g, '');
 
 // Redirección dura al login. No crea ni toca ninguna sesión.
 function vxIrALogin() {
@@ -46,11 +49,6 @@ async function vxGetAsesoresActivos() {
     .filter(Boolean)
     .filter((nombre, i, arr) => arr.indexOf(nombre) === i);
 }
-
-// VENTAS-DASHBOARD-002 · La sección "Documentos del estudiante" se trasladó al
-// drawer (ProspectoDrawer en ventas_drawer.jsx): aparece dentro del detalle del
-// estudiante y se habilita solo cuando está MATRICULADO. Ya no es modal flotante.
-
 
 function VentasApp({ sesion }) {
   // SEC-005-B1: la identidad viene SIEMPRE del gate (sesión real validada).
@@ -78,6 +76,9 @@ function VentasApp({ sesion }) {
   const [toast, setToast] = useState(null);
   const [errorCarga, setErrorCarga] = useState(null);
   const [reloadTick, setReloadTick] = useState(0);
+  const [asesoresTick, setAsesoresTick] = useState(0);
+  const cargadoDe = useRef(null);          // asesor del panel que está en pantalla
+  const registradosConape = useRef({});    // cédula → registro recién hecho en CONAPE
 
   // DEMO queda limitado a la vista previa explícita. En operación real,
   // el selector usa únicamente asesores devueltos por getAsesoresActivos().
@@ -102,7 +103,7 @@ function VentasApp({ sesion }) {
       .then(nombres => {
         if (cancel) return;
         setAsesoresReales(nombres);
-        setAsesorView(prev => (prev && nombres.includes(prev)) ? prev : (nombres[0] || ''));
+        setAsesorView(prev => (prev && nombres.includes(prev)) ? prev : (nombres[0] || VX_SIN_ASESOR));
         setAsesoresEstado('ok');
       })
       .catch(err => {
@@ -113,7 +114,7 @@ function VentasApp({ sesion }) {
         setAsesoresEstado('error');
       });
     return () => { cancel = true; };
-  }, [esSupervisor, previewKey]);
+  }, [esSupervisor, previewKey, asesoresTick]);
 
   useEffect(() => {
     if (!toast) return;
@@ -124,13 +125,17 @@ function VentasApp({ sesion }) {
   // ── Carga: UNA sola llamada a getDashboardVentas ──
   useEffect(() => {
     let cancel = false;
-    setDash(null); setErrorCarga(null);
+    // R74: si ya está en pantalla el panel de esa persona, se refresca sin desarmarlo
+    // (antes se perdían el aviso de CONAPE y lo escrito, y la página saltaba arriba).
+    const refresco = cargadoDe.current !== null && cargadoDe.current === scopeAsesor;
+    if (!refresco) { cargadoDe.current = null; setDash(null); }
+    setErrorCarga(null);
     (async () => {
       // Vista previa de diseño (gated). NO es fallback de la sesión real.
       if (previewKey) {
         await sleepV(360);
         const d = window.DEMO_DASHBOARD[previewKey];
-        if (!cancel) setDash({ ...d, prospectos: (d.prospectos || []).map(window.adaptProspectoDash) });
+        if (!cancel) { cargadoDe.current = scopeAsesor; setDash({ ...d, prospectos: (d.prospectos || []).map(window.adaptProspectoDash) }); }
         return;
       }
       // Supervisor real: no consultar con identidad administrativa como asesor.
@@ -146,10 +151,15 @@ function VentasApp({ sesion }) {
           asesor: data.asesor,
           semana_actual: data.semana_actual || { matriculas: 0, promedio_4s: 0 },
           embudo: Array.isArray(data.embudo) ? data.embudo : [],
-          prospectos: (data.prospectos || []).map(window.adaptProspectoDash),
+          // Lo recién registrado en CONAPE no llega al Campus hasta la próxima lectura de CONAPE.
+          prospectos: (data.prospectos || []).map(window.adaptProspectoDash).map(p => {
+            const reg = registradosConape.current[vxDigitos(p.cedula)];
+            return reg && /^(SIN REGISTRO CONAPE)?$/i.test(p.conape_estado || '') ? { ...p, ...reg } : p;
+          }),
           grupos_disponibles: data.grupos_disponibles || [],
           total_prospectos: data.total_prospectos,
         };
+        cargadoDe.current = scopeAsesor;
         setDash(baseDash);
 
         const bridge = window.CONAPE_PORTAL_BRIDGE_V3 || window.CONAPE_PORTAL_BRIDGE_C37 || window.CONAPE_PORTAL_BRIDGE_C36;
@@ -172,7 +182,9 @@ function VentasApp({ sesion }) {
         }
       } catch (e) {
         console.error('[Ventas CS21A173] Falló la carga del dashboard real.', e);
-        if (!cancel) setErrorCarga('No pudimos cargar tu panel. Recargá la página e intentá nuevamente.');
+        if (cancel) return;
+        if (refresco) setToast({ tipo:'err', msg:'No pudimos actualizar la lista. Se mantiene la última lectura.' });
+        else setErrorCarga('No pudimos cargar tu panel. Recargá la página e intentá nuevamente.');
       }
     })();
     return () => { cancel = true; };
@@ -181,15 +193,26 @@ function VentasApp({ sesion }) {
   // Prospectación CONAPE de Ventas: después de un snapshot nuevo, releer el
   // dashboard para recalcular ETAPA / ESTADO / CONAPE con el motor V2.
   const onConapeUpdated = useCallback(() => {
+    if (window.ventasDashCacheClear) window.ventasDashCacheClear();
     setReloadTick(t => t + 1);
   }, []);
 
-  // Update optimista cuando el drawer cambia algo del prospecto.
-  const onChanged = useCallback(({ cedula, _conape_recruit_refresh, ...campos }) => {
+  // Update optimista cuando el drawer cambia algo del prospecto. Con _refrescar se
+  // vuelve a leer la lista del Campus en segundo plano.
+  const onChanged = useCallback(({ cedula, _conape_recruit_refresh, _refrescar, ...campos }) => {
+    const ced = vxDigitos(cedula);
+    if (_conape_recruit_refresh === true) registradosConape.current[ced] = campos;
     setDash(prev => {
       if (!prev) return prev;
-      return { ...prev, prospectos: prev.prospectos.map(p => p.cedula === cedula ? { ...p, ...campos } : p) };
+      const prospectos = campos.etapa === 'CANCELADO'
+        ? prev.prospectos.filter(p => vxDigitos(p.cedula) !== ced)
+        : prev.prospectos.map(p => vxDigitos(p.cedula) === ced ? { ...p, ...campos } : p);
+      return { ...prev, prospectos };
     });
+    if (_refrescar === true) {
+      if (window.ventasDashCacheClear) window.ventasDashCacheClear();
+      setReloadTick(t => t + 1);
+    }
     // Luego de registrar en CONAPE, releer la lista del Campus en segundo plano.
     if (_conape_recruit_refresh === true) setReloadTick(t => t + 1);
   }, []);
@@ -258,6 +281,7 @@ function VentasApp({ sesion }) {
     window.location.href = 'login.html';
   }, []);
 
+  const sinListaAsesores = esSupervisor && !previewKey && asesoresEstado === 'error';
   const cargando = dash === null && !errorCarga;
   const inicial = (window.nombrePila(usuario.nombre) || 'U').charAt(0).toUpperCase();
 
@@ -284,17 +308,13 @@ function VentasApp({ sesion }) {
               <select
                 id="vx-asesor"
                 value={asesorSelectorValue}
-                disabled={!previewKey && (asesoresEstado === 'loading' || asesoresSelector.length === 0)}
+                disabled={!previewKey && asesoresEstado !== 'ok'}
                 onChange={e => setAsesorView(e.target.value)}>
                 {!previewKey && asesoresEstado === 'loading' ? <option value="">Cargando asesores…</option> : null}
                 {!previewKey && asesoresEstado === 'error' ? <option value="">No disponibles</option> : null}
-                {!previewKey && asesoresEstado === 'ok' && asesoresSelector.length === 0 ? <option value="">Sin asesores activos</option> : null}
                 {asesoresSelector.map(a => <option key={a} value={a}>{a}</option>)}
                 {!previewKey && asesoresEstado === 'ok' ? <option value={VX_SIN_ASESOR}>Sin asesora activa</option> : null}
               </select>
-              {!previewKey && asesoresEstado === 'error' ? (
-                <span style={{ fontSize: 11, color: 'var(--v-danger, #B42318)' }}>No pudimos cargar los asesores.</span>
-              ) : null}
             </div>
           )}
           <div className="vx-user">
@@ -315,7 +335,14 @@ function VentasApp({ sesion }) {
       </header>
 
       <div className="vx-wrap">
-        {errorCarga ? (
+        {sinListaAsesores ? (
+          <div className="vx-error-card" role="alert">
+            <div className="vx-error-icon"><window.Vico d={window.VI.alert} size={26} /></div>
+            <div className="vx-error-title">No pudimos cargar la lista de asesores</div>
+            <div className="vx-error-msg">Sin esa lista no se puede elegir de quién ver el panel.</div>
+            <button className="vx-btn vx-btn-navy" onClick={() => setAsesoresTick(t => t + 1)}>Reintentar</button>
+          </div>
+        ) : errorCarga ? (
           <div className="vx-error-card">
             <div className="vx-error-icon"><window.Vico d={window.VI.alert} size={26} /></div>
             <div className="vx-error-title">No pudimos cargar tu panel</div>
@@ -357,8 +384,8 @@ function VentasApp({ sesion }) {
                 </div>
               ) : (
                 <React.Fragment>
-                  <window.ProspectoTable lista={filtered} onOpen={p => setDrawerCed(p.cedula)} />
-                  <window.ProspectoCards lista={filtered} onOpen={p => setDrawerCed(p.cedula)} />
+                  <window.ProspectoTable lista={filtered} onOpen={p => setDrawerCed(p.cedula)} onChanged={onChanged} onToast={setToast} />
+                  <window.ProspectoCards lista={filtered} onOpen={p => setDrawerCed(p.cedula)} onChanged={onChanged} onToast={setToast} />
                 </React.Fragment>
               )}
             </div>
@@ -388,7 +415,7 @@ function VentasApp({ sesion }) {
       {drawerCed && (
         <window.ProspectoDrawer
           cedula={drawerCed}
-          seed={prospectos ? prospectos.find(p => p.cedula === drawerCed) : null}
+          seed={prospectos ? prospectos.find(p => vxDigitos(p.cedula) === vxDigitos(drawerCed)) : null}
           asesor={asesorAccion}
           usuario={usuario}
           demo={!!previewKey}
@@ -425,14 +452,17 @@ function NoAutorizado({ rol }) {
 // ── Guard de sesión (SEC-005-B1) ───────────────────────────────────────────
 // Resuelve la identidad ANTES de montar el panel. No fabrica sesiones.
 //   1) getSesion() + token; si falta cualquiera → login.html.
-//   2) validarSesionServidor() (si existe); si no es ok → cierra sesión y login.
+//   2) validarSesionServidor(), igual que el Campus: sesión expirada → aviso; corte de red
+//      → se entra igual (cada consulta vuelve a validar en el servidor); otro rechazo → login.
 //   3) rol ∈ {superadmin, admin, ventas}; si no → "No autorizado".
 function VentasGate() {
-  const [estado, setEstado] = useState('check');   // 'check' | 'ok' | 'denegado'
+  const [estado, setEstado] = useState('check');   // 'check' | 'ok' | 'denegado' | 'expirada'
+  const [lento, setLento] = useState(false);
   const [sesion, setSesion] = useState(null);
 
   useEffect(() => {
     let cancel = false;
+    const aviso = setTimeout(() => { if (!cancel) setLento(true); }, 4000);
     (async () => {
       const ses = (typeof window.getSesion === 'function') ? window.getSesion() : null;
       const token = (typeof window.getSessionToken === 'function')
@@ -445,10 +475,16 @@ function VentasGate() {
       // 2) Validación contra el servidor (si la función está disponible).
       if (typeof window.validarSesionServidor === 'function') {
         let r = null;
-        try { r = await window.validarSesionServidor(); } catch (_) { r = null; }
+        try {
+          r = await Promise.race([
+            window.validarSesionServidor(),
+            new Promise(resolve => setTimeout(() => resolve({ ok:false, network_error:true }), 14000)),
+          ]);
+        } catch (_) { r = { ok:false, network_error:true }; }
         if (cancel) return;
-        if (!r || !r.ok) {
-          // Sesión inválida/expirada o sin conexión: limpiamos y al login.
+        if (r && r.error === 'sesion_expirada') { setSesion(ses); setEstado('expirada'); return; }
+        if (!r || (!r.ok && !r.network_error)) {
+          // Sesión rechazada por el servidor: limpiamos y al login.
           try {
             if (typeof window.cerrarSesionServidor === 'function') {
               await window.cerrarSesionServidor();
@@ -471,10 +507,21 @@ function VentasGate() {
       setSesion(ses);
       setEstado('ok');
     })();
-    return () => { cancel = true; };
+    return () => { cancel = true; clearTimeout(aviso); };
   }, []);
 
-  if (estado === 'check') return null;                         // sin flash de UI
+  if (estado === 'check') return lento ? (
+    <div className="vx-wrap"><div className="vx-error-card" role="status"><div className="vx-error-title">Verificando tu sesión…</div></div></div>
+  ) : null;                                                    // sin flash de UI
+  if (estado === 'expirada') return (
+    <div className="vx-wrap">
+      <div className="vx-error-card" role="alert">
+        <div className="vx-error-title">Tu sesión expiró</div>
+        <div className="vx-error-msg">Ingresá nuevamente para continuar.</div>
+        <button className="vx-btn vx-btn-navy" onClick={vxIrALogin}>Ir al inicio de sesión</button>
+      </div>
+    </div>
+  );
   if (estado === 'denegado') return <NoAutorizado rol={sesion ? sesion.rol : ''} />;
   return <VentasApp sesion={sesion} />;
 }

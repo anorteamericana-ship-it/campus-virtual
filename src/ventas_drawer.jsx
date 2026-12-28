@@ -1,9 +1,9 @@
 /* global React, window */
 /* ============================================================================
    VENTAS — Drawer de detalle + modales de acción
-   Drawer lateral (40%) con las 8 secciones del prospecto y los modales de
-   acción (cobrar matrícula, activar, confirmar, éxito). Aquí vive la lógica
-   de los POST; en modo demo se simulan localmente.
+   Drawer lateral (40%) con las secciones del prospecto y sus tres ventanas
+   (reportar pago, cambiar grupo, cancelar). Aquí vive la lógica de los POST;
+   en modo demo se simulan localmente.
    ============================================================================ */
 const { useState: vUseState, useEffect: vUseEffect } = React;
 
@@ -71,7 +71,7 @@ function DocsEstudianteVentas({ detalle, demo, onToast, usuario }) {
   const nivel = d.nivel || d.NIVEL || 'B1';
   const cedulaDoc = d.cedula || d.CEDULA || '';
   const correoDoc = String(d.correo || d.email || d.CORREO || d.EMAIL || d.correo_electronico || d.CORREO_ELECTRONICO || '').trim();
-  const waNumDoc = waDigits(d.whatsapp || d.WHATSAPP || d.telefono || d.TELEFONO || d.tel1 || d.TEL1 || d.telefono1 || d.TELEFONO_1 || '');
+  const waNumDoc = window.telConPais(d.whatsapp || d.WHATSAPP || d.telefono || d.TELEFONO || d.tel1 || d.TEL1 || d.telefono1 || d.TELEFONO_1 || '');
   const rolActual = String(usuario?.rol || 'ventas').trim().toLowerCase();
   const puedeActualizarFirmada = rolActual === 'admin' || rolActual === 'superadmin';
   const puedeSubirFirmada = !!codigo;
@@ -328,14 +328,6 @@ function DocsEstudianteVentas({ detalle, demo, onToast, usuario }) {
 const TIPOS_PAGO = ['MATRICULA', 'CUOTA', 'CERTIFICADO', 'TITULO', 'OTRO'];
 const NIVELES_PAGO = ['B1', 'B2', 'I1', 'I2'];
 
-// Limpia el WhatsApp a solo dígitos con código de país para wa.me.
-function waDigits(raw) {
-  let d = String(raw || '').replace(/[^\d]/g, '');
-  if (!d) return '';
-  if (d.length === 8) d = '506' + d;            // CR local → +506
-  return d;
-}
-
 // PROFORMAS-VENDEDOR-001: ícono "laptop/equipo" (no existe en VI; se define local
 // para no tocar ventas_parts.jsx).
 const ICON_LAPTOP = 'M4 5h16v10H4z|M2 19h20l-2-3H4z';
@@ -410,76 +402,44 @@ function readFileAsBase64(file) {
   });
 }
 
-// ── MODAL: CONFIRMAR (cancelar prospecto) ───────────────────────────────────
-function ConfirmModal({ title, body, confirmLabel, danger, onConfirm, onClose }) {
-  const [loading, setLoading] = vUseState(false);
-  const go = async () => { setLoading(true); await onConfirm(); /* parent cierra */ };
+// ── VENTANA COMÚN ───────────────────────────────────────────────────────
+// R74: tocar el fondo oscuro o Escape solo cierra si no hay nada escrito ni enviándose.
+// Antes un toque afuera borraba lo que la asesora llevaba escrito.
+function VentanaVx({ titulo, sub, rojo, ancho, conDatos, ocupado, onClose, pie, children }) {
+  const cerrar = () => { if (!conDatos && !ocupado) onClose(); };
+  vUseEffect(() => {
+    const fn = e => { if (e.key === 'Escape') cerrar(); };
+    window.addEventListener('keydown', fn);
+    return () => window.removeEventListener('keydown', fn);
+  });
   return (
-    <div className="vx-modal-scrim" onClick={onClose}>
-      <div className="vx-modal" style={{ maxWidth: 400 }} onClick={e => e.stopPropagation()}>
-        <div className="vx-modal-body" style={{ textAlign: 'center', paddingTop: 24 }}>
-          <div className="vx-confirm-icon"><window.Vico d={window.VI.alert} size={24} /></div>
-          <div className="vx-modal-title" style={{ marginTop: 6 }}>{title}</div>
-          <div style={{ fontSize: 13, color: 'var(--v-ink-2)', lineHeight: 1.5 }}>{body}</div>
+    <div className="vx-modal-scrim" onClick={e => { if (e.target === e.currentTarget) cerrar(); }}>
+      <div className="vx-modal" role="dialog" aria-modal="true" aria-label={titulo} style={ancho ? { maxWidth: ancho } : undefined}>
+        <div className={`vx-modal-head${rojo ? ' red' : ''}`}>
+          <div className="vx-modal-title">{titulo}</div>
+          <div className="vx-modal-sub">{sub}</div>
         </div>
-        <div className="vx-modal-foot" style={{ justifyContent: 'center' }}>
-          <button className="vx-btn vx-btn-ghost" onClick={onClose} disabled={loading}>No, volver</button>
-          <button className={`vx-btn ${danger ? 'vx-btn-red' : 'vx-btn-navy'}`} onClick={go} disabled={loading}>
-            {loading ? <><span className="vx-spin" /> …</> : confirmLabel}
-          </button>
-        </div>
+        <div className="vx-modal-body">{children}</div>
+        <div className="vx-modal-foot">{pie}</div>
       </div>
     </div>
   );
 }
 
-// ── MODAL: AGREGAR NOTA (Fase 3.5) ──────────────────────────────────────
-function NotaModal({ detalle, asesor, demo, onClose, onSaved, onToast }) {
-  const [texto, setTexto] = vUseState('');
-  const [loading, setLoading] = vUseState(false);
-  const submit = async () => {
-    if (!texto.trim() || loading) return;
-    setLoading(true);
-    try {
-      const r = demo ? (await sleep(500), { ok: true })
-        : await window.agregarNotaProspecto(detalle.cedula, asesor, texto.trim());
-      setLoading(false);
-      if (r && r.ok) {
-        onSaved({ fecha: window.HOY, autor: asesor, texto: texto.trim() });
-        onToast({ tipo: 'ok', msg: 'Nota agregada' });
-        onClose();
-      } else onToast({ tipo: 'err', msg: vxSafeUserError(r && r.error, 'No se pudo agregar la nota', 'agregar_nota') });
-    } catch (_) { setLoading(false); onToast({ tipo: 'err', msg: 'Error de conexión' }); }
+// «copiar» junto a un dato. Sin dato no aparece, y solo dice «Copiado» si se copió.
+function Copiar({ valor, onToast }) {
+  const txt = String(valor == null ? '' : valor).trim();
+  if (!txt) return null;
+  const copiar = async () => {
+    try { await navigator.clipboard.writeText(txt); onToast({ tipo: 'ok', msg: 'Copiado al portapapeles' }); }
+    catch (_) { onToast({ tipo: 'err', msg: 'No se pudo copiar. Seleccioná el texto y copialo a mano.' }); }
   };
-  return (
-    <div className="vx-modal-scrim" onClick={onClose}>
-      <div className="vx-modal" style={{ maxWidth: 440 }} onClick={e => e.stopPropagation()}>
-        <div className="vx-modal-head">
-          <div className="vx-modal-title">Agregar nota</div>
-          <div className="vx-modal-sub">{detalle.nombre}</div>
-        </div>
-        <div className="vx-modal-body">
-          <div>
-            <label className="vx-flabel">Nota</label>
-            <textarea className="vx-input" style={{ minHeight: 110, resize: 'vertical', fontFamily: 'inherit' }} autoFocus
-              placeholder="Ej: Cliente confirmó que enviará documentos mañana"
-              value={texto} onChange={e => setTexto(e.target.value)} />
-          </div>
-        </div>
-        <div className="vx-modal-foot">
-          <button className="vx-btn vx-btn-ghost" onClick={onClose} disabled={loading}>Cancelar</button>
-          <button className="vx-btn vx-btn-navy" onClick={submit} disabled={loading || !texto.trim()}>
-            {loading ? <><span className="vx-spin" /> Guardando…</> : 'Guardar nota'}
-          </button>
-        </div>
-      </div>
-    </div>
-  );
+  return <button className="vx-copy" onClick={copiar}>copiar</button>;
 }
 
 // ── MODAL: REPORTAR PAGO (Fase 3.5) ─────────────────────────────────────
-// El vendedor sube el comprobante como EVIDENCIA. El admin lo verá en la cola
-// "Solicitudes", cruzará el número con BDBANCARIO y aplicará el pago a mano.
+// El vendedor sube el comprobante como EVIDENCIA. Administración lo ve en la cola
+// "Solicitudes", compara el número con el banco y aplica el pago a mano.
 function ReportarPagoModal({ detalle, usuario, demo, onClose, onToast }) {
   const [tipo, setTipo] = vUseState('MATRICULA');
   const [nivel, setNivel] = vUseState('B1');
@@ -490,6 +450,7 @@ function ReportarPagoModal({ detalle, usuario, demo, onClose, onToast }) {
   const [loading, setLoading] = vUseState(false);
   const [err, setErr] = vUseState('');
   const fileRef = React.useRef(null);
+  const montoNum = window.montoPagoV(monto);
 
   const pickFoto = e => {
     const f = e.target.files && e.target.files[0];
@@ -498,13 +459,13 @@ function ReportarPagoModal({ detalle, usuario, demo, onClose, onToast }) {
     if (!/^(image\/jpeg|image\/png|application\/pdf)$/.test(f.type)) {
       setErr('Formato no permitido. Subí JPG, PNG o PDF.'); return;
     }
-    if (f.size > 8 * 1024 * 1024) { setErr('El archivo supera los 8 MB.'); return; }
+    if (f.size > 5 * 1024 * 1024) { setErr('El archivo supera los 5 MB.'); return; }
     setErr(''); setFoto(f);
   };
 
   const submit = async () => {
-    if (!numComp.trim()) return setErr('El número de comprobante es obligatorio (clave para cruzar con BDBANCARIO).');
-    if (!(parseFloat(monto) > 0)) return setErr('Ingresá un monto válido mayor a 0.');
+    if (!numComp.trim()) return setErr('Escribí el número de comprobante.');
+    if (!(montoNum > 0)) return setErr('Escribí el monto con números, por ejemplo 20 000.');
     if (!foto) return setErr('Adjuntá la foto o PDF del comprobante.');
     setErr(''); setLoading(true);
     try {
@@ -519,7 +480,7 @@ function ReportarPagoModal({ detalle, usuario, demo, onClose, onToast }) {
         tipo_pago: tipo,
         nivel: tipo === 'OTRO' ? '' : nivel,
         numero_comprobante: numComp.trim(),
-        monto_reportado: parseFloat(monto),
+        monto_reportado: montoNum,
         foto_base64: (fileBase64 || '').split(',')[1] || '',
         foto_mime: foto.type,
         notas_reporta: notas.trim(),
@@ -528,10 +489,14 @@ function ReportarPagoModal({ detalle, usuario, demo, onClose, onToast }) {
       setLoading(false);
       if (res && res.ok && res.estado === 'PENDIENTE') {
         onClose();
-        onToast({ tipo: 'ok', msg: '✅ Reportado al admin. Te avisará cuando aplique el pago.' });
+        onToast(res.ya_reportado
+          ? { tipo: 'warn', msg: 'Ese pago ya estaba reportado y sigue pendiente. No se creó otro.' }
+          : { tipo: 'ok', msg: 'Pago reportado. Administración lo revisa y lo aplica.' });
       } else if (res && res.ok && res.estado === 'DUPLICADO') {
         onClose();
-        onToast({ tipo: 'warn', msg: '⚠️ Este comprobante ya fue aplicado antes. La solicitud quedó como duplicada.' });
+        onToast({ tipo: 'warn', msg: 'Este comprobante ya se había aplicado antes. La solicitud quedó como duplicada.' });
+      } else if (res && res.error === 'comprobante_invalido') {
+        setErr('El comprobante debe ser JPG, PNG o PDF y no superar 5 MB.');
       } else {
         setErr(vxSafeUserError(res && res.error, 'No se pudo reportar el pago. Intentá de nuevo.', 'reportar_pago'));
       }
@@ -539,26 +504,27 @@ function ReportarPagoModal({ detalle, usuario, demo, onClose, onToast }) {
   };
 
   return (
-    <div className="vx-modal-scrim" onClick={onClose}>
-      <div className="vx-modal" onClick={e => e.stopPropagation()}>
-        <div className="vx-modal-head red">
-          <div className="vx-modal-title">Reportar pago</div>
-          <div className="vx-modal-sub">{detalle.nombre} · {detalle.cedula}</div>
-        </div>
-        <div className="vx-modal-body">
+    <VentanaVx titulo="Reportar pago" sub={`${detalle.nombre} · ${detalle.cedula}`} rojo onClose={onClose} ocupado={loading}
+      conDatos={!!(numComp.trim() || monto.trim() || notas.trim() || foto)}
+      pie={<React.Fragment>
+        <button className="vx-btn vx-btn-ghost" onClick={onClose} disabled={loading}>Cancelar</button>
+        <button className="vx-btn vx-btn-red" onClick={submit} disabled={loading}>
+          {loading ? <><span className="vx-spin" /> Enviando…</> : 'Enviar a Administración'}
+        </button>
+      </React.Fragment>}>
           {err ? <div className="vx-inline-err"><window.Vico d={window.VI.alert} size={15} /><span>{err}</span></div> : null}
 
           <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}>
             <div style={{ flex: '1 1 150px' }}>
-              <label className="vx-flabel">Tipo de pago</label>
-              <select className="vx-select" style={{ width: '100%' }} value={tipo} onChange={e => setTipo(e.target.value)}>
+              <label className="vx-flabel" htmlFor="vx-pago-tipo">Tipo de pago</label>
+              <select id="vx-pago-tipo" className="vx-select" style={{ width: '100%' }} value={tipo} onChange={e => setTipo(e.target.value)}>
                 {TIPOS_PAGO.map(t => <option key={t} value={t}>{t.charAt(0) + t.slice(1).toLowerCase()}</option>)}
               </select>
             </div>
             {tipo !== 'OTRO' ? (
               <div style={{ flex: '1 1 110px' }}>
-                <label className="vx-flabel">Nivel</label>
-                <select className="vx-select" style={{ width: '100%' }} value={nivel} onChange={e => setNivel(e.target.value)}>
+                <label className="vx-flabel" htmlFor="vx-pago-nivel">Nivel</label>
+                <select id="vx-pago-nivel" className="vx-select" style={{ width: '100%' }} value={nivel} onChange={e => setNivel(e.target.value)}>
                   {NIVELES_PAGO.map(n => <option key={n} value={n}>{n}</option>)}
                 </select>
               </div>
@@ -566,14 +532,15 @@ function ReportarPagoModal({ detalle, usuario, demo, onClose, onToast }) {
           </div>
 
           <div>
-            <label className="vx-flabel">Número de comprobante <span style={{ color: 'var(--v-red)' }}>*</span></label>
-            <input className="vx-input" inputMode="numeric" placeholder="Ej. 74974001" value={numComp} onChange={e => setNumComp(e.target.value)} />
-            <div style={{ fontSize: 11, color: 'var(--v-ink-3)', marginTop: 4 }}>El admin cruza este número con BDBANCARIO para confirmar el dinero.</div>
+            <label className="vx-flabel" htmlFor="vx-pago-num">Número de comprobante <span style={{ color: 'var(--v-red)' }}>*</span></label>
+            <input id="vx-pago-num" className="vx-input" inputMode="numeric" placeholder="Ej. 74974001" value={numComp} onChange={e => setNumComp(e.target.value)} />
+            <div style={{ fontSize: 11, color: 'var(--v-ink-3)', marginTop: 4 }}>Administración lo compara con el movimiento del banco.</div>
           </div>
 
           <div>
-            <label className="vx-flabel">Monto reportado <span style={{ color: 'var(--v-red)' }}>*</span></label>
-            <input className="vx-input" inputMode="numeric" placeholder="20000" value={monto} onChange={e => setMonto(e.target.value)} />
+            <label className="vx-flabel" htmlFor="vx-pago-monto">Monto reportado <span style={{ color: 'var(--v-red)' }}>*</span></label>
+            <input id="vx-pago-monto" className="vx-input" inputMode="decimal" placeholder="20 000" value={monto} onChange={e => setMonto(e.target.value)} />
+            {montoNum > 0 ? <div style={{ fontSize: 12, color: 'var(--v-ink-2)', marginTop: 4 }}>Se reporta: <b>{window.fmtColonesV(montoNum)}</b></div> : null}
           </div>
 
           <div>
@@ -587,19 +554,11 @@ function ReportarPagoModal({ detalle, usuario, demo, onClose, onToast }) {
           </div>
 
           <div>
-            <label className="vx-flabel">Notas (opcional)</label>
-            <textarea className="vx-input" style={{ minHeight: 70, resize: 'vertical', fontFamily: 'inherit' }}
-              placeholder="Algo que el admin deba saber…" value={notas} onChange={e => setNotas(e.target.value)} />
+            <label className="vx-flabel" htmlFor="vx-pago-notas">Notas (opcional)</label>
+            <textarea id="vx-pago-notas" className="vx-input" style={{ minHeight: 70, resize: 'vertical', fontFamily: 'inherit' }}
+              placeholder="Algo que Administración deba saber…" value={notas} onChange={e => setNotas(e.target.value)} />
           </div>
-        </div>
-        <div className="vx-modal-foot">
-          <button className="vx-btn vx-btn-ghost" onClick={onClose} disabled={loading}>Cancelar</button>
-          <button className="vx-btn vx-btn-red" onClick={submit} disabled={loading}>
-            {loading ? <><span className="vx-spin" /> Enviando…</> : 'Enviar al admin'}
-          </button>
-        </div>
-      </div>
-    </div>
+    </VentanaVx>
   );
 }
 
@@ -626,32 +585,24 @@ function CancelarProspectoModal({ detalle, usuario, onClose, onCancelado, onToas
     } catch (_) { setLoading(false); setErr('Error de conexión. Intentá de nuevo.'); }
   };
   return (
-    <div className="vx-modal-scrim" onClick={onClose}>
-      <div className="vx-modal" style={{ maxWidth: 440 }} onClick={e => e.stopPropagation()}>
-        <div className="vx-modal-head">
-          <div className="vx-modal-title">Cancelar prospecto</div>
-          <div className="vx-modal-sub">{detalle.nombre}</div>
-        </div>
-        <div className="vx-modal-body">
+    <VentanaVx titulo="Cancelar prospecto" sub={detalle.nombre} ancho={440} onClose={onClose} ocupado={loading} conDatos={!!motivo.trim()}
+      pie={<React.Fragment>
+        <button className="vx-btn vx-btn-ghost" onClick={onClose} disabled={loading}>No, volver</button>
+        <button className="vx-btn vx-btn-red" onClick={submit} disabled={loading || !motivo.trim()}>
+          {loading ? <><span className="vx-spin" /> Cancelando…</> : 'Sí, cancelar prospecto'}
+        </button>
+      </React.Fragment>}>
           {err ? <div className="vx-inline-err"><window.Vico d={window.VI.alert} size={15} /><span>{err}</span></div> : null}
           <div style={{ fontSize: 13, color: 'var(--v-ink-2)', lineHeight: 1.55 }}>
             Cancelar un prospecto <b>NO lo elimina</b>. Queda en el sistema con el motivo. ¿Continuar?
           </div>
           <div>
-            <label className="vx-flabel">Motivo de cancelación <span style={{ color: 'var(--v-red)' }}>*</span></label>
-            <textarea className="vx-input" style={{ minHeight: 96, resize: 'vertical', fontFamily: 'inherit' }} autoFocus
+            <label className="vx-flabel" htmlFor="vx-cancelar-motivo">Motivo de cancelación <span style={{ color: 'var(--v-red)' }}>*</span></label>
+            <textarea id="vx-cancelar-motivo" className="vx-input" style={{ minHeight: 96, resize: 'vertical', fontFamily: 'inherit' }} autoFocus
               placeholder="Ej: Desistió por motivos laborales. Reintentar el próximo cuatrimestre."
               value={motivo} onChange={e => setMotivo(e.target.value)} />
           </div>
-        </div>
-        <div className="vx-modal-foot">
-          <button className="vx-btn vx-btn-ghost" onClick={onClose} disabled={loading}>No, volver</button>
-          <button className="vx-btn vx-btn-red" onClick={submit} disabled={loading || !motivo.trim()}>
-            {loading ? <><span className="vx-spin" /> Cancelando…</> : 'Sí, cancelar prospecto'}
-          </button>
-        </div>
-      </div>
-    </div>
+    </VentanaVx>
   );
 }
 
@@ -705,13 +656,13 @@ function CambiarGrupoModal({ detalle, onClose, onToast, onCambiado }) {
     setLoading(false);
   };
   return (
-    <div className="vx-modal-scrim" onClick={loading ? undefined : onClose}>
-      <div className="vx-modal" style={{ maxWidth: 520 }} onClick={e => e.stopPropagation()}>
-        <div className="vx-modal-head">
-          <div className="vx-modal-title">Cambiar grupo o financiamiento</div>
-          <div className="vx-modal-sub">{detalle.nombre}</div>
-        </div>
-        <div className="vx-modal-body">
+    <VentanaVx titulo="Cambiar grupo o financiamiento" sub={detalle.nombre} ancho={520} onClose={onClose} ocupado={loading} conDatos={hayCambio}
+      pie={<React.Fragment>
+        <button className="vx-btn vx-btn-ghost" onClick={onClose} disabled={loading}>Volver</button>
+        <button className="vx-btn vx-btn-red" onClick={() => enviar(!!confirmar)} disabled={loading || !hayCambio}>
+          {loading ? <><span className="vx-spin" /> Guardando…</> : confirmar ? 'Sí, confirmar el cambio' : 'Guardar cambio'}
+        </button>
+      </React.Fragment>}>
           {err ? <div className="vx-inline-err"><window.Vico d={window.VI.alert} size={15} /><span>{err}</span></div> : null}
           <div style={{ fontSize: 13, color: 'var(--v-ink-2)' }}>Grupo actual: <b>{detalle.grupo_tentativo || 'Sin grupo'}</b></div>
           <div>
@@ -738,15 +689,7 @@ function CambiarGrupoModal({ detalle, onClose, onToast, onCambiado }) {
             </div>
           ) : <div style={{ fontSize: 13, color: 'var(--v-ink-2)' }}>El financiamiento ya está en trámite y no se cambia desde acá.</div>}
           {confirmar ? <div role="alert" className="vx-inline-err"><span>{confirmar.mensaje}</span></div> : null}
-        </div>
-        <div className="vx-modal-foot">
-          <button className="vx-btn vx-btn-ghost" onClick={onClose} disabled={loading}>Volver</button>
-          <button className="vx-btn vx-btn-red" onClick={() => enviar(!!confirmar)} disabled={loading || !hayCambio}>
-            {loading ? <><span className="vx-spin" /> Guardando…</> : confirmar ? 'Sí, confirmar el cambio' : 'Guardar cambio'}
-          </button>
-        </div>
-      </div>
-    </div>
+    </VentanaVx>
   );
 }
 
@@ -758,11 +701,12 @@ function ProspectoDrawer({ cedula, seed, asesor, usuario, demo, esSuperadmin, on
   const [nota, setNota] = vUseState('');
   const [savingNota, setSavingNota] = vUseState(false);
   const [docPrivadoAbriendo, setDocPrivadoAbriendo] = vUseState('');
-  const [modal, setModal] = vUseState(null);   // 'nota' | 'reportar' | 'grupo' | 'cancelar'
-  const [actLoading, setActLoading] = vUseState('');
+  const [modal, setModal] = vUseState(null);   // 'reportar' | 'grupo' | 'cancelar'
   const [loadingProforma, setLoadingProforma] = vUseState('');
   const fileRef = React.useRef(null);
-  const pendingDocKey = React.useRef(null);
+  // La fila de la lista cambia con cada refresco; sin sesión de muestra no debe recargar la ficha.
+  const seedRef = React.useRef(seed);
+  seedRef.current = seed;
 
   const cargar = React.useCallback(async () => {
     setLoading(true); setError('');
@@ -772,7 +716,7 @@ function ProspectoDrawer({ cedula, seed, asesor, usuario, demo, esSuperadmin, on
         // Fase 3: en vista previa el prospecto puede venir del dashboard (seed),
         // que trae menos campos que getProspectoDetalle. Coercionamos los arrays
         // que el render espera para no romper la maqueta.
-        let d = seed ? { ...seed } : window.DEMO_PROSPECTOS.find(p => p.cedula === cedula);
+        let d = seedRef.current ? { ...seedRef.current } : window.DEMO_PROSPECTOS.find(p => p.cedula === cedula);
         if (d) d = {
           ...d,
           notas: Array.isArray(d.notas) ? d.notas : [],
@@ -788,7 +732,7 @@ function ProspectoDrawer({ cedula, seed, asesor, usuario, demo, esSuperadmin, on
       }
     } catch (_) { setError('Error de conexión.'); }
     finally { setLoading(false); }
-  }, [cedula, demo, seed]);
+  }, [cedula, demo]);
 
   vUseEffect(() => { cargar(); }, [cargar]);
   vUseEffect(() => {
@@ -796,8 +740,6 @@ function ProspectoDrawer({ cedula, seed, asesor, usuario, demo, esSuperadmin, on
     window.addEventListener('keydown', fn);
     return () => window.removeEventListener('keydown', fn);
   }, [onClose, modal]);
-
-  const copy = (txt) => { navigator.clipboard?.writeText(txt); onToast({ tipo: 'ok', msg: 'Copiado al portapapeles' }); };
 
   // ── Agregar nota ──
   const addNota = async () => {
@@ -807,7 +749,7 @@ function ProspectoDrawer({ cedula, seed, asesor, usuario, demo, esSuperadmin, on
       const r = demo ? (await sleep(500), { ok: true })
         : await window.agregarNotaProspecto(detalle.cedula, asesor, nota.trim());
       if (r && r.ok) {
-        const nueva = { fecha: window.HOY, autor: asesor, texto: nota.trim() };
+        const nueva = { fecha: window.hoyISOV(), autor: asesor, texto: nota.trim() };
         setDetalle(d => ({ ...d, notas: [nueva, ...(d.notas || [])] }));
         setNota('');
         onToast({ tipo: 'ok', msg: 'Nota agregada' });
@@ -852,7 +794,6 @@ function ProspectoDrawer({ cedula, seed, asesor, usuario, demo, esSuperadmin, on
     } finally { setDocPrivadoAbriendo(''); }
   };
 
-  // ── Subir documento (extra o manual de los 3) ──
   const abrirDocumentoProspectoPrivado = async (tipo, fileId, caption) => {
     const kind = String(tipo || '').trim().toUpperCase();
     const id = String(fileId || '').trim();
@@ -889,50 +830,29 @@ function ProspectoDrawer({ cedula, seed, asesor, usuario, demo, esSuperadmin, on
     } finally { setDocPrivadoAbriendo(''); }
   };
 
-  const triggerUpload = (docKey) => { pendingDocKey.current = docKey || null; fileRef.current?.click(); };
+  // ── Subir documento adicional ──
   const onFilePicked = async (e) => {
     const file = e.target.files && e.target.files[0];
     e.target.value = '';
     if (!file) return;
     if (file.size > 5 * 1024 * 1024) { onToast({ tipo: 'err', msg: 'El archivo supera los 5 MB' }); return; }
-    const docKey = pendingDocKey.current;
     onToast({ tipo: 'ok', msg: 'Subiendo documento…' });
     try {
       const base64 = await window.fileToBase64V(file);
       const r = demo ? (await sleep(700), { ok: true })
         : await window.subirDocumentoExtra(detalle.cedula, file.name, file.type, base64);
       if (r && r.ok) {
-        if (docKey) {
-          setDetalle(d => ({ ...d, [docKey]: base64 }));
-        } else {
-          const nuevo = {
-            nombre_archivo: r.nombre || file.name,
-            mime_type: r.mime_type || file.type,
-            file_id: r.file_id || '',
-            size_bytes: Number(r.size_bytes || file.size || 0),
-            fecha: window.HOY,
-          };
-          setDetalle(d => ({ ...d, docs_extra: [nuevo, ...(d.docs_extra || [])] }));
-        }
+        const nuevo = {
+          nombre_archivo: r.nombre || file.name,
+          mime_type: r.mime_type || file.type,
+          file_id: r.file_id || '',
+          size_bytes: Number(r.size_bytes || file.size || 0),
+          fecha: window.hoyISOV(),
+        };
+        setDetalle(d => ({ ...d, docs_extra: [nuevo, ...(d.docs_extra || [])] }));
         onToast({ tipo: 'ok', msg: 'Documento subido' });
       } else onToast({ tipo: 'err', msg: vxSafeUserError(r && r.error, 'No se pudo subir el documento', 'subir_documento') });
     } catch (_) { onToast({ tipo: 'err', msg: 'Error al procesar el archivo' }); }
-  };
-
-  // ── Marcar etapa ──
-  const marcar = async (etapa, label) => {
-    setActLoading(etapa);
-    try {
-      const r = demo ? (await sleep(700), { ok: true })
-        : await window.marcarEtapaProspecto(detalle.cedula, etapa, asesor);
-      if (r && r.ok) {
-        setDetalle(d => ({ ...d, etapa }));
-        onToast({ tipo: 'ok', msg: label || 'Etapa actualizada' });
-        onChanged && onChanged({ cedula: detalle.cedula, etapa });
-        if (etapa === 'CANCELADO') { setModal(null); onClose(); }
-      } else onToast({ tipo: 'err', msg: vxSafeUserError(r && r.error, 'No se pudo actualizar la etapa', 'actualizar_etapa') });
-    } catch (_) { onToast({ tipo: 'err', msg: 'Error de conexión' }); }
-    finally { setActLoading(''); }
   };
 
   // ── Generar proforma CONAPE ──
@@ -991,12 +911,16 @@ function ProspectoDrawer({ cedula, seed, asesor, usuario, demo, esSuperadmin, on
   };
 
   // Contactos del prospecto: llamada telefónica y WhatsApp son acciones distintas.
-  const waNum = waDigits(detalle && (detalle.whatsapp || detalle.telefono));
-  const telNum = waDigits(detalle && (detalle.telefono || detalle.whatsapp));
+  const waNum = window.telConPais(detalle && (detalle.whatsapp || detalle.telefono));
+  const telNum = window.telConPais(detalle && (detalle.telefono || detalle.whatsapp));
   const abrirWhatsApp = () => { if (waNum) window.open(`https://wa.me/${waNum}`, '_blank', 'noopener'); };
   const llamarTelefono = () => { if (telNum) window.location.href = `tel:+${telNum}`; };
 
   const d = detalle;
+  // R74: la etapa y la acción que se muestran son las mismas de la lista (ahí ya vienen
+  // calculadas con CONAPE y con la matrícula). `d.etapa` es la de la hoja y sigue mandando en las reglas.
+  const etapaVista = !d || d.etapa === 'CANCELADO' ? d?.etapa : (seed?.etapa || d.etapa);
+  const accionVista = d && d.etapa !== 'CANCELADO' && (seed?.conape_accion || window.ACCION_ETAPA[etapaVista]);
 
   return ReactDOM.createPortal((
     <React.Fragment>
@@ -1006,19 +930,20 @@ function ProspectoDrawer({ cedula, seed, asesor, usuario, demo, esSuperadmin, on
           <DrawerSkeleton onClose={onClose} />
         ) : error ? (
           <div style={{ padding: 30 }}>
-            <button className="vx-dr-close" style={{ position: 'static', background: 'var(--v-line)', color: 'var(--v-ink)' }} onClick={onClose}><window.Vico d={window.VI.close} size={18} /></button>
-            <div style={{ marginTop: 20, color: 'var(--v-red)', fontWeight: 600 }}>{error}</div>
+            <button className="vx-dr-close" style={{ position: 'static', background: 'var(--v-line)', color: 'var(--v-ink)' }} onClick={onClose} aria-label="Cerrar"><window.Vico d={window.VI.close} size={18} /></button>
+            <div role="alert" style={{ marginTop: 20, color: 'var(--v-red)', fontWeight: 600 }}>{error}</div>
+            <button className="vx-btn vx-btn-navy" style={{ marginTop: 14 }} onClick={cargar}>Reintentar</button>
           </div>
         ) : (
           <React.Fragment>
             {/* 1 · HEADER */}
             <div className="vx-dr-head">
-              <button className="vx-dr-close" onClick={onClose}><window.Vico d={window.VI.close} size={18} /></button>
+              <button className="vx-dr-close" onClick={onClose} aria-label="Cerrar"><window.Vico d={window.VI.close} size={18} /></button>
               <div className="vx-dr-eyebrow">Prospecto</div>
               <div className="vx-dr-name">{d.nombre}</div>
               <div className="vx-dr-ced">{d.cedula}</div>
               <div className="vx-dr-badges">
-                <window.EtapaBadge etapa={d.etapa} />
+                <window.EtapaBadge etapa={etapaVista} />
                 <window.FinBadge financiamiento={d.financiamiento} />
                 {d.codigo ? <span className="vx-badge" style={{ background: 'rgba(255,255,255,.16)', color: '#fff' }}>Código {d.codigo}</span> : null}
               </div>
@@ -1027,15 +952,15 @@ function ProspectoDrawer({ cedula, seed, asesor, usuario, demo, esSuperadmin, on
             <div className="vx-dr-body">
               <AvisoNombrePadron d={d} demo={demo} />
               {/* Acción sugerida según la etapa actual (Fase 3) */}
-              {window.ACCION_ETAPA[d.etapa] ? (
+              {accionVista ? (
                 <div className="vx-accion">
                   <div className="vx-accion-top">
                     <span className="vx-accion-lbl">Etapa actual</span>
-                    <window.EtapaBadge etapa={d.etapa} />
+                    <window.EtapaBadge etapa={etapaVista} />
                   </div>
                   <div className="vx-accion-sug">
                     <span className="vx-accion-arrow">›</span>
-                    <span><b>Acción sugerida:</b> {window.ACCION_ETAPA[d.etapa]}</span>
+                    <span><b>Acción sugerida:</b> {accionVista}</span>
                   </div>
                 </div>
               ) : null}
@@ -1048,12 +973,12 @@ function ProspectoDrawer({ cedula, seed, asesor, usuario, demo, esSuperadmin, on
               <section className="vx-block">
                 <div className="vx-block-h"><window.Vico d={window.VI.phone} size={13} /> Información personal</div>
                 <dl className="vx-kv">
-                  <dt>Cédula</dt><dd>{String(d.cedula || '').replace(/\D/g, '') || '—'} <button className="vx-copy" onClick={() => copy(String(d.cedula || '').replace(/\D/g, ''))}>copiar</button></dd>
-                  <dt>Teléfono</dt><dd>{window.fmtTelV(d.whatsapp)} <button className="vx-copy" onClick={() => copy(d.whatsapp)}>copiar</button></dd>
-                  <dt>Correo</dt><dd>{d.correo || '—'} <button className="vx-copy" onClick={() => copy(d.correo)}>copiar</button></dd>
+                  <dt>Cédula</dt><dd>{String(d.cedula || '').replace(/\D/g, '') || '—'} <Copiar valor={String(d.cedula || '').replace(/\D/g, '')} onToast={onToast} /></dd>
+                  <dt>Teléfono</dt><dd>{window.fmtTelV(d.telefono) || '—'} <Copiar valor={d.telefono} onToast={onToast} /></dd>
+                  <dt>Correo</dt><dd>{d.correo || '—'} <Copiar valor={d.correo} onToast={onToast} /></dd>
                   <dt>WhatsApp</dt><dd>
-                    <window.WaLink tel={d.whatsapp || d.telefono} className="vx-copy" >abrir chat</window.WaLink>
-                    <button className="vx-copy" onClick={() => copy(d.whatsapp || d.telefono)}>copiar</button>
+                    {window.fmtTelV(d.whatsapp || d.telefono) || '—'} <window.WaLink tel={d.whatsapp || d.telefono} className="vx-copy">abrir chat</window.WaLink>
+                    <Copiar valor={d.whatsapp || d.telefono} onToast={onToast} />
                   </dd>
                   <dt>Ubicación</dt><dd>{[d.provincia, d.canton, d.distrito].filter(Boolean).join(', ') || '—'}</dd>
                   <dt>Dirección</dt><dd>{d.direccion || '—'}</dd>
@@ -1199,7 +1124,7 @@ function ProspectoDrawer({ cedula, seed, asesor, usuario, demo, esSuperadmin, on
                     ) : <span style={{ fontSize:10.5, color:'var(--v-ink-3)' }}>privado pendiente</span>}
                   </div>
                 )) : <div style={{ fontSize: 12.5, color: 'var(--v-ink-3)', fontStyle: 'italic', marginBottom: 4 }}>Sin documentos adicionales.</div>}
-                <button className="vx-mini-btn" style={{ width: 'auto', marginTop: 8, padding: '7px 14px' }} onClick={() => triggerUpload(null)}>
+                <button className="vx-mini-btn" style={{ width: 'auto', marginTop: 8, padding: '7px 14px' }} onClick={() => fileRef.current?.click()}>
                   <window.Vico d={window.VI.upload} size={12} /> Subir documento
                 </button>
               </section>
@@ -1213,7 +1138,7 @@ function ProspectoDrawer({ cedula, seed, asesor, usuario, demo, esSuperadmin, on
               ) : null}
             </div>
 
-            {/* 8 · FOOTER ACCIONES (Fase 3.5) ── Llamar · Nota · Reportar pago */}
+            {/* 8 · FOOTER ACCIONES ── Llamar · WhatsApp · Reportar pago */}
             <div className="vx-dr-foot">
               <div style={{ display: 'flex', gap: 8 }}>
                 <button className="vx-btn vx-btn-ghost" style={{ flex: 1 }}
@@ -1247,21 +1172,18 @@ function ProspectoDrawer({ cedula, seed, asesor, usuario, demo, esSuperadmin, on
 
       <input ref={fileRef} type="file" accept="image/*,application/pdf" style={{ display: 'none' }} onChange={onFilePicked} />
 
-      {modal === 'nota' && <NotaModal detalle={d} asesor={asesor} demo={demo}
-        onClose={() => setModal(null)} onToast={onToast}
-        onSaved={(nueva) => setDetalle(prev => ({ ...prev, notas: [nueva, ...(prev.notas || [])] }))} />}
       {modal === 'reportar' && <ReportarPagoModal detalle={d} usuario={usuario || { nombre: asesor }} demo={demo}
         onClose={() => setModal(null)} onToast={onToast} />}
       {modal === 'grupo' && (
         <CambiarGrupoModal detalle={d} onClose={() => setModal(null)} onToast={onToast}
-          onCambiado={() => { setModal(null); cargar(); onChanged && onChanged({ cedula: d.cedula }); }} />
+          onCambiado={r => { setModal(null); cargar(); onChanged && onChanged({ cedula: d.cedula, ...(r?.nuevo?.grupo ? { grupo_tentativo: r.nuevo.grupo } : {}), _refrescar: true }); }} />
       )}
       {modal === 'cancelar' && (
         <CancelarProspectoModal detalle={d} usuario={usuario || { nombre: asesor }}
           onClose={() => setModal(null)} onToast={onToast}
           onCancelado={() => {
             setDetalle(prev => ({ ...prev, etapa: 'CANCELADO' }));
-            onChanged && onChanged({ cedula: d.cedula, etapa: 'CANCELADO' });
+            onChanged && onChanged({ cedula: d.cedula, etapa: 'CANCELADO', _refrescar: true });
             setModal(null); onClose();
           }} />
       )}

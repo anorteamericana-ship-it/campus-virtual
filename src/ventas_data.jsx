@@ -8,16 +8,15 @@
 
 const SCRIPT_URL_V = window.APPS_SCRIPT_URL || 'https://script.google.com/macros/s/AKfycbx8O8dxCNhHQQLdRFd4vqOY_yIzE0KUG7ljk7vkieHf9hKWeund_WC0ZpuKU-Toj8sYHQ/exec';
 if (!window.APPS_SCRIPT_URL) window.APPS_SCRIPT_URL = SCRIPT_URL_V;
-const WA_NUMBER_V = '50686860097';
 
 // ── EMBUDO DEL VENDEDOR — 7 etapas, orden fijo (Fase 3) ───────────────────
 // El backend (getDashboardVentas) ya calcula `etapa` con esta lógica + decay
-// de semana calendario. CONAPE_DOCUMENTOS es un placeholder permanente en 0.
+// (sale a los 7 días de matricular). CONAPE_DOCUMENTOS solo se muestra si trae a alguien.
 // `accion` = sugerencia que se muestra en el panel lateral del prospecto.
 const EMBUDO_ETAPAS = [
   { key: 'LEAD',                  label: 'Lead',                          color: '#94A3B8', accion: 'Llamada de seguimiento inicial' },
   { key: 'CONAPE_SOLICITUD',      label: 'CONAPE Solicitud',              color: '#2B7FC1', accion: 'Verificar avance en CONAPE' },
-  { key: 'CONAPE_DOCUMENTOS',     label: 'CONAPE Documentos pendientes',  color: '#B6BDC9', placeholder: true, accion: '' },
+  { key: 'CONAPE_DOCUMENTOS',     label: 'CONAPE Documentos pendientes',  color: '#B6BDC9', solo_si_hay: true, accion: '' },
   { key: 'CONAPE_ANALISIS',       label: 'CONAPE Análisis',               color: '#2B7FC1', accion: 'Dar seguimiento al análisis' },
   { key: 'CONAPE_BPM',            label: 'CONAPE BPM',                    color: '#406EB4', accion: 'Dar seguimiento al trámite CONAPE' },
   { key: 'CONAPE_APROBADO_FIRMA', label: 'CONAPE Aprobado para firma',    color: '#6366F1', accion: 'Contactar y enviar a formalizar' },
@@ -26,28 +25,22 @@ const EMBUDO_ETAPAS = [
   { key: 'CONAPE_MATRICULA',      label: 'CONAPE Matriculado',            color: '#10B981', decay: true, accion: 'Matrícula completada' },
   { key: 'PAGO_ACADEMIA',         label: 'Pago Academia',                 color: '#E5A823', decay: true, accion: 'Ya pagó propio — confirmar inicio de clases' },
 ];
-// ETAPAS = alias para el código que aún itera window.ETAPAS (FilterBar).
-const ETAPAS = EMBUDO_ETAPAS;
 // Mapa de TODAS las etapas para badges. Incluye ACTIVO/CANCELADO y el alias
 // legacy CONAPE_APROBADO por si una fila vieja todavía los trae.
 const ETAPA_MAP = Object.fromEntries([
   ...EMBUDO_ETAPAS,
-  { key: 'CONAPE_ANALISIS',    label: 'CONAPE Análisis',    color: '#2B7FC1' },
-  { key: 'CONAPE_BPM',         label: 'CONAPE BPM',         color: '#406EB4' },
   { key: 'CONAPE_APROBADO',    label: 'CONAPE Aprobado',    color: '#6366F1' },
-  { key: 'CONAPE_FORMALIZADO', label: 'CONAPE Formalizado', color: '#7C5FD6' },
   { key: 'ACTIVO',             label: 'Activo',              color: '#10B981' },
   { key: 'CANCELADO',          label: 'Cancelado',           color: '#EF4444' },
 ].map(e => [e.key, e]));
 // Acción sugerida por etapa (para el drawer).
 const ACCION_ETAPA = Object.fromEntries(EMBUDO_ETAPAS.map(e => [e.key, e.accion]));
-const ETAPAS_CONAPE = ['CONAPE_SOLICITUD','CONAPE_DOCUMENTOS','CONAPE_ANALISIS','CONAPE_BPM','CONAPE_APROBADO','CONAPE_APROBADO_FIRMA','CONAPE_FORMALIZADO','CONAPE_DESEMBOLSO','CONAPE_MATRICULA'];
 
 const ASESORES_V = ['Asesora Demo 1','Asesor Demo 2','Asesor Demo 3','Asesora Demo 4','Administrador Demo'];
 
 const FIN_MAP = {
   CONAPE: { label: 'CONAPE', tone: 'blue' },
-  BECA:   { label: 'Beca 25%', tone: 'green' },
+  BECA:   { label: 'Beca', tone: 'green' },
   PROPIO: { label: 'Pago propio', tone: 'amber' },
 };
 
@@ -58,14 +51,30 @@ const PROG_MAP = {
 
 // ── HELPERS DE FORMATO ───────────────────────────────────────────────────
 const fmtTelV = t => {
-  const d = String(t || '').replace(/\D/g, '').slice(-8);
+  const d = String(t || '').replace(/\D/g, '').replace(/^506(?=\d{8}$)/, '');
   return d.length === 8 ? `${d.slice(0,4)}-${d.slice(4)}` : (t || '');
 };
-const waLink = (t, msg) => {
-  const d = String(t || '').replace(/\D/g, '').slice(-8);
-  const base = `https://wa.me/506${d}`;
-  return msg ? `${base}?text=${encodeURIComponent(msg)}` : base;
+// R74: número para WhatsApp o llamada, con código de país. Sin 8 dígitos no hay número
+// (antes el botón verde abría un chat a «506» o, si el número era de otro país, a otra persona).
+const telConPais = t => {
+  const d = String(t || '').replace(/\D/g, '');
+  return d.length < 8 ? '' : d.length === 8 ? '506' + d : d;
 };
+const waLink = (t, msg) => {
+  const d = telConPais(t);
+  return d ? `https://wa.me/${d}${msg ? `?text=${encodeURIComponent(msg)}` : ''}` : '';
+};
+// R74: «20.000», «20,000», «₡ 45 500» y «20.000,00» son montos normales acá; parseFloat los leía
+// como 20. Devuelve NaN si no se entiende.
+const montoPagoV = texto => {
+  const t = String(texto == null ? '' : texto).replace(/₡|colones|\s/gi, '');
+  if (!/^(\d{1,3}([.,]\d{3})+|\d+)([.,]\d{1,2})?$/.test(t)) return NaN;
+  const dec = t.match(/[.,](\d{1,2})$/);
+  return Number((dec ? t.slice(0, dec.index) : t).replace(/[.,]/g, '') + (dec ? '.' + dec[1] : ''));
+};
+const fmtColonesV = n => '₡' + Number(n).toLocaleString('es-CR');
+// Fecha de hoy en Costa Rica (aaaa-mm-dd).
+const hoyISOV = () => new Intl.DateTimeFormat('en-CA', { timeZone:'America/Costa_Rica' }).format(new Date());
 const diasDesde = fecha => {
   if (!fecha) return null;
   const f = new Date(fecha); if (Number.isNaN(f.getTime())) return null;
@@ -77,19 +86,6 @@ const fmtFechaCorta = f => {
   const [y,m,d] = String(f).split(/[-T]/).map(Number);
   if (!y || !m || !d) return String(f);
   return `${d} ${meses[m-1]} ${y}`;
-};
-// Formato DD-mmm-YYYY (ej. 14-sep-2026) para la lista de grupos disponibles.
-const fmtFechaDDMon = f => {
-  if (!f) return '—';
-  const meses = ['ene','feb','mar','abr','may','jun','jul','ago','sep','oct','nov','dic'];
-  const [y,m,d] = String(f).split(/[-T]/).map(Number);
-  if (!y || !m || !d) return String(f);
-  return `${String(d).padStart(2,'0')}-${meses[m-1]}-${y}`;
-};
-const fmtColones = n => {
-  const num = Number(String(n).replace(/[^\d.]/g,''));
-  if (Number.isNaN(num) || !num) return String(n || '');
-  return '₡' + num.toLocaleString('es-CR');
 };
 const nombrePila = nombre => {
   if (!nombre) return '';
@@ -281,69 +277,25 @@ function calcularEstadoEstudianteVentas(p) {
   return SEGUIMIENTO;
 }
 
-// ── VENTAS-DASHBOARD-002 · HORARIO COMPLETO DE GRUPO (sin abreviaciones) ────
-// Deriva "LUNES Y MIÉRCOLES DE 18:00 A 21:00" a partir de los datos del grupo.
-// Prefiere SIEMPRE campos reales del backend si existen (g.dias/g.horario/g.hora_*);
-// si no, decodifica desde el código (ej. B1-LM18-C3-0726 → LM=Lun/Mié, 18=18:00).
-// NUNCA texto quemado por grupo: todo se calcula.
-const DIA_LETRA = { L:'LUNES', K:'MARTES', M:'MIÉRCOLES', J:'JUEVES', V:'VIERNES', S:'SÁBADO', D:'DOMINGO' };
-// Tokens de días conocidos (incluye rangos y plurales) → etiqueta completa.
-const DIA_TOKEN = {
-  LM:'LUNES Y MIÉRCOLES', KJ:'MARTES Y JUEVES', MJ:'MIÉRCOLES Y JUEVES', MV:'MIÉRCOLES Y VIERNES',
-  LV:'LUNES A VIERNES', LJ:'LUNES A JUEVES', LMV:'LUNES, MIÉRCOLES Y VIERNES', KJV:'MARTES, JUEVES Y VIERNES',
-  SA:'SÁBADOS', SD:'SÁBADOS Y DOMINGOS', S:'SÁBADOS', D:'DOMINGOS',
+// ── HORARIO DEL GRUPO: «LUNES Y MIÉRCOLES · 6 A 9 P. M.» ─────────────────
+// Los días y las horas vienen de la hoja GRUPOS (R74). Si faltan, se leen del código,
+// donde 69 y 18 son 6 a 9 p. m. y 94 es 9 a. m. a 4 p. m.
+const DIAS_GRUPO_V = {
+  LM:'LUNES Y MIÉRCOLES', KJ:'MARTES Y JUEVES', MJ:'MARTES Y JUEVES', LJ:'LUNES A JUEVES', L4:'LUNES A JUEVES',
+  MV:'MIÉRCOLES Y VIERNES', KV:'MARTES Y VIERNES', LV:'LUNES Y VIERNES', SA:'SÁBADOS', DO:'DOMINGOS',
 };
-function diasCompletos(token) {
-  const t = String(token || '').toUpperCase().replace(/[^A-Z]/g, '');
-  if (!t) return '';
-  if (DIA_TOKEN[t]) return DIA_TOKEN[t];
-  // Fallback: letra por letra (solo las reconocidas), unidas con " Y ".
-  const dias = t.split('').map(c => DIA_LETRA[c]).filter(Boolean);
-  if (!dias.length) return '';
-  if (dias.length === 1) return dias[0] + 'S';                 // un solo día → plural (SÁBADOS)
-  return dias.slice(0, -1).join(', ') + ' Y ' + dias[dias.length - 1];
-}
-const pad2 = n => String(n).padStart(2, '0');
-// Extrae hora de inicio del token de horas del código (18 / 8 / 94→9). Devuelve 0–23 o null.
-function horaDesdeToken(htok) {
-  const dig = String(htok || '').replace(/\D/g, '');
-  if (!dig) return null;
-  const dos = parseInt(dig.slice(0, 2), 10);
-  if (dig.length >= 2 && dos >= 0 && dos <= 23) return dos;   // "18" → 18
-  const uno = parseInt(dig.slice(0, 1), 10);
-  return (uno >= 0 && uno <= 23) ? uno : null;                // "94" → 9
-}
-// Duración estimada de la sesión por modalidad (cuando el backend no da hora_fin).
-function duracionPorModalidad(mod) {
-  const m = String(mod || '').toUpperCase();
-  if (m.indexOf('SUPER') !== -1) return 7;   // super intensivo (jornada larga)
-  return 3;                                   // intensivo (sesión de tarde/noche)
-}
+const HORAS_CODIGO_V = { 69:['18:00','21:00'], 18:['18:00','21:00'], 94:['09:00','16:00'] };
 function formatHorarioGrupo(g) {
   if (!g || typeof g !== 'object') return '';
-  // 1) String de horario ya armado por el backend.
-  if (g.horario && /[a-z]/i.test(String(g.horario))) return String(g.horario).toUpperCase();
-
-  // 2) Días: g.dias (texto o token) → si no, decodificar del código.
-  let dias = '';
-  if (g.dias) dias = /[a-z]{3,}/i.test(String(g.dias)) ? String(g.dias).toUpperCase() : diasCompletos(g.dias);
-  let htok = '';
-  if (!dias || !g.hora_inicio) {
-    // Segmento 2 del código: <nivel>-<DIAS><HORA>-...  (ej. B1-LM18-C3-0726 → "LM18")
-    const seg = String(g.codigo || '').split('-')[1] || '';
-    const mDias = seg.match(/^[A-Za-z]+/);
-    const mHora = seg.match(/\d+/);
-    if (!dias && mDias) dias = diasCompletos(mDias[0]);
-    if (mHora) htok = mHora[0];
-  }
-
-  // 3) Horas: prefiere hora_inicio/hora_fin del backend; si no, deriva del token.
-  let ini = (g.hora_inicio != null && g.hora_inicio !== '') ? horaDesdeToken(g.hora_inicio) : horaDesdeToken(htok);
-  let fin = (g.hora_fin != null && g.hora_fin !== '') ? horaDesdeToken(g.hora_fin) : null;
-  if (ini != null && fin == null) fin = Math.min(ini + duracionPorModalidad(g.modalidad), 22);
-
-  const horas = (ini != null && fin != null) ? `DE ${pad2(ini)}:00 A ${pad2(fin)}:00` : '';
-  return [dias, horas].filter(Boolean).join(' ').trim();
+  const seg = (String(g.codigo || '').toUpperCase().split('-')[1] || '').match(/^(L4|[A-Z]+)(\d*)/) || [];
+  const dias = DIAS_GRUPO_V[String(g.dias || '').toUpperCase()] || DIAS_GRUPO_V[seg[1]] || '';
+  const horas = g.hora_inicio && g.hora_fin ? [g.hora_inicio, g.hora_fin] : HORAS_CODIGO_V[seg[2]];
+  if (!horas) return dias;
+  const [ini, fin] = horas.map(x => {
+    const [h, m] = String(x).split(':').map(Number);
+    return { t:`${h % 12 || 12}${m ? ':' + String(m).padStart(2, '0') : ''}`, p:h < 12 ? ' A. M.' : ' P. M.' };
+  });
+  return `${dias}${dias ? ' · ' : ''}${ini.t}${ini.p === fin.p ? '' : ini.p} A ${fin.t}${fin.p}`;
 }
 
 // Fecha larga en mayúsculas: "18 DE MAYO 2026".
@@ -371,11 +323,11 @@ function diasParaIniciar(fecha) {
 // ── NORMALIZACIÓN DE FORMA (Bug A) ─────────────────────────────────────
 // El backend (APOLLO/PROSPECTOS) devuelve las columnas en MAYÚSCULAS: CEDULA,
 // NOMBRE, ETAPA, FINANCIAMIENTO, GRUPO_TENTATIVO, ASESOR_REF, COMISION_PAGADA,
-// TIMESTAMP… pero TODO el frontend de ventas (tabla, tarjetas, embudo, calcResumen
+// TIMESTAMP… pero TODO el frontend de ventas (tabla, tarjetas, embudo
 // y el drawer) lee minúsculas: p.cedula, p.etapa, p.financiamiento, p.fecha_registro…
 // Por eso el panel de la Asesora Demo 1 salía en CERO aunque la respuesta traía 5 prospectos:
-// las filas quedaban en blanco, el embudo agrupaba todo bajo `undefined` y calcResumen
-// contaba 0. Este normalizador traduce la forma del backend a la que espera la UI.
+// las filas quedaban en blanco, el embudo agrupaba todo bajo `undefined`
+// y los totales contaban 0. Este normalizador traduce la forma del backend a la que espera la UI.
 const siNoV = v => v === true || /^(s[ií]|true|1)$/i.test(String(v == null ? '' : v).trim());
 function fmtCedulaV2(raw) {
   const d = String(raw == null ? '' : raw).replace(/\D/g, '');
@@ -480,23 +432,6 @@ function normalizarProspecto(P) {
     docs_extra: Array.isArray(docsExtraRaw) ? docsExtraRaw : [],
   };
 }
-// Mapea el resumen del backend ({ total_prospectos, por_etapa, activados_mes,
-// comisiones_pendientes… }) a la forma que consume KPIRow. pago_propio_pendiente
-// no lo da el backend → se deriva de la lista ya normalizada.
-function mapResumenVentas(rs, lista) {
-  if (!rs || rs.ok === false || typeof rs.total_prospectos !== 'number') return null;
-  const pe = rs.por_etapa || {};
-  const esperando = ETAPAS_CONAPE.reduce((s, k) => s + (pe[k] || 0), 0);
-  const base = calcResumen(lista || []);
-  return {
-    total: rs.total_prospectos,
-    activados_mes: rs.activados_mes || 0,
-    esperando_conape: esperando,
-    pago_propio_pendiente: base.pago_propio_pendiente,
-    comisiones_pendientes: rs.comisiones_pendientes || 0,
-  };
-}
-
 // ── ENDPOINTS GET ─────────────────────────────────────────────────────────
 // Fase 3: UNA sola llamada trae todo el panel del vendedor (semana, embudo,
 // prospectos ya filtrados+en una etapa, grupos con cupo). Reemplaza el viejo
@@ -527,13 +462,22 @@ function ventasDashCachePut(asesor, data) {
     if (data && data.ok) sessionStorage.setItem(ventasDashCacheKey(asesor), JSON.stringify({ ts: Date.now(), data }));
   } catch (_) {}
 }
+// R74: el servidor también guarda el panel 90 segundos. Después de un cambio se le pide
+// la lectura fresca; si no, la lista seguiría mostrando lo de antes del cambio.
+const VENTAS_CAMBIO_KEY = 'an_ventas_cambio_v1';
 function ventasDashCacheClear() {
   try {
     Object.keys(sessionStorage).forEach(k => { if (k.indexOf('an_ventas_dash_v1_') === 0) sessionStorage.removeItem(k); });
+    sessionStorage.setItem(VENTAS_CAMBIO_KEY, String(Date.now()));
   } catch (_) {}
 }
+function ventasHuboCambio() {
+  try { return Date.now() - Number(sessionStorage.getItem(VENTAS_CAMBIO_KEY) || 0) < VENTAS_DASH_CACHE_TTL_MS + 10000; }
+  catch (_) { return false; }
+}
 async function getDashboardVentas(asesor, opts = {}) {
-  if (!opts.force) {
+  const force = opts.force === true || ventasHuboCambio();
+  if (!force) {
     const cached = ventasDashCacheGet(asesor);
     if (cached) return { ...cached, cache_local: true };
   }
@@ -544,6 +488,7 @@ async function getDashboardVentas(asesor, opts = {}) {
       fn: 'getDashboardVentas',
       token: window.getSessionToken ? window.getSessionToken() : '',
       asesor: asesor || '',
+      ...(force ? { force:true } : {}),
     }),
   });
   const raw = await res.text();
@@ -569,15 +514,6 @@ function adaptProspectoDash(p) {
   };
 }
 
-async function getProspectosAsesor(asesor) {
-  // FIX-VENTAS-DATA-POST-001: POST text/plain (postVentasData), sin token ni
-  // datos en la URL. El ?fn= se conserva solo como enrutador; token + asesor
-  // viajan en el body JSON. Mismo shape de respuesta que antes.
-  const d = await postVentasData('getProspectosAsesor', { asesor: asesor || '' });
-  // Normalizar la forma MAYÚSCULAS del backend → minúsculas que espera la UI.
-  if (d && Array.isArray(d.prospectos)) d.prospectos = d.prospectos.map(normalizarProspecto);
-  return d;
-}
 function normalizarDocsExtraVentas(docs) {
   if (!Array.isArray(docs)) return [];
   return docs.map((doc, index) => {
@@ -729,11 +665,6 @@ async function descargarDocumentoProspectoPrivado(cedula, tipo, fileId = '') {
   return result;
 }
 
-async function getResumenVentas(asesor) {
-  // FIX-VENTAS-DATA-POST-001: POST text/plain (postVentasData), sin token ni
-  // datos en la URL. token + asesor viajan en el body JSON; ?fn= solo enruta.
-  return await postVentasData('getResumenVentas', { asesor: asesor || '' });
-}
 async function getGruposVentas(programa) {
   const res = await fetch(`${SCRIPT_URL_V}?fn=getGruposDisponibles&programa=${encodeURIComponent(programa)}`);
   return await res.json();
@@ -764,7 +695,6 @@ async function postVentasData(fn, payload = {}) {
 }
 const agregarNotaProspecto    = (cedula, asesor, texto)               => { ventasDashCacheClear(); return postVentas({ fn:'agregarNotaProspecto', cedula, asesor, texto }); };
 const subirDocumentoExtra     = (cedula, nombre_archivo, mime_type, base64) => { ventasDashCacheClear(); return postVentasData('subirDocumentoExtra', { cedula, nombre_archivo, mime_type, base64 }); };
-const marcarEtapaProspecto    = (cedula, etapa, asesor)               => { ventasDashCacheClear(); return postVentas({ fn:'marcarEtapaProspecto', cedula, etapa, asesor }); };
 const getGruposParaCambioV    = ()                                    => postVentasData('getGruposDisponibles', {});
 const actualizarProspectoGrupo= (payload)                             => { ventasDashCacheClear(); return postVentas({ ...payload, fn:'actualizarProspectoGrupo' }); };
 
@@ -858,10 +788,6 @@ async function descargarMatriculaFirmadaPrivadaVentasSeguro({ cedula, codigo, fi
 }
 
 // ── ENDPOINTS v4.27.1 (becas + proformas CONAPE) ───────────────────────────
-async function getBecasDisponiblesV() {
-  const res = await fetch(`${SCRIPT_URL_V}?fn=getBecasDisponibles`);
-  return await res.json();
-}
 async function generarProformaProspecto(cedula, tipo = 'ambas') {
   // F98.4-Z6-V: la cédula y el tipo viajan por POST junto al token real.
   // tipo: 'curso' | 'equipo' | 'ambas'. El backend valida que el prospecto
@@ -907,7 +833,6 @@ function docPlaceholder(label) {
 
 // ── DATOS DEMO (fallback cuando no hay backend / sesión) ───────────────────
 // Claramente etiquetados como demo en la UI. Cero datos reales.
-const HOY = '2026-05-29';
 const D_FRENTE = docPlaceholder('CÉDULA · FRENTE');
 const D_DORSO  = docPlaceholder('CÉDULA · DORSO');
 const D_TITULO = docPlaceholder('TÍTULO ACADÉMICO');
@@ -1077,12 +1002,6 @@ const DEMO_PROSPECTOS = [
   },
 ];
 
-const DEMO_GRUPOS = [
-  { codigo:'B1-LM18-1426', etiqueta:'Básico I · Lun y Mié · 6:00 p.m. · inicia 14 jul' },
-  { codigo:'B1-KJ18-1426', etiqueta:'Básico I · Mar y Jue · 6:00 p.m. · inicia 15 jul' },
-  { codigo:'B1-SA8-1426',  etiqueta:'Básico I · Sábados · 8:00 a.m. · inicia 19 jul' },
-  { codigo:'B1-LJ18-1426', etiqueta:'Básico I · Lun a Jue · 6:00 p.m. · inicia 14 jul' },
-];
 
 // ── VISTA PREVIA DE DISEÑO (Fase 3) ────────────────────────────────────────
 // NO es un fallback. Solo se activa con ?preview=fiorella | ?preview=roger en
@@ -1137,35 +1056,21 @@ const DEMO_DASHBOARD = {
   },
 };
 
-// Calcula el resumen de KPIs a partir de la lista (usado en demo y como fallback)
-function calcResumen(lista) {
-  const esteMes = (HOY || '').slice(0,7);
-  const total = lista.length;
-  const activados_mes = lista.filter(p => p.etapa === 'ACTIVO' && (p.fecha_activacion || '').slice(0,7) === esteMes).length
-    || lista.filter(p => p.etapa === 'ACTIVO').length; // demo: contamos activos
-  const esperando_conape = lista.filter(p => ETAPAS_CONAPE.includes(p.etapa)).length;
-  const pago_propio_pendiente = lista.filter(p =>
-    (p.etapa === 'LEAD' || p.etapa === 'PAGO_ACADEMIA') &&
-    (p.financiamiento === 'PROPIO' || p.financiamiento === 'BECA')).length;
-  const comisiones_pendientes = lista.filter(p => p.comision_pendiente).length;
-  return { total, activados_mes, esperando_conape, pago_propio_pendiente, comisiones_pendientes };
-}
-
 Object.assign(window, {
-  SCRIPT_URL_V, WA_NUMBER_V,
-  ETAPAS, EMBUDO_ETAPAS, ETAPA_MAP, ACCION_ETAPA, ETAPAS_CONAPE, ASESORES_V, FIN_MAP, PROG_MAP,
-  fmtTelV, waLink, diasDesde, fmtFechaCorta, fmtFechaDDMon, fmtColones, nombrePila,
+  SCRIPT_URL_V,
+  EMBUDO_ETAPAS, ETAPA_MAP, ACCION_ETAPA, ASESORES_V, FIN_MAP, PROG_MAP,
+  fmtTelV, telConPais, waLink, diasDesde, fmtFechaCorta, montoPagoV, fmtColonesV, hoyISOV, nombrePila,
   calcularPrioridadProspecto,
   calcularEstadoEstudianteVentas,
   etapaDesdeFilaConape, mergeConapeStatusVentas,
-  formatHorarioGrupo, fmtFechaLarga, diasParaIniciar, diasCompletos,
-  normalizarProspecto, mapResumenVentas,
+  formatHorarioGrupo, fmtFechaLarga, diasParaIniciar,
+  normalizarProspecto,
   getDashboardVentas, adaptProspectoDash,
-  getProspectosAsesor, getProspectoDetalle, descargarDocumentoExtraPrivado, descargarDocumentoProspectoPrivado, getResumenVentas, getGruposVentas, ventasDashCacheClear,
-  agregarNotaProspecto, subirDocumentoExtra, marcarEtapaProspecto,
+  getProspectoDetalle, descargarDocumentoExtraPrivado, descargarDocumentoProspectoPrivado, getGruposVentas, ventasDashCacheClear,
+  agregarNotaProspecto, subirDocumentoExtra,
   getGruposParaCambioV, actualizarProspectoGrupo,
   fileToBase64V,
   generarDocumentoVentasSeguro, subirMatriculaFirmadaVentasSeguro, notificarMatriculaFirmadaVentasSeguro, descargarMatriculaFirmadaPrivadaVentasSeguro,
-  getBecasDisponiblesV, generarProformaProspecto, aprobarBecaProspecto,
-  docPlaceholder, DEMO_PROSPECTOS, DEMO_GRUPOS, DEMO_DASHBOARD, calcResumen, HOY,
+  generarProformaProspecto, aprobarBecaProspecto,
+  DEMO_PROSPECTOS, DEMO_DASHBOARD,
 });
