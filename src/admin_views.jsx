@@ -3121,42 +3121,4 @@ function AdminDashboard({ setActive }) {
   </div>;
 }
 
-function FinanzasView() {
-  return (
-    <div>
-      <PageHeader kicker="Contabilidad" title={<>Panel <em>Financiero</em></>} sub="Ingresos, cobros pendientes y proyección del período" right={<button className="btn btn-ghost"><Icon name="download" size={14} className="" /> Exportar</button>} />
-      <div className="grid-4" style={{ marginBottom:24 }}>
-        <Stat label="Ingresos Abr" num="24.1" suffix="M" sub="↑ 12% vs. Mar" subTone="ok" pct={92} color="var(--ok)" />
-        <Stat label="Por cobrar" num="2.8" suffix="M" sub="34 facturas" subTone="warn" pct={12} color="var(--warn)" />
-        <Stat label="Proyectado May" num="25.5" suffix="M" sub="Base: renovaciones" pct={98} color="var(--an-navy)" />
-        <Stat label="Morosidad" num="3" suffix="%" sub="Bajo" subTone="ok" pct={3} color="var(--an-granate)" />
-      </div>
-      <div className="card"><div className="card-h"><div className="card-title">Ingresos mensuales</div></div>
-        <div style={{ display:'grid', gridTemplateColumns:'repeat(6, 1fr)', gap:12, alignItems:'flex-end', height:200, paddingTop:20 }}>
-          {[{m:'Nov',v:18.2},{m:'Dic',v:19.8},{m:'Ene',v:20.1},{m:'Feb',v:22.6},{m:'Mar',v:21.5},{m:'Abr',v:24.1,cur:true}].map((b,i) => {
-            const h=(b.v/25)*100;
-            return <div key={i} style={{ display:'flex', flexDirection:'column', alignItems:'center', gap:8, height:'100%', justifyContent:'flex-end' }}>
-              <div style={{ fontSize:11, fontWeight:700, fontFamily:'var(--f-mono)' }}>{b.v}M</div>
-              <div style={{ width:'100%', maxWidth:60, height:`${h}%`, background: b.cur ? 'linear-gradient(to top, var(--an-granate), var(--an-red))' : 'var(--an-navy)', borderRadius:'6px 6px 0 0', minHeight:20 }} />
-              <div style={{ fontSize:11, color:'var(--ink-3)', fontWeight:600 }}>{b.m}</div>
-            </div>;
-          })}
-        </div>
-      </div>
-    </div>
-  );
-}
-
-function AdminPlaceholderView({ title }) {
-  return (
-    <div>
-      <PageHeader kicker="En desarrollo" title={<>{title}</>} sub="Este módulo está en construcción." />
-      <div className="card" style={{ textAlign:'center', padding:60, borderStyle:'dashed' }}>
-        <div style={{ fontSize:48, marginBottom:12 }}>⚙️</div>
-        <div style={{ fontFamily:'var(--f-serif)', fontSize:22, fontWeight:500, color:'var(--an-navy-ink)' }}>Próximamente</div>
-      </div>
-    </div>
-  );
-}
-
-Object.assign(window, { AdminDashboard, AdminPerfilView, AdminGruposView, FinanzasView, AdminPlaceholderView });
+Object.assign(window, { AdminDashboard, AdminPerfilView, AdminGruposView });

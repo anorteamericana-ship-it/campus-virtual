@@ -1,4 +1,4 @@
-/* global React, CronogramaGrupo, AdminEstudiantesView */
+/* global React, CronogramaGrupo, AdminEstudiantesView, SeguimientoRosterModal */
 // F98.4-Z6-CM · Calendario académico + apertura directa de seguimiento
 // - Se retiró por completo la fusión/cambio masivo de grupos.
 // - Todo movimiento académico se evalúa estudiante por estudiante.
@@ -8,6 +8,13 @@ function CalendarioGrupoOperativo({ rol = 'superadmin', onNavigate, grupoInicial
   const [grupoSeleccionado,setGrupoSeleccionado] = React.useState(grupoInicial||null);
   const [mostrarEstudiantes,setMostrarEstudiantes] = React.useState(!!grupoInicial && !seguimientoInicial);
   const [consultaGrupo,setConsultaGrupo]=React.useState('');
+  // R68: el calendario nuevo no abre el seguimiento; lo abre esta pantalla cuando se llega desde el Panel Maestro.
+  const [seguimiento,setSeguimiento]=React.useState(null);
+  const cerrarSeguimiento=React.useCallback(()=>setSeguimiento(null),[]);
+  React.useEffect(()=>{
+    const s=seguimientoInicial;
+    setSeguimiento(s?.grupo?{code:s.grupo,nivelId:s.nivel||'',nivel:{B1:'Básico I',B2:'Básico II',I1:'Intermedio I',I2:'Intermedio II'}[s.nivel]||s.nivel||'',codigoInicial:s.codigo||''}:null);
+  },[seguimientoInicial]);
 
   React.useEffect(()=>{
     if(grupoInicial){
@@ -91,6 +98,7 @@ function CalendarioGrupoOperativo({ rol = 'superadmin', onNavigate, grupoInicial
             ? <div style={{background:'var(--bg)',borderTop:'1px solid var(--line)'}}><AdminEstudiantesView key={`calgrupo-${grupoSeleccionado}`} onNavigate={onNavigate} grupoInicial={grupoSeleccionado} modo="calgrupo" /></div>
             : <div style={{padding:'22px 24px',color:'var(--ink-2)',fontSize:13,lineHeight:1.55}}>Grupo listo. Usá <strong>Mostrar estudiantes</strong> para cargar la vista.</div>}
       </div>
+      {seguimiento&&<SeguimientoRosterModal grupo={seguimiento} onCerrar={cerrarSeguimiento} onNavigate={onNavigate}/>}
     </section>
   );
 }
