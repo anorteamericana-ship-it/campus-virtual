@@ -6,8 +6,9 @@ function must(ok,label){if(!ok)throw new Error(`CS21A192 FAIL: ${label}`);}
 const required=[
   'Estatus guardado en el Campus, pero CONAPE quedó pendiente de actualización',
   'La actualización de CONAPE quedó pendiente. Podés reintentar ahora o sincronizar después.',
-  'No se pudo conectar con la bitácora oficial. El seguimiento queda temporalmente en este navegador.',
-  'Guardado temporalmente en este navegador. La bitácora oficial no está disponible.',
+  // R66: la nota ya no se guarda «solo en este navegador»; queda escrita y se avisa.
+  'No se pudo conectar con la bitácora oficial. Tocá Recargar.',
+  'No recibimos la confirmación. La nota sigue escrita abajo: tocá Recargar y, si no aparece en la lista, guardala de nuevo.',
   'Este comentario es interno y queda asociado al expediente del estudiante.',
   'Preparando expediente académico, grupo, intentos y pagos…',
   'El sistema comprueba que el número de certificado corresponde exactamente al nivel seleccionado.',

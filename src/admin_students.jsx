@@ -38,11 +38,28 @@ const SCRIPT_URL_AS = window.APPS_SCRIPT_URL;
 // Conserva `?fn=...` en la URL porque el Apps Script enruta con
 // e.parameter.fn. El token NUNCA va en la URL: viaja en el body JSON.
 // ─────────────────────────────────────────────────────────────────────────
+// Solo las consultas se repiten solas. Un guardado que no contestó a tiempo puede
+// haber quedado hecho: repetirlo duplicaba notas de seguimiento y volvía a lanzar
+// cierres y certificados.
+const AK_ESPERA_GUARDADO_MS = 120000;
+const AK_ESPERA_LOTE_MS = 330000;
+const AK_SIN_CONFIRMACION = 'No recibimos la confirmación a tiempo. El cambio puede haber quedado guardado: actualizá y revisá antes de repetirlo.';
+function adminStudentsTipoPedido(fn, payload = {}) {
+  if (/^(get|buscar|listar|simular|descargar)/.test(fn)) return { guarda:false, repite:true };
+  if (fn === 'generarCertificadosNivel' && payload.dry_run === true) return { guarda:false, repite:false };
+  // Continuar un trabajo CONAPE por grupo retoma donde quedó.
+  if (fn === 'sincronizarCONAPE' && payload.accion_grupo === 'CONTINUAR') return { guarda:true, repite:true };
+  return { guarda:true, repite:false };
+}
+
 async function postAdminStudents(fn, payload = {}, timeoutMs = 25000) {
   const token = window.getSessionToken ? window.getSessionToken() : '';
   const body = JSON.stringify({ fn, token, ...payload });
-  const urls = [`${SCRIPT_URL_AS}?fn=${encodeURIComponent(fn)}`, SCRIPT_URL_AS];
+  const { guarda, repite } = adminStudentsTipoPedido(fn, payload);
+  if (guarda && !repite) timeoutMs = Math.max(timeoutMs, AK_ESPERA_GUARDADO_MS);
+  const urls = [`${SCRIPT_URL_AS}?fn=${encodeURIComponent(fn)}`, SCRIPT_URL_AS].slice(0, repite ? 2 : 1);
   let lastError = null;
+  let contesto = false;
   for (let attempt = 0; attempt < urls.length; attempt += 1) {
     const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
     const timer = controller ? setTimeout(() => controller.abort(), timeoutMs) : null;
@@ -61,6 +78,7 @@ async function postAdminStudents(fn, payload = {}, timeoutMs = 25000) {
       if (/^<!doctype\s+html|^<html/i.test(text)) throw new Error('El backend devolvió HTML en lugar de JSON. Revisá la publicación vigente de Apps Script.');
       let data;
       try { data = JSON.parse(text); } catch (_) { throw new Error(`Respuesta inválida del backend en ${fn}.`); }
+      contesto = true;
       if (!r.ok) throw new Error(data?.mensaje || data?.error || `HTTP ${r.status}`);
       return data;
     } catch (e) {
@@ -69,7 +87,16 @@ async function postAdminStudents(fn, payload = {}, timeoutMs = 25000) {
       if (timer) clearTimeout(timer);
     }
   }
+  if (guarda && !contesto) {
+    console.warn('[AdminStudents] Guardado sin confirmación.', { fn, error: lastError });
+    throw new Error(AK_SIN_CONFIRMACION);
+  }
   throw lastError || new Error(`No se pudo conectar con el backend en ${fn}.`);
+}
+
+// El servidor guarda el estado y después avisa a CONAPE; si eso falla, se dice.
+function adminStudentsConapePendiente(resp, convenio) {
+  return resp?.conape_sync === false && /CONAPE/i.test(String(convenio || ''));
 }
 
 function adminStudentsSafeUserError(raw, fallback, context = '') {
@@ -84,6 +111,43 @@ function adminStudentsSafeUserError(raw, fallback, context = '') {
   return msg;
 }
 
+// La pestaña se abre en el mismo clic, antes de pedir el documento: si se abre
+// después de la espera, el navegador la bloquea. Con «noopener» window.open siempre
+// devuelve null, así que el vínculo con el Campus se corta a mano.
+function adminReservarPestanaPdf(texto = 'Preparando el documento…') {
+  let pestana = null;
+  try { pestana = window.open('', '_blank'); } catch (_) { pestana = null; }
+  if (pestana) {
+    try {
+      pestana.opener = null;
+      pestana.document.title = texto;
+      pestana.document.body.innerHTML = '<p style="font-family:system-ui;padding:24px"></p>';
+      pestana.document.body.firstChild.textContent = texto;
+    } catch (_) {}
+  }
+  return pestana;
+}
+
+function adminCerrarPestanaPdf(pestana) {
+  try { if (pestana && !pestana.closed) pestana.close(); } catch (_) {}
+}
+
+// Muestra el PDF en la pestaña reservada; si no hay pestaña, lo descarga.
+function adminMostrarPdf(bytes, pestana, nombre) {
+  const objectUrl = URL.createObjectURL(new Blob([bytes], { type:'application/pdf' }));
+  if (pestana && !pestana.closed) pestana.location.replace(objectUrl);
+  else {
+    const a = document.createElement('a');
+    a.href = objectUrl;
+    a.download = nombre;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+  }
+  setTimeout(() => URL.revokeObjectURL(objectUrl), 120000);
+}
+
+// payload.pestana: la que reservó el clic. Si el PDF no sirve, la cierra quien llama.
 function abrirPdfBackend(payload) {
   try {
     const b64 = String(payload?.pdf_base64 || '').replace(/\s+/g, '');
@@ -96,10 +160,7 @@ function abrirPdfBackend(payload) {
     if (bin.length > 15 * 1024 * 1024) throw new Error('Documento demasiado grande.');
     const bytes = new Uint8Array(bin.length);
     for (let i = 0; i < bin.length; i += 1) bytes[i] = bin.charCodeAt(i);
-    const url = URL.createObjectURL(new Blob([bytes], { type:'application/pdf' }));
-    const opened = window.open(url, '_blank', 'noopener,noreferrer');
-    if (!opened) { URL.revokeObjectURL(url); return false; }
-    setTimeout(() => URL.revokeObjectURL(url), 120000);
+    adminMostrarPdf(bytes, payload?.pestana, String(payload?.nombre || payload?.nombre_pdf || 'documento.pdf'));
     return true;
   } catch (e) {
     console.warn('[AdminStudents] PDF privado rechazado antes de abrir.', e);
@@ -107,7 +168,7 @@ function abrirPdfBackend(payload) {
   }
 }
 
-async function abrirCertificadoAdminPrivado({ codigo, nivel, grupo = '', registro = '' }) {
+async function abrirCertificadoAdminPrivado({ codigo, nivel, grupo = '', registro = '', pestana = null }) {
   try {
     const r = await postAdminStudents('descargarMiCertificadoPrivado', {
       codigo: String(codigo || '').trim(),
@@ -135,13 +196,10 @@ async function abrirCertificadoAdminPrivado({ codigo, nivel, grupo = '', registr
       const actualHash = Array.from(new Uint8Array(digest)).map(b => b.toString(16).padStart(2, '0')).join('');
       if (actualHash !== expectedHash) throw new Error('Integridad SHA-256 inválida.');
     }
-    const blob = new Blob([bytes], { type:'application/pdf' });
-    const objectUrl = URL.createObjectURL(blob);
-    const opened = window.open(objectUrl, '_blank', 'noopener,noreferrer');
-    if (!opened) { URL.revokeObjectURL(objectUrl); return false; }
-    setTimeout(() => URL.revokeObjectURL(objectUrl), 120000);
+    adminMostrarPdf(bytes, pestana, String(r?.nombre || `certificado_${String(codigo || '').trim()}_${String(nivel || '').trim().toUpperCase()}.pdf`));
     return true;
   } catch (e) {
+    adminCerrarPestanaPdf(pestana);
     console.warn('[AdminStudents] Certificado privado rechazado antes de abrir.', e);
     return false;
   }
@@ -158,14 +216,7 @@ function adminSignedFileToBase64(file) {
 }
 
 async function abrirMatriculaFirmadaAdminPrivada({ codigo, cedula }) {
-  const preview = window.open('', '_blank');
-  if (preview) {
-    try {
-      preview.opener = null;
-      preview.document.title = 'Verificando matricula firmada...';
-      preview.document.body.innerHTML = '<p style="font-family:system-ui;padding:24px">Verificando matricula firmada...</p>';
-    } catch (_) {}
-  }
+  const preview = adminReservarPestanaPdf('Verificando matrícula firmada…');
   try {
     const r = await postAdminStudents('descargarMatriculaFirmadaPrivada', {
       codigo: String(codigo || '').trim(),
@@ -194,20 +245,10 @@ async function abrirMatriculaFirmadaAdminPrivada({ codigo, cedula }) {
       if (actualHash !== expectedHash) throw new Error('Integridad SHA-256 inv\u00e1lida.');
     }
 
-    const objectUrl = URL.createObjectURL(new Blob([bytes], { type:'application/pdf' }));
-    if (preview && !preview.closed) preview.location.replace(objectUrl);
-    else {
-      const a = document.createElement('a');
-      a.href = objectUrl;
-      a.download = String(r?.nombre || 'matricula_firmada.pdf');
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-    }
-    setTimeout(() => URL.revokeObjectURL(objectUrl), 120000);
+    adminMostrarPdf(bytes, preview, String(r?.nombre || 'matricula_firmada.pdf'));
     return { ok:true, nombre:String(r?.nombre || 'matricula_firmada.pdf') };
   } catch (e) {
-    try { if (preview && !preview.closed) preview.close(); } catch (_) {}
+    adminCerrarPestanaPdf(preview);
     return { ok:false, error:adminStudentsSafeUserError(e?.message || String(e), 'No pudimos abrir la matr\u00edcula firmada. Intent\u00e1 de nuevo.', 'matricula_firmada_admin') };
   }
 }
@@ -257,13 +298,17 @@ function useRadiografia(codGrupo, refreshKey) {
   const [data, setData]       = React.useState(null);
   const [loading, setLoading] = React.useState(false);
   const [error, setError]     = React.useState('');
+  const grupoRef = React.useRef('');
   React.useEffect(() => {
     let activo = true;
+    // Al actualizar el mismo grupo la lista queda a la vista; al cambiar de grupo se vacía.
+    if (grupoRef.current !== codGrupo) setData(null);
+    grupoRef.current = codGrupo;
     if (!codGrupo) {
       setData(null); setError(''); setLoading(false);
       return () => { activo = false; };
     }
-    setLoading(true); setData(null); setError('');
+    setLoading(true); setError('');
     postAdminStudents('getRadiografiaGrupo', { cod_grupo: codGrupo })
       .then(d => {
         if (!activo) return;
@@ -524,100 +569,7 @@ function nivelToId(nivelTexto) {
   return map[nivelTexto] || 'B1';
 }
 
-function extraerDias(codGrupo) {
-  if (!codGrupo) return 'LM';
-  const partes = codGrupo.split('-');
-  const diasHora = partes[1] || 'LM69';
-  return diasHora.replace(/\d/g, '');
-}
 
-function useGrupoInfo(codGrupo) {
-  const [info, setInfo] = React.useState(null);
-  React.useEffect(() => {
-    if (!codGrupo) return;
-    postAdminStudents('getGrupoInfo', { cod_grupo: codGrupo })
-      .then(d => { if (d && d.ok) setInfo(d); })
-      .catch(() => {});
-  }, [codGrupo]);
-  return info;
-}
-
-// ─────────────────────────────────────────────────────────────────────────
-// LÓGICA DE LECCIÓN ESTIMADA
-// ─────────────────────────────────────────────────────────────────────────
-function calcularLeccionActual(startDate, diasCode, estatus) {
-  // Si el nivel está APR → 32/32
-  if (estatus === 'APR') return 32;
-  if (!startDate) return 0;
-
-  const diasMap = { LM:[1,3], KJ:[2,4], LJ:[1,4], SA:[6] };
-  const dias = diasMap[diasCode] || [1,3];
-  const inicio = new Date(startDate);
-  inicio.setHours(0,0,0,0);
-  const hoy = new Date(); hoy.setHours(0,0,0,0);
-  if (hoy < inicio) return 0;
-
-  let count = 0;
-  const cursor = new Date(inicio);
-  while (cursor <= hoy) {
-    if (dias.includes(cursor.getDay())) count++;
-    cursor.setDate(cursor.getDate() + 1);
-  }
-  // SA y LJ dan 2 lecciones por sesión
-  if (diasCode === 'SA' || diasCode === 'LJ') count *= 2;
-  return Math.min(count, 32);
-}
-
-// ─────────────────────────────────────────────────────────────────────────
-// CHIP DE GRUPO
-// ─────────────────────────────────────────────────────────────────────────
-function ChipGrupo({ grupo, seleccionado, onClick }) {
-  const cfg = NIVEL_CONFIG[nivelToId(grupo.nivel)] || NIVEL_CONFIG.B1;
-  const bajoMinimo = (grupo.estudiantes ?? grupo.students ?? 0) < 5;
-
-  // Fecha legible corta (ej "14 set 2026")
-  let fechaCorta = '';
-  if (grupo.fecha_inicio) {
-    const d = new Date(grupo.fecha_inicio + 'T00:00:00');
-    if (!isNaN(d.getTime())) {
-      const meses = ['ene','feb','mar','abr','may','jun','jul','ago','set','oct','nov','dic'];
-      fechaCorta = d.getDate() + ' ' + meses[d.getMonth()] + ' ' + d.getFullYear();
-    }
-  }
-
-  return (
-    <div onClick={onClick} style={{
-      background: seleccionado ? cfg.color : cfg.bg,
-      border: `2px solid ${cfg.color}`,
-      borderRadius: 10,
-      padding: '10px 14px',
-      cursor: 'pointer',
-      transition: 'all 0.15s',
-      color: seleccionado ? 'white' : cfg.color,
-      boxShadow: seleccionado ? `0 4px 14px ${cfg.bg}` : 'none',
-      position: 'relative',
-    }}>
-      <div style={{ fontWeight: 800, fontSize: 13, fontFamily:'var(--f-mono, monospace)', letterSpacing:'-0.01em' }}>{grupo.code}</div>
-      <div style={{ fontSize: 11, opacity: 0.8, marginTop:2 }}>{cfg.nombre}</div>
-      {fechaCorta && (
-        <div style={{ fontSize: 10, opacity: 0.7, marginTop: 3, fontStyle: 'italic' }}>
-          Inicia: {fechaCorta}
-        </div>
-      )}
-      <div style={{ display:'flex', alignItems:'center', justifyContent:'space-between', marginTop:4 }}>
-        <span style={{ fontSize: 11, fontWeight:600 }}>{grupo.estudiantes ?? grupo.students ?? 0} est.</span>
-        {bajoMinimo && (
-          <span style={{
-            fontSize: 9, fontWeight:700, letterSpacing:'0.04em',
-            padding:'2px 5px', borderRadius:3,
-            background: seleccionado ? 'rgba(255,255,255,0.25)' : 'rgba(220,80,30,0.15)',
-            color: seleccionado ? 'white' : '#C0392B',
-          }}>⚠ BAJO MÍN.</span>
-        )}
-      </div>
-    </div>
-  );
-}
 
 // ─────────────────────────────────────────────────────────────────────────
 // BADGE DE ESTADO
@@ -719,14 +671,6 @@ function agdFranja(g) {
   return 'NOCHE';
 }
 
-function agdHoraLabel(g) {
-  const txt = String(g?.schedule || g?.horario || '').trim();
-  if (txt && txt !== '—') return txt;
-  const h = agdHoraInicio(g);
-  if (h == null) return 'Hora pendiente';
-  const h12 = h % 12 === 0 ? 12 : h % 12;
-  return `Inicia ${h12}${h < 12 ? 'am' : 'pm'}`;
-}
 
 function agdSort(a, b) {
   const ra = AGD_NIVEL_RANK[agdNivel(a)] ?? 9;
@@ -903,23 +847,6 @@ function EstadoBadge({ estado }) {
 // ─────────────────────────────────────────────────────────────────────────
 // CUOTAS COMO CHECKS
 // ─────────────────────────────────────────────────────────────────────────
-function CuotasChecks({ cuotas, esperadas }) {
-  const total   = esperadas || 4;
-  const pagadas = Math.min(cuotas || 0, total);
-  return (
-    <div style={{ display:'flex', gap:3 }}>
-      {Array.from({ length: total }, (_, i) => (
-        <span key={i} style={{
-          fontSize: 12,
-          color: i < pagadas ? 'var(--ok, #2E7D32)' : 'var(--border, #ddd)',
-          lineHeight: 1,
-        }}>
-          {i < pagadas ? '✓' : '○'}
-        </span>
-      ))}
-    </div>
-  );
-}
 
 
 function cleanCRPhone(value) {
@@ -1016,10 +943,11 @@ function leerBitacoraLocal(est = {}) {
   }
 }
 
-function guardarBitacoraLocal(est = {}, items = []) {
+// Antes, si el servidor fallaba, la nota quedaba solo en el navegador y no volvía a
+// verse. Ya no se guarda así; las que quedaron se muestran marcadas y se pueden quitar.
+function quitarBitacoraLocal(est = {}, id) {
   try {
-    if (!window.localStorage) return false;
-    window.localStorage.setItem(bitacoraEstudianteKey(est), JSON.stringify((items || []).slice(0, 60)));
+    window.localStorage.setItem(bitacoraEstudianteKey(est), JSON.stringify(leerBitacoraLocal(est).filter(x => x.id !== id)));
     return true;
   } catch (_) {
     return false;
@@ -1138,10 +1066,6 @@ function tipoBitacoraInicial(est = {}) {
   return 'General';
 }
 
-function resumenBitacoraLocal(est = {}) {
-  const items = leerBitacoraLocal(est);
-  return { total: items.length, ultimo: items[0] || null };
-}
 
 function WhatsAppMini({ est, filtro = 'todos' }) {
   const phone = estudiantePhone(est);
@@ -2323,12 +2247,13 @@ function TablaEstudiantes({ estudiantes, nivelKey, periodo, programa, sortCol, s
                 const abrirPdfTraslado = async () => {
                   const id = e.cambio_id || `${codigo}-${nivelKey}`;
                   setPdfTrasladoBusy(id);
+                  const pestana = adminReservarPestanaPdf('Preparando la constancia…');
                   try {
                     const r = await postAdminStudents('generarConstanciaTraslado', { cambio_id:e.cambio_id, codigo, nivel:nivelKey, include_base64:true }, 70000);
                     if (!r?.ok) throw new Error(r?.error || 'No se pudo generar la constancia.');
-                    if (!abrirPdfBackend(r)) alert('No pudimos abrir la constancia de forma segura. Intentá de nuevo.');
+                    if (!abrirPdfBackend({ ...r, pestana })) { adminCerrarPestanaPdf(pestana); alert('No pudimos abrir la constancia de forma segura. Intentá de nuevo.'); }
                     onRefresh?.();
-                  } catch (err) { alert(adminStudentsSafeUserError(err?.message || String(err), 'No se pudo completar la operación. Intentá de nuevo.', 'admin_operacion')); }
+                  } catch (err) { adminCerrarPestanaPdf(pestana); alert(adminStudentsSafeUserError(err?.message || String(err), 'No se pudo completar la operación. Intentá de nuevo.', 'admin_operacion')); }
                   finally { setPdfTrasladoBusy(''); }
                 };
                 return (
@@ -2496,9 +2421,11 @@ function TablaEstudiantes({ estudiantes, nivelKey, periodo, programa, sortCol, s
           estudiante={modalEstatus.estudiante}
           nivel={modalEstatus.nivel}
           onClose={() => setModalEstatus(null)}
-          onSuccess={() => {
+          onSuccess={r => {
+            const pendiente = adminStudentsConapePendiente(r, modalEstatus.estudiante?.convenio);
             setModalEstatus(null);
             if (onRefresh) onRefresh();
+            if (pendiente) alert('El estado se guardó, pero CONAPE quedó pendiente. Usá Sync CONAPE para terminar.');
           }}
         />
       )}
@@ -2584,7 +2511,7 @@ function CierreAcademicoNivelPanel({ grupo, secciones, onRefresh }) {
     if (!window.confirm(msg)) return;
     setEjecutando(true); setError(''); setResultado(null);
     try {
-      const d = await postAdminStudents('ejecutarCierreAcademicoNivel', { cod_grupo: grupo, grupo, nivel, confirmar: true });
+      const d = await postAdminStudents('ejecutarCierreAcademicoNivel', { cod_grupo: grupo, grupo, nivel, confirmar: true }, AK_ESPERA_LOTE_MS);
       if (d && d.ok) {
         setResultado(d);
         setPreview(d.preview || preview);
@@ -2832,7 +2759,7 @@ function AdminEstudiantesView({ onNavigate, grupoInicial, modo }) {
         setTimeout(() => { setCertEstado(null); }, 5200);
       }
     } catch(e) {
-      setCertEstado({ ok: false, error: 'Error de conexión', codigo: est.codigo, nivel });
+      setCertEstado({ ok: false, error: adminStudentsSafeUserError(e?.message, 'No se pudo generar el certificado. Intentá de nuevo.', 'generar_certificado'), codigo: est.codigo, nivel });
     }
   };
 
@@ -2899,7 +2826,7 @@ function AdminEstudiantesView({ onNavigate, grupoInicial, modo }) {
         nivel: nivel,
         dry_run: true,
         confirmar: false,
-      });
+      }, 120000);
       if (!preview || preview.ok !== true) {
         setCertEstado({ ...(preview || {}), ok: false, masivo: true, error: (preview && (preview.error || preview.mensaje)) || 'No se pudo preparar la vista previa', nivel });
         return;
@@ -2928,7 +2855,7 @@ function AdminEstudiantesView({ onNavigate, grupoInicial, modo }) {
         errores ? `Errores previos: ${errores}` : '',
         '',
         'Regla segura: los estudiantes con certificado ya registrado NO generan un número nuevo.',
-        'El backend vuelve a ordenar A → Z antes de asignar consecutivos.',
+        'El sistema vuelve a ordenar A → Z antes de asignar los números.',
         '',
         '¿Confirmás ejecutar la generación masiva segura?'
       ].filter(Boolean).join('\n');
@@ -2945,7 +2872,7 @@ function AdminEstudiantesView({ onNavigate, grupoInicial, modo }) {
         nivel: nivel,
         confirmar: true,
         modo: 'ejecutar',
-      });
+      }, AK_ESPERA_LOTE_MS);
       setCertEstado({ ...data, masivo: true, nivel });
       if (data.ok) {
         const r2 = data.resumen || {};
@@ -2957,7 +2884,7 @@ function AdminEstudiantesView({ onNavigate, grupoInicial, modo }) {
         setTimeout(() => { setCertEstado(null); }, 7600);
       }
     } catch(e) {
-      setCertEstado({ ok: false, masivo: true, error: 'Error de conexión', nivel });
+      setCertEstado({ ok: false, masivo: true, error: adminStudentsSafeUserError(e?.message, 'No se pudo preparar la lista de certificados. Intentá de nuevo.', 'certificados_nivel'), nivel });
     }
   };
   const handleRegenerarCertificadosNivel = async (nivel) => {
@@ -2970,7 +2897,7 @@ function AdminEstudiantesView({ onNavigate, grupoInicial, modo }) {
         dry_run: true,
         confirmar: false,
         regenerar_registrados: true,
-      });
+      }, 120000);
       if (!preview || preview.ok !== true) {
         setCertEstado({ ...(preview || {}), ok:false, masivo:true, regenerando:true, error:(preview && (preview.error || preview.mensaje)) || 'No se pudo preparar la regeneración', nivel });
         return;
@@ -3020,7 +2947,7 @@ function AdminEstudiantesView({ onNavigate, grupoInicial, modo }) {
         modo: 'ejecutar',
         regenerar_registrados: true,
         registros,
-      });
+      }, AK_ESPERA_LOTE_MS);
       setCertEstado({ ...data, masivo:true, regenerando:true, nivel });
       if (data && data.ok) {
         const rr = data.resumen || {};
@@ -3039,7 +2966,6 @@ function AdminEstudiantesView({ onNavigate, grupoInicial, modo }) {
 
   const { data, loading: loadingRad, error: errorRad } = useRadiografia(grupoSel, refreshKey);
   const ultimosDesembolsosConape = useUltimosDesembolsosConape();
-  const grupoInfoDetalle = useGrupoInfo(grupoSel);
 
   // Estado de ordenamiento (compartido entre tablas de niveles)
   const [sortCol, setSortCol] = React.useState('codigo');
@@ -3133,12 +3059,6 @@ function AdminEstudiantesView({ onNavigate, grupoInicial, modo }) {
       .map(s => ({ ...s, estudiantes: (s.estudiantes || []).filter(e => matchFiltroOperativo(e, filtroOperativo)) }))
       .filter(s => s.estudiantes.length > 0);
   }, [secciones, filtroOperativo, nivelEnfoque]);
-
-  // Lección estimada — derivada del código del grupo (NIVEL-DIAS-...-NNYY)
-  const diasCode = extraerDias(grupoSel);
-  const leccionActual = grupoInfoDetalle
-    ? calcularLeccionActual(grupoInfoDetalle.startDate, diasCode, 'CA')
-    : 0;
 
   return (
     <div style={{ padding: embebidoCalGrupo ? 0 : 24 }}>
@@ -3315,7 +3235,7 @@ function AdminEstudiantesView({ onNavigate, grupoInicial, modo }) {
                     background:'white',color:'var(--an-navy,#14213D)',fontSize:11.5,fontWeight:900,
                     cursor:loadingRad?'wait':'pointer',fontFamily:'inherit'
                   }}
-                >↻ Actualizar lista</button>
+                >{loadingRad ? '↻ Actualizando…' : '↻ Actualizar lista'}</button>
                 {esAdmin && (
                   <button
                     type="button"
@@ -3341,7 +3261,7 @@ function AdminEstudiantesView({ onNavigate, grupoInicial, modo }) {
           )}
 
           {/* Secciones por nivel. En modo calgrupo inicia exactamente en la vista previa de cierre. */}
-          {loadingRad ? (
+          {loadingRad && !data ? (
             <div style={{ textAlign:'center', padding:'44px 24px', color:'var(--ink-3, #888)', background:'white' }}>
               <div style={{ fontSize:26, marginBottom:8, animation:'an-spin 1s linear infinite', display:'inline-block' }}>↻</div>
               <div style={{ fontWeight:800, color:'var(--an-navy,#14213D)' }}>Cargando estudiantes del grupo…</div>
@@ -3424,9 +3344,11 @@ function AdminEstudiantesView({ onNavigate, grupoInicial, modo }) {
         />
       )}
 
+      {/* Los avisos van fuera del marco: adentro quedaban lejos de la vista al bajar en la lista. */}
+      <AkVentana>
       {toast && (
-        <div style={{
-          position:'fixed', bottom: certEstado ? 110 : 24, right:24, zIndex:1000,
+        <div className="ak-aviso" role="status" style={{
+          position:'fixed', bottom: certEstado ? 110 : 24, right:24, zIndex:2600,
           background: toast.tipo === 'ok' ? '#2E7D32' : '#C62828',
           color:'white', padding:'12px 18px', borderRadius:10,
           boxShadow:'0 4px 20px rgba(0,0,0,0.25)', maxWidth:380,
@@ -3443,8 +3365,8 @@ function AdminEstudiantesView({ onNavigate, grupoInicial, modo }) {
       )}
 
       {certEstado && (
-        <div style={{
-          position:'fixed', bottom:24, right:24, zIndex:999,
+        <div className="ak-aviso" role="status" style={{
+          position:'fixed', bottom:24, right:24, zIndex:2590,
           background: certEstado.loading ? '#14213D'
             : certEstado.ok ? '#2E7D32' : '#C62828',
           color:'white', padding:'14px 20px', borderRadius:12,
@@ -3488,6 +3410,7 @@ function AdminEstudiantesView({ onNavigate, grupoInicial, modo }) {
           )}
         </div>
       )}
+      </AkVentana>
     </div>
   );
 }
@@ -3540,24 +3463,24 @@ function PanelEstudianteDrawer({ est, onClose, onNavigate, initialTab }) {
   ];
 
   return (
-    <React.Fragment>
+    <AkVentana>
       <div
         onClick={onClose}
         style={{
           position:'fixed', inset:0, background:'rgba(0,0,0,0.35)',
-          zIndex:900, backdropFilter:'blur(2px)',
+          zIndex:2400, backdropFilter:'blur(2px)',
         }}
       />
-      <div style={{
+      <div role="dialog" aria-modal="true" aria-label="Ficha del estudiante" className="ak-ficha" style={{
         position:'fixed', top:0, right:0, bottom:0,
         width: 'min(680px, 92vw)',
         background:'var(--surface, #fff)',
         boxShadow:'-4px 0 32px rgba(0,0,0,0.18)',
-        zIndex:901,
+        zIndex:2401,
         display:'flex', flexDirection:'column',
         overflowY:'auto',
       }}>
-        <div style={{
+        <div className="ak-ficha-cabeza" style={{
           background:'var(--an-navy, #14213D)',
           color:'white', padding:'20px 24px',
           flexShrink:0, position:'relative', overflow:'hidden',
@@ -3593,7 +3516,7 @@ function PanelEstudianteDrawer({ est, onClose, onNavigate, initialTab }) {
               </div>
             </div>
 
-            <button onClick={onClose} style={{
+            <button type="button" aria-label="Cerrar ficha" className="ak-vent-cerrar" onClick={onClose} style={{
               background:'rgba(255,255,255,0.12)', border:'none', color:'white',
               width:34, height:34, borderRadius:'50%', cursor:'pointer',
               fontSize:18, display:'flex', alignItems:'center', justifyContent:'center',
@@ -3601,7 +3524,7 @@ function PanelEstudianteDrawer({ est, onClose, onNavigate, initialTab }) {
             }}>×</button>
           </div>
 
-          <div style={{ display:'flex', gap:4, marginTop:16, position:'relative' }}>
+          <div className="ak-ficha-tabs" style={{ display:'flex', gap:4, marginTop:16, position:'relative' }}>
             {tabs.map(([k, l]) => (
               <button key={k} onClick={() => setTabActiva(k)} style={{
                 padding:'7px 14px', borderRadius:'var(--r-md, 8px)',
@@ -3614,7 +3537,7 @@ function PanelEstudianteDrawer({ est, onClose, onNavigate, initialTab }) {
           </div>
         </div>
 
-        <div style={{ flex:1, padding:'20px 24px', overflowY:'auto' }}>
+        <div className="ak-ficha-cuerpo" style={{ flex:1, padding:'20px 24px', overflowY:'auto' }}>
           {cargando && (
             <div style={{ padding:'20px', textAlign:'center', color:'var(--ink-3, #999)', fontSize:13 }}>
               ⏳ Cargando datos en tiempo real…
@@ -3642,7 +3565,7 @@ function PanelEstudianteDrawer({ est, onClose, onNavigate, initialTab }) {
           )}
         </div>
       </div>
-    </React.Fragment>
+    </AkVentana>
   );
 }
 
@@ -3671,10 +3594,19 @@ function TabSeguimientoPanel({ est, detalle }) {
   const [syncing, setSyncing] = React.useState(false);
   const [fuente, setFuente] = React.useState('local');
   const [syncMsg, setSyncMsg] = React.useState('');
+  const [syncError, setSyncError] = React.useState(false);
   const flags = seguimientoFlagsEstudiante(est);
   const codigo = codigoEstudianteClave(est);
   const nombre = est?.display || est?.nombre || detalle?.estudiante?.nombre || 'Estudiante';
   const telefono = estudiantePhone(est) || 'sin teléfono';
+
+  const mostrarBitacora = React.useCallback((resp, okMsg) => {
+    const conecto = !!(resp && resp.ok === true);
+    setItems([...(conecto ? resp.items || [] : []), ...leerBitacoraLocal(est)]);
+    setFuente(conecto ? 'backend' : 'local');
+    setSyncMsg(conecto ? okMsg : 'No se pudo conectar con la bitácora oficial. Tocá Recargar.');
+    setSyncError(!conecto);
+  }, [est]);
 
   React.useEffect(() => {
     let activo = true;
@@ -3683,98 +3615,65 @@ function TabSeguimientoPanel({ est, detalle }) {
     setNota('');
     setFuente('local');
     setSyncMsg('');
+    setSyncError(false);
     setSyncing(true);
     listarBitacoraBackend(est)
-      .then(resp => {
-        if (!activo) return;
-        if (resp && resp.ok === true) {
-          setItems(resp.items || []);
-          setFuente('backend');
-          setSyncMsg('Bitácora oficial conectada');
-        } else {
-          setFuente('local');
-          setSyncMsg('No se pudo conectar con la bitácora oficial. El seguimiento queda temporalmente en este navegador.');
-        }
-      })
-      .catch(() => {
-        if (!activo) return;
-        setFuente('local');
-        setSyncMsg('No se pudo conectar con la bitácora oficial. El seguimiento queda temporalmente en este navegador.');
-      })
+      .then(resp => { if (activo) mostrarBitacora(resp, 'Bitácora oficial conectada'); })
       .finally(() => { if (activo) setSyncing(false); });
     return () => { activo = false; };
   }, [est?.codigo, est?.rec_m, est?.cedula]);
 
   const agregar = React.useCallback(async () => {
     const texto = String(nota || '').trim();
-    if (!texto) return;
-    const nuevo = {
-      id: Date.now(),
-      fecha: new Date().toISOString(),
-      tipo,
-      nota: texto,
-      usuario: 'Admin',
-    };
+    if (!texto || syncing) return;
     setGuardado(false);
     setSyncing(true);
     try {
-      const remoto = await registrarBitacoraBackend(est, nuevo);
+      const remoto = await registrarBitacoraBackend(est, { tipo, nota:texto });
       if (remoto && remoto.ok === true) {
-        const next = remoto.items && remoto.items.length ? remoto.items : [remoto.item || normalizarBitacoraRemota(nuevo), ...items].slice(0, 80);
-        setItems(next);
-        setFuente('backend');
-        setSyncMsg('Guardado en bitácora oficial');
+        mostrarBitacora({ ok:true, items: remoto.items && remoto.items.length ? remoto.items : [remoto.item, ...items.filter(x => x._backend)].filter(Boolean) }, 'Guardado en bitácora oficial');
+        setNota('');
+        setGuardado(true);
+        setTimeout(() => setGuardado(false), 1400);
       } else {
-        const next = [nuevo, ...items].slice(0, 60);
-        setItems(next);
-        guardarBitacoraLocal(est, next);
-        setFuente('local');
-        setSyncMsg('Guardado temporalmente en este navegador. La bitácora oficial no está disponible.');
+        // La nota sigue escrita en el cuadro para no perderla.
+        setSyncError(true);
+        setSyncMsg(remoto?.error === AK_SIN_CONFIRMACION
+          ? 'No recibimos la confirmación. La nota sigue escrita abajo: tocá Recargar y, si no aparece en la lista, guardala de nuevo.'
+          : adminStudentsSafeUserError(remoto?.error, 'La nota no se guardó. Sigue escrita abajo: intentá de nuevo.', 'guardar_bitacora'));
       }
-      setNota('');
-      setGuardado(true);
-      setTimeout(() => setGuardado(false), 1400);
     } finally {
       setSyncing(false);
     }
-  }, [nota, tipo, items, est]);
+  }, [nota, tipo, items, est, syncing, mostrarBitacora]);
 
-  const borrarItem = React.useCallback(async (id) => {
-    if (!id) return;
+  const borrarItem = React.useCallback(async (item) => {
+    if (!item || !item.id || syncing) return;
+    if (!item._backend) {
+      quitarBitacoraLocal(est, item.id);
+      setItems(prev => prev.filter(x => x !== item));
+      return;
+    }
     setSyncing(true);
     try {
-      if (fuente === 'backend') {
-        const remoto = await eliminarBitacoraBackend(est, id);
-        if (remoto && remoto.ok === true) {
-          setItems(remoto.items || []);
-          setSyncMsg('Registro eliminado de la bitácora oficial');
-          return;
-        }
+      const remoto = await eliminarBitacoraBackend(est, item.id);
+      if (remoto && remoto.ok === true) mostrarBitacora(remoto, 'Registro eliminado de la bitácora oficial');
+      else {
+        setSyncError(true);
+        setSyncMsg(remoto?.error === AK_SIN_CONFIRMACION
+          ? 'No recibimos la confirmación. Tocá Recargar para ver si la nota se eliminó.'
+          : adminStudentsSafeUserError(remoto?.error, 'No se pudo eliminar: la nota sigue en la bitácora.', 'eliminar_bitacora'));
       }
-      const next = items.filter(x => x.id !== id);
-      setItems(next);
-      guardarBitacoraLocal(est, next);
-      setFuente('local');
-      setSyncMsg('Registro eliminado localmente.');
     } finally {
       setSyncing(false);
     }
-  }, [items, est, fuente]);
+  }, [est, syncing, mostrarBitacora]);
 
   const recargarBitacora = React.useCallback(async () => {
     setSyncing(true);
-    const resp = await listarBitacoraBackend(est);
-    if (resp && resp.ok === true) {
-      setItems(resp.items || []);
-      setFuente('backend');
-      setSyncMsg('Bitácora oficial actualizada');
-    } else {
-      setItems(leerBitacoraLocal(est));
-      setFuente('local');
-      setSyncMsg('No se pudo conectar con la bitácora oficial. El seguimiento queda temporalmente en este navegador.');
-    }
+    mostrarBitacora(await listarBitacoraBackend(est), 'Bitácora oficial actualizada');
     setSyncing(false);
-  }, [est]);
+  }, [est, mostrarBitacora]);
 
   const copiarBitacora = React.useCallback(() => {
     const lines = [
@@ -3812,13 +3711,13 @@ function TabSeguimientoPanel({ est, detalle }) {
             <div style={{ fontSize:12, color:'var(--ink-2,#666)', marginTop:5, lineHeight:1.45 }}>
               {fuente === 'backend'
                 ? 'Conectada a la bitácora oficial del Campus. Los registros quedan guardados de forma centralizada.'
-                : 'Respaldo temporal en este navegador mientras la bitácora oficial no esté disponible.'}
+                : syncing ? 'Conectando con la bitácora oficial…' : 'Sin conexión con la bitácora oficial.'}
             </div>
           </div>
           <div style={{ display:'flex', gap:7, flexWrap:'wrap', justifyContent:'flex-end' }}>
             <StatMini label="Registros" value={items.length} />
             <StatMini label="Código" value={codigo} />
-            <StatMini label="Fuente" value={fuente === 'backend' ? 'Oficial' : 'Local'} />
+            <StatMini label="Fuente" value={fuente === 'backend' ? 'Oficial' : syncing ? '…' : 'Sin conexión'} />
           </div>
         </div>
         <div style={{ display:'flex', gap:7, flexWrap:'wrap', marginTop:12, alignItems:'center' }}>
@@ -3827,11 +3726,11 @@ function TabSeguimientoPanel({ est, detalle }) {
             {syncing ? 'Sincronizando…' : 'Recargar'}
           </button>
         </div>
-        {syncMsg ? <div style={{ marginTop:9, fontSize:11, color: fuente === 'backend' ? '#2E7D32' : '#9A6200', fontWeight:800 }}>{syncMsg}</div> : null}
+        {syncMsg ? <div style={{ marginTop:9, fontSize:11, color: syncError ? '#C62828' : '#2E7D32', fontWeight:800 }} role="status">{syncMsg}</div> : null}
       </div>
 
       <div style={{ border:'1px solid var(--line,#e6e0d8)', borderRadius:14, padding:'14px 16px', background:'white' }}>
-        <div style={{ display:'grid', gridTemplateColumns:'minmax(150px, 210px) 1fr', gap:10, alignItems:'start' }}>
+        <div className="ak-vent-dos" style={{ display:'grid', gridTemplateColumns:'minmax(150px, 210px) 1fr', gap:10, alignItems:'start' }}>
           <div>
             <label style={{ display:'block', fontSize:10, fontWeight:900, letterSpacing:'0.12em', textTransform:'uppercase', color:'var(--ink-3,#888)', marginBottom:5 }}>Tipo</label>
             <select value={tipo} onChange={e => setTipo(e.target.value)} style={{ width:'100%', padding:'9px 10px', borderRadius:9, border:'1px solid var(--line,#ddd)', fontSize:12, fontWeight:800, background:'white' }}>
@@ -3857,7 +3756,7 @@ function TabSeguimientoPanel({ est, detalle }) {
               {copiado ? 'Copiado ✓' : 'Copiar bitácora'}
             </button>
             <button type="button" onClick={agregar} disabled={!String(nota || '').trim() || syncing} style={{ border:'1px solid rgba(229,168,35,.45)', background: String(nota || '').trim() && !syncing ? 'var(--an-gold,#E5A823)' : 'rgba(229,168,35,.22)', color: String(nota || '').trim() && !syncing ? 'white' : '#9A6200', borderRadius:9, padding:'8px 13px', fontSize:11, fontWeight:900, cursor:String(nota || '').trim() && !syncing ? 'pointer' : 'not-allowed' }}>
-              {guardado ? 'Guardado ✓' : (fuente === 'backend' ? 'Guardar nota oficial' : 'Guardar nota')}
+              {guardado ? 'Guardado ✓' : syncing ? 'Guardando…' : 'Guardar nota'}
             </button>
           </div>
         </div>
@@ -3877,11 +3776,11 @@ function TabSeguimientoPanel({ est, detalle }) {
                 <div style={{ display:'flex', gap:8, flexWrap:'wrap', alignItems:'center' }}>
                   <strong style={{ fontSize:12.5, color:c.fg }}>{it.tipo || 'General'}</strong>
                   <span style={{ fontSize:10.5, color:'var(--ink-3,#777)', fontWeight:800 }}>{formatFechaBitacora(it.fecha)}</span>
-                  {it._backend ? <span style={{ fontSize:9.5, fontWeight:900, color:'#2E7D32', background:'rgba(46,125,50,.10)', border:'1px solid rgba(46,125,50,.18)', borderRadius:999, padding:'2px 6px' }}>OFICIAL</span> : null}
+                  {it._backend ? <span style={{ fontSize:9.5, fontWeight:900, color:'#2E7D32', background:'rgba(46,125,50,.10)', border:'1px solid rgba(46,125,50,.18)', borderRadius:999, padding:'2px 6px' }}>OFICIAL</span> : <span style={{ fontSize:9.5, fontWeight:900, color:'#8A5600', background:'#FFF4D6', border:'1px solid #EBCB82', borderRadius:999, padding:'2px 6px' }}>SOLO EN ESTE NAVEGADOR</span>}
                 </div>
                 <div style={{ marginTop:4, fontSize:12, color:'var(--ink,#222)', lineHeight:1.45, whiteSpace:'pre-wrap' }}>{it.nota}</div>
               </div>
-              <button type="button" onClick={() => borrarItem(it.id)} title="Eliminar registro" style={{ border:'none', background:'rgba(255,255,255,.65)', color:c.fg, borderRadius:8, width:28, height:28, cursor:'pointer', fontWeight:900 }}>×</button>
+              <button type="button" onClick={() => borrarItem(it)} disabled={syncing} aria-label="Eliminar registro" title="Eliminar registro" style={{ border:'none', background:'rgba(255,255,255,.65)', color:c.fg, borderRadius:8, width:28, height:28, cursor:'pointer', fontWeight:900 }}>×</button>
             </div>
           );
         })}
@@ -4066,7 +3965,7 @@ function TabNotasPanel({ niveles, nivelActivo, est, detalle }) {
             Notas por nivel
           </div>
           <div style={{ fontSize:11, color:'var(--ink-3,#777)', marginTop:3 }}>
-            F29: orales y Social Skill pueden guardarse como componente oficial. Escritos vienen de exámenes revisados, pero quedan visibles para control.
+            Los orales y Social Skill se pueden guardar aquí como nota oficial. Los escritos vienen de los exámenes revisados y se muestran para control.
           </div>
         </div>
         <div style={{ textAlign:'right', minWidth:110 }}>
@@ -4424,6 +4323,7 @@ function f112EphemeralAdminPdfUrl(data){
     if (gen[certKey] || !certNum) return;
     setGen(g => ({...g, [certKey]: true}));
     setRes(r => ({...r, [certKey]: null}));
+    const pestana = adminReservarPestanaPdf('Preparando el certificado…');
     try {
       const data = await postAdminStudents('buscarCertificadoExistente', {
         codigo: String(est.codigo || est.rec_m || ''),
@@ -4438,12 +4338,15 @@ function f112EphemeralAdminPdfUrl(data){
           nivel: nivelCert,
           grupo: grupoCert,
           registro: String(data.registro || data.registro_certificado || certNum || ''),
+          pestana,
         }))) alert('El certificado está listo, pero no pudimos abrirlo de forma segura. Intentá de nuevo.');
       } else {
         setRes(r => ({...r, [certKey]: { error:adminStudentsSafeUserError(data.mensaje || data.error, 'No pudimos localizar el certificado. Intentá de nuevo.', 'buscar_certificado'), search_url:data.search_url }}));
+        adminCerrarPestanaPdf(pestana);
       }
     } catch(e) {
-      setRes(r => ({...r, [certKey]: { error:'Error de conexión' }}));
+      adminCerrarPestanaPdf(pestana);
+      setRes(r => ({...r, [certKey]: { error:adminStudentsSafeUserError(e?.message, 'No pudimos localizar el certificado. Intentá de nuevo.', 'buscar_certificado') }}));
     } finally {
       setGen(g => ({...g, [certKey]: false}));
     }
@@ -4458,6 +4361,7 @@ function f112EphemeralAdminPdfUrl(data){
     if (!confirmar) return;
     setGen(g => ({...g, [certKey]: true}));
     setRes(r => ({...r, [certKey]: null}));
+    const pestana = adminReservarPestanaPdf('Preparando el certificado…');
     try {
       const data = await postAdminStudents('generarCertificado', {
         codigo: String(est.codigo || est.rec_m || ''),
@@ -4473,12 +4377,15 @@ function f112EphemeralAdminPdfUrl(data){
           nivel: nivelCert,
           grupo: grupoCert,
           registro: String(data.registro || data.registro_certificado || certNum || ''),
+          pestana,
         }))) alert('El certificado está listo, pero no pudimos abrirlo de forma segura. Intentá de nuevo.');
       } else {
         setRes(r => ({...r, [certKey]: { error:adminStudentsSafeUserError(data && (data.mensaje || data.error), 'No se pudo regenerar el certificado.', 'regenerar_certificado') }}));
+        adminCerrarPestanaPdf(pestana);
       }
     } catch(e) {
-      setRes(r => ({...r, [certKey]: { error:'Error de conexión' }}));
+      adminCerrarPestanaPdf(pestana);
+      setRes(r => ({...r, [certKey]: { error:adminStudentsSafeUserError(e?.message, 'No se pudo regenerar el certificado.', 'regenerar_certificado') }}));
     } finally {
       setGen(g => ({...g, [certKey]: false}));
     }
@@ -4493,6 +4400,7 @@ function f112EphemeralAdminPdfUrl(data){
     if (!confirmar) return;
     setGen(g => ({...g, [certKey]: true}));
     setRes(r => ({...r, [certKey]: null}));
+    const pestana = adminReservarPestanaPdf('Preparando el certificado…');
     try {
       const data = await postAdminStudents('generarCertificado', {
         codigo: String(est.codigo || est.rec_m || ''),
@@ -4506,12 +4414,15 @@ function f112EphemeralAdminPdfUrl(data){
           nivel: nivelCert,
           grupo: grupoCert,
           registro: String(data.registro || data.registro_certificado || certNum || ''),
+          pestana,
         }))) alert('El certificado está listo, pero no pudimos abrirlo de forma segura. Intentá de nuevo.');
       } else {
         setRes(r => ({...r, [certKey]: { error:adminStudentsSafeUserError(data && (data.mensaje || data.error), 'No se pudo generar el certificado.', 'generar_certificado') }}));
+        adminCerrarPestanaPdf(pestana);
       }
     } catch(e) {
-      setRes(r => ({...r, [certKey]: { error:'Error de conexión' }}));
+      adminCerrarPestanaPdf(pestana);
+      setRes(r => ({...r, [certKey]: { error:adminStudentsSafeUserError(e?.message, 'No se pudo generar el certificado.', 'generar_certificado') }}));
     } finally {
       setGen(g => ({...g, [certKey]: false}));
     }
@@ -4685,7 +4596,6 @@ function f112EphemeralAdminPdfUrl(data){
 }
 
 
-
 // ─────────────────────────────────────────────────────────────────────────
 // F98.4-Z6-BD · FICHA INDIVIDUAL CON COMPROBANTES REALES POR NIVEL
 // - Consulta ubicada antes del calendario.
@@ -4709,18 +4619,6 @@ function agIndPlain(v) {
 function agIndPresente(v) {
   const n = agIndUpper(v);
   return v === true || Number(v) === 1 || n === 'TRUE' || n === 'SI' || n === 'PRESENTE' || n === 'P';
-}
-function agIndMoroso(nivelData, pendienteData) {
-  const estatus = agIndUpper(nivelData?.estatus || pendienteData?.estatus);
-  if (!estatus || estatus === 'PE' || estatus === 'CNV') return false;
-  if (pendienteData?.mora_exigible != null) return Number(pendienteData.mora_exigible || 0) > 0;
-  const mat = Number(pendienteData?.matricula_pend || 0) || 0;
-  const cuotas = Number(pendienteData?.cuotas_pend || 0) || 0;
-  const cert = Number(pendienteData?.cert_pend || 0) || 0;
-  const programa = Number(pendienteData?.programa_completo_pend ?? pendienteData?.titulo_pend ?? 0) || 0;
-  const toeic = Number(pendienteData?.toeic_pend || 0) || 0;
-  if (estatus === 'APR') return mat > 0 || cuotas > 0 || cert > 0 || programa > 0 || toeic > 0;
-  return mat > 0 || cuotas > 0 || toeic > 0 || (agIndUpper(nivelData?.nivel)==='I2' && (cert > 0 || programa > 0));
 }
 function agIndAsistenciaNivel(rows, nivel, grupo) {
   const nv = agIndUpper(nivel);
@@ -4951,6 +4849,12 @@ const AK_VENTANA_CSS=`@media (max-width:760px){
   .ak-vent-cuerpo{padding:14px!important}
   .ak-vent-cerrar{flex:none;width:44px!important;height:44px!important}
   .ak-vent-dos{grid-template-columns:minmax(0,1fr)!important}
+  .ak-ficha{width:100%!important}
+  .ak-ficha-cabeza{padding:14px!important}
+  .ak-ficha-cuerpo{padding:14px!important}
+  .ak-ficha-tabs{flex-wrap:wrap}
+  .ak-ficha-tabs button{flex:1 1 30%;min-height:44px;padding:7px 6px!important}
+  .ak-aviso{left:12px!important;right:12px!important;bottom:12px!important;max-width:none!important}
 }`;
 function AkVentana({ children }) {
   const ventana=<><style>{AK_VENTANA_CSS}</style>{children}</>;
@@ -5105,7 +5009,7 @@ function AkCambioAcademicoWizard({ codigo, nivel, infoNivel, onClose, onSuccess 
   function EstadoPago({ activo, titulo, detalle }) {
     return <div style={{padding:'10px 11px',borderRadius:10,border:`1px solid ${activo ? '#BFE4C3' : '#DDD8D1'}`,background:activo ? '#EEF8F0' : '#F7F4EF'}}>
       <div style={{display:'flex',alignItems:'center',gap:7,fontSize:10,fontWeight:950,color:activo?'#246B2A':'#756D65'}}><span>{activo?'●':'○'}</span>{titulo}</div>
-      <div style={{fontSize:8.8,color:'#667085',marginTop:4,lineHeight:1.35}}>{detalle || (activo ? 'Confirmado por backend.' : 'No detectado.')}</div>
+      <div style={{fontSize:8.8,color:'#667085',marginTop:4,lineHeight:1.35}}>{detalle || (activo ? 'Confirmado.' : 'No detectado.')}</div>
     </div>;
   }
 
@@ -5259,23 +5163,27 @@ function AkHistorialCambiosModal({ codigo, onClose, onReverted, onConapeClosed }
   const [formBusy,setFormBusy]=React.useState('');
   function cargar(){setEstado({loading:true,error:'',rows:[]});postAdminStudents('getHistorialCambiosGrupo',{codigo}).then(r=>{if(r?.ok)setEstado({loading:false,error:'',rows:akCambiosRecientesPrimero(r.historial)});else setEstado({loading:false,error:adminStudentsSafeUserError(r?.error||r?.mensaje,'No se pudo cargar el historial. Intentá de nuevo.','cargar_historial'),rows:[]});}).catch(e=>setEstado({loading:false,error:adminStudentsSafeUserError(e?.message||String(e),'No se pudo cargar el historial. Intentá de nuevo.','cargar_historial'),rows:[]}));}
   React.useEffect(cargar,[codigo]);
-  async function revertir(id){if(!confirm('¿Revertir este cambio? Solo continuará si no existen movimientos posteriores.'))return;setBusy(id);const r=await postAdminStudents('revertirCambioGrupo',{cambio_id:id});setBusy('');if(!r?.ok){alert(r?.reversion_asistida?`Reversión asistida requerida:\n${(r.bloqueos||[]).join('\n')||adminStudentsSafeUserError(r?.error||r?.mensaje,'No se pudo revertir.','revertir_cambio')}`:adminStudentsSafeUserError(r?.error||r?.mensaje,'No se pudo revertir.','revertir_cambio'));return;}onReverted?.(r);cargar();}
+  async function revertir(id){if(!confirm('¿Revertir este cambio? Solo continuará si no existen movimientos posteriores.'))return;setBusy(id);let r;try{r=await postAdminStudents('revertirCambioGrupo',{cambio_id:id});}catch(e){alert(adminStudentsSafeUserError(e?.message||String(e),'No se pudo revertir. Intentá de nuevo.','revertir_cambio'));cargar();return;}finally{setBusy('');}if(!r?.ok){alert(r?.reversion_asistida?`Reversión asistida requerida:\n${(r.bloqueos||[]).join('\n')||adminStudentsSafeUserError(r?.error||r?.mensaje,'No se pudo revertir.','revertir_cambio')}`:adminStudentsSafeUserError(r?.error||r?.mensaje,'No se pudo revertir.','revertir_cambio'));return;}onReverted?.(r);cargar();}
   async function abrirDocumento(r){
     const simple=String(r.TIPO_OPERACION||'').toUpperCase()==='TRASLADO_SIMPLE';
     const key=`${r.CAMBIO_ID}-${simple?'T':'C'}`;setDocBusy(key);
+    const pestana=adminReservarPestanaPdf();
     try{
       const resp=await postAdminStudents(simple?'generarConstanciaTraslado':'generarCartaIntegralConape',{cambio_id:r.CAMBIO_ID,include_base64:true},80000);
       if(!resp?.ok)throw new Error(resp?.error||'No se pudo generar el documento.');
-      if(!abrirPdfBackend(resp))alert('No pudimos abrir el documento de forma segura. Intentá de nuevo.');
+      if(!abrirPdfBackend({...resp,pestana})){adminCerrarPestanaPdf(pestana);alert('No pudimos abrir el documento de forma segura. Intentá de nuevo.');}
       cargar();
-    }catch(e){alert(adminStudentsSafeUserError(e?.message||String(e), 'No se pudo completar la operación. Intentá de nuevo.', 'admin_operacion'));}finally{setDocBusy('');}
+    }catch(e){adminCerrarPestanaPdf(pestana);alert(adminStudentsSafeUserError(e?.message||String(e), 'No se pudo completar la operación. Intentá de nuevo.', 'admin_operacion'));}finally{setDocBusy('');}
   }
   async function regenerarCarta(r){
     if(!confirm('Se recalcularán pagos y mora. La carta anterior será reemplazada. ¿Continuar?'))return;
     const key=`${r.CAMBIO_ID}-R`;setDocBusy(key);
+    const pestana=adminReservarPestanaPdf('Recalculando la carta…');
     try{
       const resp=await postAdminStudents('generarCartaIntegralConape',{cambio_id:r.CAMBIO_ID,regenerar:true,include_base64:true},80000);
       if(!resp?.ok)throw new Error(resp?.error||'No se pudo regenerar la carta.');
+      // El PDF va antes de los avisos: así la pestaña no queda en blanco esperando.
+      if(!abrirPdfBackend({...resp,pestana})){adminCerrarPestanaPdf(pestana);alert('La carta se actualizó, pero no pudimos abrir el PDF de forma segura. Intentá de nuevo.');}
       if(resp?.estado==='LISTA_PARA_FIRMA'){
         const diag=resp?.diagnostico_emision||{};
         const extra=diag?.tipo_caso==='REPETICION'&&!diag?.solicitud_definida
@@ -5315,9 +5223,8 @@ function AkHistorialCambiosModal({ codigo, onClose, onReverted, onConapeClosed }
         const lineas=[...lineasCausa,...detalleFinanciero];
         alert(`${titulo}${lineas.length?`\n\n${lineas.join('\n')}`:'\n\nNo se pudo determinar la causa. Reintentá y, si continúa, revisá el caso antes de emitir la carta.'}`);
       }
-      if(!abrirPdfBackend(resp))alert('La carta se actualizó, pero no pudimos abrir el PDF de forma segura. Intentá de nuevo.');
       cargar();
-    }catch(e){alert(adminStudentsSafeUserError(e?.message||String(e), 'No se pudo completar la operación. Intentá de nuevo.', 'admin_operacion'));}finally{setDocBusy('');}
+    }catch(e){adminCerrarPestanaPdf(pestana);alert(adminStudentsSafeUserError(e?.message||String(e), 'No se pudo completar la operación. Intentá de nuevo.', 'admin_operacion'));}finally{setDocBusy('');}
   }
   async function descargarFormularioConape(r){
     const key=`${r.CAMBIO_ID}-F`;setFormBusy(key);
@@ -5625,9 +5532,25 @@ function AgIndCotizacionClienteHotfixF111({nivel,cotizacion:c}) {
   </section>;
 }
 
+// En teléfono cada nivel va en dos columnas con su rótulo; antes la fila medía 900 px y
+// había que correrla de lado para llegar a Pago y Evaluar cambio.
+const AK_CI_CSS=`@media (max-width:760px){
+  .ak-ci-ancho{min-width:0!important}
+  .ak-ci-cab{display:none!important}
+  .ak-ci-fila{grid-template-columns:7px minmax(0,1fr) minmax(0,1fr) 34px!important;gap:9px!important;padding:11px 9px 11px 0!important;align-items:start!important}
+  .ak-ci-fila>:nth-child(1){grid-row:1/span 4}
+  .ak-ci-fila>:nth-child(2){grid-column:2/4}
+  .ak-ci-fila>:nth-child(9){grid-column:4;grid-row:1;width:34px!important;height:34px!important}
+  .ak-ci-fila>[data-r]{grid-column:2}
+  .ak-ci-fila>[data-r]:nth-child(even){grid-column:3}
+  .ak-ci-fila>[data-r]::before{content:attr(data-r);display:block;flex-basis:100%;margin-bottom:3px;font-size:10.5px;font-weight:800;color:#756D65}
+  .ak-ci-fila>[data-r]>*{font-size:11.5px!important;max-width:100%!important}
+  .ak-ci-acc button{min-height:44px;font-size:12px!important}
+}`;
+
 function AdminEstudianteResumenIndividual({ estudianteBase, onClose, onNavigate }) {
   const codigo = agIndNorm(estudianteBase?.codigo || estudianteBase?.rec_m || estudianteBase?.CODIGO);
-  const [estado, setEstado] = React.useState({ loading:true, detalle:null, asistencia:[], comentarioAdmin:'', historial:[], error:'' });
+  const [estado, setEstado] = React.useState({ codigo:'', version:0, loading:true, detalle:null, asistencia:[], comentarioAdmin:'', historial:[], error:'' });
   const [nivelAbierto, setNivelAbierto] = React.useState('');
   const [refreshKey,setRefreshKey]=React.useState(0);
   const [modalEstado,setModalEstado]=React.useState(null);
@@ -5642,12 +5565,13 @@ function AdminEstudianteResumenIndividual({ estudianteBase, onClose, onNavigate 
   React.useEffect(() => {
     let activo = true;
     if (!codigo) { setEstado({ loading:false, detalle:null, asistencia:[], comentarioAdmin:'', historial:[], error:'El estudiante no tiene código de expediente.' }); return () => { activo=false; }; }
-    setEstado(v=>({ ...v, loading:true, error:'' }));
+    // Al actualizar, la ficha de la misma persona queda a la vista; al cambiar de persona se vacía.
+    setEstado(v=>v.codigo===codigo?({ ...v, loading:true, error:'' }):({ codigo, version:0, loading:true, detalle:null, asistencia:[], comentarioAdmin:'', historial:[], error:'' }));
     Promise.all([postAdminStudents('getEstudiante', { codigo }),postAdminStudents('getAsistenciaEstudiante', { codigo }),postAdminStudents('getComentarioAdminEstudiante',{codigo}).catch(()=>({ok:false})),postAdminStudents('getHistorialCambiosGrupo',{codigo}).catch(()=>({ok:false,historial:[]}))])
       .then(([ficha, asist, comentario, historialResp]) => {
         if (!activo) return;
         if (!ficha || ficha.ok !== true) { setEstado({ loading:false, detalle:null, asistencia:[], comentarioAdmin:'', historial:[], error:adminStudentsSafeUserError(ficha?.error||ficha?.mensaje,'No se pudo cargar el expediente. Intentá de nuevo.','agenda_expediente') }); return; }
-        setEstado({ loading:false, detalle:ficha, asistencia:(asist&&asist.ok&&Array.isArray(asist.asistencia))?asist.asistencia:[], comentarioAdmin:comentario?.ok?agIndNorm(comentario.comentario_admin):'', historial:historialResp?.ok&&Array.isArray(historialResp.historial)?historialResp.historial:[], error:'' });
+        setEstado(v=>({ codigo, version:v.version+1, loading:false, detalle:ficha, asistencia:(asist&&asist.ok&&Array.isArray(asist.asistencia))?asist.asistencia:[], comentarioAdmin:comentario?.ok?agIndNorm(comentario.comentario_admin):'', historial:historialResp?.ok&&Array.isArray(historialResp.historial)?historialResp.historial:[], error:'' }));
       }).catch(e => activo && setEstado({ loading:false, detalle:null, asistencia:[], comentarioAdmin:'', historial:[], error:adminStudentsSafeUserError(e?.message||String(e),'No se pudo cargar el expediente. Intentá de nuevo.','agenda_expediente') }));
     return () => { activo=false; };
   }, [codigo,refreshKey]);
@@ -5656,7 +5580,7 @@ function AdminEstudianteResumenIndividual({ estudianteBase, onClose, onNavigate 
   async function syncConape(nivel){setSyncing(nivel);const r=await resincronizarEstudianteIndividual(codigo);setSyncing('');refrescar(r?.ok?'CONAPE actualizado correctamente.':'CONAPE quedó pendiente: '+(r?.error||'error de sincronización'));}
   function abrirFicha(info,nivel){sessionStorage.setItem('an_estudiante_prefill',JSON.stringify({codigo,nivel,grupo:info.grupo,tab:'ficha'}));if(onNavigate)onNavigate('estudiantes',{grupo:info.grupo});else setToast('La ficha completa ya está abierta en esta consulta.');}
 
-  if (estado.loading) return <div style={{padding:'42px 24px',textAlign:'center',color:'var(--ink-3,#888)'}}>Cargando ficha individual…</div>;
+  if (estado.loading && !estado.detalle) return <div style={{padding:'42px 24px',textAlign:'center',color:'var(--ink-3,#888)'}}>Cargando ficha individual…</div>;
   if (estado.error || !estado.detalle) return <div style={{padding:24}}><div style={{padding:'14px 16px',border:'1px solid #F4B7B7',background:'#FFEBEE',color:'#C62828',borderRadius:12,fontWeight:700}}>{estado.error||'Ficha no disponible.'}</div><button type="button" onClick={onClose} style={{marginTop:12,padding:'9px 14px',borderRadius:9,border:'1px solid var(--line,#ddd)',background:'white',cursor:'pointer',fontWeight:800}}>Cerrar consulta</button></div>;
 
   const d=estado.detalle,est=d.estudiante||{},niveles=d.niveles||{},pend=d.pendientes?.por_nivel||{},movimientos=agIndMovimientos(d),comentarioAdmin=agIndNorm(estado.comentarioAdmin),historialCount=Array.isArray(estado.historial)?estado.historial.length:0;
@@ -5670,9 +5594,9 @@ function AdminEstudianteResumenIndividual({ estudianteBase, onClose, onNavigate 
   })||'I2';
 
   return <div style={{padding:'9px 12px 14px',background:'var(--bg,#f7f4ef)'}}>
-    {toast&&<div style={{position:'fixed',right:22,bottom:22,zIndex:2600,padding:'11px 15px',
+    {toast&&<AkVentana><div className="ak-aviso" role="status" style={{position:'fixed',right:22,bottom:22,zIndex:2600,padding:'11px 15px',
       borderRadius:10,background:toast.startsWith('CONAPE quedó')?'#B42318':'#2E7D32',
-      color:'white',fontSize:12,fontWeight:900}}>{toast}</div>}
+      color:'white',fontSize:12,fontWeight:900}}>{toast}</div></AkVentana>}
     <header data-consulta-estudiante-compacta="true"
       style={{background:'linear-gradient(135deg,#112A4C,#193C68)',color:'white',
         borderRadius:12,padding:'10px 14px',marginBottom:9}}>
@@ -5685,6 +5609,7 @@ function AdminEstudianteResumenIndividual({ estudianteBase, onClose, onNavigate 
             <span>Código <b>{codigo}</b></span>
             <span>Grupo actual <b>{grupoActual}</b></span>
             <span>Convenio <b>{convenio}</b></span>
+            <span role="status" style={{color:'#F6C453',fontWeight:850}}>{estado.loading?'Actualizando…':''}</span>
           </div>
         </div>
         <div style={{display:'flex',flexDirection:'column',gap:5,alignItems:'flex-end'}}>
@@ -5722,8 +5647,9 @@ function AdminEstudianteResumenIndividual({ estudianteBase, onClose, onNavigate 
     </header>
 
     <div style={{overflowX:'auto',borderRadius:12}}>
-      <div style={{minWidth:vistaCompartir?760:900}}>
-        <div style={{display:'grid',gridTemplateColumns:vistaCompartir?gridColsCompartir:gridCols,
+      {!vistaCompartir&&<style>{AK_CI_CSS}</style>}
+      <div className={vistaCompartir?undefined:'ak-ci-ancho'} style={{minWidth:vistaCompartir?760:900}}>
+        <div className={vistaCompartir?undefined:'ak-ci-cab'} style={{display:'grid',gridTemplateColumns:vistaCompartir?gridColsCompartir:gridCols,
           gap:7,padding:'0 11px 5px 16px',fontSize:9,fontWeight:900,letterSpacing:'.05em',
           textTransform:'uppercase',color:'#756D65'}}>
           <span>Nivel y período</span><span>Convenio</span><span>Estado</span><span>Finanzas</span>
@@ -5731,12 +5657,12 @@ function AdminEstudianteResumenIndividual({ estudianteBase, onClose, onNavigate 
           {!vistaCompartir&&<><span>Nota</span><span>Asistencia</span></>}
           <span></span>
         </div>
-        <div style={{display:'grid',gap:8}}>{orden.map(nivel=>{const info=niveles[nivel]||{},pendienteNivel=pend[nivel]||{},estatus=agIndUpper(info.estatus)||'SIN REGISTRO',tone=agIndStatusTone(estatus),grupo=agIndNorm(info.grupo)||'—',notaNum=info.nota===''||info.nota==null||isNaN(Number(info.nota))?null:Number(info.nota),asis=agIndAsistenciaNivel(estado.asistencia,nivel,grupo),color=nivelColor[nivel]||'#8B8178',movsNivel=movimientos.filter(m=>m.nivel===nivel),resumen=agIndResumenMovimientos(movsNivel,pendienteNivel),finanzas=agIndFinanzasNivel(estatus,movsNivel,resumen),abierto=nivelAbierto===nivel,periodoCorto=agIndNorm(info.periodo_corto)||'PERIODO SIN DEFINIR',periodoLargo=agIndNorm(info.periodo_largo),convNivel=agIndNorm(info.convenio)||convenio,intentos=Array.isArray(info.intentos)?info.intentos:[],trasladoDesde=agIndNorm(info.traslado_desde),gruposPagoAplicados=Array.isArray(pendienteNivel?.grupos_pago_aplicados)?pendienteNivel.grupos_pago_aplicados:[],pagosConvalidados=!!pendienteNivel?.pagos_convalidados,finIntentos=agIndFinanzasIntentos(d,nivel),finActual=finIntentos.find(x=>x?.es_actual)||finIntentos[finIntentos.length-1]||null,deudaFin=Number(finActual?.deuda_exigible||0),excedenteFin=Number(finActual?.excedente_bancario||0),finLabel=finIntentos.length?(deudaFin>0.005?`DEUDA ${agIndMoney(deudaFin)}`:'AL DÍA'):finanzas.label,finTone=deudaFin>0.005?{bg:'#FFEBEE',fg:'#C62828',bd:'#F4B7B7'}:{bg:'#E8F5E9',fg:'#2E7D32',bd:'#BFE4C3'},certRegistro=agIndNorm(info.reg_certificados||info.cert_num),certPendienteDocumento=!certRegistro&&['APR','CNV'].includes(estatus),cotizacion=agIndCotizarNivel(info,pendienteNivel,nivel,convNivel),indexNivel=orden.indexOf(nivel),nivelPrevio=indexNivel>0?orden[indexNivel-1]:'',estatusPrevio=nivelPrevio?agIndUpper(niveles[nivelPrevio]?.estatus):'',anticipoConape=agIndUpper(convNivel)==='CONAPE'&&estatus==='PE'&&(!nivelPrevio||estatusPrevio==='CA')&&cotizacion.disponible&&cotizacion.saldo>0;const estadoFinancieroPE=agIndEstadoFinancieroPE(estatus,cotizacion,pendienteNivel);
+        <div key={estado.version} style={{display:'grid',gap:8}}>{orden.map(nivel=>{const info=niveles[nivel]||{},pendienteNivel=pend[nivel]||{},estatus=agIndUpper(info.estatus)||'SIN REGISTRO',tone=agIndStatusTone(estatus),grupo=agIndNorm(info.grupo)||'—',notaNum=info.nota===''||info.nota==null||isNaN(Number(info.nota))?null:Number(info.nota),asis=agIndAsistenciaNivel(estado.asistencia,nivel,grupo),color=nivelColor[nivel]||'#8B8178',movsNivel=movimientos.filter(m=>m.nivel===nivel),resumen=agIndResumenMovimientos(movsNivel,pendienteNivel),finanzas=agIndFinanzasNivel(estatus,movsNivel,resumen),abierto=nivelAbierto===nivel,periodoCorto=agIndNorm(info.periodo_corto)||'PERIODO SIN DEFINIR',periodoLargo=agIndNorm(info.periodo_largo),convNivel=agIndNorm(info.convenio)||convenio,intentos=Array.isArray(info.intentos)?info.intentos:[],trasladoDesde=agIndNorm(info.traslado_desde),gruposPagoAplicados=Array.isArray(pendienteNivel?.grupos_pago_aplicados)?pendienteNivel.grupos_pago_aplicados:[],pagosConvalidados=!!pendienteNivel?.pagos_convalidados,finIntentos=agIndFinanzasIntentos(d,nivel),finActual=finIntentos.find(x=>x?.es_actual)||finIntentos[finIntentos.length-1]||null,deudaFin=Number(finActual?.deuda_exigible||0),excedenteFin=Number(finActual?.excedente_bancario||0),finLabel=finIntentos.length?(deudaFin>0.005?`DEUDA ${agIndMoney(deudaFin)}`:'AL DÍA'):finanzas.label,finTone=deudaFin>0.005?{bg:'#FFEBEE',fg:'#C62828',bd:'#F4B7B7'}:{bg:'#E8F5E9',fg:'#2E7D32',bd:'#BFE4C3'},certRegistro=agIndNorm(info.reg_certificados||info.cert_num),certPendienteDocumento=!certRegistro&&['APR','CNV'].includes(estatus),cotizacion=agIndCotizarNivel(info,pendienteNivel,nivel,convNivel),indexNivel=orden.indexOf(nivel),nivelPrevio=indexNivel>0?orden[indexNivel-1]:'',estatusPrevio=nivelPrevio?agIndUpper(niveles[nivelPrevio]?.estatus):'',anticipoConape=agIndUpper(convNivel)==='CONAPE'&&estatus==='PE'&&(!nivelPrevio||estatusPrevio==='CA')&&cotizacion.disponible&&cotizacion.saldo>0;const estadoFinancieroPE=agIndEstadoFinancieroPE(estatus,cotizacion,pendienteNivel);
           // Ocultar cotización solo si el saldo financiero contractual está liquidado.
           // No basta APR, ni un indicador AL DÍA aislado, ni un nivel proyectado PE.
           const nivelLiquidado=agIndNivelLiquidadoParaConsulta(cotizacion,finLabel,estatus);
           return <div key={nivel} style={{background:'white',border:'1px solid #DED8D0',borderRadius:11,boxShadow:abierto?'0 10px 24px rgba(20,33,61,.10)':'0 3px 10px rgba(20,33,61,.035)',overflow:'hidden'}}>
-            <button type="button" onClick={()=>setNivelAbierto(abierto?'':nivel)} aria-expanded={abierto} style={{width:'100%',border:'none',background:'white',cursor:'pointer',padding:'7px 10px 7px 0',display:'grid',
+            <button type="button" onClick={()=>setNivelAbierto(abierto?'':nivel)} aria-expanded={abierto} className={vistaCompartir?undefined:'ak-ci-fila'} style={{width:'100%',border:'none',background:'white',cursor:'pointer',padding:'7px 10px 7px 0',display:'grid',
                 gridTemplateColumns:`7px ${vistaCompartir?gridColsCompartir:gridCols}`,gap:7,alignItems:'center',textAlign:'left',fontFamily:'inherit'}}>
               <span style={{alignSelf:'stretch',background:color,borderRadius:'0 6px 6px 0'}}></span>
               <div><div style={{display:'flex',alignItems:'baseline',gap:7,flexWrap:'wrap'}}><span style={{fontSize:16,fontWeight:950,color,lineHeight:1.1}}>{NIVEL_LABEL_P[nivel]}</span>
@@ -5744,16 +5670,16 @@ function AdminEstudianteResumenIndividual({ estudianteBase, onClose, onNavigate 
                 {periodoLargo&&<div style={{fontSize:9.5,color:'#756D65',marginTop:2,fontWeight:750}}>{periodoLargo}</div>}
                 {trasladoDesde&&<div style={{fontSize:9.5,color:'#8A5600',fontWeight:850,marginTop:2}}>
                   ↪ desde {agIndGrupoCorto(trasladoDesde)}</div>}</div>
-              <span style={{justifySelf:'start',display:'inline-flex',padding:'4px 7px',borderRadius:999,background:'#EEF4FF',color:'#244A7C',border:'1px solid #C9D9F1',fontSize:9,fontWeight:900,maxWidth:108,overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap'}}>{convNivel}</span>
-              <div><span style={{display:'inline-flex',padding:'4px 8px',borderRadius:999,background:tone.bg,color:tone.fg,border:`1px solid ${tone.bd}`,fontSize:9.5,fontWeight:950}}>{estatus}</span>{intentos.length>1&&<div style={{fontSize:8.5,color:'#9A5B00',fontWeight:900,marginTop:3}}>{intentos.length} intentos</div>}</div>
-              <div style={{display:'flex',gap:5,alignItems:'center',flexWrap:'wrap'}}><span style={{display:'inline-flex',padding:'4px 7px',borderRadius:999,background:estadoFinancieroPE?.bg||(finIntentos.length?finTone.bg:finanzas.bg),color:estadoFinancieroPE?.fg||(finIntentos.length?finTone.fg:finanzas.fg),border:`1px solid ${estadoFinancieroPE?.bd||(finIntentos.length?finTone.bd:finanzas.bd)}`,fontSize:9,fontWeight:950}}>{estadoFinancieroPE?.label||finLabel}</span>{!vistaCompartir&&finIntentos.length>1&&<span style={{fontSize:8.5,color:'#7A4A00',fontWeight:900}}>{finIntentos.length} intentos separados</span>}{!vistaCompartir&&excedenteFin>0.005&&<span style={{fontSize:8.5,color:'#8A5A00',fontWeight:900}}>Excedente {agIndMoney(excedenteFin)}</span>}</div>
-              <div><span title={certRegistro?(vistaCompartir?'Certificado emitido':`Registro oficial ${certRegistro}`):(certPendienteDocumento?'Nivel aprobado sin documento oficial emitido.':'El nivel aún no habilita emisión de certificado.')} style={{display:'inline-flex',padding:'4px 7px',borderRadius:999,background:certRegistro?'#E8F5E9':certPendienteDocumento?'#FFF8E1':'#F4F1EC',color:certRegistro?'#2E7D32':certPendienteDocumento?'#9A6200':'#756D65',border:`1px solid ${certRegistro?'#BFE4C3':certPendienteDocumento?'#F1D18A':'#DED7CF'}`,fontSize:8.5,fontWeight:950,maxWidth:112,overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap'}}>{certRegistro?(vistaCompartir?'EMITIDO':`EMITIDO · ${certRegistro}`):certPendienteDocumento?'PENDIENTE':'NO EMITIDO'}</span></div>
-              {!vistaCompartir&&<div><div style={{fontSize:12,fontWeight:950,color:notaNum!=null&&notaNum<70?'#C62828':'#14213D'}}>{notaNum==null?'—':notaNum.toFixed(notaNum%1?1:0)}</div>{agIndUpper(convNivel)==='CONAPE'&&estatus==='PE'&&cotizacion.disponible&&cotizacion.matricula>0&&Number(pendienteNivel?.mat_pagada||0)+0.01>=cotizacion.matricula&&<div title="Matrícula anticipada verificada con pagos internos. Este aviso no equivale a un resultado académico ni a una actualización del portal CONAPE." style={{fontSize:8.5,fontWeight:850,color:'#244A7C',lineHeight:1.25,marginTop:3,maxWidth:110}}>CONAPE · Matrícula anticipada pagada<br/>Reporte externo pendiente</div>}</div>}
-              {!vistaCompartir&&<div><div style={{fontSize:11,fontWeight:950,color:asis.pct!=null&&asis.pct<70?'#C62828':'#14213D'}}>{asis.pct==null?'—':`${asis.pct}%`}</div>{asis.total>0&&<div style={{fontSize:8.5,color:'#81776F'}}>{asis.presentes}/{asis.total}</div>}</div>}
+              <div data-r="Convenio"><span style={{display:'inline-flex',padding:'4px 7px',borderRadius:999,background:'#EEF4FF',color:'#244A7C',border:'1px solid #C9D9F1',fontSize:9,fontWeight:900,maxWidth:108,overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap'}}>{convNivel}</span></div>
+              <div data-r="Estado"><span style={{display:'inline-flex',padding:'4px 8px',borderRadius:999,background:tone.bg,color:tone.fg,border:`1px solid ${tone.bd}`,fontSize:9.5,fontWeight:950}}>{estatus}</span>{intentos.length>1&&<div style={{fontSize:8.5,color:'#9A5B00',fontWeight:900,marginTop:3}}>{intentos.length} intentos</div>}</div>
+              <div data-r="Finanzas" style={{display:'flex',gap:5,alignItems:'center',flexWrap:'wrap'}}><span style={{display:'inline-flex',padding:'4px 7px',borderRadius:999,background:estadoFinancieroPE?.bg||(finIntentos.length?finTone.bg:finanzas.bg),color:estadoFinancieroPE?.fg||(finIntentos.length?finTone.fg:finanzas.fg),border:`1px solid ${estadoFinancieroPE?.bd||(finIntentos.length?finTone.bd:finanzas.bd)}`,fontSize:9,fontWeight:950}}>{estadoFinancieroPE?.label||finLabel}</span>{!vistaCompartir&&finIntentos.length>1&&<span style={{fontSize:8.5,color:'#7A4A00',fontWeight:900}}>{finIntentos.length} intentos separados</span>}{!vistaCompartir&&excedenteFin>0.005&&<span style={{fontSize:8.5,color:'#8A5A00',fontWeight:900}}>Excedente {agIndMoney(excedenteFin)}</span>}</div>
+              <div data-r="Certificado"><span title={certRegistro?(vistaCompartir?'Certificado emitido':`Registro oficial ${certRegistro}`):(certPendienteDocumento?'Nivel aprobado sin documento oficial emitido.':'El nivel aún no habilita emisión de certificado.')} style={{display:'inline-flex',padding:'4px 7px',borderRadius:999,background:certRegistro?'#E8F5E9':certPendienteDocumento?'#FFF8E1':'#F4F1EC',color:certRegistro?'#2E7D32':certPendienteDocumento?'#9A6200':'#756D65',border:`1px solid ${certRegistro?'#BFE4C3':certPendienteDocumento?'#F1D18A':'#DED7CF'}`,fontSize:8.5,fontWeight:950,maxWidth:112,overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap'}}>{certRegistro?(vistaCompartir?'EMITIDO':`EMITIDO · ${certRegistro}`):certPendienteDocumento?'PENDIENTE':'NO EMITIDO'}</span></div>
+              {!vistaCompartir&&<div data-r="Nota"><div style={{fontSize:12,fontWeight:950,color:notaNum!=null&&notaNum<70?'#C62828':'#14213D'}}>{notaNum==null?'—':notaNum.toFixed(notaNum%1?1:0)}</div>{agIndUpper(convNivel)==='CONAPE'&&estatus==='PE'&&cotizacion.disponible&&cotizacion.matricula>0&&Number(pendienteNivel?.mat_pagada||0)+0.01>=cotizacion.matricula&&<div title="Matrícula anticipada verificada con pagos internos. Este aviso no equivale a un resultado académico ni a una actualización del portal CONAPE." style={{fontSize:8.5,fontWeight:850,color:'#244A7C',lineHeight:1.25,marginTop:3,maxWidth:110}}>CONAPE · Matrícula anticipada pagada<br/>Reporte externo pendiente</div>}</div>}
+              {!vistaCompartir&&<div data-r="Asistencia"><div style={{fontSize:11,fontWeight:950,color:asis.pct!=null&&asis.pct<70?'#C62828':'#14213D'}}>{asis.pct==null?'—':`${asis.pct}%`}</div>{asis.total>0&&<div style={{fontSize:8.5,color:'#81776F'}}>{asis.presentes}/{asis.total}</div>}</div>}
               <span style={{width:25,height:25,borderRadius:999,display:'inline-flex',alignItems:'center',justifyContent:'center',background:abierto?color:'#F1EEE9',color:abierto?'white':'#6B625A',fontSize:14,fontWeight:900,transform:abierto?'rotate(180deg)':'none'}}>⌄</span>
             </button>
             {abierto&&<div style={{padding:'8px 12px 12px 16px',borderTop:'1px solid #EAE4DC',background:'#FBFAF8'}}>
-              <div style={{display:vistaCompartir?'none':'flex',justifyContent:'space-between',gap:8,alignItems:'center',flexWrap:'wrap',marginBottom:7}}><div style={{display:'flex',gap:5,flexWrap:'wrap'}}><AkActionButton onClick={()=>abrirFicha(info,nivel)}>👤 Ficha</AkActionButton><AkActionButton onClick={()=>setModalEstado({nivel,info})}>✏️ Estado</AkActionButton><AkActionButton disabled={syncing===nivel} onClick={()=>syncConape(nivel)}>{syncing===nivel?'↻ Actualizando…':'↻ CONAPE'}</AkActionButton><AkActionButton disabled={!finanzas.aplica&&!anticipoConape} title={anticipoConape?(cotizacion.proformaVerificada?'CONAPE: aplicar el anticipo completo del nivel PE sin activarlo.':'CONAPE: preparar el anticipo y vincular la proforma antes de cobrar.'):!finanzas.aplica?'Solo se anticipa el nivel CONAPE inmediatamente siguiente al nivel CA.':''} onClick={()=>{if(anticipoConape){window.dispatchEvent(new CustomEvent('an:inline-payment-open',{detail:{codigo,nivel}}));}else if(finanzas.aplica){abrirPago({...estudianteBase,...est,codigo,grupo},nivel,onNavigate);}}}>💳 {anticipoConape?(cotizacion.proformaVerificada?'Anticipo CONAPE':'Preparar anticipo'):'Pago'}</AkActionButton><AkActionButton disabled={!['CA','REP','APR','CNV'].includes(estatus)} onClick={()=>['CA','REP','APR','CNV'].includes(estatus)&&setModalCambio({nivel,info})}>🧭 Evaluar cambio</AkActionButton></div></div>
+              <div style={{display:vistaCompartir?'none':'flex',justifyContent:'space-between',gap:8,alignItems:'center',flexWrap:'wrap',marginBottom:7}}><div className="ak-ci-acc" style={{display:'flex',gap:5,flexWrap:'wrap'}}><AkActionButton onClick={()=>abrirFicha(info,nivel)}>👤 Ficha</AkActionButton><AkActionButton onClick={()=>setModalEstado({nivel,info})}>✏️ Estado</AkActionButton><AkActionButton disabled={syncing===nivel} onClick={()=>syncConape(nivel)}>{syncing===nivel?'↻ Actualizando…':'↻ CONAPE'}</AkActionButton><AkActionButton disabled={!finanzas.aplica&&!anticipoConape} title={anticipoConape?(cotizacion.proformaVerificada?'CONAPE: aplicar el anticipo completo del nivel PE sin activarlo.':'CONAPE: preparar el anticipo y vincular la proforma antes de cobrar.'):!finanzas.aplica?'Solo se anticipa el nivel CONAPE inmediatamente siguiente al nivel CA.':''} onClick={()=>{if(anticipoConape){window.dispatchEvent(new CustomEvent('an:inline-payment-open',{detail:{codigo,nivel}}));}else if(finanzas.aplica){abrirPago({...estudianteBase,...est,codigo,grupo},nivel,onNavigate);}}}>💳 {anticipoConape?(cotizacion.proformaVerificada?'Anticipo CONAPE':'Preparar anticipo'):'Pago'}</AkActionButton><AkActionButton disabled={!['CA','REP','APR','CNV'].includes(estatus)} onClick={()=>['CA','REP','APR','CNV'].includes(estatus)&&setModalCambio({nivel,info})}>🧭 Evaluar cambio</AkActionButton></div></div>
               {!vistaCompartir&&pagosConvalidados&&<div style={{margin:'0 0 7px',padding:'6px 9px',borderRadius:8,background:'#EEF7FF',border:'1px solid #BFD8EE',color:'#244A7C',fontSize:9.5,fontWeight:750}}>↪ {agIndNorm(pendienteNivel?.pagos_leyenda)||`Pagos conservados y aplicados a ${agIndGrupoCorto(grupo)}.`}</div>}
               {cotizacion.disponible&&!nivelLiquidado&&<AgIndCotizacionClienteHotfixF111 nivel={nivel} cotizacion={cotizacion}/>}{!vistaCompartir&&estatus==='PE'&&anticipoConape&&window.AgIndAnticipoConape&&React.createElement(window.AgIndAnticipoConape,{codigo,nivel,grupo:agIndNorm(info.grupo),color})}{!vistaCompartir&&finIntentos.length>0&&<div style={{display:'grid',gap:7}}>
                 {finIntentos.map((it,i)=><AgIndIntentoFinanciero
@@ -5766,7 +5692,7 @@ function AdminEstudianteResumenIndividual({ estudianteBase, onClose, onNavigate 
       </div>
     </div>
 
-    {modalEstado&&<ModalEstatus estudiante={{...estudianteBase,...est,codigo,display:nombre,grupo:modalEstado.info.grupo,estatus:modalEstado.info.estatus,nota:modalEstado.info.nota}} nivel={modalEstado.nivel} onClose={()=>setModalEstado(null)} onSuccess={()=>refrescar('Estado actualizado.')}/>} 
+    {modalEstado&&<ModalEstatus estudiante={{...estudianteBase,...est,codigo,display:nombre,grupo:modalEstado.info.grupo,estatus:modalEstado.info.estatus,nota:modalEstado.info.nota}} nivel={modalEstado.nivel} onClose={()=>setModalEstado(null)} onSuccess={r=>refrescar(adminStudentsConapePendiente(r,agIndNorm(modalEstado.info.convenio)||convenio)?'CONAPE quedó pendiente. El estado sí se guardó: tocá ↻ CONAPE para terminar.':'Estado actualizado.')}/>} 
     {modalCambio&&<AkCambioAcademicoWizard codigo={codigo} nivel={modalCambio.nivel} infoNivel={modalCambio.info} onClose={()=>setModalCambio(null)} onSuccess={()=>refrescar('Cambio académico individual aplicado. Revisá grupo, intento, pagos y estado CONAPE.')}/>} 
     {historial&&<AkHistorialCambiosModal codigo={codigo} onClose={()=>setHistorial(false)} onReverted={()=>refrescar('Cambio de grupo reversado.')} onConapeClosed={()=>refrescar('Gestión CONAPE cerrada como NO CONTINUÓ; sin cambios académicos ni financieros.')}/>}
     {comentarioOpen&&<AkComentarioAdminModal codigo={codigo} comentarioAdmin={comentarioAdmin} onClose={()=>setComentarioOpen(false)} onSaved={(comentario)=>{setEstado(v=>({...v,comentarioAdmin:comentario||''}));setToast('Comentario administrativo actualizado.');setTimeout(()=>setToast(''),4500);}}/>}
@@ -5783,23 +5709,5 @@ function AgIndMetric({ label, value, warn, sub }) {
   );
 }
 
-function AgIndPagoResumen({ label, pagado, pendiente, comprobantes=0, aplica=true, color }) {
-  if (!aplica) {
-    return (
-      <div style={{ minWidth:120, padding:'7px 8px', borderRadius:8, background:'#F7F4EF', border:'1px solid #E4DDD5' }}>
-        <div style={{ display:'flex',justifyContent:'space-between',gap:6,alignItems:'center' }}><span style={{fontSize:8.5,fontWeight:950,textTransform:'uppercase',letterSpacing:'.07em',color:'#756D65'}}>{label}</span><span style={{width:18,height:3,borderRadius:999,background:color}} /></div>
-        <div style={{marginTop:7,fontSize:9.5,fontWeight:900,color:'#756D65'}}>NO APLICA</div>
-        <div style={{marginTop:2,fontSize:8.5,color:'#91877E'}}>Nivel sin matrícula activa</div>
-      </div>
-    );
-  }
-  const tiene = Number(comprobantes || 0) > 0;
-  return (
-    <div style={{ minWidth:120, padding:'7px 8px', borderRadius:8, background:'white', border:'1px solid #E4DDD5' }}>
-      <div style={{ display:'flex',justifyContent:'space-between',gap:6,alignItems:'center' }}><span style={{fontSize:8.5,fontWeight:950,textTransform:'uppercase',letterSpacing:'.07em',color:'#756D65'}}>{label}</span><span style={{width:18,height:3,borderRadius:999,background:color}} /></div>
-      <div style={{ marginTop:4,display:'grid',gridTemplateColumns:'auto 1fr',columnGap:6,rowGap:2,fontSize:9 }}><span style={{color:'#81776F'}}>Comprobantes</span><b style={{textAlign:'right',color:tiene?'#1565C0':'#9A6200'}}>{Number(comprobantes||0)}</b><span style={{color:'#81776F'}}>Aplicado</span><b style={{textAlign:'right',fontFamily:'var(--f-mono,monospace)',color:'#14213D'}}>{agIndMoney(pagado)}</b><span style={{color:'#81776F'}}>Pendiente calc.</span><b style={{textAlign:'right',fontFamily:'var(--f-mono,monospace)',color:Number(pendiente||0)>0?'#C67100':'#596273'}}>{agIndMoney(pendiente)}</b></div>
-    </div>
-  );
-}
 
 Object.assign(window, { AdminEstudiantesView, AdminEstudianteResumenIndividual });
