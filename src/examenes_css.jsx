@@ -114,7 +114,9 @@ window.EXAM_CSS = `
 .exopt{ display:flex; align-items:center; gap:10px; padding:8px 12px; border:1px solid var(--line); border-radius:8px; background:#fff; font-size:calc(var(--exfs) - 0.5px); cursor:pointer; transition:border-color .15s, background .15s; user-select:none; }
 .mode-student .exopt:hover{ border-color:var(--lvl); background:var(--lvl-soft); }
 .mode-review .exopt,.mode-preview .exopt{ cursor:default; }
-.exopt input{ display:none; }
+.exopt{ position:relative; }
+.exopt input{ position:absolute; opacity:0; width:1px; height:1px; margin:0; pointer-events:none; }
+.exopt:focus-within{ outline:2px solid var(--lvl); outline-offset:2px; }
 .exbox{ width:18px; height:18px; border:2px solid var(--line-2); border-radius:5px; flex-shrink:0; display:flex; align-items:center; justify-content:center; transition:.15s; }
 .exopt.chosen .exbox{ background:var(--an-navy); border-color:var(--an-navy); }
 .exopt.chosen .exbox::after{ content:'✓'; color:#fff; font-size:11px; }
@@ -274,6 +276,17 @@ window.EXAM_CSS = `
   .expass{ column-count:1; }
   .exrow{ grid-template-columns:26px 1fr; }
   .exrow-arrow,.exrow > .exrow-ans{ grid-column:2; }
+}
+/* Teléfono: nada cortado a la derecha y más espacio para las preguntas. */
+@media screen and (max-width: 560px){
+  .exh-premium .exh{ padding:20px 16px 18px; gap:12px; }
+  .exh-premium .exh-title{ font-size:25px; }
+  .exh-brand{ margin-bottom:12px; }
+  .exm{ flex-wrap:wrap; gap:10px 18px; padding:12px 16px; }
+  .exm-f{ min-width:0; overflow-wrap:anywhere; }
+  .exm-spacer{ display:none; }
+  .exh-premium .exb{ padding:16px 10px 22px; }
+  .exh-premium .exs{ padding:16px 14px; }
 }
 
 

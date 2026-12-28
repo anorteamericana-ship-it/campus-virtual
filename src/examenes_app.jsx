@@ -378,6 +378,21 @@ async function r57OpenDirect(r,exact,code,auto,readAudio,start,readPanel){
   return {panel:confirmed,model:{...confirmed.public_exam,videos:{},original_listening:model.original_listening}};
 }
 function r57SafeDiagnostic(error){const s=String(error?.message||error?.error||error||'');return /^[a-z0-9_]{1,90}$/i.test(s)?s:'r57_error_no_clasificado';}
+// Último guardado al salir: el navegador lo termina de mandar aunque la página ya no esté.
+function examPostOnLeave(fn, payload) {
+  const url = examParentApiUrl(), token = examParentToken();
+  if (!url || !token) return;
+  try {
+    fetch(`${url}?fn=${encodeURIComponent(fn)}`, { method:'POST', keepalive:true, headers:{ 'Content-Type':'text/plain;charset=utf-8' }, body:JSON.stringify(Object.assign({ fn, token }, payload)) }).catch(() => {});
+  } catch (_) {}
+}
+
+// Segundos que faltan, con las dos horas puestas por el servidor.
+function examServerRemaining(limitMin, startedAt, serverNow) {
+  const start = examParseServerMs(startedAt), now = examParseServerMs(serverNow);
+  return start && now ? (Number(limitMin) || 90) * 60 - Math.max(0, now - start) / 1000 : null;
+}
+
 function StudentLiveExamApp() {
   const exact=React.useMemo(()=>r57ReadExactRequest(window.location.search),[]);
   const direct=React.useMemo(()=>new URLSearchParams(window.location.search).get('inicio')==='1',[]);
@@ -388,6 +403,7 @@ function StudentLiveExamApp() {
   const [attemptId, setAttemptId] = React.useState('');
   const [publicExam, setPublicExam] = React.useState(null);
   const [currentAttempt, setCurrentAttempt] = React.useState(null);
+  const [remainingSec, setRemainingSec] = React.useState(null);
 
   const load = React.useCallback(() => {
     if(opening.current)return;opening.current=true;
@@ -424,6 +440,7 @@ function StudentLiveExamApp() {
         }
         setLive(r);
         const a = r.current_attempt || null;
+        setRemainingSec(a ? examServerRemaining(r.activation && r.activation.TIME_LIMIT_MIN, a.STARTED_AT, r.server_now) : null);
         setCurrentAttempt(a);
         setAttemptId(a && a.ATTEMPT_ID || '');
         let model=r.public_exam||null;
@@ -465,6 +482,7 @@ function StudentLiveExamApp() {
         recovered=verified.attempt;
         r.initialAnswers=verified.answers;
       }
+      setRemainingSec(examServerRemaining(activation && activation.TIME_LIMIT_MIN, r.started_at, r.server_now));
       setAttemptId(r.attempt_id || '');
       setPublicExam(prev=>r.public_exam?{...r.public_exam,...(prev?.original_listening&&prev.original_listening.exam_id===r.public_exam.exam_id?{videos:{},original_listening:prev.original_listening}:{})}:prev);
       setCurrentAttempt(recovered||{ ATTEMPT_ID:r.attempt_id, CONTENT_VERSION:activation?.CONTENT_VERSION||'', ...(activation?.CONTENT_VERSION?{ACTIVATION_ID:activation.ACTIVATION_ID,EXAM_ID:activation.EXAM_ID,COD_GRUPO:activation.COD_GRUPO,NIVEL:activation.NIVEL}:{}), STATUS:'STARTED', STARTED_AT:r.started_at || r.server_now || '', ANSWERS_JSON:'{}' });
@@ -490,6 +508,7 @@ function StudentLiveExamApp() {
   const heartbeatAttempt = async () => {
     return await examPostLive('examHeartbeatAttempt', { attempt_id: attemptId, client_meta:{ source:'student_iframe_f43_heartbeat' } });
   };
+  const leaveAttempt = answers => examPostOnLeave('examSaveAttemptDraft', { attempt_id: attemptId, answers, client_meta:{ source:'student_iframe_r69_leave', answered:Object.keys(answers || {}).length } });
 
   if (loading) return exact?<div role="status" style={{padding:30,textAlign:'center',fontWeight:700}}>Abriendo tu examen…</div>:<StudentLiveLoading />;
   if (error) return <StudentLiveStatusCard title="No se pudo abrir exámenes" badge="Error de conexión" tone="red" onRefresh={load}>{error}</StudentLiveStatusCard>;
@@ -518,6 +537,8 @@ function StudentLiveExamApp() {
       onSave:saveAttempt,
       onSubmit:submitAttempt,
       onHeartbeat:heartbeatAttempt,
+      onLeave:leaveAttempt,
+      remainingSec,
       student:live.student || null,
       activation,
       timeLimitMin:Number(activation && activation.TIME_LIMIT_MIN || 90) || 90,
