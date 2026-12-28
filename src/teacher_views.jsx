@@ -76,7 +76,7 @@ async function cargarPanelDocenteF80(codGrupo, nivel) {
       ...((rCurso&&rCurso.ok&&Array.isArray(rCurso.lecciones)?rCurso.lecciones:[]).map(l=>({...l,riel:'curso'}))),
       ...((rIcan&&rIcan.ok&&Array.isArray(rIcan.lecciones)?rIcan.lecciones:[]).map(l=>({...l,riel:'ican',tipo:'ICAN'}))),
     ].sort(tvLessonSortF97);
-    const today = new Date().toISOString().slice(0,10);
+    const today = tvLocalIsoF88();
     const leccionHoy = lecciones.find(l => String(l.fecha || '') === today && String(l.estado || '').toUpperCase() !== 'FERIADO') || null;
     const asistencia = rAsis && rAsis.ok ? (rAsis.asistencia || {}) : {};
     const vals = Object.values(asistencia).map(v => Number(v && v.pct)).filter(Number.isFinite);
@@ -102,35 +102,6 @@ async function cargarPanelDocenteF80(codGrupo, nivel) {
       advertencia:'Se cargó el panel básico porque el resumen consolidado no respondió.'
     };
   }
-}
-
-// ── Lección sugerida según fecha de inicio + días de clase ──────────────
-function calcularLeccionSugerida(startDate, diasCode) {
-  if (!startDate) return '';
-  const inicio = new Date(startDate);
-  inicio.setHours(0,0,0,0);
-  const hoy = new Date();
-  hoy.setHours(0,0,0,0);
-  if (hoy < inicio) return '1';
-
-  // Días de clase según código (0=Dom, 1=Lun, ..., 6=Sáb)
-  const diasMap = {
-    'LM': [1,3], 'KJ': [2,4], 'LJ': [1,2,3,4], 'L4': [1,2,3,4],
-    'SA': [6],   'LM94': [1,3],
-  };
-  const codigo = (diasCode || '').replace(/\d/g,'').toUpperCase();
-  const dias = diasMap[codigo] || [1,3];
-
-  let leccion = 0;
-  const cursor = new Date(inicio);
-  while (cursor <= hoy) {
-    if (dias.includes(cursor.getDay())) leccion++;
-    cursor.setDate(cursor.getDate() + 1);
-  }
-  if (codigo === 'SA') leccion = leccion * 2;
-  // LJ/L4 ya cuentan una lección por cada día de lunes a jueves.
-
-  return String(Math.min(Math.max(leccion, 1), 32));
 }
 
 // Deriva startDate del último segmento del codGrupo (MMYY → día 1 del mes)
@@ -186,8 +157,6 @@ function tvGroupStartDateF98(group) {
 
 // ── Sesión real del docente ──────────────────────────────────────────────
 // Hook que lee la sesión del sessionStorage y trae el roster del Apps Script.
-// Cache en módulo para que, al cambiar de vista, no se refetchee siempre.
-let __TV_ROSTER_CACHE = null; // { codGrupo, roster }
 
 
 function tvGroupCode(v){
@@ -250,20 +219,9 @@ function tvGrupoLabel(g){
 }
 function tvNivelId(g){ const code = tvGroupCode(g) || tvGroupCode(g?.code||g?.cod_grupo); return tvUpper(g?.nivelId || g?.nivel || (code.split('-')[0]) || 'B1'); }
 function tvNivelLabel(g){ return VD_NIVEL_LABEL[tvNivelId(g)] || tvNivelId(g); }
-function tvIsToday(iso){ return iso && iso === new Date().toISOString().slice(0,10); }
+function tvIsToday(iso){ return iso && iso === tvLocalIsoF88(); }
 function tvMinutes(hhmm){ const m=String(hhmm||'').trim().match(/(\d{1,2})(?::(\d{2}))?\s*(am|pm)?/i); if(!m)return null; let h=Number(m[1]),ap=(m[3]||'').toLowerCase(); if(ap==='pm'&&h<12)h+=12; if(ap==='am'&&h===12)h=0; return h*60+Number(m[2]||0); }
 function tvLocalIsoF88(d=new Date()){return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;}
-function tvSessionToneF88(lesson,nowMs=Date.now(),session=null){
-  const now=new Date(nowMs), date=String(session?.FECHA||session?.fecha||lesson?.fecha||'').slice(0,10), end=tvMinutes(session?.HORA_PROGRAMADA_FIN||session?.HORA_FIN||session?.hora_fin||lesson?.hora_fin||'');
-  const green={bg:'#16834A',soft:'#EAF8EF',ink:'#145C38',label:'● SESIÓN ACTIVA'};
-  if(date&&date<tvLocalIsoF88(now))return {bg:'#C62828',soft:'#FDECEA',ink:'#8B1F1F',label:'● SESIÓN ACTIVA · PENDIENTE DE CIERRE'};
-  if(date&&date>tvLocalIsoF88(now))return green;
-  if(end==null)return green;
-  const remain=end-(now.getHours()*60+now.getMinutes());
-  if(remain<=0)return {bg:'#C62828',soft:'#FDECEA',ink:'#8B1F1F',label:'● SESIÓN ACTIVA · PENDIENTE DE CIERRE'};
-  if(remain<=30)return {bg:'#B77900',soft:'#FFF4D6',ink:'#704A00',label:'● SESIÓN ACTIVA · ÚLTIMOS 30 MINUTOS'};
-  return green;
-}
 function tvSessionGroups(usuario, activeGroupCode=''){
   // En sesión de docente: se muestra el grupo previo mientras se confirma la lista;
   // el backend conserva toda la autorización antes de devolver datos académicos.
@@ -287,7 +245,7 @@ function tvSessionGroups(usuario, activeGroupCode=''){
   });
   return out;
 }
-function tvNowMinutes(){ const d=new Date(); return d.getHours()*60+d.getMinutes(); }
+const TV_SIN_FILAS=[],TV_SIN_DATOS={};
 function useTeacherSession(activeSessionGroup='') {
   const readSession = React.useCallback(() => {
     let usuario = null;
@@ -446,91 +404,28 @@ function useTeacherSession(activeSessionGroup='') {
   }, [codGrupo]);
   const recargarPanel = React.useCallback(() => { setReloadTick(v => v + 1); setReloadGroupsTick(v => v + 1); }, []);
 
+  // Lo que se entrega es siempre del grupo elegido: mientras llega, o si falla, nunca la lista del grupo anterior.
+  const panelListo = !!codGrupo && panelScopeF111 === String(codGrupo)+'|'+String(nivel);
+  const delGrupo = (valor, vacio) => panelListo ? valor : vacio;
   return {
-    usuario, nombre, programa:panelPrograma || meta?.programa || programa,
+    usuario, nombre, programa:(panelListo && panelPrograma) || meta?.programa || programa,
     codGrupo, grupos:gruposMeta, proyectados, meta, nivel, grupoInfo:meta,
-    roster, lecciones, asistenciaGrupo, asistenciaDetalle, comentariosDetalle,
-    notasGrupo, resumenGrupo, icanResumen, leccionHoy, sesionClase, panelScopeF111,
-    loading:(loadingGroups && !gruposMeta.length) || loadingPanel,
-    loadingGroups, loadingPanel,
+    roster:delGrupo(roster,TV_SIN_FILAS), lecciones:delGrupo(lecciones,TV_SIN_FILAS),
+    asistenciaGrupo:delGrupo(asistenciaGrupo,TV_SIN_DATOS), asistenciaDetalle:delGrupo(asistenciaDetalle,TV_SIN_DATOS),
+    comentariosDetalle:delGrupo(comentariosDetalle,TV_SIN_DATOS), notasGrupo:delGrupo(notasGrupo,TV_SIN_DATOS),
+    resumenGrupo:delGrupo(resumenGrupo,TV_SIN_DATOS), icanResumen:delGrupo(icanResumen,TV_SIN_DATOS),
+    leccionHoy:delGrupo(leccionHoy,null), sesionClase:delGrupo(sesionClase,null), panelScopeF111, panelListo,
+    loading:(loadingGroups && !gruposMeta.length) || loadingPanel || (!!codGrupo && !panelListo && !errorPanel),
+    loadingGroups, loadingPanel, errorPanel,
     error:errorGroups || errorPanel,
     cambiarGrupo, recargarPanel,
   };
 }
-// (TeacherLoadingState eliminado — usa <LoadingState/> + <ErrorState/> de primitives.jsx.)
-
-// ── Tareas pendientes derivadas del cronograma real ─────────────────────
-// (Antes alimentaba el TeacherDashboard viejo — ya eliminado en bloque 2.
-// Se conserva por si una vista futura lo necesita; no hace fetch ni efectos
-// colaterales, es puro cálculo.)
-function calcularTareasPendientes(startDate, diasCode, leccionActual) {
-  const lec = parseInt(leccionActual) || 1;
-  const tareas = [];
-
-  // Progress Check — cada 4 lecciones aproximadamente
-  const lcProgress = [4,8,13,16,21,24,28,30];
-  const proximoPC = lcProgress.find(l => l >= lec);
-  if (proximoPC) {
-    const unidadesMap = {
-      4:'U1-U2', 8:'U3-U4', 13:'U5-U6', 16:'U7-U8',
-      21:'U9-U10', 24:'U11-U12', 28:'U13-U14', 30:'U15-U16'
-    };
-    tareas.push({
-      t: 'Progress Check ' + (unidadesMap[proximoPC] || ''),
-      g: 'Lección ' + proximoPC,
-      pr: proximoPC - lec <= 2 ? 'alta' : 'media',
-    });
-  }
-
-  // Exámenes orales — lecciones 9,17,25,31
-  const lcOrales = [9,17,25,31];
-  const proximoOral = lcOrales.find(l => l >= lec);
-  if (proximoOral) {
-    const unidOrales = { 9:'U1-U4', 17:'U5-U8', 25:'U9-U12', 31:'U13-U16' };
-    tareas.push({
-      t: 'Oral ' + (unidOrales[proximoOral] || ''),
-      g: 'Lección ' + proximoOral,
-      pr: proximoOral - lec <= 2 ? 'alta' : 'media',
-    });
-  }
-
-  // Exámenes escritos — lecciones 18 y 32
-  const lcEscritos = [18,32];
-  const proximoEscrito = lcEscritos.find(l => l >= lec);
-  if (proximoEscrito) {
-    tareas.push({
-      t: 'Escrito ' + (proximoEscrito === 18 ? 'U1-U8' : 'U9-U16'),
-      g: 'Lección ' + proximoEscrito,
-      pr: proximoEscrito - lec <= 2 ? 'alta' : 'baja',
-    });
-  }
-
-  return tareas;
-}
-
-// ── CalificarView — tipos de evaluación válidos SIN_INA ───────────────────
-// Orales: 15 pts c/u — Escritos: 15 pts c/u — Social: 10 pts
-const EVAL_TYPES_SIN_INA = [
-  { key:'ORAL_1',    label:'Oral 1',    max:15 },
-  { key:'ORAL_2',    label:'Oral 2',    max:15 },
-  { key:'ORAL_3',    label:'Oral 3',    max:15 },
-  { key:'ORAL_4',    label:'Oral 4',    max:15 },
-  { key:'ESCRITO_1', label:'Escrito 1', max:15 },
-  { key:'ESCRITO_2', label:'Escrito 2', max:15 },
-  { key:'SOCIAL',    label:'Social',    max:10 },
-];
-
-// (TeacherDashboard y QuickStat eliminados en bloque 2 — VistaDocente es
-// ahora la única pantalla principal del docente, conectada al backend.)
-// ─────────────────────────────────────────────────────────────────────────
-
 // ── DOCENTE F77: Mis Grupos operativo desde APOLLO.GRUPOS ────────────────
-const NIVEL_LABEL_GRUPO = { B1:'Básico I', B2:'Básico II', I1:'Intermedio I', I2:'Intermedio II', A1:'Avanzado I', A2:'Avanzado II' };
-function nivelLabelDe(code) {
-  const ini = ((code || '').split('-')[0] || '').toUpperCase();
-  return NIVEL_LABEL_GRUPO[ini] || ini || '—';
+// Las ventanas del docente se dibujan sobre toda la página: dentro del contenido quedaban debajo de la barra azul.
+function TvVentana({children}) {
+  return ReactDOM.createPortal(<div className="teacher-page teacher-ventana">{children}</div>,document.body);
 }
-
 function tvF111Translate(value) { return window.AN_I18N?.t(value) || value; }
 function tvF111ScheduleText(value) {
   if (window.AN_I18N?.getLang?.()!=='en') return value;
@@ -689,49 +584,6 @@ function MatriculadosActivosCardF98({ total=0, activos=0, cerradas=0, threshold=
   );
 }
 
-function SesionClaseBox({ meta, leccionHoy, sesionClase, onStarted, onClosed }) {
-  const [busy, setBusy] = React.useState(false);
-  if (!leccionHoy) return null;
-  const estadoSesion = String((sesionClase && (sesionClase.estado || sesionClase.ESTADO)) || '').toUpperCase();
-  const abierta = estadoSesion === 'ABIERTA';
-  const cerrada = estadoSesion === 'CERRADA';
-  const iniciar = async () => {
-    const zoom = prompt('Pegá el link de Zoom para iniciar la sesión de clase:');
-    if (!zoom) return;
-    setBusy(true);
-    try {
-      const r = await postTeacher('docenteIniciarSesionClaseF77', { cod_grupo:tvGroupCode(meta), nivel:tvNivelId(meta), leccion:leccionHoy.leccion, zoom_link:zoom });
-      if (!r?.ok) throw new Error(r?.error || 'No se pudo iniciar sesión.');
-      onStarted && onStarted(r.sesion || r);
-    } catch(e){ alert(teacherSessionSafeUserError(e?.message || String(e), 'No se pudo iniciar la clase. Intentá de nuevo.', 'iniciar_clase_hoy')); }
-    finally { setBusy(false); }
-  };
-  const finalizar = async () => {
-    if (!confirm('¿Cerrar la clase?')) return;
-    setBusy(true);
-    try {
-      const r = await postTeacher('docenteFinalizarSesionClaseF77', { cod_grupo:tvGroupCode(meta), nivel:tvNivelId(meta), leccion:leccionHoy.leccion });
-      if (!r?.ok) throw new Error(r?.error || 'No se pudo finalizar sesión.');
-      onClosed && onClosed(r.sesion || r);
-    } catch(e){ alert(teacherSessionSafeUserError(e?.message || String(e), 'No se pudo cerrar la clase. Intentá de nuevo.', 'cerrar_clase_hoy')); }
-    finally { setBusy(false); }
-  };
-  return <div className="card" style={{ padding:'14px 18px', marginBottom:16, display:'flex', alignItems:'center', justifyContent:'space-between', gap:14, borderLeft:'4px solid var(--an-navy)', width:'100%', maxWidth:'100%', minWidth:0, flexWrap:'wrap' }}>
-    <div>
-      <div style={vdLabelStyle}>Clase de hoy</div>
-      <div style={{ fontSize:18, fontWeight:800, color:'var(--ink)' }}>Lección {String(leccionHoy.leccion).padStart(2,'0')} · {tvLessonHoraLabel(leccionHoy, meta)}</div>
-      <div style={{ fontSize:12, color:'var(--ink-3)', marginTop:2 }}>
-        {cerrada ? 'Clase cerrada.' : abierta ? 'Sesión abierta. Recordá finalizar al terminar la clase.' : 'Iniciá la clase cuando estés listo.'}
-      </div>
-    </div>
-    <div style={{ display:'flex', gap:8, flexWrap:'wrap', justifyContent:'flex-end' }}>
-      {!abierta && !cerrada && <button className="btn btn-primary" disabled={busy} onClick={iniciar}>INICIAR SESIÓN</button>}
-      {abierta && <button className="btn btn-primary" disabled={busy} onClick={finalizar}>FINALIZAR SESIÓN</button>}
-      {cerrada && <span style={{ padding:'10px 14px', borderRadius:'var(--r-md)', background:'color-mix(in srgb, var(--ok) 12%, white)', color:'#166534', fontWeight:800 }}>✓ Sesión cerrada</span>}
-    </div>
-  </div>;
-}
-
 function tvLessonIdF82(nivel, leccion) {
   const off={B1:0,B2:32,I1:64,I2:96};
   return 'L'+String((off[tvUpper(nivel)]||0)+Number(leccion||0)).padStart(3,'0');
@@ -820,7 +672,7 @@ function tvAttendanceCompletionF102(roster,states,comments,programa){
     completedNotes,missingAttendance,missingComments,
     canSave:known&&!!(roster||[]).length&&missingAttendance.length===0&&missingComments.length===0};
 }
-function LiveAttendancePanelF100({roster,states,comments,programa,counts,status,dirty,busy,notice,saveError,onMark,onComment,onFinalize,onRetry,onSaveNow,canFinalize=true}){
+function LiveAttendancePanelF100({roster,states,comments,programa,counts,status,dirty,busy,notice,saveError,conflict=false,onMark,onComment,onFinalize,onRetry,onSaveNow,canFinalize=true}){
   const ready=status==='ready',total=(roster||[]).length,
     summary=tvAttendanceCompletionF102(roster,states,comments,programa);
   const firstMissing=summary.missingAttendance[0]||summary.missingComments[0];
@@ -916,13 +768,14 @@ function LiveAttendancePanelF100({roster,states,comments,programa,counts,status,
         gap:12,alignItems:'center',flexWrap:'wrap'}}>
         <div>
           <div style={{fontSize:12,fontWeight:900,color:dirty?'#975A0B':'#236044'}}>
-            {ready?(saveError?'Error al sincronizar':busy?'Sincronizando…':dirty?'Guardando cambios…':'✓ Todos los cambios guardados'):'Esperando validación'}
+            {ready?(conflict?'La lista cambió en otra pestaña o dispositivo':saveError?'Error al sincronizar':busy?'Sincronizando…':dirty?'Guardando cambios…':'✓ Todos los cambios guardados'):'Esperando validación'}
           </div>
           <div style={{fontSize:11,color:'#5C708A',marginTop:2}}>
-            {saveError?'Reintentá guardar; no salgas hasta que se confirme.':summary.canSave?'Lista completa: podés cerrar la clase':summary.ina?'Podés avanzar; el comentario INA se exige al cierre':'Podés ir completando la asistencia'}
+            {conflict?'Traé la versión guardada para seguir marcando.':saveError?'Reintentá guardar; no salgas hasta que se confirme.':summary.canSave?'Lista completa: podés cerrar la clase':summary.ina?'Podés avanzar; el comentario INA se exige al cierre':'Podés ir completando la asistencia'}
           </div>
         </div>
-        {saveError&&<button type="button" className="btn btn-ghost" onClick={onSaveNow} disabled={busy}>Reintentar guardado</button>}
+        {conflict?<button type="button" className="btn btn-ghost" onClick={onRetry} disabled={busy}>Traer la versión guardada</button>:
+         saveError&&<button type="button" className="btn btn-ghost" onClick={onSaveNow} disabled={busy}>Reintentar guardado</button>}
         <button type="button" className="btn btn-primary" onClick={onFinalize}
           disabled={!ready||!summary.canSave||dirty||busy||saveError||!canFinalize}
           style={{padding:'12px 21px',fontSize:13,fontWeight:900}}>
@@ -990,6 +843,10 @@ function ClosedAttendanceEditorF111({meta,lesson,riel,onClose,onSaved}) {
     if(dirty&&!window.confirm('Tenés cambios sin guardar. ¿Cerrar?'))return;
     onClose&&onClose();
   };
+  React.useEffect(()=>{
+    const k=e=>{if(e.key==='Escape'&&!e.defaultPrevented){e.preventDefault();stop();}};
+    window.addEventListener('keydown',k);return()=>window.removeEventListener('keydown',k);
+  });
   const update=(code,patch)=>{
     setForm(v=>({...v,[code]:{...v[code],...patch}}));
     setNotice('');setError('');
@@ -1051,7 +908,7 @@ function ClosedAttendanceEditorF111({meta,lesson,riel,onClose,onSaved}) {
         <div>
           <h2 style={{fontSize:20,margin:0,color:'#001E47'}}>Editar lista</h2>
           <div style={{fontSize:12,color:'#55667C',marginTop:5}}>
-            {riel==='ican'?'I CAN ':'Lección '}{number} · {group}
+            {riel==='ican'?'I CAN ':'Lección '}{number} · {tvGrupoLabel(meta).full}
           </div>
         </div>
         <button type="button" disabled={saving||busyVerify} onClick={stop}
@@ -1106,7 +963,7 @@ function ClosedAttendanceEditorF111({meta,lesson,riel,onClose,onSaved}) {
               </div>
             </div>
             <label style={{display:'grid',gap:5,fontSize:12,color:'#405975'}}>
-              Comentario <span style={{color:'#B3261E',fontWeight:700}}> *</span>
+              <span>Comentario <b style={{color:'#B3261E'}}>*</b></span>
               <textarea rows={2} maxLength={800} required
                 aria-label={'Comentario de '+(s.name||s.code)}
                 aria-invalid={validationAttempted&&commentEmpty}
@@ -1155,7 +1012,7 @@ function ClosedAttendanceEditorF111({meta,lesson,riel,onClose,onSaved}) {
   </div>;
 }
 
-function LessonDrawerF82({ lesson, meta, roster, asistenciaDetalle, comentariosDetalle, onClose, onChanged, onNavigate, activeSession, activeSessionReady=true, activeSessionError=false }) {
+function LessonDrawerF82({ lesson, meta, roster, asistenciaDetalle, comentariosDetalle, onClose, onChanged, onNavigate, activeSession, activeSessionReady=true, activeSessionError=false, rosterReady=true, rosterError='', onRetryRoster }) {
   const [detalle,setDetalle]=React.useState(null), [loading,setLoading]=React.useState(true), [sesion,setSesion]=React.useState(null);
   const [sessionCheck,setSessionCheck]=React.useState('loading');
   const [oralSummary,setOralSummary]=React.useState(null), [busy,setBusy]=React.useState(''), [attendanceOpen,setAttendanceOpen]=React.useState(false), [suspOpen,setSuspOpen]=React.useState(false);
@@ -1172,6 +1029,7 @@ function LessonDrawerF82({ lesson, meta, roster, asistenciaDetalle, comentariosD
   const [draftSaving,setDraftSaving]=React.useState(false);
   const [draftNotice,setDraftNotice]=React.useState('');
   const [draftSaveError,setDraftSaveError]=React.useState(false);
+  const [draftConflict,setDraftConflict]=React.useState(false);
   const draftSavingRef=React.useRef(false);
   const draftLoadedSessionRef=React.useRef('');
   const draftLoadedReloadRef=React.useRef(-1);
@@ -1217,7 +1075,9 @@ function LessonDrawerF82({ lesson, meta, roster, asistenciaDetalle, comentariosD
     }).finally(()=>setLoading(false));
   },[lesson?.leccion,lesson?.fecha,lesson?.tipo,code,nivel,esOral,rielLeccion]);
   React.useEffect(()=>{load();},[load]);
-  React.useEffect(()=>{ const k=e=>{if(e.key==='Escape')cerrarPanel();}; window.addEventListener('keydown',k); return()=>window.removeEventListener('keydown',k); },[onClose,draftDirty,abierta,sesionCerrada,draftAttendance,draftComments,draftRevision,draftLoad,draftSaving]);
+  // Escape cierra solo la ventana de adelante: si hay otra abierta encima, ella responde.
+  const hayVentanaEncima=closedAttendanceEditing||attendanceOpen||suspOpen;
+  React.useEffect(()=>{ if(hayVentanaEncima)return; const k=e=>{if(e.key==='Escape'&&!e.defaultPrevented)cerrarPanel();}; window.addEventListener('keydown',k); return()=>window.removeEventListener('keydown',k); });
   React.useEffect(()=>{ const h=()=>load(); window.addEventListener('an:oral-updated',h); return()=>window.removeEventListener('an:oral-updated',h); },[load]);
 
   // F100: marcas provisionales asociadas a la sesión abierta real. No son asistencia oficial.
@@ -1227,11 +1087,11 @@ function LessonDrawerF82({ lesson, meta, roster, asistenciaDetalle, comentariosD
     if(identity===draftLoadedSessionRef.current && draftLoad==='ready' && draftReload===draftLoadedReloadRef.current){
       return ()=>{alive=false;};
     }
-    if(!abierta||sesionCerrada||!canOperateRail||!draftSessionId||sessionCheck!=='ok'){
+    if(!abierta||sesionCerrada||!canOperateRail||!draftSessionId||sessionCheck!=='ok'||!rosterReady){
       if(draftLoad!=='ready')setDraftLoad('idle');
       return ()=>{alive=false;};
     }
-    setDraftLoad('loading');setDraftNotice('');setDraftSaveError(false);setDraftAttendance({});setDraftSaved('{}');setDraftComments({});setDraftCommentsSaved('{}');setDraftProgram('');setDraftRevision(0);
+    setDraftLoad('loading');setDraftNotice('');setDraftSaveError(false);setDraftConflict(false);setDraftAttendance({});setDraftSaved('{}');setDraftComments({});setDraftCommentsSaved('{}');setDraftProgram('');setDraftRevision(0);
     postTeacher('getAsistenciaBorradorF100',{
       cod_grupo:code,nivel,leccion:lesson.leccion,riel:rielLeccion,sesion_id:draftSessionId
     },30000).then(r=>{
@@ -1264,7 +1124,7 @@ function LessonDrawerF82({ lesson, meta, roster, asistenciaDetalle, comentariosD
       setDraftNotice(teacherSessionSafeUserError(e?.message,'No se pudo cargar la lista provisional. Reintentá la consulta.','live_attendance_get'));
     });
     return ()=>{alive=false;};
-  },[draftSessionId,abierta,sesionCerrada,canOperateRail,sessionCheck,code,nivel,lesson?.leccion,rielLeccion,draftReload]);
+  },[draftSessionId,abierta,sesionCerrada,canOperateRail,sessionCheck,code,nivel,lesson?.leccion,rielLeccion,draftReload,rosterReady]);
   const marcarAsistencia=(studentCode,value)=>{
     if(draftLoad!=='ready')return;
     setDraftSaveError(false);
@@ -1292,6 +1152,10 @@ function LessonDrawerF82({ lesson, meta, roster, asistenciaDetalle, comentariosD
         cod_grupo:code,nivel,leccion:lesson.leccion,riel:rielLeccion,
         sesion_id:draftSessionId,revision:draftRevision,estados:savedNow,comentarios:commentsNow,modo:'BORRADOR'
       },45000);
+      if(r?.conflict===true){
+        setDraftConflict(true);
+        throw Error('Otra pestaña o dispositivo ya cambió esta lista. Traé la versión guardada para no pisarla.');
+      }
       if(!r?.ok)throw Error(r?.error||'No se pudo guardar el avance.');
       setDraftRevision(Number(r.revision)||draftRevision+1);
       setDraftSaved(serialized);setDraftCommentsSaved(serializedNotes);
@@ -1318,19 +1182,42 @@ function LessonDrawerF82({ lesson, meta, roster, asistenciaDetalle, comentariosD
   },[draftDirty,draftSaving]);
   const cerrarPanel=async()=>{
     if(draftSavingRef.current){alert('Esperá a que termine de sincronizar la asistencia.');return;}
-    if(draftDirty){const ok=await guardarBorrador();if(!ok)return;}
+    if(draftDirty){
+      const ok=await guardarBorrador();
+      if(!ok&&!window.confirm('No se pudieron guardar los últimos cambios de la lista. ¿Salir y perderlos?'))return;
+    }
     onClose();
+  };
+  const consultarSesion=async()=>{
+    try{const r=await postTeacher('getDocenteSesionClaseF77',{cod_grupo:code,nivel,leccion:lesson.leccion,riel:rielLeccion},30000);return r?.ok?r.sesion||null:null;}
+    catch(_){return null;}
+  };
+  // El cierre se da por hecho solo si el servidor lo confirma, aunque la primera respuesta se haya perdido.
+  const enviarCierre=async(body)=>{
+    let r=null;
+    try{r=await postTeacher('docenteCerrarClaseConAsistenciaF87',body,45000);}catch(_){}
+    if(r&&(r.ok||r.error!=='sesion_no_abierta'))return r;
+    const real=await consultarSesion();
+    if(tvUpper(real?.ESTADO||real?.estado)==='CERRADA')return {ok:true,sesion:real,verificada:true};
+    return r||{ok:false,error:'cierre_sin_confirmar',mensaje:'No se pudo confirmar el cierre. Revisá tu conexión y volvé a tocar «Guardar asistencia y cerrar clase»: si ya quedó cerrada, no se repite.'};
   };
   const iniciar=async()=>{
     if(!activeSessionReady||activeSessionError){alert('No se pudo verificar la sesión docente global. Reintentá antes de iniciar otra clase.');return;}
     if(otherGlobal){alert(`Ya existe una sesión activa en la lección ${String(globalLec).padStart(2,'0')}. Cerrala antes de iniciar otra clase.`);return;}
     const zoom=prompt('Pegá el link de Zoom para iniciar la clase:'); if(!zoom)return;
     setBusy('start');
+    const abrir=s=>{setSesion(s); setSessionCheck('ok'); window.dispatchEvent(new CustomEvent('an:teacher-session-changed')); onChanged&&onChanged('inicio');};
+    let contesto=false;
     try{
       const r=await postTeacher('docenteIniciarSesionClaseF77',{cod_grupo:code,nivel,leccion:lesson.leccion,riel:rielLeccion,zoom_link:zoom});
+      contesto=true;
       if(!r?.ok)throw new Error(r?.mensaje||r?.error||'No se pudo iniciar la clase.');
-      setSesion(r.sesion||r); setSessionCheck('ok'); window.dispatchEvent(new CustomEvent('an:teacher-session-changed')); onChanged&&onChanged();
-    }catch(e){alert(teacherSessionSafeUserError(e?.message||String(e),'No se pudo iniciar la clase. Intentá de nuevo.','iniciar_clase_drawer'));}finally{setBusy('');}
+      abrir(r.sesion||r);
+    }catch(e){
+      // Si se perdió la respuesta, la clase pudo quedar iniciada: se consulta antes de avisar.
+      const real=contesto?null:await consultarSesion();
+      if(tvUpper(real?.ESTADO||real?.estado)==='ABIERTA'){abrir(real);return;}
+      alert(teacherSessionSafeUserError(e?.message||String(e),'No se pudo iniciar la clase. Intentá de nuevo.','iniciar_clase_drawer'));}finally{setBusy('');}
   };
   const abrirExamen=()=>{ if(onNavigate) onNavigate('examenes',{oral:oralContext}); };
   const abrirCierre=async()=>{
@@ -1358,15 +1245,16 @@ function LessonDrawerF82({ lesson, meta, roster, asistenciaDetalle, comentariosD
     const bloqueadoPorOral=esOral&&!oralListoParaCerrar;
     return <button className="btn btn-primary" disabled={bloqueadoPorOral} title={bloqueadoPorOral?'Completá primero el examen oral desde el botón Exámenes.':''} onClick={abrirCierre} style={{gridColumn:'1/-1',opacity:bloqueadoPorOral?.58:1}}>GUARDAR Y CERRAR CLASE</button>;
   };
-  return <>
+  const avisoLista=!rosterReady&&(rosterError?<ErrorState message={rosterError} onRetry={onRetryRoster}/>:<LoadingState variant="small" title="Cargando la lista del grupo…" subtitle=""/>);
+  return <TvVentana>
     <div style={{position:'fixed',inset:0,zIndex:1850,background:'rgba(5,18,38,.45)',display:'flex',justifyContent:'flex-end'}} onMouseDown={e=>{if(e.target===e.currentTarget)cerrarPanel();}}>
       <aside data-teacher-level={nivel} data-teacher-lesson={lesson?.leccion} data-teacher-rail={rielLeccion} style={{width:'min(1120px,98vw)',height:'100%',background:'#FFF',boxShadow:'-20px 0 55px rgba(0,0,0,.22)',display:'flex',flexDirection:'column'}}>
         <div style={{padding:'18px 20px',borderBottom:'1px solid var(--line)',display:'flex',justifyContent:'space-between',gap:12}}>
           <div><div style={{...vdLabelStyle,marginBottom:4}}>Detalle de clase</div><div style={{fontFamily:'var(--f-serif)',fontSize:24,fontWeight:700}}>{tvAgendaEventLabelF96(lesson,true)}</div><div style={{fontSize:12,color:'var(--ink-2)',fontWeight:700,marginTop:5}}>{tvGrupoLabel(meta).full}</div><div style={{fontSize:12,color:'var(--ink-3)',marginTop:3}}>Lección {String(lesson?.leccion||'').padStart(2,'0')} · {tvDateLabelF82(lesson?.fecha)}{lesson?.turno?` · ${lesson.turno}`:''} · {tvLessonHoraLabel(lesson, meta)}</div></div>
-          <button type="button" onClick={cerrarPanel} style={{border:0,background:'transparent',fontSize:28,cursor:'pointer',color:'var(--ink-3)'}}>×</button>
+          <button type="button" aria-label="Cerrar detalle de clase" onClick={cerrarPanel} style={{border:0,background:'transparent',fontSize:28,cursor:'pointer',color:'var(--ink-3)'}}>×</button>
         </div>
         <div style={{padding:'16px 20px 22px',overflowY:'auto',flex:1}}>
-          <div style={{display:'grid',gridTemplateColumns:'repeat(2,minmax(0,1fr))',gap:9,marginBottom:16}}>
+          <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(min(100%,max(220px,calc(50% - 9px))),1fr))',gap:9,marginBottom:16}}>
             {workflow()}
             {!loading&&sessionCheck==='ok'&&<>
               {abierta&&esExamen&&<button className="btn btn-primary" type="button" onClick={abrirExamen} style={{gridColumn:'1/-1',background:'#16834A',borderColor:'#16834A'}}>EXÁMENES</button>}
@@ -1400,15 +1288,15 @@ function LessonDrawerF82({ lesson, meta, roster, asistenciaDetalle, comentariosD
               {detalle?.speaking&&<div style={{marginTop:10}}><div style={vdLabelStyle}>Speaking</div><div style={{fontSize:12.5,lineHeight:1.5,marginTop:3}}>{detalle.speaking}</div></div>}
               {detalle?.grammar&&<div style={{marginTop:10}}><div style={vdLabelStyle}>Grammar</div><div style={{fontSize:12.5,lineHeight:1.5,marginTop:3}}>{detalle.grammar}</div></div>}
             </div>
-            {canOperateRail&&abierta&&!sesionCerrada&&(sessionCheck==='ok'||draftLoad==='ready')&&!otherGlobal?
-              <LiveAttendancePanelF100 roster={roster||[]} states={draftAttendance} comments={draftComments} programa={draftProgram} counts={draftCount} saveError={draftSaveError} canFinalize={activeSessionReady&&!activeSessionError}
+            {avisoLista||(canOperateRail&&abierta&&!sesionCerrada&&(sessionCheck==='ok'||draftLoad==='ready')&&!otherGlobal?
+              <LiveAttendancePanelF100 roster={roster||[]} states={draftAttendance} comments={draftComments} programa={draftProgram} counts={draftCount} saveError={draftSaveError} conflict={draftConflict} canFinalize={activeSessionReady&&!activeSessionError}
                 status={draftLoad} dirty={draftDirty} busy={draftSaving} notice={draftNotice}
                 onMark={marcarAsistencia} onComment={editarComentario} onFinalize={abrirCierre} onSaveNow={guardarBorrador}
                 onRetry={()=>{if(draftDirty&&!window.confirm('Se perderán los cambios sin guardar. ¿Volver a consultar?'))return;setDraftReload(x=>x+1);}}/>:
               <>
                 <div style={{...vdLabelStyle,marginBottom:8}}>Asistencia registrada</div>
                 <div style={{display:'grid',gap:7}}>{(roster||[]).map(s=>{const d=detByStudent[s.code],c=d?comByStudent[s.code]:'';return <div key={s.code} style={{display:'grid',gridTemplateColumns:'1fr auto',gap:10,padding:'9px 11px',border:'1px solid var(--line)',borderRadius:9}}><div><strong style={{fontSize:12}}>{s.name}</strong>{c&&<div style={{fontSize:10,color:'var(--ink-3)',marginTop:3}}>💬 {c}</div>}</div><span style={{fontSize:10,fontWeight:900,color:!d?'var(--ink-3)':d.presente===false?'#B3261E':'#166534'}}>{!d?'Pendiente':d.presente===false?'Ausente':'Presente'}</span></div>;})}</div>
-              </>}
+              </>)}
           </>}
         </div>
       </aside>
@@ -1418,12 +1306,17 @@ function LessonDrawerF82({ lesson, meta, roster, asistenciaDetalle, comentariosD
       onSaved={(fresh,count)=>{setClosedAttendanceOverride(fresh);
         setClosedAttendanceNotice('Cambios guardados.');
         setClosedAttendanceEditing(false);onChanged&&onChanged();}}/>}
-    {attendanceOpen&&typeof ModalCierreLeccion==='function'&&<ModalCierreLeccion initialAttendance={draftAttendance} initialComments={draftComments} requireExplicitAttendance={true} lec={{cod_grupo:code,nivel,leccion:lesson.leccion,fecha:lesson.fecha,turno:tvLessonHoraLabel(lesson,meta),hora_inicio:rielLeccion==='ican'?(meta?.hora_i_ican||meta?.hora_inicio_ican||lesson.hora_inicio||''):(lesson.hora_inicio||''),hora_fin:rielLeccion==='ican'?(meta?.hora_f_ican||meta?.hora_fin_ican||lesson.hora_fin||''):(lesson.hora_fin||''),tipo:lesson.tipo,riel:rielLeccion,programa:meta?.programa||'',progress_check:lesson?.progress_check===true,horario_label:tvGrupoLabel(meta).full,estado:lesson.estado}} docenteNombre={meta?.docente||''} registradoPor={meta?.docente||''} submitLabel="Guardar asistencia y cerrar clase" submitFn={(body)=>postTeacher('docenteCerrarClaseConAsistenciaF87',body,45000)} onClose={()=>setAttendanceOpen(false)} onSuccess={(res)=>{setAttendanceOpen(false);setSesion(res?.sesion||{ESTADO:'CERRADA'});setSessionCheck('ok');window.dispatchEvent(new CustomEvent('an:teacher-session-changed'));onChanged&&onChanged();}} onSolicitudEnviada={()=>{setAttendanceOpen(false);onChanged&&onChanged();}}/>}
-    {suspOpen&&typeof ModalSolicitarSuspension==='function'&&<ModalSolicitarSuspension lec={{cod_grupo:code,nivel,leccion:lesson.leccion,fecha:lesson.fecha,turno:lesson.turno,tipo:lesson.tipo,estado:lesson.estado,hora_inicio:lesson.hora_inicio,hora_fin:lesson.hora_fin,riel:rielLeccion}} solicitante={meta?.docente||''} onCerrar={()=>setSuspOpen(false)} onEnviada={()=>{setSuspOpen(false);onChanged&&onChanged();}}/>}
-  </>;
+    {attendanceOpen&&typeof ModalCierreLeccion==='function'&&<ModalCierreLeccion initialAttendance={draftAttendance} initialComments={draftComments} requireExplicitAttendance={true} lec={{cod_grupo:code,nivel,leccion:lesson.leccion,fecha:lesson.fecha,turno:tvLessonHoraLabel(lesson,meta),hora_inicio:rielLeccion==='ican'?(meta?.hora_i_ican||meta?.hora_inicio_ican||lesson.hora_inicio||''):(lesson.hora_inicio||''),hora_fin:rielLeccion==='ican'?(meta?.hora_f_ican||meta?.hora_fin_ican||lesson.hora_fin||''):(lesson.hora_fin||''),tipo:lesson.tipo,riel:rielLeccion,programa:meta?.programa||'',progress_check:lesson?.progress_check===true,horario_label:tvGrupoLabel(meta).full,estado:lesson.estado}} docenteNombre={meta?.docente||''} registradoPor={meta?.docente||''} submitLabel="Guardar asistencia y cerrar clase" submitFn={enviarCierre} onClose={()=>setAttendanceOpen(false)} onSuccess={(res)=>{setAttendanceOpen(false);setSesion(res?.sesion||{ESTADO:'CERRADA'});setSessionCheck('ok');window.dispatchEvent(new CustomEvent('an:teacher-session-changed'));onChanged&&onChanged();}} onSolicitudEnviada={()=>{setAttendanceOpen(false);onChanged&&onChanged();}}/>}
+    {suspOpen&&typeof ModalSolicitarSuspension==='function'&&<ModalSolicitarSuspension lec={{cod_grupo:code,nivel,leccion:lesson.leccion,fecha:lesson.fecha,turno:lesson.turno,tipo:lesson.tipo,estado:lesson.estado,hora_inicio:lesson.hora_inicio,hora_fin:lesson.hora_fin,horario_label:tvGrupoLabel(meta).full,riel:rielLeccion}} solicitante={meta?.docente||''} onCerrar={()=>setSuspOpen(false)} onEnviada={()=>{setSuspOpen(false);onChanged&&onChanged();}}/>}
+  </TvVentana>;
 }
 
 function NotaDetalleDrawerF79({ estudiante, nota, attendance, commentsSummary, commentsByLesson, onClose }) {
+  React.useEffect(()=>{
+    if(!estudiante)return;
+    const k=e=>{if(e.key==='Escape')onClose();};
+    window.addEventListener('keydown',k);return()=>window.removeEventListener('keydown',k);
+  });
   if (!estudiante) return null;
   const defs = [
     ['ORAL_1','Lección 09 · Oral 1'], ['ORAL_2','Lección 17 · Oral 2'],
@@ -1432,7 +1325,7 @@ function NotaDetalleDrawerF79({ estudiante, nota, attendance, commentsSummary, c
     ['SOCIAL','Social Skill'],
     ...(tvUpper(nota?.programa)==='INA' ? [['ICAN','Club I CAN · asistencia']] : []),
   ];
-  return <div style={{ position:'fixed', inset:0, zIndex:1900, background:'rgba(7,22,45,.48)', display:'flex', justifyContent:'flex-end' }} onMouseDown={e=>{ if(e.target===e.currentTarget) onClose(); }}>
+  return <TvVentana><div style={{ position:'fixed', inset:0, zIndex:1900, background:'rgba(7,22,45,.48)', display:'flex', justifyContent:'flex-end' }} onMouseDown={e=>{ if(e.target===e.currentTarget) onClose(); }}>
     <aside style={{ width:'min(440px, 94vw)', height:'100%', background:'#FFF', boxShadow:'-18px 0 50px rgba(0,0,0,.2)', display:'flex', flexDirection:'column' }}>
       <div style={{ padding:'22px 22px 18px', borderBottom:'1px solid var(--line)', display:'flex', justifyContent:'space-between', gap:12 }}>
         <div>
@@ -1440,7 +1333,7 @@ function NotaDetalleDrawerF79({ estudiante, nota, attendance, commentsSummary, c
           <div style={{ fontFamily:'var(--f-serif)', fontSize:22, fontWeight:700 }}>{estudiante.name}</div>
           <div style={{ color:'var(--ink-3)', fontSize:12, marginTop:3 }}>Código {estudiante.code}</div>
         </div>
-        <button type="button" onClick={onClose} style={{ border:0, background:'transparent', fontSize:24, cursor:'pointer', color:'var(--ink-3)' }}>×</button>
+        <button type="button" aria-label="Cerrar historial" onClick={onClose} style={{ border:0, background:'transparent', fontSize:24, cursor:'pointer', color:'var(--ink-3)' }}>×</button>
       </div>
       <div style={{ padding:22, overflowY:'auto', flex:1 }}>
         <div style={{ padding:'18px 20px', borderRadius:'var(--r-lg)', background:'var(--an-navy)', color:'#FFF', marginBottom:18 }}>
@@ -1494,7 +1387,7 @@ function NotaDetalleDrawerF79({ estudiante, nota, attendance, commentsSummary, c
         </div>
       </div>
     </aside>
-  </div>;
+  </div></TvVentana>;
 }
 
 function tvSearchNormalizeF98(value) {
@@ -1512,6 +1405,16 @@ function tvTodayIsoCostaRicaF98() {
   }
 }
 
+function useTvTelefono(){
+  const [si,setSi]=React.useState(()=>!!window.matchMedia?.('(max-width: 620px)').matches);
+  React.useEffect(()=>{
+    const mq=window.matchMedia?.('(max-width: 620px)');
+    if(!mq?.addEventListener)return;
+    const f=()=>setSi(mq.matches);
+    f();mq.addEventListener('change',f);return()=>mq.removeEventListener('change',f);
+  },[]);
+  return si;
+}
 function RosterAcademicoF79({ roster, contactos={}, lecciones, asistenciaDetalle, asistenciaGrupo, comentariosDetalle, notasGrupo, meta, programa, docenteNombre, leccionHoy, onSaved, onNavigate, activeSession, activeSessionReady=true, activeSessionError=false }) {
   const todayIso=tvTodayIsoCostaRicaF98();
   const allLessons=React.useMemo(()=>(lecciones||[])
@@ -1578,7 +1481,9 @@ function RosterAcademicoF79({ roster, contactos={}, lecciones, asistenciaDetalle
   },[nextCourseLesson,nextIcanLesson,nextLesson,viewMode]);
   const [selectedStudent,setSelectedStudent]=React.useState(null),[selectedLesson,setSelectedLesson]=React.useState(null);
   const calendarRef=React.useRef(null), topScrollRef=React.useRef(null), positionedRef=React.useRef('');
-  const COL_W=94, LEFT_W=384, RIGHT_W=154, HEADER_H=104, ROW_H=168;
+  const telefono=useTvTelefono();
+  // En el teléfono las columnas fijas se angostan para dejar ver la asistencia; por eso la fila es más alta.
+  const COL_W=94, LEFT_W=384, RIGHT_W=154, HEADER_H=104, ROW_H=telefono?224:168;
 
   React.useEffect(()=>{
     const box=calendarRef.current;
@@ -1654,7 +1559,7 @@ function RosterAcademicoF79({ roster, contactos={}, lecciones, asistenciaDetalle
             <tbody>{filteredRoster.length?filteredRoster.map((r,i)=>{const contacto=contactos[r.code]||{};return <tr key={r.code||i}>
               <td title={r.cedula?`Cédula ${r.cedula}`:''} style={{...bodyCell,width:LEFT_W,minWidth:LEFT_W,maxWidth:LEFT_W}}>
                 <div style={{display:'flex',gap:9,alignItems:'center'}}>
-                  <div style={{width:33,height:33,flex:'0 0 33px',borderRadius:'50%',background:'var(--an-navy)',color:'#FFF',display:'flex',alignItems:'center',justifyContent:'center',fontSize:10,fontWeight:800}}>{(r.name||'').split(' ').slice(0,2).map(w=>w[0]).join('')}</div>
+                  <div className="teacher-roster-avatar" style={{width:33,height:33,flex:'0 0 33px',borderRadius:'50%',background:'var(--an-navy)',color:'#FFF',display:'flex',alignItems:'center',justifyContent:'center',fontSize:10,fontWeight:800}}>{(r.name||'').split(' ').slice(0,2).map(w=>w[0]).join('')}</div>
                   <div style={{minWidth:0}}>
                     <div style={{fontWeight:750,lineHeight:1.2,fontSize:12,whiteSpace:'normal'}}>{r.name}</div>
                     <div style={{fontSize:10,color:'var(--ink-3)',marginTop:3}}>{tvF111Translate('Código')} {r.code}</div>
@@ -1725,7 +1630,7 @@ function RosterAcademicoF79({ roster, contactos={}, lecciones, asistenciaDetalle
             <thead><tr><th style={{...headCell,width:RIGHT_W,minWidth:RIGHT_W,maxWidth:RIGHT_W,textAlign:'left'}} >{tvF111Translate('Nota completa')}</th></tr></thead>
             <tbody>{filteredRoster.length?filteredRoster.map((r,i)=>{const note=notasGrupo?.[r.code]||r.note;return <tr key={r.code||i}>
               <td style={{...bodyCell,width:RIGHT_W,minWidth:RIGHT_W,maxWidth:RIGHT_W}}>
-                <div style={{display:'flex',alignItems:'center',justifyContent:'space-between',gap:7}}>
+                <div className="teacher-roster-nota" style={{display:'flex',alignItems:'center',justifyContent:'space-between',gap:7}}>
                   <div><div style={{fontSize:20,fontWeight:900,color:note?.tiene_notas?'var(--an-navy)':'var(--ink-3)'}}>{note?.tiene_notas?note.nota_total:'—'}</div><div style={{fontSize:8.5,color:'var(--ink-3)'}}>{note?.tiene_notas?'acumulada':'sin notas'}</div></div>
                   <button type="button" className="btn btn-ghost" onClick={()=>setSelectedStudent(r)} style={{padding:'5px 6px',fontSize:8.8,whiteSpace:'nowrap'}} >{tvF111Translate('Ver detalle')}</button>
                 </div>
@@ -1755,10 +1660,6 @@ function RosterAcademicoF79({ roster, contactos={}, lecciones, asistenciaDetalle
     {selectedLesson&&<LessonDrawerF82 lesson={selectedLesson} meta={meta} roster={roster} asistenciaDetalle={asistenciaDetalle} comentariosDetalle={comentariosDetalle} onClose={()=>setSelectedLesson(null)} onChanged={()=>{onSaved&&onSaved();}} onNavigate={onNavigate} activeSession={activeSession} activeSessionReady={activeSessionReady} activeSessionError={activeSessionError}/>}  
   </>;
 }
-function stickyStudentCellF79(head){ return { position:'sticky', left:0, zIndex:head?8:5, background:head?'var(--surface-2)':'#FFF', boxShadow:'8px 0 14px -14px rgba(0,0,0,.55)', borderRight:'1px solid var(--line)' }; }
-function stickyNoteCellF79(head){ return { position:'sticky', right:0, zIndex:head?8:5, background:head?'var(--surface-2)':'#FFF', boxShadow:'-8px 0 14px -14px rgba(0,0,0,.55)', borderLeft:'1px solid var(--line)' }; }
-function miniAttendBtn(active, present){ return { border:'1px solid '+(active?(present?'#166534':'#B3261E'):'var(--line)'), background:active?(present?'#E8F5E9':'#FDECEA'):'#FFF', color:active?(present?'#166534':'#B3261E'):'var(--ink-2)', borderRadius:7, padding:'6px 7px', fontSize:9.5, fontWeight:850, cursor:'pointer' }; }
-
 function tvSelectContactTextF104(event){
   // Doble clic: selecciona solo el teléfono/correo, no el renglón ni sus etiquetas.
   event.stopPropagation();
@@ -2693,7 +2594,7 @@ function ProyectadosDocente({grupos=[]}) {
 }
 
 function GruposView({ onNavigate, activeSession, activeSessionReady=true, activeSessionError=false }) {
-  const { codGrupo, grupos, proyectados, meta, nivel, nombre, programa, roster, loading, error, asistenciaGrupo, asistenciaDetalle, comentariosDetalle, notasGrupo, resumenGrupo, lecciones, leccionHoy, cambiarGrupo, recargarPanel } = useTeacherSession(activeSession?.COD_GRUPO || activeSession?.cod_grupo || '');
+  const { codGrupo, grupos, proyectados, meta, nivel, nombre, programa, roster, loading, error, asistenciaGrupo, asistenciaDetalle, comentariosDetalle, notasGrupo, resumenGrupo, lecciones, leccionHoy, panelListo, cambiarGrupo, recargarPanel } = useTeacherSession(activeSession?.COD_GRUPO || activeSession?.cod_grupo || '');
   const lista=grupos||[];
   const [contactos,setContactos]=React.useState({});
   React.useEffect(()=>{
@@ -2706,7 +2607,14 @@ function GruposView({ onNavigate, activeSession, activeSessionReady=true, active
     return()=>{active=false;};
   },[codGrupo,nivel]);
   const sessionCode=String(activeSession?.COD_GRUPO||activeSession?.cod_grupo||'');
-  React.useEffect(()=>{if(sessionCode&&sessionCode!==String(codGrupo||'')&&lista.some(g=>tvGroupCode(g)===sessionCode))cambiarGrupo(sessionCode);},[sessionCode,codGrupo,lista.length]);
+  // Al empezar una clase se muestra su grupo una sola vez; después el docente puede mirar otro sin que lo devuelva.
+  const sesionSeguida=React.useRef('');
+  React.useEffect(()=>{
+    if(!sessionCode){sesionSeguida.current='';return;}
+    if(sesionSeguida.current===sessionCode||!lista.some(g=>tvGroupCode(g)===sessionCode))return;
+    sesionSeguida.current=sessionCode;
+    if(sessionCode!==String(codGrupo||''))cambiarGrupo(sessionCode);
+  },[sessionCode,codGrupo,lista.length]);
   if(!lista.length&&!loading)return <div><PageHeader kicker={tvF111Translate("Gestión académica")} title={<>{tvF111Translate("Mis")} <em>{tvF111Translate("Grupos")}</em></>} sub={tvF111Translate("Grupos asignados")}/><ProyectadosDocente grupos={proyectados}/><ErrorState message={error||'No hay grupos activos asignados en este momento.'} onRetry={recargarPanel}/></div>;
   const promedioGrupo=resumenGrupo?.promedioGrupo,promedioAsistencia=resumenGrupo?.promedioAsistencia;
   const totalMatriculados = Number(resumenGrupo?.totalCA ?? roster.length ?? 0) || 0;
@@ -2727,7 +2635,7 @@ function GruposView({ onNavigate, activeSession, activeSessionReady=true, active
     <ProyectadosDocente grupos={proyectados}/>
     <MisGruposSwitcher grupos={lista} activo={codGrupo} onSelect={cambiarGrupo} activeSession={activeSession} lecciones={lecciones}/>
     {error&&!loading&&<div style={{marginBottom:14}}><ErrorState message={error} onRetry={recargarPanel}/></div>}
-    {loading?<LoadingState title="Cargando grupo…" subtitle="Preparando estudiantes, cronograma, asistencia y notas oficiales"/>:<>
+    {!panelListo?(loading&&<LoadingState title="Cargando grupo…" subtitle="Preparando estudiantes, cronograma, asistencia y notas oficiales"/>):<>
       <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(min(210px,100%),1fr))',gap:14,marginBottom:20,width:'100%'}}>
         <MatriculadosActivosCardF98 total={totalMatriculados} activos={activos85} cerradas={cerradas} threshold={85}/>
         <StatF77 label={tvF111Translate("Nivel actual")} value={window.AN_I18N?.getLang?.()==='en'?window.AN_I18N.level(nivel):tvNivelLabel(meta)} sub={tvF111ScheduleText(tvGrupoLabel(meta).full)} color={nivelPal(nivel).dark}/>
@@ -2749,6 +2657,7 @@ function TeacherAgendaLegendF96() {
   return <div style={{display:'flex',gap:8,flexWrap:'wrap',alignItems:'center'}}>{items.map(([c,b,l])=><span key={l} style={{display:'inline-flex',alignItems:'center',gap:6,padding:'5px 8px',borderRadius:999,background:b,color:c,fontSize:9.5,fontWeight:900}}><span style={{width:7,height:7,borderRadius:'50%',background:c}}/>{l}</span>)}</div>;
 }
 // PLAN52: planificación única de cronograma antes del visto bueno de Administración.
+const TV_FERIADOS_RESPALDO=['2026-12-01','2026-12-25','2027-01-01'];
 function tvPlanISOF52(d) {
   return [d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-');
 }
@@ -2905,9 +2814,9 @@ function TeacherAgendaMonthF82({ month, events, onSelect, onQuickSuspend, planMo
                 style={{border:0,borderLeft:`3px solid ${tone.dark}`,background:tone.light,color:tone.dark,
                   borderRadius:4,padding:'3px 4px',fontSize:9,fontWeight:900,textAlign:'left',
                   cursor:draggable?'grab':'pointer',overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap'}}>
-                {text}
+                {tvIsIcanEventF96(e)?<><span className="tv-largo">{text}</span><span className="tv-corto" aria-label={text}>{'IC '+String(e.leccion).padStart(2,'0')}</span></>:text}
               </button>
-                {canQuickSuspend&&<button type="button" aria-label={`Solicitar suspensión de lección ${e.leccion}`} title="Solicitar suspensión sin iniciar clase" onClick={()=>onQuickSuspend&&onQuickSuspend(e)} style={{border:'1px solid #C68B38',borderRadius:4,background:'#FFF7E8',color:'#80500A',padding:'3px 2px',fontSize:9,fontWeight:900,lineHeight:1.3,cursor:'pointer'}}>Suspender</button>}
+                {canQuickSuspend&&<button type="button" aria-label={`Solicitar suspensión de lección ${e.leccion}`} title="Solicitar suspensión sin iniciar clase" onClick={()=>onQuickSuspend&&onQuickSuspend(e)} style={{border:'1px solid #C68B38',borderRadius:4,background:'#FFF7E8',color:'#80500A',padding:'3px 2px',fontSize:9,fontWeight:900,lineHeight:1.3,cursor:'pointer'}}><span className="tv-largo">Suspender</span><span className="tv-corto" aria-hidden="true">Susp.</span></button>}
               </div>;
             })}
           </div>
@@ -2935,9 +2844,10 @@ function TeacherAgendaMonthF82({ month, events, onSelect, onQuickSuspend, planMo
   </div>;
 }
 function CronogramaDocenteSeguroF82({ onNavigate, activeSession, activeSessionReady=true, activeSessionError=false, onlyIcan=false }) {
-  const {grupos,meta,codGrupo,cambiarGrupo,roster,asistenciaDetalle,comentariosDetalle,recargarPanel,loading,error}=useTeacherSession();
+  const {grupos,meta,codGrupo,cambiarGrupo,roster,asistenciaDetalle,comentariosDetalle,recargarPanel,loading,error,errorPanel,panelListo}=useTeacherSession();
   const [events,setEvents]=React.useState([]),[loadingAgenda,setLoadingAgenda]=React.useState(true),[monthCount,setMonthCount]=React.useState(2),[selected,setSelected]=React.useState(null),[monthOffset,setMonthOffset]=React.useState(0);
   const [quickSuspend,setQuickSuspend]=React.useState(null),[quickFeedback,setQuickFeedback]=React.useState(''),[agendaReload,setAgendaReload]=React.useState(0);
+  const [planReload,setPlanReload]=React.useState(0),[sinFechas,setSinFechas]=React.useState([]);
   const groupKey=JSON.stringify((grupos||[]).map(g=>[tvGroupCode(g),tvNivelId(g),String(g?.programa||'')]));
   const [planMode,setPlanMode]=React.useState(false);
   const [planFeedback,setPlanFeedback]=React.useState('');
@@ -2956,27 +2866,29 @@ function CronogramaDocenteSeguroF82({ onNavigate, activeSession, activeSessionRe
   const [suspenderTarget,setSuspenderTarget]=React.useState(null);
   const [planWorking,setPlanWorking]=React.useState(false);
   const planDrag=React.useRef(null);
-  const feriadosPlan=['2026-12-01','2026-12-25','2027-01-01'];
+  // Los feriados vienen de la hoja oficial del grupo; la lista fija solo respalda si no llegaron.
+  const [feriadosPlan,setFeriadosPlan]=React.useState(TV_FERIADOS_RESPALDO);
   React.useEffect(()=>{
     setPlanMode(false);setSuspenderTarget(null);setPlanFeedback('');setPlanBase([]);setPlanDates({});setPlanConfirm(false);setPlanError('');
     setAdjustReady(false);setPlanKind('INICIAL');setPlanAction(null);setPlanActionDate('');setPlanOperation('choose');
     let live=true;
     if(!codGrupo){setPlanState('SIN_PROPUESTA');return()=>{live=false;};}
-    setPlanState('CARGANDO');
+    setPlanState('CARGANDO');setFeriadosPlan(TV_FERIADOS_RESPALDO);
     postTeacher('getPlanCronogramaInicial',{cod_grupo:codGrupo,nivel:tvNivelId(meta)},30000)
       .then(x=>{if(!live)return;if(x?.ok){
         setPlanState(x.estado||'SIN_PROPUESTA');
+        if(Array.isArray(x.feriados))setFeriadosPlan(x.feriados);
         const adjustment=x.motor_ajuste_version==='F111_CAL_AJUSTE_1'&&x.modo==='AJUSTE';
         setPlanKind(adjustment?'AJUSTE':'INICIAL');
         setAdjustReady(adjustment&&x.ajuste_habilitado===true);
       }else{setPlanState('ERROR');setPlanError('No se pudo verificar el estado de aprobación del grupo.');}})
       .catch(()=>{if(live){setPlanState('ERROR');setPlanError('No se pudo conectar con las propuestas académicas.');}});
     return()=>{live=false;};
-  },[codGrupo,groupKey]);
+  },[codGrupo,groupKey,planReload]);
   React.useEffect(()=>{
     let live=true;
     const list=grupos||[];
-    if(!list.length){setEvents([]);setLoadingAgenda(false);return()=>{live=false;};}
+    if(!list.length){setEvents([]);setSinFechas([]);setLoadingAgenda(false);return()=>{live=false;};}
     setLoadingAgenda(true);
     Promise.all(list.map(g=>{
       const payload={cod_grupo:tvGroupCode(g),nivel:tvNivelId(g)};
@@ -2986,16 +2898,24 @@ function CronogramaDocenteSeguroF82({ onNavigate, activeSession, activeSessionRe
       ]).then(rs=>({g,curso:rs[0].status==='fulfilled'?rs[0].value:null,ican:rs[1].status==='fulfilled'?rs[1].value:null}));
     })).then(rows=>{
       if(!live)return;
-      const out=[];
+      const out=[],fallos=[];
       rows.forEach(({g,curso,ican})=>{
-        const cursoRows=curso?.lecciones||[],icanRows=ican?.lecciones||[];
+        if(!curso?.ok)fallos.push({g,riel:'curso'});
+        if(!ican?.ok)fallos.push({g,riel:'ican'});
+        const cursoRows=(curso?.ok&&curso.lecciones)||[],icanRows=(ican?.ok&&ican.lecciones)||[];
         const programaIna=tvUpper(g?.programa)==='INA'||icanRows.length>0;
         cursoRows.forEach(l=>out.push({...l,cod_grupo:tvGroupCode(g),nivel:tvNivelId(g),meta:g,progress_check:programaIna&&TV_PROGRESS_CHECK_LESSONS_F96.has(Number(l.leccion||0))}));
         icanRows.forEach(l=>out.push({...l,cod_grupo:tvGroupCode(g),nivel:tvNivelId(g),meta:{...g,programa:'INA'},progress_check:false,riel:'ican',tipo:'ICAN'}));
       });
       const filtered=onlyIcan?out.filter(tvIsIcanEventF96):out;
       filtered.sort((a,b)=>String(a.fecha||'').localeCompare(String(b.fecha||''))||Number(a.leccion)-Number(b.leccion)||String(a.riel||'').localeCompare(String(b.riel||'')));
-      setEvents(filtered);
+      const pendientes=fallos.filter(f=>onlyIcan?f.riel==='ican':(f.riel==='curso'||tvGroupHasIcanF82(f.g)));
+      // Si las fechas de un grupo no llegaron, se conservan las que ya estaban a la vista y se avisa.
+      setEvents(prev=>{
+        const previas=prev.filter(e=>pendientes.some(f=>tvGroupCode(f.g)===e.cod_grupo&&f.riel===tvLessonRielF97(e)));
+        return previas.length?[...filtered,...previas].sort(tvLessonSortF97):filtered;
+      });
+      setSinFechas(pendientes);
     }).finally(()=>live&&setLoadingAgenda(false));
     return()=>{live=false;};
   },[groupKey,onlyIcan,agendaReload]);
@@ -3033,13 +2953,22 @@ function CronogramaDocenteSeguroF82({ onNavigate, activeSession, activeSessionRe
       ? {...e,fecha:planDates[k]}:e;
   }),[events,planMode,codGrupo,planDates]);
   const draftGrupo=React.useMemo(()=>planBase.map(e=>({...e,fecha:planDates[tvPlanKeyF52(e)]||e.fecha})),[planBase,planDates]);
-  const planValidation=React.useMemo(()=>tvPlanValidateF52(planBase,draftGrupo,feriadosPlan,planKind==='AJUSTE'),[planBase,draftGrupo,planKind]);
+  const planValidation=React.useMemo(()=>tvPlanValidateF52(planBase,draftGrupo,feriadosPlan,planKind==='AJUSTE'),[planBase,draftGrupo,planKind,feriadosPlan]);
   const suspensionPreview=React.useMemo(()=>suspenderTarget?
     tvPlanSuspenderF52(draftGrupo,planBase,suspenderTarget,feriadosPlan,planKind==='AJUSTE'):null,
-    [suspenderTarget,draftGrupo,planBase,planKind]);
+    [suspenderTarget,draftGrupo,planBase,planKind,feriadosPlan]);
   const planChanged=planBase.length?draftGrupo.filter(e=>{
     const orig=planBase.find(b=>tvPlanKeyF52(b)===tvPlanKeyF52(e));return orig&&orig.fecha!==e.fecha;
   }):[];
+  const puedeDescartarPlan=()=>!planMode||!planChanged.length||
+    window.confirm('Tenés '+planChanged.length+' cambio(s) de fecha sin enviar. ¿Descartarlos?');
+  const recargarTodo=()=>{recargarPanel();setAgendaReload(x=>x+1);setPlanReload(x=>x+1);};
+  const actualizarTodo=()=>{if(puedeDescartarPlan())recargarTodo();};
+  React.useEffect(()=>{
+    if(planWorking||!(planAction||suspenderTarget||planConfirm))return;
+    const k=e=>{if(e.key!=='Escape')return;e.preventDefault();setPlanAction(null);setSuspenderTarget(null);setPlanConfirm(false);setPlanError('');};
+    window.addEventListener('keydown',k);return()=>window.removeEventListener('keydown',k);
+  },[planAction,suspenderTarget,planConfirm,planWorking]);
   const comenzarPlan=(operation='choose')=>{
     const initial=planKind==='INICIAL'&&(planState==='SIN_PROPUESTA'||planState==='RECHAZADO');
     if(loadingAgenda||planWorking||(!initial&&!adjustReady)){setPlanError('La edición del calendario no está habilitada para este grupo.');return;}
@@ -3151,7 +3080,7 @@ function CronogramaDocenteSeguroF82({ onNavigate, activeSession, activeSessionRe
   const kicker=onlyIcan?'Programa INA · sesiones complementarias':'Calendario académico · vista docente';
   const sub=onlyIcan?'Sesiones I CAN reales de tus grupos asignados. Podés abrir cada fecha y operar la clase desde el mismo panel.':'Curso, Progress Check, exámenes y Club I CAN reunidos en una sola agenda.';
   return <div style={{width:'100%',minWidth:0}}><PageHeader kicker={kicker} title={title} sub={sub}/>
-    <MisGruposSwitcher grupos={grupos||[]} activo={codGrupo} onSelect={cambiarGrupo} activeSession={activeSession}/>
+    <MisGruposSwitcher grupos={grupos||[]} activo={codGrupo} onSelect={code=>{if(code!==codGrupo&&puedeDescartarPlan())cambiarGrupo(code);}} activeSession={activeSession}/>
     {!onlyIcan&&<div style={{background:planMode?'#E8F3FF':'#F8FAFC',border:'1px solid #D7E2EC',padding:'10px 13px',borderRadius:10,margin:'5px 0 11px'}}>
       <div style={{display:'flex',gap:9,alignItems:'center',flexWrap:'wrap'}}>
         <span style={{fontWeight:900,fontSize:12,color:'#153B63'}}>
@@ -3175,8 +3104,8 @@ function CronogramaDocenteSeguroF82({ onNavigate, activeSession, activeSessionRe
           {planKind==='AJUSTE'&&<><button type="button" className="btn btn-primary" onClick={()=>{setPlanActionDate('');setPlanError('');setPlanAction({kind:'add'});}}>+ Agregar clase</button>
           <button type="button" className={planOperation==='move'?'btn btn-primary':'btn btn-ghost'} onClick={()=>{setPlanOperation('move');setPlanFeedback('Seleccioná la lección futura que querés reprogramar.');}}>Reprogramar lección</button>
           <button type="button" className={planOperation==='suspend'?'btn btn-primary':'btn btn-ghost'} onClick={()=>{setPlanOperation('suspend');setPlanFeedback('Seleccioná la fecha futura que querés suspender.');}}>Suspender y recalcular</button></>}
-          <button type="button" className="btn btn-ghost" onClick={()=>{setPlanDates({});setSuspenderTarget(null);setPlanAction(null);setPlanError('');setPlanFeedback('');}}>Restablecer</button>
-          <button type="button" className="btn btn-ghost" onClick={()=>{setPlanMode(false);setSuspenderTarget(null);setPlanAction(null);setPlanFeedback('');setPlanError('');}}>Salir sin enviar</button>
+          <button type="button" className="btn btn-ghost" onClick={()=>{if(!puedeDescartarPlan())return;setPlanDates({});setSuspenderTarget(null);setPlanAction(null);setPlanError('');setPlanFeedback('');}}>Restablecer</button>
+          <button type="button" className="btn btn-ghost" onClick={()=>{if(!puedeDescartarPlan())return;setPlanMode(false);setSuspenderTarget(null);setPlanAction(null);setPlanFeedback('');setPlanError('');}}>Salir sin enviar</button>
           <button type="button" className="btn btn-primary" disabled={planWorking||!planValidation.ok||!planChanged.length}
             onClick={()=>setPlanConfirm(true)}>Enviar informe ({planChanged.length})</button>
         </div>}
@@ -3191,19 +3120,25 @@ function CronogramaDocenteSeguroF82({ onNavigate, activeSession, activeSessionRe
       {planMode&&!planValidation.ok&&planChanged.length>0&&
         <div role="alert" style={{fontSize:11,color:'#A33D23'}}>{planValidation.error}</div>}
     </div>}
+    {quickFeedback&&<div role="status" style={{padding:'10px 14px',margin:'12px 0',border:'1px solid #C8DAD2',borderRadius:9,background:'#EFF9F3',color:'#166534',fontSize:12,fontWeight:800}}>{quickFeedback}</div>}
     <div style={{display:'flex',justifyContent:'space-between',gap:12,alignItems:'center',marginBottom:12,flexWrap:'wrap'}}><TeacherAgendaLegendF96/><div style={{display:'flex',gap:7,alignItems:'center',flexWrap:'wrap'}}>
       <button className="btn btn-ghost" type="button" onClick={()=>setMonthOffset(v=>v-1)} aria-label="Mes anterior">←</button>
       <button className={monthOffset===0?'btn btn-primary':'btn btn-ghost'} type="button" onClick={()=>setMonthOffset(0)}>Inicio del grupo</button>
       <button className="btn btn-ghost" type="button" onClick={goToday}>Mes actual</button>
       <button className="btn btn-ghost" type="button" onClick={()=>setMonthOffset(v=>v+1)} aria-label="Mes siguiente">→</button>
       {[[1,'1 mes'],[2,'2 meses'],[periodMonthCount,'Cuatrimestre']].map(([n,l])=><button key={`${n}-${l}`} className={monthCount===n?'btn btn-primary':'btn btn-ghost'} onClick={()=>setMonthCount(n)}>{l}</button>)}
-      <button className="btn btn-ghost" onClick={recargarPanel}>Actualizar</button>
+      <button className="btn btn-ghost" disabled={loadingAgenda} onClick={actualizarTodo}>{loadingAgenda?'Actualizando…':'Actualizar'}</button>
     </div></div>
-    {(loading||loadingAgenda)?<LoadingState title={onlyIcan?'Cargando Club I CAN…':'Cargando cronograma…'} subtitle="Consultando el calendario real de tus grupos"/>:error?<ErrorState message={error} onRetry={recargarPanel}/>:!events.length?<ErrorState message={onlyIcan?'No hay sesiones de Club I CAN asignadas a tus grupos actuales.':'No hay actividades visibles en el cronograma docente.'} onRetry={recargarPanel}/>:<div style={{display:'grid',gridTemplateColumns:monthCount===1?'1fr':'repeat(2,minmax(0,1fr))',gap:12}}>{months.map((m,i)=><TeacherAgendaMonthF82 key={i} month={m} events={draftCalendario} planMode={planMode} onDragStart={dragPlanStart} onDragEnd={()=>{planDrag.current=null;}} onDropDay={dropPlanDia} onEmptyDay={insertarPlanDia} onSelect={e=>{if(planMode){if(planKind==='AJUSTE')seleccionarAjuste(e);else abrirSuspensionPlan(e);return;}if(e.cod_grupo!==codGrupo)cambiarGrupo(e.cod_grupo);setSelected(e);}} onQuickSuspend={e=>{setQuickFeedback('');setQuickSuspend(e);}}/>)}</div>}
+    {!loadingAgenda&&!!events.length&&(!!sinFechas.length||error)&&<div role="alert" style={{display:'flex',justifyContent:'space-between',alignItems:'center',gap:10,flexWrap:'wrap',padding:'10px 14px',marginBottom:12,border:'1px solid #E6B9A8',borderRadius:9,background:'#FFF1EB',color:'#8A3218',fontSize:12,fontWeight:700,lineHeight:1.5}}>
+      <span>{sinFechas.length?'No se pudieron traer las fechas de '+sinFechas.map(f=>(f.riel==='ican'?'I CAN · ':'')+tvGrupoLabel(f.g).full).join(' ni de ')+'. Lo que ves puede estar incompleto.':error}</span>
+      <button type="button" className="btn btn-ghost" onClick={actualizarTodo}>Reintentar</button>
+    </div>}
+    {!events.length&&(loading||loadingAgenda)?<LoadingState title={onlyIcan?'Cargando Club I CAN…':'Cargando cronograma…'} subtitle="Consultando el calendario real de tus grupos"/>:!events.length?<ErrorState message={error||(sinFechas.length?'No se pudieron cargar las fechas de tus grupos. Intentá de nuevo.':onlyIcan?'No hay sesiones de Club I CAN asignadas a tus grupos actuales.':'No hay actividades visibles en el cronograma docente.')} onRetry={actualizarTodo}/>:<div style={{display:'grid',gridTemplateColumns:monthCount===1?'1fr':'repeat(auto-fit,minmax(min(100%,max(330px,calc(50% - 12px))),1fr))',gap:12}}>{months.map((m,i)=><TeacherAgendaMonthF82 key={i} month={m} events={draftCalendario} planMode={planMode} onDragStart={dragPlanStart} onDragEnd={()=>{planDrag.current=null;}} onDropDay={dropPlanDia} onEmptyDay={insertarPlanDia} onSelect={e=>{if(planMode){if(planKind==='AJUSTE')seleccionarAjuste(e);else abrirSuspensionPlan(e);return;}if(e.cod_grupo!==codGrupo)cambiarGrupo(e.cod_grupo);setSelected(e);}} onQuickSuspend={e=>{setQuickFeedback('');setQuickSuspend(e);}}/>)}</div>}
+    <TvVentana>
     {planAction&&planMode&&<div role="presentation" onMouseDown={e=>{if(e.target===e.currentTarget&&!planWorking)setPlanAction(null);}} style={{position:'fixed',inset:0,zIndex:2500,background:'rgba(8,25,50,.63)',display:'grid',placeItems:'center',padding:12}}>
       <div role="dialog" aria-modal="true" aria-labelledby="f111-calendar-action-title" style={{width:'100%',maxWidth:500,background:'white',borderRadius:14,padding:20,boxShadow:'0 12px 42px rgba(0,0,0,.23)'}}>
         <h3 id="f111-calendar-action-title" style={{margin:'0 0 10px',fontSize:19,color:'#153B63'}}>{planAction.kind==='add'?'Agregar clase':planAction.kind==='move'?'Reprogramar lección':'Modificar actividad'}</h3>
-        <p style={{fontSize:13,lineHeight:1.5}}><b>{codGrupo} · {nivelPlan}</b>{planAction.event?' · '+(tvPlanRailF52(planAction.event)==='ican'?'I CAN ':'Lección ')+planAction.event.leccion+' · '+planAction.event.fecha:''}</p>
+        <p style={{fontSize:13,lineHeight:1.5}}><b>{tvGrupoLabel(grupoPlan).full} · {nivelPlan}</b>{planAction.event?' · '+(tvPlanRailF52(planAction.event)==='ican'?'I CAN ':'Lección ')+planAction.event.leccion+' · '+planAction.event.fecha:''}</p>
         {planAction.kind==='choose'?<div style={{display:'flex',flexWrap:'wrap',gap:8}}>
           <button className="btn btn-primary" onClick={()=>setPlanAction(old=>({...old,kind:'move'}))}>Reprogramar lección</button>
           <button className="btn btn-ghost" onClick={()=>{const event=planAction.event;setPlanAction(null);abrirSuspensionPlan(event);}}>Suspender y recalcular</button>
@@ -3256,7 +3191,7 @@ function CronogramaDocenteSeguroF82({ onNavigate, activeSession, activeSessionRe
       style={{position:'fixed',inset:0,zIndex:2400,background:'rgba(10,24,43,.60)',display:'grid',placeItems:'center',padding:12}}>
       <div role="dialog" aria-modal="true" aria-label="Informe del cronograma" style={{width:'100%',maxWidth:580,maxHeight:'90vh',overflow:'auto',background:'white',padding:20,borderRadius:14}}>
         <h3 style={{fontSize:19,margin:'0 0 10px'}}>{planKind==='AJUSTE'?'Enviar ajuste a Administración':'Enviar cronograma a Administración'}</h3>
-        <p style={{fontSize:12,color:'#465365'}}>Grupo <b>{codGrupo}</b> · {nivelPlan} · {planChanged.length} fechas modificadas. Se preservan las 32 lecciones y 16 sesiones I CAN del programa INA, cuando corresponde.</p>
+        <p style={{fontSize:12,color:'#465365'}}>Grupo <b>{tvGrupoLabel(grupoPlan).full}</b> · {nivelPlan} · {planChanged.length} {planChanged.length===1?'fecha modificada':'fechas modificadas'}. Se preservan las 32 lecciones y 16 sesiones I CAN del programa INA, cuando corresponde.</p>
         {planKind==='AJUSTE'&&<div style={{display:'grid',gap:5,padding:10,background:'#EFF7F1',borderRadius:8,fontSize:12,marginBottom:8}}>
           <b>Última clase ordinaria: {planBase.find(e=>tvPlanRailF52(e)==='curso'&&Number(e.leccion)===32)?.fecha} → {draftGrupo.find(e=>tvPlanRailF52(e)==='curso'&&Number(e.leccion)===32)?.fecha}</b>
           {draftGrupo.some(tvIsIcanEventF96)&&<span>Último I CAN: {planBase.find(e=>tvPlanRailF52(e)==='ican'&&Number(e.leccion)===16)?.fecha} → {draftGrupo.find(e=>tvPlanRailF52(e)==='ican'&&Number(e.leccion)===16)?.fecha}</span>}
@@ -3279,7 +3214,7 @@ function CronogramaDocenteSeguroF82({ onNavigate, activeSession, activeSessionRe
         </div>
       </div>
     </div>}
-    {quickFeedback&&<div role="status" style={{padding:'10px 14px',margin:'12px 0',border:'1px solid #C8DAD2',borderRadius:9,background:'#EFF9F3',color:'#166534',fontSize:12,fontWeight:800}}>{quickFeedback}</div>}
+    </TvVentana>
     {quickSuspend&&typeof ModalSolicitarSuspension==='function'&&<ModalSolicitarSuspension
       lec={{cod_grupo:quickSuspend.cod_grupo,nivel:quickSuspend.nivel,leccion:quickSuspend.leccion,
         fecha:quickSuspend.fecha,turno:quickSuspend.turno,tipo:quickSuspend.tipo,estado:quickSuspend.estado,
@@ -3287,404 +3222,15 @@ function CronogramaDocenteSeguroF82({ onNavigate, activeSession, activeSessionRe
         horario_label:tvGrupoLabel(quickSuspend.meta||meta).full,riel:tvLessonRielF97(quickSuspend)}}
       solicitante={quickSuspend.meta?.docente||meta?.docente||''}
       onCerrar={()=>setQuickSuspend(null)}
-      onEnviada={message=>{setQuickSuspend(null);setQuickFeedback(String(message||'Solicitud enviada a Administración.'));setAgendaReload(x=>x+1);recargarPanel();}}/>}
-    {selected&&<LessonDrawerF82 lesson={selected} meta={selected.meta||meta} roster={selected.cod_grupo===codGrupo?roster:[]} asistenciaDetalle={selected.cod_grupo===codGrupo?asistenciaDetalle:{}} comentariosDetalle={selected.cod_grupo===codGrupo?comentariosDetalle:{}} onClose={()=>setSelected(null)} onChanged={recargarPanel} onNavigate={onNavigate} activeSession={activeSession} activeSessionReady={activeSessionReady} activeSessionError={activeSessionError}/>}</div>;
+      onEnviada={message=>{setQuickSuspend(null);setQuickFeedback(String(message||'Solicitud enviada a Administración.'));recargarTodo();}}/>}
+    {selected&&<LessonDrawerF82 lesson={selected} meta={selected.meta||meta} roster={selected.cod_grupo===codGrupo?roster:[]} asistenciaDetalle={selected.cod_grupo===codGrupo?asistenciaDetalle:{}} comentariosDetalle={selected.cod_grupo===codGrupo?comentariosDetalle:{}} onClose={()=>setSelected(null)} rosterReady={selected.cod_grupo===codGrupo&&panelListo} rosterError={panelListo?'':errorPanel||''} onRetryRoster={recargarPanel}
+      onChanged={que=>{recargarPanel();if(que!=='inicio')setAgendaReload(x=>x+1);}} onNavigate={onNavigate} activeSession={activeSession} activeSessionReady={activeSessionReady} activeSessionError={activeSessionError}/>}</div>;
 }
 function ClubICANDocenteView(props) {
   return <CronogramaDocenteSeguroF82 {...props} onlyIcan={true}/>;
 }
 
-// ─────────────────────────────────────────────────────────────────────────
-function CalificarView({ toast }) {
-  const { codGrupo, programa, roster, grupoInfo, meta, loading, error } = useTeacherSession();
-  const diasCode = (codGrupo || '').split('-')[1] || 'LM';
-  const leccionSugerida = calcularLeccionSugerida(tvGroupStartDateF98(grupoInfo), diasCode);
-  const [tipoEval, setTipoEval]   = React.useState('ORAL_2');
-  const [leccion,  setLeccion]    = React.useState(leccionSugerida || '');
-  const [cargando, setCargando]   = React.useState(false);
-  const [resultado, setResultado] = React.useState(null); // { ok, guardados, errores }
-  const [errGlobal, setErrGlobal] = React.useState('');
-
-  const evalDef = EVAL_TYPES_SIN_INA.find(e => e.key === tipoEval) || EVAL_TYPES_SIN_INA[0];
-
-  // El docente ingresa la lección manualmente en cada vista.
-
-  const [notas, setNotas] = React.useState({});
-  const [comentarios, setComentarios] = React.useState({});
-  React.useEffect(() => {
-    const o = {};
-    roster.forEach(r => { o[r.code] = ''; });
-    setComentarios(o);
-  }, [roster]);
-  // Re-init notas cuando cambia el roster
-  React.useEffect(() => {
-    const o = {};
-    roster.forEach(r => { o[r.code] = ''; });
-    setNotas(o);
-  }, [roster]);
-
-  if (error)   return <ErrorState message={error} onRetry={() => location.reload()} />;
-  if (loading) return <LoadingState title="Cargando grupo…" subtitle="Consultando lista de estudiantes" />;
-
-  const setNota = (code, v) => {
-    if (v !== '' && (parseFloat(v) < 0 || parseFloat(v) > evalDef.max)) return;
-    setNotas(prev => ({ ...prev, [code]: v }));
-  };
-
-  const guardar = async () => {
-    setCargando(true);
-    setErrGlobal('');
-    setResultado(null);
-
-    const lec = parseInt(leccion);
-    if (!lec || lec < 1 || lec > 32) {
-      setErrGlobal('Ingresá un número de lección válido (1–32) antes de guardar.');
-      setCargando(false);
-      return;
-    }
-
-    const estudiantesConNota = roster.filter(r => notas[r.code] !== '' && parseFloat(notas[r.code]) > 0);
-
-    if (estudiantesConNota.length === 0) {
-      setErrGlobal('Ingresá al menos una nota antes de guardar.');
-      setCargando(false);
-      return;
-    }
-
-    try {
-      const token = window.getSessionToken ? window.getSessionToken() : '';
-      const resultados = await Promise.allSettled(
-        estudiantesConNota.map(r =>
-          fetch(`${SCRIPT_URL_TV}?fn=registrarNotaEstatus`, {
-            method: 'POST',
-            body: JSON.stringify({
-              token,
-              cod_estudiante: r.code,
-              grupo:          codGrupo,
-              nivel:          (codGrupo.split('-')[0] || 'B1').toUpperCase(),
-              programa:       programa,
-              tipo_eval:      tipoEval,
-              leccion_num:    lec,
-              nota:           parseFloat(notas[r.code]),
-              comentario:     comentarios[r.code] || '',
-              registrado_por: 'DOCENTE',
-            }),
-          }).then(res => res.json())
-        )
-      );
-
-      const ok  = resultados.filter(r => r.status==='fulfilled' && r.value?.ok).length;
-      const err = resultados.length - ok;
-      setResultado({ ok, errores: err, total: resultados.length });
-      if (toast) toast(`${ok} calificación${ok!==1?'es':''} guardada${ok!==1?'s':''}`);
-    } catch(e) {
-      setErrGlobal(teacherSessionSafeUserError(e?.message || String(e), 'No se pudieron guardar las calificaciones. Intentá de nuevo.', 'guardar_calificaciones'));
-    } finally {
-      setCargando(false);
-    }
-  };
-
-  return (
-    <div>
-      <PageHeader
-        kicker="Evaluación"
-        title={<>Calificar · <em>{evalDef.label}</em></>}
-        sub={`${tvGrupoLabel(meta || { code:codGrupo }).full} · Programa ${programa} · ${evalDef.max} pts máximo`}
-        right={
-          <button className="btn btn-primary" onClick={guardar} disabled={cargando}
-            style={{ opacity: cargando?0.6:1 }}>
-            {cargando ? 'Guardando…' : 'Guardar calificaciones'}
-          </button>
-        }
-      />
-
-      {/* Selector de tipo de evaluación y lección */}
-      <div className="card" style={{ marginBottom:16, display:'flex', gap:16, flexWrap:'wrap', alignItems:'center' }}>
-        <div style={{ display:'flex', flexDirection:'column', gap:4 }}>
-          <label style={{ fontSize:11, fontWeight:700, color:'var(--ink-3)', letterSpacing:'0.1em', textTransform:'uppercase' }}>Tipo de evaluación</label>
-          <select value={tipoEval} onChange={e => setTipoEval(e.target.value)}
-            style={{ padding:'8px 12px', border:'1.5px solid var(--line)', borderRadius:'var(--r-md)', fontFamily:'inherit', fontSize:13, fontWeight:600, outline:'none', cursor:'pointer' }}>
-            {EVAL_TYPES_SIN_INA.map(ev => (
-              <option key={ev.key} value={ev.key}>{ev.label} ({ev.max} pts)</option>
-            ))}
-          </select>
-        </div>
-        <div style={{ display:'flex', flexDirection:'column', gap:4 }}>
-          <label style={{ fontSize:11, fontWeight:700, color:'var(--ink-3)', letterSpacing:'0.1em', textTransform:'uppercase' }}>N° Lección (1–32)</label>
-          <input type="number" value={leccion} onChange={e => setLeccion(e.target.value)} min={1} max={32}
-            placeholder="—"
-            style={{ width:90, padding:'8px 12px', border:'1.5px solid var(--line)', borderRadius:'var(--r-md)', fontFamily:'var(--f-mono)', fontSize:13, fontWeight:600, outline:'none' }} />
-          <div style={{ fontSize:11, color:'var(--ink-3)', marginTop:4 }}>
-            Sugerida según fecha de inicio del grupo
-          </div>
-        </div>
-        <div style={{ marginLeft:'auto', padding:'10px 16px', background:'color-mix(in srgb,var(--an-navy) 6%,white)', borderRadius:'var(--r-md)', fontSize:12, color:'var(--an-navy)', fontWeight:600 }}>
-          Programa: {programa} · Grupo: {tvGrupoLabel(meta || { code:codGrupo }).full}
-        </div>
-      </div>
-
-      {/* Tabla de notas */}
-      <div className="card" style={{ padding:0, overflow:'hidden', marginBottom:16 }}>
-        <table className="table-soft">
-          <thead>
-            <tr>
-              <th>Estudiante</th>
-              <th style={{ textAlign:'center', width:120 }}>Nota / {evalDef.max}</th>
-              <th style={{ textAlign:'center' }}>Estado</th>
-              <th>Comentario</th>
-            </tr>
-          </thead>
-          <tbody>
-            {roster.map(r => {
-              const nota = parseFloat(notas[r.code]) || 0;
-              const pct  = evalDef.max > 0 ? nota / evalDef.max : 0;
-              const aprobado = pct >= 0.7;
-              return (
-                <tr key={r.code}>
-                  <td>
-                    <div style={{ fontWeight:600, fontSize:13 }}>{r.name}</div>
-                    <div style={{ fontFamily:'var(--f-mono)', fontSize:10, color:'var(--ink-3)' }}>{r.code}</div>
-                  </td>
-                  <td style={{ textAlign:'center', padding:'8px' }}>
-                    <input
-                      value={notas[r.code]}
-                      onChange={e => setNota(r.code, e.target.value)}
-                      placeholder="—"
-                      type="number" min={0} max={evalDef.max} step={0.5}
-                      style={{
-                        width:72, height:40, textAlign:'center',
-                        border:'1.5px solid var(--line)', borderRadius:8,
-                        fontFamily:'var(--f-mono)', fontSize:15, fontWeight:700,
-                        outline:'none',
-                      }}
-                    />
-                  </td>
-                  <td style={{ textAlign:'center' }}>
-                    {notas[r.code] === '' ? (
-                      <span style={{ fontSize:11, color:'var(--ink-3)', fontStyle:'italic' }}>Sin nota</span>
-                    ) : (
-                      <span style={{ display:'inline-block', padding:'5px 12px', borderRadius:999, background: aprobado?'color-mix(in srgb,var(--ok) 14%,white)':'color-mix(in srgb,var(--danger) 14%,white)', fontFamily:'var(--f-mono)', fontWeight:700, color: aprobado?'var(--ok)':'var(--danger)', fontSize:12 }}>
-                        {nota}/{evalDef.max} {aprobado?'✓':'✕'}
-                      </span>
-                    )}
-                  </td>
-                  <td style={{ padding:'8px' }}>
-                    <input
-                      placeholder="Retroalimentación breve…"
-                      value={comentarios[r.code] || ''}
-                      onChange={e => setComentarios(prev => ({ ...prev, [r.code]: e.target.value }))}
-                      style={{ width:'100%', height:38, padding:'0 10px', border:'1px solid var(--line)', borderRadius:8, fontSize:12, outline:'none', fontFamily:'inherit' }}
-                    />
-                  </td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
-      </div>
-
-      {/* Errores y resultado */}
-      {errGlobal && (
-        <div style={{ padding:'10px 14px', background:'color-mix(in srgb,#C00000 8%,white)', border:'1px solid #C00000', borderRadius:'var(--r-md)', color:'#C00000', fontSize:13, marginBottom:12 }}>
-          ⚠ {errGlobal}
-        </div>
-      )}
-      {resultado && (
-        <div style={{ padding:'14px 18px', background: resultado.errores===0?'color-mix(in srgb,var(--ok) 8%,white)':'color-mix(in srgb,var(--warn) 10%,white)', border:`1px solid ${resultado.errores===0?'var(--ok)':'var(--warn)'}`, borderRadius:'var(--r-md)', fontSize:13, fontWeight:600, color: resultado.errores===0?'#166534':'#92400E' }}>
-          {resultado.errores === 0
-            ? `✅ ${resultado.ok} calificación${resultado.ok!==1?'es':''} guardada${resultado.ok!==1?'s':''}  correctamente en APOLLO_G3`
-            : `⚠ ${resultado.ok} guardadas, ${resultado.errores} con error — revisá la conexión`}
-        </div>
-      )}
-    </div>
-  );
-}
-
-// ─────────────────────────────────────────────────────────────────────────
-function AsistenciaView({ toast }) {
-  const { codGrupo, programa, roster, grupoInfo, meta, loading, error } = useTeacherSession();
-  const diasCode = (codGrupo || '').split('-')[1] || 'LM';
-  const leccionSugerida = calcularLeccionSugerida(tvGroupStartDateF98(grupoInfo), diasCode);
-  const [leccion, setLeccion]     = React.useState(leccionSugerida || '');
-  const [att, setAtt]             = React.useState({});
-  const [cargando, setCargando]   = React.useState(false);
-  const [resultado, setResultado] = React.useState(null);
-  const [errGlobal, setErrGlobal] = React.useState('');
-
-  // Re-init att cuando cambia el roster
-  React.useEffect(() => {
-    const o = {};
-    roster.forEach(r => { o[r.code] = 'present'; });
-    setAtt(o);
-  }, [roster]);
-
-  if (error)   return <ErrorState message={error} onRetry={() => location.reload()} />;
-  if (loading) return <LoadingState title="Cargando grupo…" subtitle="Consultando lista de estudiantes" />;
-
-  const counts = {
-    present: Object.values(att).filter(v => v==='present').length,
-    late:    Object.values(att).filter(v => v==='late').length,
-    absent:  Object.values(att).filter(v => v==='absent').length,
-  };
-
-  const cerrarLista = async () => {
-    setCargando(true);
-    setErrGlobal('');
-    setResultado(null);
-
-    const lec = parseInt(leccion);
-    if (!lec || lec < 1 || lec > 32) {
-      setErrGlobal('Ingresá un número de lección válido (1–32) antes de cerrar la lista.');
-      setCargando(false);
-      return;
-    }
-
-    const hoy = new Date().toLocaleDateString('es-CR', { day:'2-digit', month:'2-digit', year:'numeric' }).replace(/\//g,'/');
-
-    const body = {
-      token:          window.getSessionToken ? window.getSessionToken() : '',
-      cod_grupo:      codGrupo,
-      leccion_num:    lec,
-      fecha_leccion:  hoy,
-      programa:       programa,
-      registrado_por: 'DOCENTE',
-      lista: roster.map(r => ({
-        cod_estudiante: r.code,
-        presente:       att[r.code] !== 'absent',
-      })),
-    };
-
-    try {
-      const res  = await fetch(`${SCRIPT_URL_TV}?fn=registrarAsistencia`, {
-        method: 'POST',
-        body:   JSON.stringify(body),
-      });
-      const data = await res.json();
-
-      if (!data.ok) {
-        setErrGlobal(teacherSessionSafeUserError(data?.error, 'No se pudo registrar la asistencia. Intentá de nuevo.', 'registrar_asistencia_respuesta'));
-        return;
-      }
-
-      setResultado({ presentes: counts.present + counts.late, ausentes: counts.absent });
-      if (toast) toast(`Asistencia registrada · ${counts.present + counts.late} presentes`);
-    } catch(e) {
-      setErrGlobal(teacherSessionSafeUserError(e?.message || String(e), 'No se pudo registrar la asistencia. Intentá de nuevo.', 'registrar_asistencia_excepcion'));
-    } finally {
-      setCargando(false);
-    }
-  };
-
-  const total = roster.length;
-
-  return (
-    <div>
-      <PageHeader
-        kicker={`Asistencia · ${new Date().toLocaleDateString('es-CR',{weekday:'short',day:'numeric',month:'short'})}`}
-        title={<>Pasar <em>lista</em></>}
-        sub={`${tvGrupoLabel(meta || { code:codGrupo }).full} · Programa ${programa}`}
-        right={
-          <div style={{ display:'flex', gap:10, alignItems:'flex-end' }}>
-            <div style={{ display:'flex', flexDirection:'column', gap:4 }}>
-              <label style={{ fontSize:10, fontWeight:700, color:'var(--ink-3)', letterSpacing:'0.1em', textTransform:'uppercase' }}>N° Lección (1–32)</label>
-              <input type="number" value={leccion} onChange={e => setLeccion(e.target.value)} min={1} max={32}
-                placeholder="—" disabled={!!resultado}
-                style={{ width:90, padding:'8px 12px', border:'1.5px solid var(--line)', borderRadius:'var(--r-md)', fontFamily:'var(--f-mono)', fontSize:13, fontWeight:600, outline:'none' }} />
-              <div style={{ fontSize:11, color:'var(--ink-3)', marginTop:4 }}>
-                Sugerida según fecha de inicio del grupo
-              </div>
-            </div>
-            <button className="btn btn-primary" onClick={cerrarLista} disabled={cargando || !!resultado}
-              style={{ opacity: cargando||resultado?0.6:1 }}>
-              {cargando ? 'Guardando…' : resultado ? 'Lista cerrada ✓' : 'Cerrar lista'}
-            </button>
-          </div>
-        }
-      />
-
-      <div style={{ display:'grid', gridTemplateColumns:'repeat(auto-fit, minmax(min(210px, 100%), 1fr))', gap:14, marginBottom:20, width:'100%', minWidth:0 }}>
-        <div className="card" style={{ textAlign:'center', background:'color-mix(in srgb, var(--ok) 10%, white)', borderColor:'var(--ok)' }}>
-          <div style={{ fontFamily:'var(--f-serif)', fontSize:42, fontWeight:500, color:'var(--ok)' }}>{counts.present}</div>
-          <div style={{ fontSize:11, fontWeight:700, letterSpacing:'0.12em', textTransform:'uppercase', color:'var(--ok)' }}>Presentes</div>
-        </div>
-        <div className="card" style={{ textAlign:'center', background:'color-mix(in srgb, var(--warn) 10%, white)', borderColor:'var(--warn)' }}>
-          <div style={{ fontFamily:'var(--f-serif)', fontSize:42, fontWeight:500, color:'var(--warn)' }}>{counts.late}</div>
-          <div style={{ fontSize:11, fontWeight:700, letterSpacing:'0.12em', textTransform:'uppercase', color:'var(--warn)' }}>Tardíos</div>
-        </div>
-        <div className="card" style={{ textAlign:'center', background:'color-mix(in srgb, var(--danger) 10%, white)', borderColor:'var(--danger)' }}>
-          <div style={{ fontFamily:'var(--f-serif)', fontSize:42, fontWeight:500, color:'var(--danger)' }}>{counts.absent}</div>
-          <div style={{ fontSize:11, fontWeight:700, letterSpacing:'0.12em', textTransform:'uppercase', color:'var(--danger)' }}>Ausentes</div>
-        </div>
-        <div className="card" style={{ textAlign:'center' }}>
-          <div style={{ fontFamily:'var(--f-serif)', fontSize:42, fontWeight:500, color:'var(--an-navy-ink)' }}>
-            {total > 0 ? (((counts.present+counts.late)/total)*100).toFixed(0) : 0}%
-          </div>
-          <div style={{ fontSize:11, fontWeight:700, letterSpacing:'0.12em', textTransform:'uppercase', color:'var(--ink-3)' }}>Asistencia hoy</div>
-        </div>
-      </div>
-
-      <div className="card" style={{ marginBottom:16 }}>
-        <div style={{ display:'grid', gap:8 }}>
-          {roster.map(r => (
-            <div key={r.code} style={{ display:'grid', gridTemplateColumns:'auto 1fr auto', gap:14, alignItems:'center', padding:'10px 12px', background:'var(--surface-2)', borderRadius:'var(--r-md)', opacity: resultado?0.7:1 }}>
-              <div style={{ width:36, height:36, borderRadius:'50%', background:'var(--an-navy)', color:'white', fontSize:12, fontWeight:700, display:'flex', alignItems:'center', justifyContent:'center' }}>
-                {r.name.split(' ').slice(0,2).map(w=>w[0]).join('')}
-              </div>
-              <div>
-                <div style={{ fontWeight:600, fontSize:14 }}>{r.name}</div>
-                <div style={{ fontSize:11, color:'var(--ink-3)', fontFamily:'var(--f-mono)' }}>{r.code}{r.att!=null && ` · Asistencia general ${r.att}%`}</div>
-              </div>
-              <div style={{ display:'flex', gap:4 }}>
-                {[
-                  ['present', 'P', 'var(--ok)'],
-                  ['late',    'T', 'var(--warn)'],
-                  ['absent',  'A', 'var(--danger)'],
-                ].map(([k, lab, color]) => (
-                  <button key={k} onClick={() => { if (!resultado) setAtt(prev => ({ ...prev, [r.code]: k })); }}
-                    disabled={!!resultado}
-                    style={{
-                      width:42, height:42, borderRadius:10,
-                      border: att[r.code]===k ? `2px solid ${color}` : '1px solid var(--line)',
-                      background: att[r.code]===k ? `color-mix(in srgb, ${color} 18%, white)` : 'white',
-                      color: att[r.code]===k ? color : 'var(--ink-3)',
-                      fontWeight:700, fontSize:14, cursor: resultado?'not-allowed':'pointer',
-                    }}>
-                    {lab}
-                  </button>
-                ))}
-              </div>
-            </div>
-          ))}
-        </div>
-      </div>
-
-      {/* Error */}
-      {errGlobal && (
-        <div style={{ padding:'10px 14px', background:'color-mix(in srgb,#C00000 8%,white)', border:'1px solid #C00000', borderRadius:'var(--r-md)', color:'#C00000', fontSize:13, marginBottom:12 }}>
-          ⚠ {errGlobal}
-        </div>
-      )}
-
-      {/* Confirmación */}
-      {resultado && (
-        <div style={{ padding:'16px 20px', background:'color-mix(in srgb,var(--ok) 8%,white)', border:'1px solid var(--ok)', borderRadius:'var(--r-md)', display:'flex', alignItems:'center', gap:14 }}>
-          <div style={{ fontSize:28 }}>✅</div>
-          <div>
-            <div style={{ fontWeight:700, fontSize:14, color:'#166534' }}>Lista cerrada correctamente</div>
-            <div style={{ fontSize:12, color:'#166534', marginTop:2 }}>
-              {resultado.presentes} presente{resultado.presentes!==1?'s':''} · {resultado.ausentes} ausente{resultado.ausentes!==1?'s':''} · Lección {leccion} · {tvGrupoLabel(meta || { code:codGrupo }).full}
-            </div>
-          </div>
-          <button onClick={() => setResultado(null)} className="btn btn-ghost" style={{ marginLeft:'auto', fontSize:12 }}>
-            Editar
-          </button>
-        </div>
-      )}
-    </div>
-  );
-}
-
-Object.assign(window, { GruposView, CalificarView, AsistenciaView, TeacherExamsWorkspaceF111 });
+Object.assign(window, { GruposView, TeacherExamsWorkspaceF111 });
 
 // F96.2-LAZY-A export explícito para carga diferida
 Object.assign(window, { CronogramaDocenteSeguroF82 });

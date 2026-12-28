@@ -67,7 +67,7 @@ function vdGrupoDocenteF88(code) {
   const raw=String(code||'').trim().toUpperCase();
   const ciclo=(raw.split('-').filter(Boolean).pop()||'').trim();
   const m=raw.match(/-(LM|KJ|LJ|L4|SA|SAB|L|K|M|J|V|D)(\d{2})-/)||raw.match(/-(LM|KJ|LJ|L4|SA|SAB|L|K|M|J|V|D)(\d{2})/);
-  const dia=({LM:'Lunes y miércoles',KJ:'Martes y jueves',LJ:'Lunes y jueves',L4:'Lunes a jueves',SA:'Sábados',SAB:'Sábados',L:'Lunes',K:'Martes',M:'Miércoles',J:'Jueves',V:'Viernes',D:'Domingos'})[m?.[1]]||'Grupo';
+  const dia=({LM:'Lunes y miércoles',KJ:'Martes y jueves',LJ:'Lunes a jueves',L4:'Lunes a jueves',SA:'Sábados',SAB:'Sábados',L:'Lunes',K:'Martes',M:'Miércoles',J:'Jueves',V:'Viernes',D:'Domingos'})[m?.[1]]||'Grupo';
   const hora=({'69':'6pm a 9pm','94':'9am a 4pm','96':'9am a 12pm'})[m?.[2]]||'';
   return `${dia}${hora?' de '+hora:''}${ciclo?' - '+ciclo:''}`;
 }
@@ -303,7 +303,7 @@ function CategoriaPendiente({ cat, abierta, onToggle }) {
           </div>
           {!cat.accionable && (
             <div style={{ fontSize: 11, color: 'var(--ink-3)', marginTop: 1 }}>
-              {vdF111MenuT('La edición de lecciones cerradas estará disponible próximamente.')}
+              {vdF111MenuT('Se completan en Mis Grupos: abrí la clase y tocá «Editar lista».')}
             </div>
           )}
         </div>
@@ -406,6 +406,12 @@ function PendienteItem({ pendiente, accion, accionable, onClick }) {
 }
 
 function vdF111MenuT(label) { return window.AN_I18N?.t(label) || label; }
+// En el Campus del docente las ventanas salen del marco de la pantalla para que la barra azul no las tape.
+// En Administración se quedan donde estaban.
+function vdVentana(contenido) {
+  if (typeof ReactDOM === 'undefined' || !ReactDOM.createPortal || !document.querySelector('main .teacher-page')) return contenido;
+  return ReactDOM.createPortal(<div className="teacher-page teacher-ventana">{contenido}</div>, document.body);
+}
 function VDTabs({ value, onChange, counts }) {
   const tabs = [
     { id: 'proximas',  label: 'Próximas',    count: counts.proximas },
@@ -414,7 +420,7 @@ function VDTabs({ value, onChange, counts }) {
   ];
   return (
     <div style={{
-      display: 'flex', gap: 4, overflowX: 'auto',
+      display: 'flex', gap: 4, overflowX: 'auto', overflowY: 'hidden',
       borderBottom: '1px solid var(--line)',
       marginBottom: 20,
       fontFamily: 'var(--f-sans)',
@@ -450,11 +456,12 @@ function VDTabs({ value, onChange, counts }) {
 // ─────────────────────────────────────────────────────────────────────────
 // Variantes:
 //   variant = 'active'  → click-able, full opacity, badge de tipo en color
-//   variant = 'readonly' → grayscale, click muestra placeholder de detalle
+//   variant = 'readonly' → grayscale, solo lectura
 //   variant = 'historico' → mismo que readonly pero aún más tenue
 // Props extra:
 //   diasAtraso → si > 0, badge rojo "Atrasada X días"
 //   highlight → 'atrasada' | 'hoy' | null  (afecta el borde)
+//   onClick → sin él, la fila es solo informativa (no se ve ni actúa como botón)
 // ─────────────────────────────────────────────────────────────────────────
 function LeccionRow({ lec, variant = 'active', diasAtraso = null, highlight = null, onClick }) {
   const pal = nivelPal(lec.nivel);
@@ -462,6 +469,8 @@ function LeccionRow({ lec, variant = 'active', diasAtraso = null, highlight = nu
   const readonly = variant !== 'active';
   const pre      = variant === 'historico';
   const esICAN   = lec.riel === 'ican' || lec.tipo === 'ICAN';
+  const abre     = typeof onClick === 'function';
+  const Caja     = abre ? 'button' : 'div';
 
   // Borde / fondo según highlight
   let borderColor = 'var(--line)';
@@ -510,12 +519,11 @@ function LeccionRow({ lec, variant = 'active', diasAtraso = null, highlight = nu
   })();
 
   return (
-    <button
-      type="button"
-      onClick={onClick}
+    <Caja
+      {...(abre ? { type: 'button', onClick } : {})}
       style={{
         all: 'unset', boxSizing: 'border-box', display: 'block',
-        width: '100%', cursor: 'pointer',
+        width: '100%', cursor: abre ? 'pointer' : 'default',
         marginBottom: 8,
         background: bg, color: 'var(--ink)',
         border: `1px solid ${borderColor}`,
@@ -528,7 +536,7 @@ function LeccionRow({ lec, variant = 'active', diasAtraso = null, highlight = nu
         minHeight: 64,
         fontFamily: 'var(--f-sans)',
       }}
-      onMouseEnter={e => { e.currentTarget.style.boxShadow = 'var(--sh-1)'; }}
+      onMouseEnter={e => { if (abre) e.currentTarget.style.boxShadow = 'var(--sh-1)'; }}
       onMouseLeave={e => { e.currentTarget.style.boxShadow = 'none'; }}
     >
       <div style={{
@@ -610,7 +618,7 @@ function LeccionRow({ lec, variant = 'active', diasAtraso = null, highlight = nu
             {estadoChip.label}
           </span>
           {/* Chevron sutil → afordancia de "abre detalle" */}
-          {!pre && (
+          {abre && (
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor"
                  strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"
                  style={{ color: 'var(--ink-3)', flexShrink: 0 }}>
@@ -619,7 +627,7 @@ function LeccionRow({ lec, variant = 'active', diasAtraso = null, highlight = nu
           )}
         </div>
       </div>
-    </button>
+    </Caja>
   );
 }
 
@@ -691,7 +699,7 @@ function VDTabProximas({ programadas, sinCerrar, onAbrirCierre }) {
       const diff = (d - hoy) / 86400000;
       if (diff < 0) out.atrasadas.push(lec);
       else if (diff === 0) out.hoy.push(lec);
-      else if (d < semanaFin) out.esta_semana.push(lec);
+      else if (d <= semanaFin) out.esta_semana.push(lec);
       else out.mas_adelante.push(lec);
     }
     return out;
@@ -721,10 +729,7 @@ function VDTabProximas({ programadas, sinCerrar, onAbrirCierre }) {
     );
   }
 
-  const handleClick = (lec, ctx) => {
-    console.log('Abrir modal cierre', { ...lec, contexto: ctx });
-    onAbrirCierre && onAbrirCierre(lec, ctx);
-  };
+  const handleClick = (lec, ctx) => { onAbrirCierre && onAbrirCierre(lec, ctx); };
 
   return (
     <div>
@@ -869,16 +874,14 @@ function VDTabHistorico({ cerradas }) {
     );
   }
 
-  const handleClick = (lec) => {
-    console.log('Detalle solo lectura (A3 implementará el modal)', lec);
-  };
-
   return (
     <div>
+      <p style={{ margin: '0 0 12px', fontSize: 12, color: 'var(--ink-3)' }}>
+        Para corregir la lista de una clase cerrada, abrila en Mis Grupos y tocá «Editar lista».
+      </p>
       {lista.map(lec => (
         <LeccionRow key={`${lec.cod_grupo}|${lec.nivel}|${lec.leccion}|${lec.fecha}`}
           lec={lec} variant="readonly"
-          onClick={() => handleClick(lec)}
         />
       ))}
     </div>
@@ -927,9 +930,6 @@ function VDTabPre({ historico }) {
       {lista.map(lec => (
         <LeccionRow key={`${lec.cod_grupo}|${lec.nivel}|${lec.leccion}|${lec.fecha}`}
           lec={lec} variant="historico"
-          onClick={() => {
-            console.log('PRE_CAMPUS — registro histórico (no editable)', lec);
-          }}
         />
       ))}
     </div>
@@ -962,13 +962,24 @@ function ModalCompletarProgressCheck({ pendiente, docenteNombre, onClose, onSucc
   const [loading,setLoading]=React.useState(true);
   const [submitting,setSubmitting]=React.useState(false);
   const [message,setMessage]=React.useState('');
+  const hechos=React.useMemo(()=>new Set((pendiente?.pc_hechos||[]).map(String)),[pendiente]);
+  const faltan=(students||[]).filter(e=>!hechos.has(String(e.code)));
+  const cerrar=()=>{
+    if(submitting)return;
+    if(Object.values(comments).some(t=>String(t||'').trim())&&!window.confirm('¿Descartar los comentarios que escribiste?'))return;
+    onClose();
+  };
+  React.useEffect(()=>{
+    const k=e=>{if(e.key!=='Escape')return;e.preventDefault();cerrar();};
+    window.addEventListener('keydown',k);return()=>window.removeEventListener('keydown',k);
+  });
 
   React.useEffect(()=>{
     let cancel=false;
     setLoading(true);setMessage('');
     fetchEstudiantesParaCierre(pendiente.cod_grupo,pendiente.nivel).then(r=>{
       if(cancel)return;
-      if(!r?.ok){setMessage(r?.error||'No se pudo cargar el roster.');setLoading(false);return;}
+      if(!r?.ok){setMessage(vistaDocenteSafeUserError(r?.error,'No se pudo cargar la lista de estudiantes. Cerrá esta ventana y volvé a intentar.','pc_lista'));setLoading(false);return;}
       const list=r.estudiantes||[];setStudents(list);
       const init={};list.forEach(e=>{init[e.code]='';});setComments(init);setLoading(false);
     });
@@ -977,27 +988,27 @@ function ModalCompletarProgressCheck({ pendiente, docenteNombre, onClose, onSucc
 
   const submit=async()=>{
     if(submitting)return;
-    const missing={};(students||[]).forEach(e=>{if(!String(comments[e.code]||'').trim())missing[e.code]=`Falta el Progress Check de ${e.name}.`;});
-    if(Object.keys(missing).length){setErrors(missing);setMessage(`Faltan ${Object.keys(missing).length} comentarios individuales.`);return;}
+    const missing={};faltan.forEach(e=>{if(!String(comments[e.code]||'').trim())missing[e.code]=`Falta el Progress Check de ${e.name}.`;});
+    if(Object.keys(missing).length){setErrors(missing);setMessage(Object.keys(missing).length===1?'Falta 1 comentario individual.':`Faltan ${Object.keys(missing).length} comentarios individuales.`);return;}
     setErrors({});setMessage('');setSubmitting(true);
-    const res=await postCompletarProgressCheckCerradoF98Z6K({cod_grupo:pendiente.cod_grupo,nivel:pendiente.nivel,leccion,progress_check:comments,registrado_por:docenteNombre});
+    const res=await postCompletarProgressCheckCerradoF98Z6K({cod_grupo:pendiente.cod_grupo,nivel:pendiente.nivel,leccion,progress_check:Object.fromEntries(faltan.map(e=>[e.code,String(comments[e.code]||'').trim()])),registrado_por:docenteNombre});
     setSubmitting(false);
-    if(!res?.ok){setMessage(res?.mensaje||res?.error||'No se pudo completar el Progress Check.');if(Array.isArray(res?.estudiantes_faltantes)){const e2={};res.estudiantes_faltantes.forEach(c=>e2[c]='Comentario obligatorio.');setErrors(e2);}return;}
+    if(!res?.ok){setMessage(vdMensajeGuardado(res,'No se pudo guardar el Progress Check. Lo que escribiste sigue acá: volvé a intentar.'));if(Array.isArray(res?.estudiantes_faltantes)){const e2={};res.estudiantes_faltantes.forEach(c=>e2[c]='Comentario obligatorio.');setErrors(e2);}return;}
     onSuccess&&onSuccess(res);
   };
 
-  return <div style={{position:'fixed',inset:0,zIndex:3100,background:'rgba(26,22,19,.58)',display:'flex',alignItems:'center',justifyContent:'center',padding:16}} onMouseDown={e=>{if(e.target===e.currentTarget&&!submitting)onClose();}}>
+  return vdVentana(<div style={{position:'fixed',inset:0,zIndex:3100,background:'rgba(26,22,19,.58)',display:'flex',alignItems:'center',justifyContent:'center',padding:16}} onMouseDown={e=>{if(e.target===e.currentTarget)cerrar();}}>
     <div role="dialog" aria-modal="true" style={{width:'min(760px,100%)',maxHeight:'calc(100vh - 32px)',background:'var(--surface)',borderRadius:'var(--r-lg)',boxShadow:'var(--sh-3)',display:'flex',flexDirection:'column',overflow:'hidden',borderTop:'5px solid #6A3D91'}}>
       <div style={{padding:'17px 22px',borderBottom:'1px solid var(--line)',display:'flex',justifyContent:'space-between',gap:16}}>
-        <div><div style={{...vdLabelStyle,color:'#6A3D91'}}>Completar obligación pendiente</div><h2 style={{margin:'5px 0 0',fontFamily:'var(--f-serif)',fontSize:23}}>Progress Check · Lección {String(leccion).padStart(2,'0')}</h2><div style={{fontSize:12,color:'var(--ink-2)',marginTop:5}}>{pendiente.cod_grupo} · {pendiente.nivel} · {unidades}</div><div style={{fontSize:11,color:'#7B1FA2',fontWeight:800,marginTop:7}}>La clase permanece cerrada. Solo se registran los comentarios individuales faltantes.</div></div>
-        <button type="button" onClick={onClose} disabled={submitting} style={{border:0,background:'transparent',fontSize:25,cursor:'pointer'}}>×</button>
+        <div><div style={{...vdLabelStyle,color:'#6A3D91'}}>Completar obligación pendiente</div><h2 style={{margin:'5px 0 0',fontFamily:'var(--f-serif)',fontSize:23}}>Progress Check · Lección {String(leccion).padStart(2,'0')}</h2><div style={{fontSize:12,color:'var(--ink-2)',marginTop:5}}>{vdGrupoDocenteF88(pendiente.cod_grupo)} · {VD_NIVEL_LABEL[pendiente.nivel]||pendiente.nivel} · {unidades}</div><div style={{fontSize:11,color:'#7B1FA2',fontWeight:800,marginTop:7}}>La clase permanece cerrada. Solo se registran los comentarios individuales faltantes.</div></div>
+        <button type="button" aria-label="Cerrar" onClick={cerrar} disabled={submitting} style={{border:0,background:'transparent',fontSize:25,cursor:'pointer',alignSelf:'flex-start'}}>×</button>
       </div>
       <div style={{padding:'15px 20px',overflowY:'auto',background:'var(--bg)',flex:1}}>
-        {loading?<LoadingState variant="small" title="Cargando estudiantes…"/>:message&&(!students||!students.length)?<div style={{padding:16,color:'#B3261E'}}>{message}</div>:(students||[]).map((e,i)=><div key={e.code} style={{background:'var(--surface)',border:errors[e.code]?'1.5px solid #E8372A':'1px solid var(--line)',borderRadius:'var(--r-md)',padding:'11px 13px',marginBottom:9}}><div style={{display:'flex',justifyContent:'space-between',gap:10,marginBottom:6}}><strong>{i+1}. {e.name}</strong><span style={{fontFamily:'var(--f-mono)',fontSize:11,color:'var(--ink-3)'}}>{e.code}</span></div><label style={{...vdLabelStyle,display:'block',marginBottom:4}}>Progress Check {unidades} · obligatorio</label><textarea rows={2} value={comments[e.code]||''} onChange={ev=>{setComments(p=>({...p,[e.code]:ev.target.value}));if(errors[e.code])setErrors(p=>{const n={...p};delete n[e.code];return n;});}} placeholder={`Observación individual del Progress Check ${unidades}.`} style={textareaStyle(!!errors[e.code])}/>{errors[e.code]&&<div style={{fontSize:11,color:'#B3261E',fontWeight:700,marginTop:4}}>{errors[e.code]}</div>}</div>)}
+        {loading?<LoadingState variant="small" title="Cargando estudiantes…"/>:message&&(!students||!students.length)?<div style={{padding:16,color:'#B3261E'}}>{message}</div>:(students||[]).map((e,i)=><div key={e.code} style={{background:'var(--surface)',border:errors[e.code]?'1.5px solid #E8372A':'1px solid var(--line)',borderRadius:'var(--r-md)',padding:'11px 13px',marginBottom:9}}><div style={{display:'flex',justifyContent:'space-between',gap:10,marginBottom:6}}><strong>{i+1}. {e.name}</strong><span style={{fontFamily:'var(--f-mono)',fontSize:11,color:'var(--ink-3)'}}>{e.code}</span></div>{hechos.has(String(e.code))?<div style={{fontSize:12,color:'#1B5E20',fontWeight:700}}>✓ Ya tiene su Progress Check</div>:<><label style={{...vdLabelStyle,display:'block',marginBottom:4}}>Progress Check {unidades} · obligatorio</label><textarea rows={2} value={comments[e.code]||''} onChange={ev=>{setComments(p=>({...p,[e.code]:ev.target.value}));if(errors[e.code])setErrors(p=>{const n={...p};delete n[e.code];return n;});}} placeholder={`Observación individual del Progress Check ${unidades}.`} style={textareaStyle(!!errors[e.code])}/>{errors[e.code]&&<div style={{fontSize:11,color:'#B3261E',fontWeight:700,marginTop:4}}>{errors[e.code]}</div>}</>}</div>)}
       </div>
-      <div style={{padding:'13px 20px',borderTop:'1px solid var(--line)',display:'flex',justifyContent:'space-between',alignItems:'center',gap:12}}><div style={{fontSize:11,color:message?'#B3261E':'var(--ink-3)',fontWeight:message?700:500}}>{message||`${students?.length||0} estudiantes · todos requieren comentario`}</div><div style={{display:'flex',gap:8}}><button className="btn btn-ghost" type="button" onClick={onClose} disabled={submitting}>Cancelar</button><button className="btn btn-primary" type="button" onClick={submit} disabled={loading||submitting||!students?.length} style={{background:'#6A3D91',borderColor:'#6A3D91'}}>{submitting?'Guardando…':'Guardar Progress Check'}</button></div></div>
+      <div style={{padding:'13px 20px',borderTop:'1px solid var(--line)',display:'flex',justifyContent:'space-between',alignItems:'center',flexWrap:'wrap',gap:12}}><div role="status" style={{fontSize:11,color:message?'#B3261E':'var(--ink-3)',fontWeight:message?700:500}}>{message||(loading?'':faltan.length===1?'Falta 1 estudiante':`Faltan ${faltan.length} de ${students?.length||0} estudiantes`)}</div><div style={{display:'flex',gap:8}}><button className="btn btn-ghost" type="button" onClick={cerrar} disabled={submitting}>Cancelar</button><button className="btn btn-primary" type="button" onClick={submit} disabled={loading||submitting||!faltan.length} style={{background:'#6A3D91',borderColor:'#6A3D91'}}>{submitting?'Guardando…':'Guardar Progress Check'}</button></div></div>
     </div>
-  </div>;
+  </div>);
 }
 
 
@@ -1036,7 +1047,7 @@ function ModalCierreLeccion({ lec, docenteNombre, registradoPor, onClose, onSucc
     fetchEstudiantesParaCierre(lec.cod_grupo, lec.nivel).then(r => {
       if (cancel) return;
       if (!r?.ok) {
-        setLoadError(r?.error || 'No se pudo cargar la lista de estudiantes.');
+        setLoadError(vistaDocenteSafeUserError(r?.error, 'No se pudo cargar la lista de estudiantes. Cerrá esta ventana y volvé a intentar.', 'cierre_lista'));
         setLoading(false);
         return;
       }
@@ -1121,6 +1132,7 @@ function ModalCierreLeccion({ lec, docenteNombre, registradoPor, onClose, onSucc
       return;
     }
     setErrors({});
+    if (vdDiasHasta(lec.fecha) > 0 && !window.confirm(`Esta clase está programada para el ${vdFmtLargo(lec.fecha)}, que todavía no llega. ¿Cerrarla de todos modos?`)) return;
     setSubmitting(true);
 
     const asistencias = {};
@@ -1152,13 +1164,13 @@ function ModalCierreLeccion({ lec, docenteNombre, registradoPor, onClose, onSucc
       res = submitFn ? await submitFn(body) : await postCerrarLeccionCompleta(body);
     } catch (e) {
       setSubmitting(false);
-      setSubmitErr(e?.message || String(e) || 'No se pudo guardar la asistencia.');
+      setSubmitErr(vistaDocenteSafeUserError(e?.message || String(e), 'No se pudo confirmar el cierre. Revisá tu conexión y volvé a intentar: lo que escribiste sigue acá.', 'cerrar_leccion'));
       return;
     }
     setSubmitting(false);
 
     if (!res?.ok) {
-      setSubmitErr(res?.mensaje || res?.error || 'No se pudo cerrar la lección.');
+      setSubmitErr(vdMensajeGuardado(res, 'No se pudo confirmar el cierre. Revisá tu conexión y volvé a intentar: lo que escribiste sigue acá.'));
       if (Array.isArray(res?.estudiantes_faltantes) && res.estudiantes_faltantes.length) {
         const errs2 = {};
         res.estudiantes_faltantes.forEach(code => {
@@ -1182,16 +1194,21 @@ function ModalCierreLeccion({ lec, docenteNombre, registradoPor, onClose, onSucc
   React.useEffect(() => {
     const prev = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
-    const onKey = (e) => { if (e.key === 'Escape') handleCancel(); };
+    // La tecla Escape cierra solo la ventana de arriba, nunca las dos.
+    const onKey = (e) => {
+      if (e.key !== 'Escape' || suspOpen) return;
+      e.preventDefault(); e.stopPropagation();
+      handleCancel();
+    };
     document.addEventListener('keydown', onKey);
     return () => {
       document.body.style.overflow = prev;
       document.removeEventListener('keydown', onKey);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [submitting, dirty]);
+  }, [submitting, dirty, suspOpen]);
 
-  return (
+  return vdVentana(
     <div
       onClick={e => { if (e.target === e.currentTarget) handleCancel(); }}
       style={{
@@ -1303,7 +1320,7 @@ function ModalCierreLeccion({ lec, docenteNombre, registradoPor, onClose, onSucc
 function ModalCierreHeader({ lec, pal, programa, includesPC, onClose, onSolicitarSuspension }) {
   const programaLabel = programa === 'INA' || programa === 'CON_INA' ? 'INA' : 'SIN INA';
   return (
-    <div style={{
+    <div className="vd-cierre-cabeza" style={{
       padding: '16px 22px 14px',
       background: 'var(--surface)',
       borderBottom: '1px solid var(--line)',
@@ -1369,7 +1386,7 @@ function ModalCierreHeader({ lec, pal, programa, includesPC, onClose, onSolicita
             )}
           </div>
         </div>
-        <div style={{ display:'flex', flexDirection:'column', alignItems:'flex-end', gap:8, flexShrink:0 }}>
+        <div className="vd-cierre-acciones" style={{ display:'flex', flexDirection:'column', alignItems:'flex-end', gap:8, flexShrink:0 }}>
           <button
             type="button" onClick={onClose} aria-label="Cerrar"
             style={{
@@ -1509,6 +1526,7 @@ const EstudianteCard = React.forwardRef(function EstudianteCard(
   return (
     <div
       ref={ref}
+      className="vd-cierre-tarjeta"
       style={{
         background: 'var(--surface)',
         border: hasError
@@ -1776,6 +1794,15 @@ function vistaDocenteSafeUserError(raw, fallback, context = '') {
   return fallback;
 }
 
+// Lo que el servidor explica en español se muestra tal cual; los fallos de conexión o internos, con el aviso indicado.
+function vdMensajeGuardado(res, fallback) {
+  if (/ya está (CERRADA|CALCULADA)/i.test(String(res?.detalle || ''))) return 'Esta clase ya quedó cerrada. Cerrá esta ventana y actualizá la pantalla.';
+  if (res?.mensaje) return String(res.mensaje);
+  const texto = String(res?.error || '').trim();
+  if (!texto || /conexi[oó]n|exception|excepci[oó]n|error:|rollback|apollo|_/i.test(texto)) return vistaDocenteSafeUserError(texto, fallback, 'guardar_docente');
+  return texto;
+}
+
 function VistaDocente({ cedulaOverride, nombreOverride, onNavigate } = {}) {
   const sesion = React.useMemo(() => leerSesionDocente(), []);
 
@@ -1952,11 +1979,10 @@ function VistaDocente({ cedulaOverride, nombreOverride, onNavigate } = {}) {
     setModalLec(match || { ...p, estado: 'PROGRAMADA' });
   };
 
-  // Retro cerrada continúa reservada para administración. Z6-K habilita
-  // únicamente la recuperación segura de Progress Check omitido.
+  // La retroalimentación de una clase cerrada se completa en Mis Grupos → «Editar lista».
   const navegarAHistorico = (msgPrefix) => {
     setTab('historico');
-    setToastMsg(`${msgPrefix}: revisá la lección cerrada en el histórico.`);
+    setToastMsg(`${msgPrefix}: abrí la clase en Mis Grupos y tocá «Editar lista».`);
     if (typeof window !== 'undefined') window.scrollTo({ top: 0, behavior: 'smooth' });
   };
   const abrirPorCalificar = (p) => {
@@ -1990,6 +2016,8 @@ function VistaDocente({ cedulaOverride, nombreOverride, onNavigate } = {}) {
         onClickSinPC={abrirProgressCheckPendiente}
         onClickPorCalificar={abrirPorCalificar}
       />
+
+      {error && <div style={{ marginBottom: 16 }}><ErrorState message={error} onRetry={refetch} /></div>}
 
       <VDTabs value={tab} onChange={setTab} counts={counts} />
 
@@ -2092,11 +2120,16 @@ function ModalSolicitarSuspension({ lec, solicitante, onCerrar, onEnviada }) {
   const [enviando, setEnviando] = React.useState(false);
   const [err, setErr] = React.useState('');
 
+  const cerrar = () => {
+    if (enviando) return;
+    if ((motivo.trim() || fechaDestino) && !window.confirm('¿Descartar la solicitud que estabas escribiendo?')) return;
+    onCerrar();
+  };
   React.useEffect(() => {
-    const onKey = (e) => { if (e.key === 'Escape' && !enviando) onCerrar(); };
+    const onKey = (e) => { if (e.key !== 'Escape') return; e.preventDefault(); cerrar(); };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [enviando, onCerrar]);
+  });
 
   const esReprogramacion = tipo === 'REPROGRAMACION';
   const inputStyle = {
@@ -2144,13 +2177,13 @@ function ModalSolicitarSuspension({ lec, solicitante, onCerrar, onEnviada }) {
       const res = await window.fetchSolicitarSuspension(payload);
       setEnviando(false);
       if (!res?.ok) {
-        setErr(res?.error || 'No se pudo enviar la solicitud.');
+        setErr(vdMensajeGuardado(res, 'No se pudo enviar la solicitud. Revisá tu conexión y volvé a intentar.'));
         return;
       }
       onEnviada(res.mensaje || `Solicitud enviada · pendiente de aprobación (${res.id || ''}).`);
     } catch (e) {
       setEnviando(false);
-      setErr(e?.message || String(e));
+      setErr(vistaDocenteSafeUserError(e?.message || String(e), 'No se pudo enviar la solicitud. Revisá tu conexión y volvé a intentar.', 'solicitar_suspension'));
     }
   };
 
@@ -2158,9 +2191,9 @@ function ModalSolicitarSuspension({ lec, solicitante, onCerrar, onEnviada }) {
   const nowLocal = new Date();
   const today = `${nowLocal.getFullYear()}-${String(nowLocal.getMonth()+1).padStart(2,'0')}-${String(nowLocal.getDate()).padStart(2,'0')}`;
 
-  return (
+  return vdVentana(
     <div
-      onClick={(e) => { if (e.target === e.currentTarget && !enviando) onCerrar(); }}
+      onClick={(e) => { if (e.target === e.currentTarget) cerrar(); }}
       style={{
         position:'fixed', inset:0, zIndex:5200,
         background:'rgba(20,16,12,0.58)', backdropFilter:'blur(4px)',
@@ -2189,7 +2222,7 @@ function ModalSolicitarSuspension({ lec, solicitante, onCerrar, onEnviada }) {
               Solicitar suspensión o reprogramación
             </div>
           </div>
-          <button type="button" onClick={() => !enviando && onCerrar()} aria-label="Cerrar" style={{
+          <button type="button" onClick={cerrar} aria-label="Cerrar" style={{
             border:0, background:'transparent', color:'#7A4F00', fontSize:24,
             cursor:enviando?'not-allowed':'pointer', opacity:enviando?.45:1,
           }}>×</button>
@@ -2239,7 +2272,7 @@ function ModalSolicitarSuspension({ lec, solicitante, onCerrar, onEnviada }) {
               borderRadius:'var(--r-md)', marginBottom:14,
             }}>
               <div style={{ ...vdLabelStyle, color:'#0D47A1', marginBottom:8 }}>Nueva fecha y horario</div>
-              <div style={{ display:'grid', gridTemplateColumns:'1.25fr .85fr .85fr', gap:9 }}>
+              <div style={{ display:'grid', gridTemplateColumns:'repeat(auto-fit,minmax(118px,1fr))', gap:9 }}>
                 <label style={{ fontSize:10, color:'var(--ink-3)', fontWeight:700 }}>
                   Fecha
                   <input type="date" min={today} value={fechaDestino} disabled={enviando}
@@ -2283,7 +2316,7 @@ function ModalSolicitarSuspension({ lec, solicitante, onCerrar, onEnviada }) {
         </div>
 
         <div style={{ padding:'14px 22px 18px', borderTop:'1px solid var(--line)', display:'flex', justifyContent:'flex-end', gap:10 }}>
-          <button type="button" disabled={enviando} onClick={() => !enviando && onCerrar()} style={{
+          <button type="button" disabled={enviando} onClick={cerrar} style={{
             padding:'10px 16px', border:'1.5px solid var(--line)', background:'#FFF',
             borderRadius:'var(--r-md)', fontFamily:'inherit', cursor:'pointer',
           }}>Cancelar</button>

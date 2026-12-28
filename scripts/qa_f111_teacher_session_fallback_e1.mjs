@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
 const s=fs.readFileSync(new URL('../src/teacher_views.jsx',import.meta.url),'utf8');
-const a=s.indexOf('function tvSessionGroups('),b=s.indexOf('function tvNowMinutes()',a);
+const a=s.indexOf('function tvSessionGroups('),b=s.indexOf('const TV_SIN_FILAS',a);
 assert.ok(a>0&&b>a,'definición de grupos de sesión estable');
 const vmContext={
  tvGroupCode(g){return String(typeof g==='string'?g:g?.code||g?.cod_grupo||'').trim()},
