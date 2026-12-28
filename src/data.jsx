@@ -129,6 +129,13 @@ async function postCampusData(fn, payload = {}) {
   return await res.json();
 }
 
+// Si se corta la conexión al guardar no se sabe si quedó, y hay que decirlo así.
+const CAMPUS_SIN_CONFIRMAR = 'No recibimos la confirmación a tiempo. Puede haber quedado guardado: revisá antes de repetirlo.';
+function campusSinConfirmar(e) {
+  console.warn('[Campus] Guardado sin confirmar.', e);
+  return { ok: false, sin_confirmar: true, error: CAMPUS_SIN_CONFIRMAR };
+}
+
 async function fetchCalendarioDocente(nombreOrCedula) {
   if (!nombreOrCedula) return { ok: false, error: 'cod_docente vacío' };
   try {
@@ -192,7 +199,7 @@ async function fetchAsignarCobertura(payload) {
     });
     return await res.json();
   } catch (e) {
-    return { ok: false, error: 'Error de conexión: ' + e.message };
+    return campusSinConfirmar(e);
   }
 }
 
@@ -230,10 +237,9 @@ async function fetchMaterialLeccion({ nivel, leccion, riel, rol, codigo, cod_gru
 // (enviado en el body como `token`). Sin token, no se llama al backend.
 // La lección permanece CERRADA tras editar (no se reabre, no se recalcula).
 
-// (Lectura) Detalle de lección cerrada para precargar el modal de edición:
-// devuelve { ok, estudiantes:[{cod, nombre, presente, retro, pc, nota}] }.
-// Si el backend aún no expone esta función, el modal degradará a
-// fetchEstudiantesParaCierre y arrancará con campos en blanco.
+// (Lectura) Lo que tiene guardado una lección cerrada, para precargar la ventana:
+// devuelve { ok, estudiantes:[{cod, nombre, presente, retro, pc}] }.
+// `presente` viene en null cuando no hay asistencia registrada.
 async function fetchLeccionCerradaDetalle({ cod_grupo, nivel, leccion, riel } = {}) {
   if (!cod_grupo || !nivel || !leccion) {
     return { ok: false, error: 'parámetros incompletos' };
@@ -262,7 +268,7 @@ async function fetchEditarRetroPCCerrada(payload) {
     });
     return await res.json();
   } catch (e) {
-    return { ok: false, error: 'Error de conexión: ' + e.message };
+    return campusSinConfirmar(e);
   }
 }
 
@@ -280,6 +286,40 @@ async function fetchEditarAsistenciaNotaCerrada(payload) {
       }),
     });
     return await res.json();
+  } catch (e) {
+    return campusSinConfirmar(e);
+  }
+}
+
+// Corrige una lección cerrada por partes y en orden. Si una falla, dice cuáles quedaron
+// guardadas, para que nadie crea que se guardó todo ni que se perdió todo.
+async function guardarCorreccionLeccion({ cod_grupo, nivel, leccion, editado_por, justificacion = '', asistencias = [], retro = [], pc = [] }) {
+  const base = { cod_grupo, nivel, riel: 'curso', editado_por };
+  const partes = [
+    ['la asistencia', asistencias, lista => fetchEditarAsistenciaNotaCerrada({ ...base, leccion, asistencias: lista, justificacion })],
+    ['la retroalimentación', retro, lista => fetchEditarRetroPCCerrada({ ...base, tipo: 'retro', leccion_num: leccion, lista })],
+    ['el Progress Check', pc, lista => fetchEditarRetroPCCerrada({ ...base, tipo: 'pc', leccion_num: leccion, lista })],
+  ].filter(p => p[1].length);
+  const guardado = [];
+  for (const [nombre, lista, enviar] of partes) {
+    const r = await enviar(lista);
+    if (r?.ok) { guardado.push(nombre); continue; }
+    const previo = guardado.length ? `Ya se guardó ${guardado.join(' y ')}. ` : '';
+    if (r?.sin_confirmar) {
+      return { ok: false, guardado, sin_confirmar: true, mensaje: `${previo}No recibimos la confirmación de ${nombre}: puede haber quedado guardado. Cerrá esta ventana y revisá antes de repetirlo.` };
+    }
+    // Los códigos internos no se le muestran a la persona.
+    const motivo = r?.error === 'sesion_requerida' ? 'Tu sesión venció: volvé a entrar.'
+      : [r?.mensaje, r?.error].map(x => String(x || '').trim()).find(x => /\s/.test(x) && !/exception|error:|undefined|null|script/i.test(x)) || 'Intentá de nuevo en un momento.';
+    return { ok: false, guardado, mensaje: `${previo}No se guardó ${nombre}. ${motivo}` };
+  }
+  return { ok: true, guardado };
+}
+
+// Docentes activos (solo nombres), para abrir un grupo o asignar una cobertura.
+async function fetchDocentesActivos() {
+  try {
+    return await postCampusData('getDocentesActivos');
   } catch (e) {
     return { ok: false, error: 'Error de conexión: ' + e.message };
   }
@@ -322,7 +362,7 @@ async function fetchSolicitarSuspension(payload) {
     });
     return await res.json();
   } catch (e) {
-    return { ok: false, error: 'Error de conexión: ' + e.message };
+    return campusSinConfirmar(e);
   }
 }
 
@@ -351,7 +391,7 @@ async function fetchResolverSolicitudSuspension(payload) {
     });
     return await res.json();
   } catch (e) {
-    return { ok: false, error: 'Error de conexión: ' + e.message };
+    return campusSinConfirmar(e);
   }
 }
 
@@ -1108,6 +1148,8 @@ Object.assign(window, {
   fetchLeccionCerradaDetalle,
   fetchEditarRetroPCCerrada,
   fetchEditarAsistenciaNotaCerrada,
+  guardarCorreccionLeccion,
+  fetchDocentesActivos,
   fetchAuditoriaAcademicaGrupo,
   fetchSolicitarSuspension,
   fetchGetSolicitudesSuspension,

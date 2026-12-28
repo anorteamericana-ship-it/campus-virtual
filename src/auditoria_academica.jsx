@@ -51,6 +51,16 @@ const AA_TIPO_LABEL = {
   EVAL_ESCRITO: 'Examen Escrito',
   ICAN: 'I CAN',
 };
+// La hoja guarda TEORICA o PRACTICA; el examen se reconoce por el número de lección.
+function aaTipo(l, porDefecto = 'Clase') {
+  const tipo = String(l?.tipo || '').trim().toUpperCase(), n = Number(l?.leccion || 0);
+  if (['', 'CLASE', 'TEORICA', 'PRACTICA'].includes(tipo)) {
+    if ([9, 17, 25, 31].includes(n)) return AA_TIPO_LABEL.EVAL_ORAL;
+    if ([18, 32].includes(n)) return AA_TIPO_LABEL.EVAL_ESCRITO;
+    return porDefecto;
+  }
+  return AA_TIPO_LABEL[tipo] || l.tipo;
+}
 
 const AA_MES_CORTO = ['ene','feb','mar','abr','may','jun','jul','ago','sep','oct','nov','dic'];
 function aaFmtFecha(iso) {
@@ -135,7 +145,7 @@ function AAResumenCard({ label, valor, sub, tone }) {
 function AADetalleLeccion({ leccion, estudiantes, matriz, nivelColor, esSuperadmin, onEditar, onClose }) {
   // Mapa estudiante → datos de la matriz para esta lección.
   const fila = (matriz && matriz[String(leccion.leccion)]) || {};
-  const tipoLabel = AA_TIPO_LABEL[leccion.tipo] || leccion.tipo || 'Clase';
+  const tipoLabel = aaTipo(leccion);
   const estado = aaEstadoChip(leccion.estado);
 
   const asistenciaCelda = (presente) => {
@@ -473,7 +483,7 @@ function AALeccionesTabla({ lecciones, onVer }) {
                     {String(l.leccion).padStart(2, '0')}
                   </td>
                   <td style={{ ...td, whiteSpace: 'nowrap', color: 'var(--ink-2)' }}>{aaFmtFecha(l.fecha)}</td>
-                  <td style={{ ...td, color: 'var(--ink-2)' }}>{AA_TIPO_LABEL[l.tipo] || l.tipo || 'Clase'}</td>
+                  <td style={{ ...td, color: 'var(--ink-2)' }}>{aaTipo(l)}</td>
                   <td style={td}><AAChip bg={estado.bg} fg={estado.fg}>{estado.label}</AAChip></td>
                   <td style={td}>
                     {asis.total
@@ -536,14 +546,14 @@ function aaBuildFicha(est, lecciones, matriz) {
     if (tieneEvals) {
       d.evaluaciones.forEach(ev => evaluaciones.push({
         leccion: l.leccion,
-        tipo: (ev && (ev.tipo || ev.label)) || AA_TIPO_LABEL[l.tipo] || 'Evaluación',
+        tipo: (ev && (ev.tipo || ev.label)) || aaTipo(l, 'Evaluación'),
         nota: ev ? (ev.nota ?? ev.valor ?? null) : null,
         nota_total: aaNum(d.nota_total),
       }));
     } else if (aaNum(d.nota_total) != null) {
       evaluaciones.push({
         leccion: l.leccion,
-        tipo: AA_TIPO_LABEL[l.tipo] || l.tipo || 'Nota',
+        tipo: aaTipo(l, 'Nota'),
         nota: aaNum(d.nota_total),
         nota_total: aaNum(d.nota_total),
       });
@@ -715,7 +725,7 @@ function AAFichaEstudiante({ estudiante, lecciones, matriz, grupoMeta, nivel, ni
                           Lec {String(t.leccion).padStart(2, '0')}
                         </span>
                         <span style={{ fontSize: 12, color: 'var(--ink-3)' }}>{aaFmtFecha(t.fecha)}</span>
-                        <span style={{ fontSize: 12, color: 'var(--ink-2)' }}>{AA_TIPO_LABEL[t.tipo] || t.tipo || 'Clase'}</span>
+                        <span style={{ fontSize: 12, color: 'var(--ink-2)' }}>{aaTipo(t)}</span>
                         <AAChip bg={est.bg} fg={est.fg}>{est.label}</AAChip>
                         <span style={{ marginLeft: 'auto' }}><AAChip bg={asis.bg} fg={asis.fg}>{asis.label}</AAChip></span>
                       </div>
@@ -838,7 +848,7 @@ function aaGenerarCSV(data) {
   lecciones.forEach(l => {
     const a = l.asistencia || {};
     lines.push(aaCsvRow([
-      grupo, nivel, l.leccion, l.fecha || '', AA_TIPO_LABEL[l.tipo] || l.tipo || '', l.estado || '',
+      grupo, nivel, l.leccion, l.fecha || '', aaTipo(l), l.estado || '',
       pctTxt(a.pct), a.presentes ?? '', a.ausentes ?? '', a.total ?? '',
       (l.notas && l.notas.total) || 0, (l.retro && l.retro.total) || 0, (l.progress_check && l.progress_check.total) || 0,
       (l.alertas || []).join(' | '),
@@ -872,7 +882,7 @@ function aaGenerarCSV(data) {
         ? t.evaluaciones.map(ev => `${(ev && (ev.tipo || ev.label)) || 'Eval'}: ${ev ? (ev.nota ?? ev.valor ?? '') : ''}`).join(' | ')
         : '';
       lines.push(aaCsvRow([
-        grupo, nivel, e.code, e.name, t.leccion, t.fecha || '', AA_TIPO_LABEL[t.tipo] || t.tipo || '', t.estado || '',
+        grupo, nivel, e.code, e.name, t.leccion, t.fecha || '', aaTipo(t), t.estado || '',
         asis, aaNum(t.nota_total) != null ? aaNum(t.nota_total) : '', evalsTxt,
         t.retro || '', t.progress_check ? (typeof t.progress_check === 'string' ? t.progress_check : 'Registrado') : '',
         (t.alertas || []).join(' | '),
@@ -1137,39 +1147,22 @@ function AACierreAcademicoAuditoriaPanel({ grupo, nivel, auditoriaData, onBuscar
 }
 
 // ── Modal de edición controlada (SOLO superadmin) ──────────────────────────
-// Reutiliza window.fetchEditarRetroPCCerrada / fetchEditarAsistenciaNotaCerrada
-// de data.jsx con su forma de payload exacta. No edición optimista: la vista
-// local sólo se refresca si el backend acepta.
+// Corrige asistencia, retroalimentación y Progress Check. Las notas no se corrigen aquí:
+// se cambian en los exámenes.
 function AAEditarLeccion({ leccion, estudiantes, matriz, codGrupo, nivel, superadminNombre, onClose, onGuardado }) {
   const fila = (matriz && matriz[String(leccion.leccion)]) || {};
   const leccionNum = leccion.leccion;
-
-  // ¿La lección permite nota? Solo tipos evaluables (Oral/Escrito) o si ya hay
-  // alguna nota/evaluación registrada en la matriz. PROGRESS_CHECK NO habilita
-  // nota numérica por sí solo.
-  const permiteNota = React.useMemo(() => {
-    if (['EVAL_ORAL', 'EVAL_ESCRITO'].includes(leccion.tipo)) return true;
-    return (estudiantes || []).some(e => {
-      const d = fila[e.code] || {};
-      return aaNum(d.nota_total) != null || (Array.isArray(d.evaluaciones) && d.evaluaciones.length);
-    });
-  }, [leccion.tipo, estudiantes, fila]);
 
   // Estado inicial inmutable (para detectar cambios reales).
   const initial = React.useMemo(() => {
     const m = {};
     (estudiantes || []).forEach(e => {
       const d = fila[e.code] || {};
-      const notaInit = aaNum(d.nota_total) != null
-        ? String(aaNum(d.nota_total))
-        : (Array.isArray(d.evaluaciones) && d.evaluaciones.length && (d.evaluaciones[0].nota ?? d.evaluaciones[0].valor) != null
-            ? String(d.evaluaciones[0].nota ?? d.evaluaciones[0].valor) : '');
       m[e.code] = {
         // asistencia: 'P' | 'A' | '' (sin registro)
         asis: d.presente === true ? 'P' : d.presente === false ? 'A' : '',
         retro: (d.retro && String(d.retro)) || '',
         pc: (d.progress_check && typeof d.progress_check === 'string') ? d.progress_check : '',
-        nota: notaInit,
       };
     });
     return m;
@@ -1185,19 +1178,9 @@ function AAEditarLeccion({ leccion, estudiantes, matriz, codGrupo, nivel, supera
     setForm(prev => ({ ...prev, [code]: { ...(prev[code] || {}), [campo]: valor } }));
   };
 
-  // Solo dígitos, 0–100, vacío permitido.
-  const onNotaChange = (code, raw) => {
-    const limpio = String(raw).replace(/[^\d]/g, '');
-    if (limpio === '') { setCampo(code, 'nota', ''); return; }
-    let n = parseInt(limpio, 10);
-    if (isNaN(n)) return;
-    if (n > 100) n = 100;
-    setCampo(code, 'nota', String(n));
-  };
-
   // Construcción de listas de cambios reales.
   const cambios = React.useMemo(() => {
-    const cambioRetro = [], cambioPC = [], cambioAsist = [], cambioNota = [];
+    const cambioRetro = [], cambioPC = [], cambioAsist = [];
     (estudiantes || []).forEach(e => {
       const a = form[e.code] || {};
       const b = initial[e.code] || {};
@@ -1208,12 +1191,16 @@ function AAEditarLeccion({ leccion, estudiantes, matriz, codGrupo, nivel, supera
       if ((a.asis || '') !== (b.asis || '') && (a.asis === 'P' || a.asis === 'A')) {
         cambioAsist.push({ cod_estudiante: e.code, presente: a.asis === 'P' });
       }
-      if (permiteNota && (a.nota || '') !== (b.nota || '')) cambioNota.push({ cod_estudiante: e.code, nota: a.nota });
     });
-    return { cambioRetro, cambioPC, cambioAsist, cambioNota };
-  }, [form, initial, estudiantes, permiteNota]);
+    return { cambioRetro, cambioPC, cambioAsist };
+  }, [form, initial, estudiantes]);
 
-  const totalCambios = cambios.cambioRetro.length + cambios.cambioPC.length + cambios.cambioAsist.length + cambios.cambioNota.length;
+  const totalCambios = cambios.cambioRetro.length + cambios.cambioPC.length + cambios.cambioAsist.length;
+  // Solo las ausencias que todavía no existían piden motivo.
+  const pideMotivo = cambios.cambioAsist.some(c => initial[c.cod_estudiante]?.asis === '');
+  const faltaMotivo = pideMotivo && justificacion.trim().length < 12;
+  const [parcial, setParcial] = React.useState(false);
+  const cerrar = () => { if (estado === 'guardando') return; if (parcial) onGuardado(); else onClose(); };
 
   const handleGuardar = async () => {
     // Seguridad: re-verificamos rol antes de cualquier llamada.
@@ -1223,42 +1210,19 @@ function AAEditarLeccion({ leccion, estudiantes, matriz, codGrupo, nivel, supera
       return;
     }
     setEstado('guardando'); setErrMsg(''); setConfirmar(false);
-    const calls = [];
-    if (cambios.cambioRetro.length) {
-      calls.push(window.fetchEditarRetroPCCerrada({
-        tipo: 'retro', cod_grupo: codGrupo, leccion_num: leccionNum,
-        lista: cambios.cambioRetro, editado_por: superadminNombre,
-      }));
-    }
-    if (cambios.cambioPC.length) {
-      calls.push(window.fetchEditarRetroPCCerrada({
-        tipo: 'pc', cod_grupo: codGrupo, leccion_num: leccionNum,
-        lista: cambios.cambioPC, editado_por: superadminNombre,
-      }));
-    }
-    if (cambios.cambioAsist.length || cambios.cambioNota.length) {
-      calls.push(window.fetchEditarAsistenciaNotaCerrada({
-        cod_grupo: codGrupo, nivel, leccion: leccionNum,
-        asistencias: cambios.cambioAsist, notas: cambios.cambioNota,
-        justificacion: justificacion.trim(), editado_por: superadminNombre,
-      }));
-    }
     try {
-      const resultados = await Promise.all(calls);
-      const fallo = resultados.find(r => !r || !r.ok);
-      if (fallo) {
-        const e = fallo && fallo.error;
-        setEstado('error');
-        setErrMsg(
-          e === 'sesion_requerida' ? 'Sesión requerida. Iniciá sesión nuevamente.'
-          : e === 'no_autorizado' ? 'No autorizado: se requiere sesión de superadmin.'
-          : (e || 'Error al guardar. No se modificó nada.'));
-        return; // NO refrescamos la vista local si el backend rechazó.
-      }
-      // Éxito: cerrar y recargar la auditoría (sin edición optimista).
-      onGuardado();
-    } catch (_) {
-      setEstado('error'); setErrMsg('Error de conexión. No se modificó nada.');
+      const r = await window.guardarCorreccionLeccion({
+        cod_grupo: codGrupo, nivel, leccion: leccionNum, editado_por: superadminNombre,
+        justificacion: justificacion.trim(),
+        asistencias: cambios.cambioAsist, retro: cambios.cambioRetro, pc: cambios.cambioPC,
+      });
+      if (r.ok) { onGuardado(); return; }
+      if (r.guardado.length || r.sin_confirmar) setParcial(true);
+      setEstado('error'); setErrMsg(r.mensaje);
+    } catch (e) {
+      console.error('[Auditoría Académica] guardar_leccion', e);
+      setParcial(true);
+      setEstado('error'); setErrMsg('No pudimos confirmar el guardado. Cerrá esta ventana y revisá antes de repetirlo.');
     }
   };
 
@@ -1269,7 +1233,7 @@ function AAEditarLeccion({ leccion, estudiantes, matriz, codGrupo, nivel, supera
 
   return (
     <div
-      onClick={(e) => { if (e.target === e.currentTarget && !guardando) onClose(); }}
+      onClick={(e) => { if (e.target === e.currentTarget && !totalCambios) cerrar(); }}
       style={{
         position: 'fixed', inset: 0, zIndex: 1140,
         background: 'rgba(20, 16, 12, 0.55)',
@@ -1292,10 +1256,10 @@ function AAEditarLeccion({ leccion, estudiantes, matriz, codGrupo, nivel, supera
               Lección {String(leccionNum).padStart(2, '0')} · {aaFmtFecha(leccion.fecha)}
             </div>
             <div style={{ fontSize: 11, color: 'var(--ink-3)', marginTop: 3 }}>
-              {codGrupo} · {nivel} · {AA_TIPO_LABEL[leccion.tipo] || leccion.tipo || 'Clase'}
+              {codGrupo} · {nivel} · {aaTipo(leccion)}
             </div>
           </div>
-          <button onClick={() => !guardando && onClose()} title="Cerrar"
+          <button onClick={cerrar} title="Cerrar" aria-label="Cerrar"
             style={{ background: 'none', border: 'none', cursor: guardando ? 'not-allowed' : 'pointer', padding: 4, color: 'var(--ink-3)', lineHeight: 0 }}>
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
               <path d="M18 6L6 18M6 6l12 12"/>
@@ -1338,7 +1302,9 @@ function AAEditarLeccion({ leccion, estudiantes, matriz, codGrupo, nivel, supera
                       <div style={aaEditLabel}>Asistencia</div>
                       <div style={{ display: 'flex', gap: 4, alignItems: 'center' }}>
                         {asisOpts.map(([k, lbl]) => (
-                          <button key={k} type="button" disabled={guardando}
+                          <button key={k} type="button" aria-pressed={v.asis === k}
+                            disabled={guardando || (k === 'P' && initial[e.code]?.asis === '')}
+                            title={k === 'P' && initial[e.code]?.asis === '' ? 'Sin asistencia registrada solo se puede anotar una ausencia' : lbl}
                             onClick={() => setCampo(e.code, 'asis', k)}
                             style={{
                               flex: 1, padding: '6px 8px', fontSize: 12, fontWeight: 600, cursor: guardando ? 'not-allowed' : 'pointer',
@@ -1358,19 +1324,6 @@ function AAEditarLeccion({ leccion, estudiantes, matriz, codGrupo, nivel, supera
                         )}
                       </div>
                     </div>
-
-                    {/* Nota (si la lección permite) */}
-                    {permiteNota && (
-                      <div style={{ marginBottom: 8 }}>
-                        <div style={aaEditLabel}>Nota (0–100)</div>
-                        <input
-                          type="text" inputMode="numeric" value={v.nota} disabled={guardando}
-                          onChange={ev => onNotaChange(e.code, ev.target.value)}
-                          placeholder="—"
-                          style={{ width: 120, padding: '7px 10px', border: '1.5px solid var(--line)', borderRadius: 'var(--r-sm, 6px)', fontFamily: 'var(--f-mono)', fontSize: 13, outline: 'none' }}
-                        />
-                      </div>
-                    )}
 
                     {/* Retroalimentación */}
                     <div style={{ marginBottom: 8 }}>
@@ -1401,7 +1354,7 @@ function AAEditarLeccion({ leccion, estudiantes, matriz, codGrupo, nivel, supera
         </div>
 
         {/* La inserción de ausencia faltante requiere motivo; las ediciones existentes no. */}
-        {cambios.cambioAsist.some(a => a.presente === false) && (
+        {pideMotivo && (
           <div style={{padding:'10px 22px 14px',borderTop:'1px solid var(--line)',background:'var(--surface)'}}>
             <label htmlFor="aa-motivo-ausencia" style={{display:'block',fontSize:12,fontWeight:700,marginBottom:6}}>
               Motivo de corrección de asistencia
@@ -1413,7 +1366,7 @@ function AAEditarLeccion({ leccion, estudiantes, matriz, codGrupo, nivel, supera
               style={{width:'100%',boxSizing:'border-box',padding:'9px 11px',border:'1px solid var(--line)',borderRadius:8,fontSize:12}}
             />
             <div style={{fontSize:11,color:'var(--ink-3)',marginTop:5}}>
-              Obligatorio cuando se registra una ausencia que todavía no existía. La clase sigue cerrada.
+              Obligatorio (mínimo 12 letras) porque esa ausencia todavía no existía. La clase sigue cerrada.
             </div>
           </div>
         )}
@@ -1428,12 +1381,12 @@ function AAEditarLeccion({ leccion, estudiantes, matriz, codGrupo, nivel, supera
               : estado === 'error' ? <span style={{ color: 'var(--danger)', fontWeight: 700 }}>⚠ {errMsg}</span>
               : `${totalCambios} cambio${totalCambios !== 1 ? 's' : ''} pendiente${totalCambios !== 1 ? 's' : ''}`}
           </div>
-          <button type="button" onClick={() => !guardando && onClose()} disabled={guardando}
+          <button type="button" onClick={cerrar} disabled={guardando}
             className="btn btn-ghost" style={{ padding: '9px 14px', fontSize: 13 }}>
-            Cancelar
+            {parcial ? 'Cerrar y revisar' : 'Cancelar'}
           </button>
-          <button type="button" onClick={() => setConfirmar(true)} disabled={guardando || !totalCambios}
-            className="btn btn-primary" style={{ padding: '9px 16px', fontSize: 13, opacity: (!totalCambios || guardando) ? 0.55 : 1 }}>
+          <button type="button" onClick={() => setConfirmar(true)} disabled={guardando || !totalCambios || faltaMotivo}
+            className="btn btn-primary" style={{ padding: '9px 16px', fontSize: 13, opacity: (!totalCambios || guardando || faltaMotivo) ? 0.55 : 1 }}>
             Guardar cambios
           </button>
         </div>

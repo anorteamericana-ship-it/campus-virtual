@@ -31,7 +31,7 @@ assert.match(d, /formatValue=\{MasterFmtMoney\}\/>/); assert.match(ch, /function
 assert.match(d, /!state\.loading&&!state\.error\)load\(false\)/, 'si Seguimiento falla no vuelve a preguntar solo');
 
 // 5. Guardar un contacto se manda una sola vez y espera; las consultas sí se repiten.
-const post = trozo(t, 'const TODOS_SIN_CONFIRMACION', '// Formatea el campo `actualizado`');
+const post = trozo(t, 'const TODOS_SIN_CONFIRMACION', '// ── Seguimiento del grupo ──');
 async function enviar(fn, contesta) {
   const espera = []; let n = 0;
   const env = { window: {}, TODOS_SCRIPT_URL: 'x', console: { warn() {} }, setTimeout: (f, ms) => { espera.push(ms); return 1; }, clearTimeout() {}, fetch: async () => { n++; return contesta(n); } };

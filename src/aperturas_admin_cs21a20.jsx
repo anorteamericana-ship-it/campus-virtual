@@ -17,16 +17,22 @@
   async function apPost(fn, payload = {}) {
     const url = window.APPS_SCRIPT_URL;
     if (!url) throw new Error('No está configurada la URL del Apps Script.');
-    const res = await fetch(`${url}?fn=${encodeURIComponent(fn)}`, {
-      method: 'POST',
-      cache: 'no-store',
-      headers: { 'Content-Type':'text/plain;charset=utf-8' },
-      body: JSON.stringify({ fn, token:apToken(), ...payload }),
-    });
-    const text = await res.text();
     let json = null;
-    try { json = JSON.parse(text); }
-    catch (_) { throw new Error('El servidor devolvió una respuesta inválida.'); }
+    try {
+      const res = await fetch(`${url}?fn=${encodeURIComponent(fn)}`, {
+        method: 'POST',
+        cache: 'no-store',
+        headers: { 'Content-Type':'text/plain;charset=utf-8' },
+        body: JSON.stringify({ fn, token:apToken(), ...payload }),
+      });
+      json = JSON.parse(await res.text());
+    } catch (e) {
+      console.warn('[AdminAperturas] Sin respuesta.', fn, e);
+      // Al guardar, quedarse sin respuesta no quiere decir que no se guardó.
+      throw new Error(/^actualizar/.test(fn)
+        ? 'No recibimos la confirmación a tiempo. Puede haber quedado guardado: cerrá esta ventana y revisá antes de repetirlo.'
+        : 'El servidor devolvió una respuesta inválida.');
+    }
     if (!json || json.ok !== true) throw new Error((json && (json.mensaje || json.error)) || 'No se pudo completar la operación.');
     return json;
   }

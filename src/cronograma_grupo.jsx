@@ -1,20 +1,13 @@
 // F98.4-Z6-CM · QA integral + seguimiento inicial desde Panel Maestro
 // CALGRUPO_F86_20260619_ETIQUETAS_EXAMEN_ORAL_INTEGRADO
 // CALGRUPO_F80_20260619_CRONOGRAMA_TIMEOUT_RESPUESTA_SEGURA
-// CALGRUPO_F74_20260618_AGENDA_DOCENTE_TARJETAS_PANEL_FIJO_LEGIBLE
-// CALGRUPO_F71_20260618_AGENDA_DOCENTE_SIN_SELECTOR_COMPACTA
-// CALGRUPO_F70_20260618_AGENDA_DOCENTE_SOLO_GRUPOS_EN_CURSO_REALES
-// CALGRUPO_F68_20260618_AGENDA_DOCENTE_CUATRIMESTRE_COMPACTA
 // CALGRUPO_F68_20260618_FIX_HORA_1899_FRONTEND
-// CALGRUPO_F67_20260618_AGENDA_DOCENTE_UNIFICADA_GRUPOS_EN_CURSO
-// CALGRUPO_F66_20260618_CRONOGRAMA_ASISTENCIA_UNICA_DOCENTE
 /* global React */
 // ── CronogramaGrupo v2 — Calendario mensual de lecciones ────────────────
 // CALGRUPO_F3_20260616_MES_INDIVIDUAL_CASILLAS_AMPLIAS
 // Lee CALENDARIO_LECCIONES vía Apps Script.
-// Roles: student / teacher / admin / superadmin
-// • student → grupo fijo de sesión; teacher → grupos actuales desde APOLLO.GRUPOS.DOCENTE
-// • admin / superadmin → selector de grupo
+// • student → su grupo vigente · admin / superadmin → selector de grupo
+// • teacher → su pantalla de asistencia (att77), ver CronogramaGrupo
 
 // URL del Apps Script: fuente única en data.jsx → window.APPS_SCRIPT_URL
 const SCRIPT_URL_CG = window.APPS_SCRIPT_URL;
@@ -42,15 +35,19 @@ const cgStudentMonthFull = index => cgStudentEnglish()
 const CG_GRUPOS_CACHE_AN = window.__AN_CAL_GRUPOS_CACHE || { at:0, data:null };
 window.__AN_CAL_GRUPOS_CACHE = CG_GRUPOS_CACHE_AN;
 
-// F98.4-Z6-AN: respuesta segura, timeout y segundo intento sin ?fn.
+// Las consultas se repiten una vez si falla la conexión. Una escritura se manda una sola
+// vez y con más tiempo: si no llega respuesta, puede haber quedado guardada.
+const CG_SIN_CONFIRMAR = 'No recibimos la confirmación a tiempo. Puede haber quedado guardado: revisá antes de repetirlo.';
 async function postCronoGrupo(fn, payload = {}, timeoutMs = 22000) {
+  const consulta = /^(get|listar|buscar|simular)/.test(fn);
   const token = window.getSessionToken ? window.getSessionToken() : '';
   const body = JSON.stringify({ fn, token, ...payload });
-  const urls = [`${SCRIPT_URL_CG}?fn=${encodeURIComponent(fn)}`, SCRIPT_URL_CG];
+  const url = `${SCRIPT_URL_CG}?fn=${encodeURIComponent(fn)}`;
+  const urls = consulta ? [url, SCRIPT_URL_CG] : [url];
   let lastError = null;
   for (let attempt = 0; attempt < urls.length; attempt += 1) {
     const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
-    const timer = controller ? setTimeout(() => controller.abort(), timeoutMs) : null;
+    const timer = controller ? setTimeout(() => controller.abort(), consulta ? timeoutMs : Math.max(timeoutMs, 120000)) : null;
     try {
       const res = await fetch(urls[attempt], {
         method:'POST',
@@ -60,21 +57,17 @@ async function postCronoGrupo(fn, payload = {}, timeoutMs = 22000) {
         redirect:'follow',
         signal:controller ? controller.signal : undefined,
       });
-      const raw = await res.text();
-      const text = String(raw || '').trim();
-      if (!text) throw new Error(`El backend no devolvió contenido en ${fn}.`);
-      if (/^<!doctype\s+html|^<html/i.test(text)) throw new Error('El backend devolvió HTML en lugar de JSON. Revisá la publicación vigente de Apps Script.');
-      let data;
-      try { data = JSON.parse(text); } catch (_) { throw new Error(`Respuesta inválida del backend en ${fn}.`); }
+      const data = JSON.parse(await res.text());
       if (!res.ok) throw new Error(data?.mensaje || data?.error || `HTTP ${res.status}`);
       return data;
     } catch (e) {
-      lastError = e?.name === 'AbortError' ? new Error(`El backend tardó demasiado en responder (${fn}).`) : e;
+      lastError = e;
     } finally {
       if (timer) clearTimeout(timer);
     }
   }
-  throw lastError || new Error(`No se pudo conectar con el backend en ${fn}.`);
+  console.warn('[Cronograma] Sin respuesta útil.', { fn, error: String(lastError?.message || lastError) });
+  throw new Error(consulta ? 'Error de red' : CG_SIN_CONFIRMAR);
 }
 
 function cronoSafeUserError(raw, fallback, context = '') {
@@ -152,6 +145,16 @@ function etiquetaEvaluacionCG(tipo, leccion, larga = false) {
   const item = EVALUACION_LABEL_CG[String(tipo || '').toUpperCase()]?.[Number(leccion)];
   return item ? (larga ? item.largo : item.corto) : '';
 }
+// La hoja guarda las lecciones del curso como TEORICA o PRACTICA. Qué es cada una lo dice su número:
+// orales 9, 17, 25 y 31; escritos 18 y 32; Progress Check solo en grupos INA.
+function cgTipoLeccion(l, conProgressCheck = false) {
+  const tipo = String(l?.tipo || '').trim().toUpperCase(), n = Number(l?.leccion || 0);
+  if (n < 1 || ['ICAN', 'FERIADO', 'LIBRE'].includes(tipo) || String(l?.riel || '').toLowerCase() === 'ican') return tipo || 'CLASE';
+  if (EVALUACION_LABEL_CG.EVAL_ORAL[n]) return 'EVAL_ORAL';
+  if (EVALUACION_LABEL_CG.EVAL_ESCRITO[n]) return 'EVAL_ESCRITO';
+  if (tipo === 'PROGRESS_CHECK' || (conProgressCheck && LECCIONES_CON_PC.includes(n))) return 'PROGRESS_CHECK';
+  return 'CLASE';
+}
 function modalidadPeriodoCronoCG(meta) {
   const raw = String(meta?.modalidad || meta?.MODALIDAD || '').trim().toUpperCase();
   const code = String(meta?.code || meta?.cod_grupo || '').trim().toUpperCase();
@@ -220,30 +223,37 @@ function colorProgreso(estado, tipo, nivel) {
   const pal = paletaCelda(estado, tipoNorm, nivel);
   if (estado === 'HOY') return pal.bg;
   if (estado === 'CERRADA') return pal.bg;
-  if (tipoNorm === 'PROGRESS_CHECK' || tipoNorm === 'EVAL_ORAL' || tipoNorm === 'EVAL_ESCRITO' || tipoNorm === 'ICAN') return pal.accent;
+  // Lo que falta va en tono suave, para que no parezca ya dado.
+  const suave = { PROGRESS_CHECK:'#DDBFE6', EVAL_ORAL:'#FBD48E', EVAL_ESCRITO:'#F6BE98', ICAN:'#BCE0BE' }[tipoNorm];
+  if (suave) return suave;
   const base = NIVEL_BASE[nivel] || NIVEL_BASE.B1;
   return base.light;
 }
 
-// Feriados CR — fallback para mostrar nombres en panel
-const FERIADOS_CR_NAMES = {
-  '2026-01-01':'Año Nuevo',
-  '2026-04-02':'Jueves Santo',
-  '2026-04-03':'Viernes Santo',
-  '2026-04-11':'Día de Juan Santamaría',
-  '2026-05-01':'Día del Trabajo',
-  '2026-07-25':'Anexión de Guanacaste',
-  '2026-08-02':'Día de la Virgen de los Ángeles',
-  '2026-08-15':'Día de la Madre',
-  '2026-09-15':'Día de la Independencia',
-  '2026-12-01':'Abolición del Ejército',
-  '2026-12-25':'Navidad',
-  '2027-01-01':'Año Nuevo',
-};
+// Feriados de Costa Rica del año pasado a dos años adelante, para avisar y ponerles nombre.
+// Los que mandan en el calendario son los de la hoja de feriados.
+const FERIADOS_CR_NAMES = (() => {
+  const fijos = {
+    '01-01':'Año Nuevo', '04-11':'Día de Juan Santamaría', '05-01':'Día del Trabajo',
+    '07-25':'Anexión de Guanacaste', '08-02':'Día de la Virgen de los Ángeles', '08-15':'Día de la Madre',
+    '09-15':'Día de la Independencia', '12-01':'Abolición del Ejército', '12-25':'Navidad',
+  };
+  const out = {}, hoy = new Date().getFullYear();
+  for (let y = hoy - 1; y <= hoy + 2; y += 1) {
+    Object.keys(fijos).forEach(md => { out[`${y}-${md}`] = fijos[md]; });
+    // Domingo de Pascua (calendario gregoriano): Jueves y Viernes Santo salen de ahí.
+    const a = y % 19, bb = Math.floor(y / 100), cc = y % 100, d = Math.floor(bb / 4), e = bb % 4;
+    const g = Math.floor((bb - Math.floor((bb + 8) / 25) + 1) / 3), h = (19 * a + bb - d - g + 15) % 30;
+    const l = (32 + 2 * e + 2 * Math.floor(cc / 4) - h - cc % 4) % 7, m = Math.floor((a + 11 * h + 22 * l) / 451);
+    const mes = Math.floor((h + l - 7 * m + 114) / 31), dia = (h + l - 7 * m + 114) % 31 + 1;
+    out[new Date(Date.UTC(y, mes - 1, dia - 3)).toISOString().slice(0, 10)] = 'Jueves Santo';
+    out[new Date(Date.UTC(y, mes - 1, dia - 2)).toISOString().slice(0, 10)] = 'Viernes Santo';
+  }
+  return out;
+})();
 
 const MESES_NOMBRES = ['Enero','Febrero','Marzo','Abril','Mayo','Junio','Julio','Agosto','Septiembre','Octubre','Noviembre','Diciembre'];
 const MES_CORTO     = ['ene','feb','mar','abr','may','jun','jul','ago','sep','oct','nov','dic'];
-const DIA_INICIAL   = ['L','M','M','J','V','S','D']; // semana inicia lunes
 
 function parseISO(iso) { return iso ? new Date(iso + 'T00:00:00') : null; }
 function isoOf(d) { return d.toISOString().slice(0,10); }
@@ -321,6 +331,30 @@ function cgPropuestaAdelanto(lecciones, grupo, nivel, fecha) {
 function idLeccion(nivel, num) {
   return 'L' + String((NIVEL_OFFSET[nivel] || 0) + num).padStart(3,'0');
 }
+// Código visible de la lección; las sesiones I CAN tienen su propia numeración.
+function cgCodigoLeccion(lec, nivel) {
+  return cgRielDeLeccion(lec) === 'ican' ? 'I CAN' : idLeccion(nivel, lec.leccion);
+}
+// Quién da la lección cuando no es el titular. Si casi todo el calendario está a nombre de
+// otra persona no es una cobertura, es un cambio de docente.
+function cgCobertura(lec, titular, lecciones) {
+  const n = v => String(v || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().replace(/\s+/g, ' ').trim();
+  const da = n(lec?.docente);
+  if (!da || !n(titular) || n(titular) === '—' || da === n(titular)) return null;
+  const conDocente = (lecciones || []).filter(l => n(l.docente));
+  if (conDocente.filter(l => n(l.docente) === da).length > conDocente.length / 2) return null;
+  return { docente_cobertura: lec.docente, docente_anterior: titular, dada: lec.estado === 'CERRADA' };
+}
+// Orden del selector: el último tramo del código es consecutivo + año (0126 = grupo 01 del 2026).
+function cgNumeroGrupo(code) {
+  const partes = String(code || '').trim().toUpperCase().split('-').filter(Boolean);
+  const m = partes.length >= 4 ? partes[partes.length - 1].match(/^(\d{2})(\d{2})$/) : null;
+  return m ? Number(m[2]) * 100 + Number(m[1]) : null;
+}
+function cgOrdenarPorNumero(grupos) {
+  const con = grupos.filter(g => cgNumeroGrupo(g.code) != null), sin = grupos.filter(g => cgNumeroGrupo(g.code) == null);
+  return [...con.sort((a, b) => cgNumeroGrupo(a.code) - cgNumeroGrupo(b.code) || String(a.code).localeCompare(String(b.code), 'es', { numeric:true })), ...sin];
+}
 
 // CALGRUPO_F66_20260618_HORARIO_GRUPO_VISIBLE_NO_CODIGO
 // El docente no debe leer códigos internos como B1-SA94-C1-0326.
@@ -382,10 +416,6 @@ function cgCicloGrupo(code) {
   if (parts.length >= 2) return parts.slice(-2).join('-');
   return String(code || '').trim();
 }
-function cgUltimoCodigoGrupo(code) {
-  const parts = String(code || '').split('-').filter(Boolean);
-  return parts.length ? parts[parts.length - 1] : String(code || '').trim();
-}
 function grupoHorarioLabelCG(g) {
   if (!g) return '—';
   const code = g.code || g.cod_grupo || g.grupo || '';
@@ -399,6 +429,7 @@ function grupoHorarioLabelCG(g) {
 // ─────────────────────────────────────────────────────────────────────────
 // COMPONENTE PRINCIPAL
 // ─────────────────────────────────────────────────────────────────────────
+// Administración y estudiante. El docente tiene su propia pantalla de asistencia.
 function CronogramaGrupo({ rol = 'admin', onNavigate, grupoInicial, seguimientoInicial }) {
   const usr = React.useMemo(() => {
     try { return JSON.parse(sessionStorage.getItem('an_usuario') || 'null'); } catch { return null; }
@@ -407,7 +438,6 @@ function CronogramaGrupo({ rol = 'admin', onNavigate, grupoInicial, seguimientoI
   const esAdmin    = rol === 'admin' || rol === 'superadmin';
   const esSuperadmin = rol === 'superadmin';
   const esStudent  = rol === 'student';
-  const esTeacher  = rol === 'teacher';
 
   // ── PASO A: lista de grupos REALES del backend (getGruposActivos) ─────
   // Reemplaza la antigua constante hardcodeada GRUPOS_DISPONIBLES.
@@ -423,42 +453,6 @@ function CronogramaGrupo({ rol = 'admin', onNavigate, grupoInicial, seguimientoI
     // (endpoint administrativo → no_autorizado). Usa únicamente su propio grupo
     // de la sesión y lo describe con getGrupoInfo (endpoint permitido al
     // estudiante). Así no se consultan todos los grupos ni datos de otros.
-    // CALGRUPO_F65_20260618_CRONOGRAMA_DOCENTE_DESDE_GRUPOS
-    // Teacher no usa USUARIOS.GRUPO como fuente de verdad. USUARIOS solo identifica
-    // al docente; los grupos/niveles vigentes se resuelven desde APOLLO.GRUPOS.DOCENTE.
-    if (esTeacher) {
-      return postCronoGrupo('getDocenteGruposActuales', {})
-        .then(d => {
-          if (d?.ok && Array.isArray(d.grupos) && d.grupos.length) {
-            const mapped = d.grupos.map(g => {
-              const nivelId = String(g.nivelId || g.levelId || g.nivel || 'B1').toUpperCase();
-              return {
-                code: g.code || g.cod_grupo,
-                nivelId,
-                nivel: NIVEL_LABEL_CG[nivelId] || g.nivel || nivelId,
-                docente: g.docente || g.teacherName || usr?.nombre || '—',
-                dias: g.dias || g.diasCode || '',
-                hora: /1899|GMT|hora est[aá]ndar|standard/i.test(String(g.hora || '')) ? '' : (g.hora || ''),
-                hora_i: g.hora_i || g.hora_inicio || '',
-                hora_f: g.hora_f || g.hora_fin || '',
-                programa: g.programa || usr?.programa || 'SIN_INA',
-                comentario_calculado: g.comentario_calculado || '',
-                estado_calculado: g.estado_calculado || '',
-                source: g.source || 'GRUPOS_F65',
-                lecciones: Array.isArray(g.lecciones) ? g.lecciones : [],
-              };
-            }).filter(g => g.code);
-            setGruposReales(mapped);
-            if (d.mensaje && !mapped.length) setErrorGrupos(cronoSafeUserError(d.mensaje, 'No hay grupos en curso o proyectados asignados a este docente.', 'cargar_grupos_docente'));
-          } else {
-            setGruposReales([]);
-            setErrorGrupos(cronoSafeUserError(d?.mensaje || d?.error, 'No hay grupos en curso o proyectados asignados a este docente.', 'cargar_grupos_docente'));
-          }
-        })
-        .catch(e => setErrorGrupos(cronoSafeUserError(e, 'No pudimos cargar los grupos asignados. Intentá de nuevo.', 'cargar_grupos_docente')))
-        .finally(() => setLoadingGrupos(false));
-    }
-
     if (esStudent) {
       // F111-0826: la sesión puede conservar un grupo anterior al traslado.
       // Resolver siempre desde matrícula vigente con autorización del estudiante.
@@ -526,7 +520,7 @@ function CronogramaGrupo({ rol = 'admin', onNavigate, grupoInicial, seguimientoI
         else console.warn('Calendario usando caché local por error de red:', e);
       })
       .finally(() => setLoadingGrupos(false));
-  }, [esStudent, esTeacher, usr]);
+  }, [esStudent, usr]);
 
   React.useEffect(() => { cargarGrupos(); }, [cargarGrupos]);
 
@@ -546,15 +540,22 @@ function CronogramaGrupo({ rol = 'admin', onNavigate, grupoInicial, seguimientoI
       return;
     }
     if (codGrupo || !gruposReales.length) return;
-    const usrGrupoOk = !esTeacher && usr?.grupo && gruposReales.some(g => g.code === usr.grupo);
-    setCodGrupo(usrGrupoOk ? usr.grupo : gruposReales[0].code);
-  }, [gruposReales, codGrupo, esAdmin, esStudent, usr]);
+    setCodGrupo(gruposReales[0].code);
+  }, [gruposReales, codGrupo, esAdmin, esStudent]);
 
   const esTodosGrupos = codGrupo === TODOS_GRUPOS;
 
+  const [ordenGrupos, setOrdenGrupos] = React.useState(() => {
+    try { return localStorage.getItem('an_calendario_orden_grupos') === 'numero' ? 'numero' : 'cronologico'; } catch (_) { return 'cronologico'; }
+  });
+  const cambiarOrden = () => {
+    const nuevo = ordenGrupos === 'numero' ? 'cronologico' : 'numero';
+    try { localStorage.setItem('an_calendario_orden_grupos', nuevo); } catch (_) {}
+    setOrdenGrupos(nuevo);
+  };
   const gruposSelectorOrdenados = React.useMemo(() => {
     const rank = { ACTIVO:1, PROYECTADO:2, COMPLETADO:3 };
-    return [...gruposReales].sort((a,b) => {
+    const porEstado = [...gruposReales].sort((a,b) => {
       const ea = String(a.estadoCategoria || a.estadoGrupo || '').toUpperCase();
       const eb = String(b.estadoCategoria || b.estadoGrupo || '').toUpperCase();
       if ((rank[ea] || 9) !== (rank[eb] || 9)) return (rank[ea] || 9) - (rank[eb] || 9);
@@ -565,7 +566,8 @@ function CronogramaGrupo({ rol = 'admin', onNavigate, grupoInicial, seguimientoI
       }
       return String(a.code || '').localeCompare(String(b.code || ''));
     });
-  }, [gruposReales]);
+    return ordenGrupos === 'numero' ? cgOrdenarPorNumero(porEstado) : porEstado;
+  }, [gruposReales, ordenGrupos]);
 
   // Meta del grupo activo — todo lo derivado sale de aquí.
   // En "Todos los grupos", meta es un placeholder neutro (no se usa para datos).
@@ -577,6 +579,7 @@ function CronogramaGrupo({ rol = 'admin', onNavigate, grupoInicial, seguimientoI
   // Backend devuelve UN nivel activo por grupo (nivelId). El selector de
   // niveles múltiples del componente viejo se reduce a ese nivel activo.
   const niveles = [meta.nivelId];
+  const tieneIcan = ['INA', 'CON_INA'].includes(String(meta.programa || '').trim().toUpperCase());
   const periodoPrograma = modalidadPeriodoCronoCG(meta);
 
   // ── CONTROL DE ACCESO POR NIVEL (solo student) ─────────────────────
@@ -616,27 +619,17 @@ function CronogramaGrupo({ rol = 'admin', onNavigate, grupoInicial, seguimientoI
   React.useEffect(() => {
     if (!niveles.includes(nivel)) setNivel(niveles[0]);
   }, [codGrupo]); // eslint-disable-line
+  const elegirGrupo = code => {
+    const g = gruposReales.find(x => x.code === code);
+    if (g?.nivelId) setNivel(g.nivelId);
+    setCodGrupo(code);
+  };
 
   // Data
   const [lecciones, setLecciones]   = React.useState([]);
   const [loading, setLoading]       = React.useState(true);
   const [error, setError]           = React.useState(null);
-  const [usandoMock, setUsandoMock] = React.useState(false);
   const loadSeqRef = React.useRef(0);
-
-  // CALGRUPO_F67_20260618_AGENDA_DOCENTE_TODOS_GRUPOS_MISMO_CALENDARIO
-// CALGRUPO_F72_20260618_AGENDA_DOCENTE_PANEL_DERECHO_FIJO_FILTROS_GRUPO
-  // Para teacher, el cronograma ya no es “grupo seleccionado”: es agenda docente.
-  // Carga todas las líneas EN_CURSO que vienen de APOLLO.GRUPOS.DOCENTE y las
-  // pinta juntas en el mismo calendario, como una agenda tipo Google Calendar.
-  const agendaDocenteMode = esTeacher;
-  const [agendaLecciones, setAgendaLecciones] = React.useState([]);
-  const [loadingAgenda, setLoadingAgenda] = React.useState(false);
-  const [errorAgenda, setErrorAgenda] = React.useState(null);
-  // F72: filtro visual. El docente entra en TODOS, pero puede aislar un horario
-  // sin que aparezca el selector-modal de grupo ni se pierda el panel derecho.
-  const [agendaGrupoFiltro, setAgendaGrupoFiltro] = React.useState(TODOS_GRUPOS);
-  const agendaSeqRef = React.useRef(0);
 
   const cargar = React.useCallback(() => {
     if (!codGrupo || codGrupo === TODOS_GRUPOS) {
@@ -646,59 +639,51 @@ function CronogramaGrupo({ rol = 'admin', onNavigate, grupoInicial, seguimientoI
       return;
     }
     const seq = ++loadSeqRef.current;
-    setLoading(true); setError(null); setUsandoMock(false);
+    setLoading(true); setError(null);
     setSelLec(null); setDetalle(null);
 
     if (nivel === 'ICAN') {
       const grupoMeta = gruposReales.find(g => g.code === codGrupo);
-      if (esStudent) {
-        // F106: sesiones oficiales en CALENDARIO_LECCIONES, no en el grupo embebido.
-        const programaIcan = String(grupoMeta?.programa || usr?.programa || '').trim().toUpperCase();
-        if (programaIcan === 'SIN_INA') {
-          setLecciones([]);
-          setLoading(false);
-          return;
-        }
-        const nivelRealIcan = normalizarNivelCG(grupoMeta?.nivelId || nivelActivoStudent || 'B1');
-        return postCronoGrupo('getFechasGrupo', { cod_grupo:codGrupo, nivel:nivelRealIcan, riel:'ican' })
-          .then(d => {
-            if (seq !== loadSeqRef.current) return;
-            if (d?.ok && Array.isArray(d.lecciones)) {
-              setLecciones(d.lecciones.filter(l => String(l.tipo || '').toUpperCase() === 'ICAN'));
-            } else {
-              setLecciones([]);
-              setError('No pudimos cargar las sesiones I CAN. Intentá de nuevo.');
-            }
-          })
-          .catch(() => {
-            if (seq !== loadSeqRef.current) return;
+      // F106: sesiones oficiales en CALENDARIO_LECCIONES, no en el grupo embebido.
+      const programaIcan = String(grupoMeta?.programa || usr?.programa || '').trim().toUpperCase();
+      if (programaIcan === 'SIN_INA') {
+        setLecciones([]);
+        setLoading(false);
+        return;
+      }
+      const nivelRealIcan = normalizarNivelCG(grupoMeta?.nivelId || nivelActivoStudent || 'B1');
+      return postCronoGrupo('getFechasGrupo', { cod_grupo:codGrupo, nivel:nivelRealIcan, riel:'ican' })
+        .then(d => {
+          if (seq !== loadSeqRef.current) return;
+          if (d?.ok && Array.isArray(d.lecciones)) {
+            setLecciones(d.lecciones.filter(l => String(l.tipo || '').toUpperCase() === 'ICAN'));
+          } else {
             setLecciones([]);
             setError('No pudimos cargar las sesiones I CAN. Intentá de nuevo.');
-          })
-          .finally(() => { if (seq === loadSeqRef.current) setLoading(false); });
-      }
-      // Docente/admin mantienen el contrato anterior en su agenda.
-      if (grupoMeta?.programa === 'INA' && Array.isArray(grupoMeta.lecciones)) {
-        setLecciones(grupoMeta.lecciones.filter(l => l.tipo === 'ICAN'));
-      } else {
-        setLecciones([]);
-      }
-      setLoading(false);
-      return;
+          }
+        })
+        .catch(() => {
+          if (seq !== loadSeqRef.current) return;
+          setLecciones([]);
+          setError('No pudimos cargar las sesiones I CAN. Intentá de nuevo.');
+        })
+        .finally(() => { if (seq === loadSeqRef.current) setLoading(false); });
     }
 
-    return postCronoGrupo('getFechasGrupo', { cod_grupo: codGrupo, nivel, ...(esStudent ? { riel:'curso' } : {}) })
+    return postCronoGrupo('getFechasGrupo', { cod_grupo: codGrupo, nivel, riel:'curso' })
       .then(d => {
         if (seq !== loadSeqRef.current) return;
         if (d?.ok && Array.isArray(d.lecciones)) {
-          setLecciones(d.lecciones);
+          const programa = String(gruposReales.find(g => g.code === codGrupo)?.programa || usr?.programa || '').trim().toUpperCase();
+          const conPC = programa === 'INA' || programa === 'CON_INA';
+          setLecciones(d.lecciones.map(l => ({ ...l, tipo: cgTipoLeccion(l, conPC) })));
         } else {
           // Sin mock fallback. Para estudiante NUNCA mostramos el error crudo
           // del backend (p. ej. no_autorizado): mensaje amigable + Reintentar.
           setLecciones([]);
           setError(esStudent
             ? 'No pudimos cargar las lecciones de tu grupo. Intentá de nuevo o contactá a la administración.'
-            : (d?.error || 'No se pudieron cargar las lecciones.'));
+            : cronoSafeUserError(d?.mensaje || d?.error, 'No se pudieron cargar las lecciones. Intentá de nuevo.', 'cargar_lecciones'));
         }
       })
       .catch(e => {
@@ -713,62 +698,6 @@ function CronogramaGrupo({ rol = 'admin', onNavigate, grupoInicial, seguimientoI
 
   React.useEffect(() => { cargar(); }, [cargar]);
 
-  React.useEffect(() => {
-    if (!agendaDocenteMode) return;
-    const seq = ++agendaSeqRef.current;
-    // CALGRUPO_F70_20260618_FRONTEND_NO_REFILTRA_GRUPOS_DOCENTE
-    // El backend ya devuelve SOLO APOLLO.GRUPOS con COMENTARIO=En curso.
-    // El frontend no puede volver a meter calculados/proyectados porque inventa horarios.
-    const gruposAgenda = (gruposReales || []);
-    if (!gruposAgenda.length) {
-      setAgendaLecciones([]); setLoadingAgenda(false); setErrorAgenda(null);
-      return;
-    }
-    setLoadingAgenda(true); setErrorAgenda(null);
-    Promise.all(gruposAgenda.map(g => {
-      const nivelG = normalizarNivelCG(g.nivelId || g.nivel || 'B1');
-      return postCronoGrupo('getFechasGrupo', { cod_grupo: g.code || g.cod_grupo, nivel: nivelG })
-        .then(d => {
-          if (!d?.ok || !Array.isArray(d.lecciones)) {
-            return { ok:false, grupo:g, nivel:nivelG, error:cronoSafeUserError(d?.mensaje || d?.error, 'No se pudieron cargar las lecciones de este grupo.', 'agenda_grupo'), lecciones:[] };
-          }
-          return { ok:true, grupo:g, nivel:nivelG, lecciones:d.lecciones };
-        })
-        .catch(e => ({ ok:false, grupo:g, nivel:nivelG, error:cronoSafeUserError(e, 'No se pudieron cargar las lecciones de este grupo.', 'agenda_grupo'), lecciones:[] }));
-    })).then(results => {
-      if (seq !== agendaSeqRef.current) return;
-      const eventos = [];
-      const errores = [];
-      results.forEach(res => {
-        if (!res.ok) errores.push(`${grupoHorarioLabelCG(res.grupo)}: ${res.error}`);
-        (res.lecciones || []).forEach((lec, idx) => {
-          eventos.push({
-            ...lec,
-            cod_grupo: res.grupo.code || res.grupo.cod_grupo,
-            grupoLabel: grupoHorarioLabelCG(res.grupo),
-            horario_label: grupoHorarioLabelCG(res.grupo),
-            grupoSuffix: '-' + cgUltimoCodigoGrupo(res.grupo.code || res.grupo.cod_grupo || ''),
-            estudiantes_count: res.grupo.estudiantes_count || res.grupo.estudiantes || res.grupo.total_estudiantes || '',
-            nivel: res.nivel,
-            nivelId: res.nivel,
-            docente: res.grupo.docente,
-            hora_i: res.grupo.hora_i || res.grupo.hora_inicio || '',
-            hora_f: res.grupo.hora_f || res.grupo.hora_fin || '',
-            dias: res.grupo.dias || res.grupo.diasCode || '',
-            agenda_event_id: `${res.grupo.code || res.grupo.cod_grupo}|${res.nivel}|${lec.fecha}|${lec.leccion}|${idx}`,
-          });
-        });
-      });
-      eventos.sort((a,b) => String(a.fecha).localeCompare(String(b.fecha)) || String(a.hora_i||'').localeCompare(String(b.hora_i||'')) || String(a.grupoLabel||'').localeCompare(String(b.grupoLabel||'')) || ((a.leccion||0)-(b.leccion||0)));
-      setAgendaLecciones(eventos);
-      setErrorAgenda(errores.length ? errores.slice(0,3).join(' · ') : null);
-    }).catch(e => {
-      if (seq !== agendaSeqRef.current) return;
-      setAgendaLecciones([]);
-      setErrorAgenda(cronoSafeUserError(e, 'No se pudo cargar la agenda docente. Intentá de nuevo.', 'agenda_docente'));
-    }).finally(() => { if (seq === agendaSeqRef.current) setLoadingAgenda(false); });
-  }, [agendaDocenteMode, gruposReales]);
-
   // Selección de lección (panel lateral)
   const [selLec, setSelLec]         = React.useState(null);
   const [detalle, setDetalle]       = React.useState(null);
@@ -780,7 +709,7 @@ function CronogramaGrupo({ rol = 'admin', onNavigate, grupoInicial, seguimientoI
   });
   React.useEffect(() => { try { localStorage.setItem('an_crono_vista', vista); } catch (_) {} }, [vista]);
   const [mesesVista, setMesesVista] = React.useState(() => {
-    try { return Number(localStorage.getItem('an_crono_meses_vista') || (esTeacher ? 4 : 1)); } catch (_) { return esTeacher ? 4 : 1; }
+    try { return Number(localStorage.getItem('an_crono_meses_vista') || 1); } catch (_) { return 1; }
   });
   React.useEffect(() => { try { localStorage.setItem('an_crono_meses_vista', String(mesesVista)); } catch (_) {} }, [mesesVista]);
   // Acceso del estudiante (matrícula / cuota / mora). Para teacher/admin no se
@@ -796,9 +725,6 @@ function CronogramaGrupo({ rol = 'admin', onNavigate, grupoInicial, seguimientoI
   const studentSinCalendario = esStudent && accDet && !acc.flags.canCalendar && !acc.flags.accountOnly;
   const studentSoloFechas    = esStudent && accDet && acc.flags.canCalendar && !acc.flags.canMateriales;
 
-  // v4.22: Cobertura puntual de lecciones (admin)
-  // Override local por id_leccion — sobrevive a re-fetches del detalle.
-  const [coberturas, setCoberturas]     = React.useState({});
   const [modalCobertura, setModalCobertura] = React.useState(null); // { selLec } | null
   const [modalEditarCerrada, setModalEditarCerrada] = React.useState(null); // { selLec } | null
   const [modalCierreAsistencia, setModalCierreAsistencia] = React.useState(null); // F66: asistencia desde cronograma
@@ -809,24 +735,14 @@ function CronogramaGrupo({ rol = 'admin', onNavigate, grupoInicial, seguimientoI
     setTimeout(() => setToast(t => (t && Date.now() - t.t >= 3800) ? null : t), 4000);
   }, []);
 
-  const onCoberturaAsignada = React.useCallback((idLec, docente_cobertura, docente_anterior) => {
-    setCoberturas(prev => ({
-      ...prev,
-      [idLec]: { docente_cobertura, docente_anterior, ts: Date.now() },
-    }));
+  // La lección cubierta queda a nombre de quien la da, también en el calendario guardado.
+  const onCoberturaAsignada = React.useCallback((lec, docente) => {
+    const misma = x => !!x && x.cod_grupo === lec.cod_grupo && x.nivel === lec.nivel && cgRielDeLeccion(x) === cgRielDeLeccion(lec) && Number(x.leccion) === Number(lec.leccion);
+    setLecciones(prev => prev.map(x => misma(x) ? { ...x, docente } : x));
+    setSelLec(prev => misma(prev) ? { ...prev, docente } : prev);
     setModalCobertura(null);
-    showToast(`Cobertura asignada: la lección la dará ${docente_cobertura}`, 'ok');
+    showToast(`Cobertura asignada: la lección la dará ${docente}`, 'ok');
   }, [showToast]);
-
-  const agendaLeccionesFiltradas = React.useMemo(() => {
-    if (!agendaDocenteMode) return [];
-    if (!agendaGrupoFiltro || agendaGrupoFiltro === TODOS_GRUPOS) return agendaLecciones;
-    return (agendaLecciones || []).filter(l => String(l.cod_grupo || '') === String(agendaGrupoFiltro));
-  }, [agendaDocenteMode, agendaGrupoFiltro, agendaLecciones]);
-
-  const leccionesVista = agendaDocenteMode ? agendaLeccionesFiltradas : lecciones;
-  const loadingVista = agendaDocenteMode ? loadingAgenda : loading;
-  const errorVista = agendaDocenteMode ? errorAgenda : error;
 
   // Editor del calendario: la operación MOVE usa la cola formal existente.
   // INSERT es solo vista previa hasta disponer de un endpoint transaccional.
@@ -834,9 +750,7 @@ function CronogramaGrupo({ rol = 'admin', onNavigate, grupoInicial, seguimientoI
   const [motivoCalendario, setMotivoCalendario] = React.useState('');
   const [guardandoCalendario, setGuardandoCalendario] = React.useState(false);
   const arrastradaRef = React.useRef(null);
-  const editorCalendario = (esTeacher || esAdmin) && !esTodosGrupos && vista === 'mes';
-  const grupoEditar = agendaDocenteMode ? agendaGrupoFiltro : codGrupo;
-  const leccionesEditor = agendaDocenteMode ? agendaLecciones : lecciones;
+  const editorCalendario = esAdmin && !esTodosGrupos && vista === 'mes';
 
   const abrirMover = (lec, fecha = '') => {
     if (!editorCalendario || !cgLeccionArrastrable(lec)) {
@@ -865,14 +779,8 @@ function CronogramaGrupo({ rol = 'admin', onNavigate, grupoInicial, seguimientoI
   };
   const abrirDiaLibre = fecha => {
     if (!editorCalendario) return;
-    if (!grupoEditar || grupoEditar === TODOS_GRUPOS) {
-      showToast('Seleccioná primero una tarjeta de grupo docente para adelantar una lección.', 'err');
-      return;
-    }
-    const grupo = gruposReales.find(g => String(g.code||g.cod_grupo) === String(grupoEditar));
-    const niv = agendaDocenteMode ? normalizarNivelCG(grupo?.nivelId || grupo?.nivel) : nivel;
-    const propuesta = cgPropuestaAdelanto(leccionesEditor, grupoEditar, niv, fecha);
-    setCambioCalendario({ tipo:'adelanto', grupo:grupoEditar, nivel:niv, fecha, propuesta });
+    const propuesta = cgPropuestaAdelanto(lecciones, codGrupo, nivel, fecha);
+    setCambioCalendario({ tipo:'adelanto', grupo:codGrupo, nivel, fecha, propuesta });
   };
   const confirmarMovimiento = async () => {
     const lec = cambioCalendario?.lec;
@@ -886,7 +794,7 @@ function CronogramaGrupo({ rol = 'admin', onNavigate, grupoInicial, seguimientoI
     if (fecha === lec.fecha) { showToast('Elegí una fecha diferente.', 'err'); return; }
     const grupo = lec.cod_grupo || codGrupo;
     const niv = normalizarNivelCG(lec.nivel || nivel);
-    const otras = leccionesEditor.filter(l =>
+    const otras = lecciones.filter(l =>
       String(l.cod_grupo||grupo) === String(grupo) &&
       normalizarNivelCG(l.nivel||niv) === niv &&
       cgRielDeLeccion(l) === cgRielDeLeccion(lec) && Number(l.leccion)>0 &&
@@ -916,66 +824,69 @@ function CronogramaGrupo({ rol = 'admin', onNavigate, grupoInicial, seguimientoI
     } finally { setGuardandoCalendario(false); }
   };
 
-  // Auto-seleccionar HOY o primera PROGRAMADA/CALCULADA al cargar
+  // Al cargar se abre la clase de hoy o la próxima.
   React.useEffect(() => {
-    if (!leccionesVista.length) return;
-    const currentKey = selLec && (selLec.agenda_event_id || `${selLec.cod_grupo||codGrupo}|${selLec.nivel||nivel}|${selLec.fecha}|${selLec.leccion}`);
-    const stillExists = currentKey && leccionesVista.some(l => (l.agenda_event_id || `${l.cod_grupo||codGrupo}|${l.nivel||nivel}|${l.fecha}|${l.leccion}`) === currentKey);
-    if (stillExists) return;
-    const sel = leccionesVista.find(l => l.estado === 'HOY')
-             || leccionesVista.find(l => (l.estado === 'PROGRAMADA' || l.estado === 'CALCULADA') && diasEntre(l.fecha) >= 0)
-             || leccionesVista.find(l => l.estado === 'PROGRAMADA')
-             || leccionesVista.find(l => l.estado === 'CALCULADA')
-             || leccionesVista[0];
-    if (sel?.cod_grupo) setCodGrupo(sel.cod_grupo);
-    if (sel?.nivel && nivel !== 'ICAN') setNivel(sel.nivel);
-    setSelLec(sel);
-  }, [leccionesVista]);
+    if (!lecciones.length) return;
+    const clave = l => `${l.cod_grupo||codGrupo}|${l.nivel||nivel}|${cgRielDeLeccion(l)}|${l.fecha}|${l.leccion}`;
+    if (selLec && lecciones.some(l => clave(l) === clave(selLec))) return;
+    setSelLec(lecciones.find(l => l.estado === 'HOY')
+             || lecciones.find(l => (l.estado === 'PROGRAMADA' || l.estado === 'CALCULADA') && diasEntre(l.fecha) >= 0)
+             || lecciones.find(l => l.estado === 'PROGRAMADA')
+             || lecciones.find(l => l.estado === 'CALCULADA')
+             || lecciones[0]);
+  }, [lecciones]);
+
+  // En teléfono el detalle queda debajo del calendario: al tocar una clase se baja hasta él.
+  const panelRef = React.useRef(null);
+  const elegirLeccion = l => {
+    setSelLec(l);
+    if (window.matchMedia?.('(max-width: 1100px)').matches) {
+      setTimeout(() => panelRef.current?.scrollIntoView({ behavior:'smooth', block:'start' }), 60);
+    }
+  };
 
   // Carga el detalle de la lección seleccionada. Extraído a un callback
   // para que el botón "Reintentar" del panel pueda volver a dispararlo.
+  const detalleSeqRef = React.useRef(0);
   const cargarDetalle = React.useCallback(() => {
-    if (!selLec) { setDetalle(null); return; }
-    if (selLec.estado === 'FERIADO') { setDetalle(null); return; }
+    const seq = ++detalleSeqRef.current; // la respuesta de la clase anterior no pisa a la elegida
+    setDetalle(null); setCargandoDet(false);
     // ✱ Si el nivel está bloqueado para el estudiante: NO llamar getLeccionDetalle
-    if (nivelBloqueado) { setDetalle(null); return; }
+    if (!selLec || selLec.estado === 'FERIADO' || nivelBloqueado) return;
     setCargandoDet(true);
     // CALGRUPO_F53_20260617_CRONOGRAMA_DETALLE_ROUTER_FIX
-    const riel = selLec.tipo === 'ICAN' ? 'ican' : 'curso';
+    const riel = cgRielDeLeccion(selLec);
     const nivelDetalle = nivel === 'ICAN' ? normalizarNivelCG(selLec.nivel || nivelActivoStudent || meta?.nivelId || 'B1') : nivel;
     const id = riel === 'curso' ? idLeccion(nivelDetalle, selLec.leccion) : '';
     postCronoGrupo('getLeccionDetalle', { id_leccion: id, nivel:nivelDetalle, leccion: selLec.leccion, riel })
-      .then(d => {
-        if (d?.ok && d.leccion) setDetalle(d.leccion);
-        else setDetalle(null);
-      })
-      .catch(() => setDetalle(null))
-      .finally(() => setCargandoDet(false));
-  }, [selLec, nivel, nivelBloqueado, nivelActivoStudent, meta?.nivelId]);
+      .then(d => { if (seq === detalleSeqRef.current) setDetalle(d?.ok && d.leccion ? d.leccion : null); })
+      .catch(() => {})
+      .finally(() => { if (seq === detalleSeqRef.current) setCargandoDet(false); });
+  }, [selLec?.cod_grupo, selLec?.nivel, selLec?.tipo, selLec?.leccion, selLec?.fecha, selLec?.estado === 'FERIADO', nivel, nivelBloqueado, nivelActivoStudent, meta?.nivelId]);
 
   React.useEffect(() => { cargarDetalle(); }, [cargarDetalle]);
 
   // Stats
   const stats = React.useMemo(() => {
     const esFutura     = l => l.estado === 'CALCULADA' || l.estado === 'PROGRAMADA';
-    const cerradas     = leccionesVista.filter(l => l.estado === 'CERRADA').length;
-    const feriados     = leccionesVista.filter(l => l.estado === 'FERIADO').length;
-    const calculadas   = leccionesVista.filter(esFutura).length;
-    const hoy          = leccionesVista.filter(l => l.estado === 'HOY').length;
+    const cerradas     = lecciones.filter(l => l.estado === 'CERRADA').length;
+    const feriados     = lecciones.filter(l => l.estado === 'FERIADO').length;
+    const calculadas   = lecciones.filter(esFutura).length;
+    const hoy          = lecciones.filter(l => l.estado === 'HOY').length;
     // R34: una clase sin cerrar de días pasados no es la próxima.
-    const proxima      = leccionesVista.find(l => (esFutura(l) || l.estado === 'HOY') && (diasEntre(l.fecha) == null || diasEntre(l.fecha) >= 0));
-    const primera      = leccionesVista[0];
-    const ultima       = [...leccionesVista].reverse()
+    const proxima      = lecciones.find(l => (esFutura(l) || l.estado === 'HOY') && (diasEntre(l.fecha) == null || diasEntre(l.fecha) >= 0));
+    const primera      = lecciones[0];
+    const ultima       = [...lecciones].reverse()
                           .find(l => l.estado === 'CERRADA' || esFutura(l) || l.estado === 'HOY');
-    return { cerradas, feriados, calculadas, hoy, proxima, primera, ultima, total: leccionesVista.length };
-  }, [leccionesVista]);
+    return { cerradas, feriados, calculadas, hoy, proxima, primera, ultima, total: lecciones.length };
+  }, [lecciones]);
 
   const nivelColor = NIVEL_COLOR_CG[nivel] || NIVEL_COLOR_CG.B1;
 
   // Construir lista de meses a renderizar
   const meses = React.useMemo(() => {
-    if (!leccionesVista.length) return [];
-    const fechas = leccionesVista.map(l => parseISO(l.fecha)).filter(Boolean);
+    if (!lecciones.length) return [];
+    const fechas = lecciones.map(l => parseISO(l.fecha)).filter(Boolean);
     if (!fechas.length) return [];
     const fMin = new Date(Math.min(...fechas));
     const fMax = new Date(Math.max(...fechas));
@@ -987,37 +898,35 @@ function CronogramaGrupo({ rol = 'admin', onNavigate, grupoInicial, seguimientoI
       cur.setMonth(cur.getMonth() + 1);
     }
     return out;
-  }, [leccionesVista]);
+  }, [lecciones]);
 
   const fullPeriodMonths = Math.max(periodoPrograma.meses, meses.length || periodoPrograma.meses);
   React.useEffect(() => {
     if (Number(mesesVista) > 2 && Number(mesesVista) !== fullPeriodMonths) setMesesVista(fullPeriodMonths);
   }, [fullPeriodMonths]);
   React.useEffect(() => {
-    if (esTeacher || esAdmin) return;
+    if (esAdmin) return;
     const validos = new Set([1, fullPeriodMonths]);
     if (!validos.has(Number(mesesVista))) setMesesVista(1);
-  }, [esTeacher, esAdmin, mesesVista, fullPeriodMonths]);
+  }, [esAdmin, mesesVista, fullPeriodMonths]);
 
   // Mapa fecha → lecciones (puede haber 2 para SA)
   const mapaLecciones = React.useMemo(() => {
     const m = {};
-    leccionesVista.forEach(l => {
+    lecciones.forEach(l => {
       if (!m[l.fecha]) m[l.fecha] = [];
       m[l.fecha].push(l);
     });
     return m;
-  }, [leccionesVista]);
+  }, [lecciones]);
 
   const codGrupoSeleccionado = selLec?.cod_grupo || codGrupo;
-  const nivelSeleccionado = normalizarNivelCG(selLec?.nivel || nivel);
+  const nivelSeleccionado = normalizarNivelCG(selLec?.nivel || (nivel === 'ICAN' ? meta.nivelId : nivel));
   const metaSeleccionada = gruposReales.find(g => g.code === codGrupoSeleccionado || g.cod_grupo === codGrupoSeleccionado) || meta;
   const nivelColorSeleccionado = NIVEL_COLOR_CG[nivelSeleccionado] || NIVEL_COLOR_CG.B1;
 
   // CALGRUPO_F73_20260618_CIERRE_ASISTENCIA_REFRESCO_INMEDIATO
-  // Al guardar/cerrar asistencia no podemos esperar a que el docente recargue.
-  // Marcamos la lección localmente como CERRADA en la agenda y en el panel para
-  // que el color cambie al instante, igual que en el tablero superadmin.
+  // La lección cerrada cambia de color al instante, sin esperar la recarga.
   const marcarLeccionCerradaLocal = React.useCallback((lecBase) => {
     if (!lecBase) return;
     const cod = String(lecBase.cod_grupo || codGrupoSeleccionado || '').trim();
@@ -1031,7 +940,6 @@ function CronogramaGrupo({ rol = 'admin', onNavigate, grupoInicial, seguimientoI
         && String(x.fecha || '') === String(lecBase.fecha || '');
     };
     const closeOne = (x) => matches(x) ? { ...x, estado:'CERRADA', asistencia_guardada:true } : x;
-    setAgendaLecciones(prev => Array.isArray(prev) ? prev.map(closeOne) : prev);
     setLecciones(prev => Array.isArray(prev) ? prev.map(closeOne) : prev);
     setSelLec(prev => matches(prev) ? { ...prev, estado:'CERRADA', asistencia_guardada:true } : prev);
   }, [codGrupoSeleccionado, nivelSeleccionado, nivel]);
@@ -1096,38 +1004,37 @@ function CronogramaGrupo({ rol = 'admin', onNavigate, grupoInicial, seguimientoI
               fontSize:10, fontWeight:700, letterSpacing:'0.22em', textTransform:'uppercase',
               color:'var(--ink-3)', marginBottom:6,
             }}>
-              Calendario de lecciones · {esAdmin ? 'Administración' : rol === 'teacher' ? 'Vista docente' : 'Mis lecciones'}
+              Calendario de lecciones · Administración
             </div>
           )}
           <h1 style={{
             fontFamily:'var(--f-serif)', fontWeight:500, letterSpacing:'-0.025em',
             fontSize:32, lineHeight:1.05, margin:0, color:'var(--ink)',
           }}>
-            {rol === 'student' ? cgStudentUiT('Mis lecciones') : rol === 'teacher' ? 'Agenda docente' : 'Cronograma de grupo'}
+            {rol === 'student' ? cgStudentUiT('Mis lecciones') : 'Cronograma de grupo'}
           </h1>
           {!esStudent && (
             <div style={{ fontSize:13, color:'var(--ink-2)', marginTop:6 }}>
-              {rol === 'teacher' ? 'Todos tus grupos en curso, vistos en una sola agenda.' : 'Vista única de las 32 lecciones — reemplaza los spreadsheets por grupo.'}
-              {usandoMock && (
-                <span style={{
-                  marginLeft:10, padding:'2px 8px', fontSize:10, fontWeight:700,
-                  background:'color-mix(in srgb, var(--an-gold) 18%, white)',
-                  color:'#7B5600', borderRadius:'var(--r-pill)', letterSpacing:'0.06em',
-                }}>VISTA PREVIA · datos simulados</span>
-              )}
+              {esTodosGrupos ? 'Todos los grupos en un solo calendario.' : 'Las lecciones del nivel: fechas, avance y detalle de cada clase.'}
             </div>
           )}
         </div>
 
-        {/* Selector/grupos visibles — F67: teacher ve agenda unificada, no grupo seleccionado */}
-        <div style={{ display:'flex', gap:10, alignItems:'flex-end', maxWidth: esTeacher ? 780 : undefined }}>
+        {/* Selector de grupo (administración) o el grupo del estudiante */}
+        <div style={{ display:'flex', gap:10, alignItems:'flex-end', minWidth:0, maxWidth:'100%' }}>
           {esAdmin ? (
-            <div>
-              <div style={labelStyle}>Grupo</div>
-              <select value={codGrupo} onChange={e => setCodGrupo(e.target.value)} style={{ ...selectStyle, minWidth:360 }}>
-                {esAdmin && (
-                  <option value={TODOS_GRUPOS}>★ Calendario académico ({gruposReales.length})</option>
-                )}
+            <div style={{ width:400, maxWidth:'100%' }}>
+              <div style={{ display:'flex', alignItems:'center', justifyContent:'space-between', gap:10, marginBottom:6 }}>
+                <label htmlFor="cg-grupo" style={{ ...labelStyle, marginBottom:0 }}>Grupo</label>
+                <button type="button" onClick={cambiarOrden} aria-pressed={ordenGrupos === 'numero'}
+                  title={ordenGrupos === 'numero' ? 'Ordenados por número, del más viejo al más nuevo. Tocá para volver al orden por estado.' : 'Ordenar por número de grupo, del más viejo al más nuevo.'}
+                  style={{ border:'1px solid var(--line)', borderRadius:999, padding:'4px 10px', fontSize:11, fontWeight:800, cursor:'pointer', fontFamily:'inherit',
+                    background: ordenGrupos === 'numero' ? 'var(--an-navy)' : 'var(--surface)', color: ordenGrupos === 'numero' ? '#fff' : 'var(--an-navy)' }}>
+                  {ordenGrupos === 'numero' ? 'Nº grupo ↑' : 'Ordenar por Nº'}
+                </button>
+              </div>
+              <select id="cg-grupo" value={codGrupo} onChange={e => elegirGrupo(e.target.value)} style={{ ...selectStyle, minWidth:0, width:'100%' }}>
+                <option value={TODOS_GRUPOS}>★ Calendario académico ({gruposReales.length})</option>
                 {gruposSelectorOrdenados.map(g => {
                   const estado = String(g.estadoCategoria || g.estadoGrupo || '').toUpperCase();
                   const prefijo = estado === 'COMPLETADO' ? '✓ Cerrado' : estado === 'PROYECTADO' ? '○ Apertura' : '● Activo';
@@ -1135,29 +1042,24 @@ function CronogramaGrupo({ rol = 'admin', onNavigate, grupoInicial, seguimientoI
                 })}
               </select>
             </div>
-          ) : esTeacher ? (
-            <div style={{ display:'none' }} aria-hidden="true" />
           ) : (
-            <div>
-              {rol === 'teacher' ? <div style={labelStyle}>Horario asignado</div> : null}
               <div style={{
                 padding:'10px 14px', background:'var(--surface)',
                 border:'1.5px solid var(--line)', borderRadius:'var(--r-md)',
                 fontWeight:800, fontSize:13,
-                color:'var(--ink)', minWidth:260,
+                color:'var(--ink)', minWidth:'min(260px, 100%)',
               }} title={codGrupo}>
                 {cgStudentScheduleT(grupoHorarioLabelCG(meta))}
               </div>
-            </div>
           )}
         </div>
       </div>
 
       {esTodosGrupos ? (
         typeof window.TodosLosGruposView === 'function' ? (
-          React.createElement(window.TodosLosGruposView, { gruposReales, onNavigate, grupoInicial, seguimientoInicial })
+          React.createElement(window.TodosLosGruposView, { gruposReales, onNavigate })
         ) : (
-          <div className="card" style={{ padding:24, color:'var(--ink-3)' }}>No se pudo cargar la vista global de todos los grupos. Verificá que src/cronograma_todos.jsx esté cargado antes de cronograma_grupo.jsx.</div>
+          <div className="card" style={{ padding:24, color:'var(--ink-3)' }}>No pudimos abrir el calendario de todos los grupos. Recargá la página.</div>
         )
       ) : studentAccountOnly ? (
         <CronoAccesoBloqueo
@@ -1178,7 +1080,7 @@ function CronogramaGrupo({ rol = 'admin', onNavigate, grupoInicial, seguimientoI
       ) : (
       <React.Fragment>
       {/* ── NIVEL TABS ──────────────────────────────────────────────────── */}
-      {!agendaDocenteMode && (niveles.length > 1 || meta.programa === 'INA') && (
+      {(niveles.length > 1 || tieneIcan) && (
         <div style={{
           display:'flex', gap:6, marginBottom:14, padding:5,
           background:'var(--bg-deep)', borderRadius:'var(--r-md)', width:'fit-content',
@@ -1213,7 +1115,7 @@ function CronogramaGrupo({ rol = 'admin', onNavigate, grupoInicial, seguimientoI
               </button>
             );
           })}
-          {meta.programa === 'INA' && (
+          {tieneIcan && (
             <button
               onClick={() => setNivel('ICAN')}
               style={{
@@ -1229,38 +1131,12 @@ function CronogramaGrupo({ rol = 'admin', onNavigate, grupoInicial, seguimientoI
       )}
 
       {/* ── RESUMEN / PROGRESS ───────────────────────────────────────────── */}
-      {agendaDocenteMode ? (
-        <AgendaDocenteResumenF72
-          grupos={gruposReales}
-          filtro={agendaGrupoFiltro}
-          onFiltro={setAgendaGrupoFiltro}
-          lecciones={agendaLecciones}
-          stats={stats}
-          loading={loadingAgenda}
-          error={errorAgenda}
-        />
-      ) : (
-        <ProgressBar32 lecciones={lecciones} stats={stats} loading={loading}
-                       onClickSeg={l => setSelLec(l)} selLec={selLec} nivel={nivel} />
-      )}
+      <ProgressBar32 lecciones={lecciones} stats={stats} loading={loading}
+                     onClickSeg={elegirLeccion} selLec={selLec} nivel={nivel} />
 
-      {agendaDocenteMode && selLec && !selLec.estado?.includes?.('FERIADO') && (
-        <AgendaAccionesLeccionF76
-          selLec={selLec}
-          detalle={detalle}
-          nivel={nivelSeleccionado}
-          rol={rol}
-          codigoUsr={codigoUsr}
-          grupoUsr={grupoUsr}
-          esAdmin={esAdmin}
-          onAbrirAsistencia={() => setModalCierreAsistencia({ selLec })}
-          onNavigate={onNavigate}
-        />
-      )}
-
-      {errorVista && (
+      {error && (
         <div style={errorBoxStyle}>
-          <span>⚠ {cgStudentUiT(errorVista)}</span>
+          <span>⚠ {cgStudentUiT(error)}</span>
           <button onClick={cargar} className="btn btn-ghost"
                   style={{ padding:'6px 12px', fontSize:12 }}>{cgStudentUiT('Reintentar')}</button>
         </div>
@@ -1298,49 +1174,28 @@ function CronogramaGrupo({ rol = 'admin', onNavigate, grupoInicial, seguimientoI
       )}
       {/* ── VISTA + PANEL DETALLE ──────────────────────────────────────── */}
       <div className="cg-layout-f984e" style={{
-        // CALGRUPO_F73_20260618_DOS_ZONAS_SCROLL_INDEPENDIENTE
-        // Agenda docente profesional: calendario y detalle no comparten scroll.
-        // El panel derecho queda visible para leer material y accionar asistencia
-        // sin bajar zoom.
-        display:'grid',
-        // CALGRUPO_F74_20260618_LAYOUT_DOCENTE_PANEL_LEGIBLE
-        // El calendario tiene su scroll; el panel derecho queda fijo, completo y legible.
-        gridTemplateColumns: agendaDocenteMode ? 'minmax(620px, 1fr) minmax(360px, 380px)' : 'minmax(0, 1fr) minmax(390px, 420px)',
-        gap: agendaDocenteMode ? 14 : 18,
-        marginTop:6,
-        alignItems:'start',
-        height: agendaDocenteMode ? 'calc(100dvh - 156px)' : 'auto',
-        minHeight: agendaDocenteMode ? 540 : undefined,
-        maxHeight: agendaDocenteMode ? 'calc(100dvh - 156px)' : undefined,
-        overflow: agendaDocenteMode ? 'hidden' : 'visible',
+        display:'grid', gridTemplateColumns:'minmax(0, 1fr) minmax(390px, 420px)',
+        gap:18, marginTop:6, alignItems:'start',
       }}>
-        <div style={{
-          minWidth:0, minHeight:0, height: agendaDocenteMode ? '100%' : 'auto',
-          overflowY: agendaDocenteMode ? 'auto' : 'visible',
-          overflowX:'hidden',
-          paddingRight: agendaDocenteMode ? 10 : 0,
-          paddingBottom: agendaDocenteMode ? 18 : 0,
-          borderRadius: agendaDocenteMode ? 'var(--r-lg)' : undefined,
-          scrollbarGutter: agendaDocenteMode ? 'stable' : undefined,
-        }}>
-          {loadingVista ? (
+        <div style={{ minWidth:0 }}>
+          {loading ? (
             <div className="card" style={{ padding:18 }}><SkeletonMeses /></div>
-          ) : !leccionesVista.length ? (
+          ) : !lecciones.length ? (
             <div className="card" style={{ padding:60, textAlign:'center', color:'var(--ink-3)' }}>
-              No hay lecciones registradas para este nivel.
+              {cgStudentUiT(nivel === 'ICAN' ? 'Este grupo todavía no tiene sesiones I CAN en el calendario.' : 'No hay lecciones registradas para este nivel.')}
             </div>
           ) : vista === 'proxima' ? (
-            <VistaProxima lecciones={leccionesVista} mapaLecciones={mapaLecciones} stats={stats}
-                          nivel={nivelSeleccionado} meta={metaSeleccionada} codGrupo={codGrupoSeleccionado} onSelect={l => { if (l?.cod_grupo) setCodGrupo(l.cod_grupo); if (l?.nivel && nivel !== 'ICAN') setNivel(l.nivel); setSelLec(l); }} />
+            <VistaProxima lecciones={lecciones} mapaLecciones={mapaLecciones} stats={stats}
+                          nivel={nivelSeleccionado} meta={metaSeleccionada} codGrupo={codGrupoSeleccionado} onSelect={elegirLeccion} />
           ) : vista === 'semana' ? (
-            <VistaSemana lecciones={leccionesVista} mapaLecciones={mapaLecciones} nivel={nivelSeleccionado}
-                         selLec={selLec} onSelect={l => { if (l?.cod_grupo) setCodGrupo(l.cod_grupo); if (l?.nivel && nivel !== 'ICAN') setNivel(l.nivel); setSelLec(l); }} />
+            <VistaSemana lecciones={lecciones} mapaLecciones={mapaLecciones} nivel={nivelSeleccionado}
+                         selLec={selLec} onSelect={elegirLeccion} />
           ) : vista === 'lista' ? (
-            <VistaLista lecciones={leccionesVista} mapaLecciones={mapaLecciones} nivel={nivelSeleccionado}
-                        selLec={selLec} onSelect={l => { if (l?.cod_grupo) setCodGrupo(l.cod_grupo); if (l?.nivel && nivel !== 'ICAN') setNivel(l.nivel); setSelLec(l); }} />
+            <VistaLista lecciones={lecciones} mapaLecciones={mapaLecciones} nivel={nivelSeleccionado}
+                        selLec={selLec} onSelect={elegirLeccion} />
           ) : (
             <VistaMes meses={meses} mapaLecciones={mapaLecciones} selLec={selLec}
-                      nivel={nivelSeleccionado} agenda={agendaDocenteMode} mesesVista={mesesVista} onClickLec={l => { if (l?.cod_grupo) setCodGrupo(l.cod_grupo); if (l?.nivel && nivel !== 'ICAN') setNivel(l.nivel); setSelLec(l); }}
+                      nivel={nivelSeleccionado} mesesVista={mesesVista} desde={(stats.proxima || stats.ultima)?.fecha} onClickLec={elegirLeccion}
                       editor={editorCalendario}
                       onDragStartLec={comenzarArrastre} onDragEndLec={() => { arrastradaRef.current = null; }}
                       onDropDia={soltarEnDia} onEmptyDia={abrirDiaLibre} />
@@ -1349,7 +1204,7 @@ function CronogramaGrupo({ rol = 'admin', onNavigate, grupoInicial, seguimientoI
 
         {/* Panel detalle sticky */}
         <PanelDetalle
-          agendaDocente={agendaDocenteMode}
+          panelRef={panelRef}
           onNavigate={onNavigate}
           selLec={selLec}
           detalle={detalle}
@@ -1369,7 +1224,7 @@ function CronogramaGrupo({ rol = 'admin', onNavigate, grupoInicial, seguimientoI
           grupoUsr={usr?.grupo || codGrupoSeleccionado}
           esSuperadmin={esSuperadmin}
           adminNombre={usr?.nombre || ''}
-          cobertura={selLec ? coberturas[idLeccion(nivelSeleccionado, selLec.leccion)] : null}
+          cobertura={cgCobertura(selLec, metaSeleccionada.docente, lecciones)}
           onPedirCobertura={() => setModalCobertura({ selLec })}
           onPedirEditarCerrada={() => setModalEditarCerrada({ selLec })}
           onAbrirAsistencia={() => setModalCierreAsistencia({ selLec })}
@@ -1391,11 +1246,10 @@ function CronogramaGrupo({ rol = 'admin', onNavigate, grupoInicial, seguimientoI
 
       {modalCobertura && (
         <ModalCobertura
-          rol={rol}
           selLec={modalCobertura.selLec}
-          codGrupo={codGrupo}
-          nivel={nivel}
-          docenteTitular={meta.docente}
+          codGrupo={modalCobertura.selLec.cod_grupo || codGrupo}
+          nivel={nivelSeleccionado}
+          docenteTitular={metaSeleccionada.docente}
           adminNombre={usr?.nombre || 'admin'}
           onCerrar={() => setModalCobertura(null)}
           onAsignada={onCoberturaAsignada}
@@ -1405,15 +1259,13 @@ function CronogramaGrupo({ rol = 'admin', onNavigate, grupoInicial, seguimientoI
       {modalEditarCerrada && (
         <ModalEditarCerrada
           selLec={modalEditarCerrada.selLec}
-          codGrupo={codGrupo}
-          nivel={nivel}
+          codGrupo={modalEditarCerrada.selLec.cod_grupo || codGrupo}
+          nivel={nivelSeleccionado}
           superadminNombre={usr?.nombre || 'superadmin'}
           onCerrar={() => setModalEditarCerrada(null)}
           onGuardado={(mensaje) => {
             setModalEditarCerrada(null);
             showToast(mensaje || 'Lección actualizada', 'ok');
-            // Forzar refetch del detalle re-tocando selLec
-            setSelLec(s => (s ? { ...s } : s));
           }}
         />
       )}
@@ -1438,9 +1290,7 @@ function CronogramaGrupo({ rol = 'admin', onNavigate, grupoInicial, seguimientoI
             setModalCierreAsistencia(null);
             marcarLeccionCerradaLocal(cerrada);
             showToast(`Asistencia guardada ✓ · ${res?.asistencia?.presentes ?? 0} presentes, ${res?.asistencia?.ausentes ?? 0} ausentes`, 'ok');
-            // En vista docente unificada el cierre se refleja localmente de inmediato;
-            // en vistas no-docente seguimos refrescando la fuente normal.
-            if (!agendaDocenteMode) cargar();
+            cargar();
           }}
           onSolicitudEnviada={(mensaje) => showToast(mensaje || 'Solicitud de suspensión enviada', 'ok')}
         />
@@ -1519,7 +1369,7 @@ function ModalCambioCalendarioCG({cambio,setCambio,motivo,setMotivo,guardando,on
               </>
             )}
             <p style={{fontSize:11,lineHeight:1.5,color:'#8A4A00',background:'#FFF7E4',padding:10,borderRadius:8}}>
-              <b>Simulación solamente.</b> No se han cambiado fechas, evaluaciones ni asistencias. Aplicar este adelanto exige una operación transaccional de backend que verifique las 32 lecciones y sus registros académicos.
+              <b>Simulación solamente.</b> No se han cambiado fechas, evaluaciones ni asistencias. Para mover una clase de verdad usá «Mover lección seleccionada».
             </p>
           </>
         ) : (
@@ -1637,9 +1487,10 @@ function estadoMetaCG(l) {
   if (e === 'FERIADO') return { label:'Feriado',  color:'#B71C1C', bg:'#FDECEA' };
   if (e === 'HOY')     return { label:'Hoy',       color:'#9A6A00', bg:'#FFF8E1' };
   if (e === 'CERRADA') return { label:'Cerrada',   color:'#2E7D32', bg:'#EBF5EB' };
-  if (l.tipo === 'EVAL_ORAL' || l.tipo === 'EVAL_ESCRITO')
-    return { label: TIPO_LABEL_LARGO[l.tipo], color:'#E65100', bg:'#FFF3E0' };
-  if (l.tipo === 'PROGRESS_CHECK') return { label:'Progress Check', color:'#7B1FA2', bg:'#F3E5F5' };
+  // El color dice qué es; el texto dice cómo está (el nombre ya sale en la ficha).
+  const pendiente = e === 'CALCULADA' ? 'Proyectada' : e === 'PROGRAMADA' ? 'Programada' : '';
+  if (pendiente && (l.tipo === 'EVAL_ORAL' || l.tipo === 'EVAL_ESCRITO')) return { label:pendiente, color:'#E65100', bg:'#FFF3E0' };
+  if (pendiente && l.tipo === 'PROGRESS_CHECK') return { label:pendiente, color:'#7B1FA2', bg:'#F3E5F5' };
   if (e === 'PROGRAMADA') return { label:'Programada', color:'#1565C0', bg:'#EBF0FB' };
   if (e === 'CALCULADA')  return { label:'Proyectada', color:'#1565C0', bg:'#EBF0FB' };
   return { label: e || '—', color:'var(--ink-2)', bg:'var(--surface-2)' };
@@ -1713,7 +1564,7 @@ function LeccionBloque({ lec, nivel, onSelect, selected, dense }) {
           {(turno || hor) ? (
             <>
               {turno && <span>{turno === 'Mañana' ? '☀' : turno === 'Tarde' ? '🌙' : '◷'} {cgStudentShiftT(turno)}</span>}
-              {hor && <span style={{ color:'var(--ink-3)' }}>· {hor}</span>}
+              {hor && <span style={{ color:'var(--ink-3)' }}>{turno ? '· ' : ''}{hor}</span>}
             </>
           ) : <span style={{ color:'var(--ink-3)' }}>{cgStudentUiT('Horario por confirmar')}</span>}
         </span>
@@ -1994,13 +1845,13 @@ function VistaLista({ lecciones, mapaLecciones, nivel, selLec, onSelect }) {
 
 // ── VISTA: Mes (compacta, scroll horizontal — ya no se estira) ──────────────
 function MesesVistaControl({ valor, setValor, esAlumno = false, fullRangeMonths = 4, fullRangeLabel = 'Cuatrimestre completo' }) {
-  const opts = esAlumno
-    ? [{ n:1, t:'Mes actual' }, { n:fullRangeMonths, t:fullRangeLabel }]
-    : [{ n:1, t:'1 mes' }, { n:2, t:'2 meses' }, { n:fullRangeMonths, t:'Cuatrimestre' }];
+  const completo = { n:fullRangeMonths, t:fullRangeLabel };
+  const opts = esAlumno ? [{ n:1, t:'Mes actual' }, completo]
+    : [{ n:1, t:'1 mes' }, ...(fullRangeMonths > 2 ? [{ n:2, t:'2 meses' }] : []), completo];
   return (
     <div style={{ display:'inline-flex', padding:4, borderRadius:'var(--r-pill)', background:'var(--surface)', border:'1px solid var(--line)', gap:4 }}>
       {opts.map(o => (
-        <button key={`${o.n}-${o.t}`} type="button" onClick={() => setValor(o.n)} style={{
+        <button key={`${o.n}-${o.t}`} type="button" aria-pressed={valor === o.n} onClick={() => setValor(o.n)} style={{
           border:'none', borderRadius:'var(--r-pill)', padding:'7px 11px', cursor:'pointer',
           background: valor === o.n ? 'var(--an-navy)' : 'transparent',
           color: valor === o.n ? '#fff' : 'var(--ink-2)', fontSize:11, fontWeight:900,
@@ -2011,25 +1862,35 @@ function MesesVistaControl({ valor, setValor, esAlumno = false, fullRangeMonths 
   );
 }
 
-// ── VISTA: Mes / cuatrimestre docente ──────────────────────────────────────
-function VistaMes({ meses, mapaLecciones, selLec, nivel, agenda = false, mesesVista = 1, onClickLec, editor = false, onDragStartLec, onDragEndLec, onDropDia, onEmptyDia }) {
-  // CALGRUPO_F68_20260618_CUATRIMESTRE_1_2_4_MESES
-  // F72: el calendario vive dentro de su propio scroll; el detalle no debe empujarse fuera de pantalla.
-  const visibles = (meses || []).slice(0, Math.max(1, Number(mesesVista) || 1));
-  const cols = Number(mesesVista) >= 2 ? 'repeat(2, minmax(300px, 1fr))' : 'minmax(0, 760px)';
+// ── VISTA: Mes / periodo completo ──────────────────────────────────────────
+// Se abre en el mes de la clase actual o la próxima, y se puede pasar de mes.
+function VistaMes({ meses, mapaLecciones, selLec, nivel, mesesVista = 1, desde = '', onClickLec, editor = false, onDragStartLec, onDragEndLec, onDropDia, onEmptyDia }) {
+  const lista = meses || [];
+  const cuantos = Math.max(1, Number(mesesVista) || 1);
+  const ultimo = Math.max(0, lista.length - cuantos);
+  const claveMes = m => `${m.getFullYear()}-${String(m.getMonth() + 1).padStart(2, '0')}`;
+  const mesInicial = Math.min(ultimo, Math.max(0, lista.findIndex(m => claveMes(m) === String(desde || '').slice(0, 7))));
+  const [inicio, setInicio] = React.useState(mesInicial);
+  React.useEffect(() => { setInicio(mesInicial); }, [mesInicial, cuantos]);
+  const visibles = lista.slice(Math.min(inicio, ultimo), Math.min(inicio, ultimo) + cuantos);
+  const boton = { padding:'7px 12px', fontSize:12 };
   return (
-    <div className="card" style={{ padding: agenda ? 10 : 18, background: agenda ? '#FBF7EF' : undefined, borderColor: agenda ? '#E6DCCB' : undefined }}>
-      <div style={{
-        display:'grid', gridTemplateColumns: cols,
-        gap: agenda ? 12 : 14, justifyContent:'stretch', alignItems:'start', overflowX:'visible',
-      }}>
+    <div className="card" style={{ padding:'clamp(10px, 2.5vw, 18px)' }}>
+      {ultimo > 0 && (
+        <div style={{ display:'flex', justifyContent:'space-between', gap:8, marginBottom:12 }}>
+          <button type="button" className="btn btn-ghost" style={boton} disabled={inicio <= 0} onClick={() => setInicio(i => Math.max(0, i - 1))}>← {cgStudentUiT('Anterior')}</button>
+          <button type="button" className="btn btn-ghost" style={boton} disabled={inicio >= ultimo} onClick={() => setInicio(i => Math.min(ultimo, i + 1))}>{cgStudentUiT('Siguiente')} →</button>
+        </div>
+      )}
+      <div style={{ display:'grid', gap:14, alignItems:'start',
+        gridTemplateColumns: cuantos >= 2 ? 'repeat(auto-fit, minmax(min(300px, 100%), 1fr))' : 'minmax(0, 760px)' }}>
         {visibles.map(mes => (
-          <div key={`${mes.getFullYear()}-${mes.getMonth()}`} style={{ width:'100%', minWidth:0 }}>
-            <Mes mes={mes} mapaLecciones={mapaLecciones} selLec={selLec} nivel={nivel} agenda={agenda} compacto={agenda || Number(mesesVista) >= 2} onClickLec={onClickLec} editor={editor} onDragStartLec={onDragStartLec} onDragEndLec={onDragEndLec} onDropDia={onDropDia} onEmptyDia={onEmptyDia} />
+          <div key={claveMes(mes)} style={{ width:'100%', minWidth:0 }}>
+            <Mes mes={mes} mapaLecciones={mapaLecciones} selLec={selLec} nivel={nivel} compacto={cuantos >= 2} onClickLec={onClickLec} editor={editor} onDragStartLec={onDragStartLec} onDragEndLec={onDragEndLec} onDropDia={onDropDia} onEmptyDia={onEmptyDia} />
           </div>
         ))}
       </div>
-      {!agenda && <Leyenda nivel={nivel} />}
+      <Leyenda nivel={nivel} />
     </div>
   );
 }
@@ -2064,83 +1925,6 @@ function CronoAccesoBloqueo({ icon, badge, badgeColor, titulo, mensaje, accionLa
     </div>
   );
 }
-
-
-// ─────────────────────────────────────────────────────────────────────────
-// F67 — Resumen agenda docente unificada
-// ─────────────────────────────────────────────────────────────────────────
-function AgendaDocenteResumenF72({ grupos, filtro, onFiltro, lecciones, stats, loading, error }) {
-  // CALGRUPO_F74_20260618_TARJETAS_GRUPO_DOCENTE_COMO_MIS_GRUPOS
-  // Filtro superior útil: tarjetas limpias con día, hora y ciclo. No se repiten códigos
-  // largos ni se usa modal de selección.
-  const activo = filtro || TODOS_GRUPOS;
-  const totalLecciones = Array.isArray(lecciones) ? lecciones.length : (stats.total || 0);
-  const gruposNorm = grupos || [];
-  return (
-    <div className="card" style={{ padding:'13px 15px', background:'#FBF7EF', borderColor:'#E7DCC8' }}>
-      <div style={{ display:'flex', justifyContent:'space-between', alignItems:'center', gap:12, marginBottom:12, flexWrap:'wrap' }}>
-        <div>
-          <div style={{ ...labelStyle, marginBottom:3 }}>Agenda docente · grupos en curso</div>
-          <div style={{ fontFamily:'var(--f-serif)', fontSize:20, fontWeight:600, color:'var(--ink)', letterSpacing:'-0.02em' }}>
-            {loading ? 'Cargando agenda…' : `${gruposNorm.length} grupo${gruposNorm.length === 1 ? '' : 's'} · ${totalLecciones || 0} lecciones`}
-          </div>
-          {error && <div style={{ marginTop:4, fontSize:11, color:'#9A6A00' }}>⚠ {error}</div>}
-        </div>
-        <button type="button" onClick={() => onFiltro && onFiltro(TODOS_GRUPOS)}
-          style={agendaCardFiltroStyle(activo === TODOS_GRUPOS, '#073B7A', true)}>
-          <span style={{ fontSize:10, letterSpacing:'0.14em', textTransform:'uppercase', opacity:.8 }}>Vista</span>
-          <strong>Todos los grupos</strong>
-          <small>{gruposNorm.length} horarios activos</small>
-        </button>
-      </div>
-      <div style={{ display:'grid', gridTemplateColumns:'repeat(auto-fit, minmax(205px, 1fr))', gap:10 }}>
-        {gruposNorm.map(g => {
-          const code = g.code || g.cod_grupo || '';
-          const n = normalizarNivelCG(g.nivelId || g.nivel);
-          const col = NIVEL_COLOR_CG[n] || '#073B7A';
-          const sched = cgScheduleFromCode(code);
-          const dias = cgDiasLabel(g.dias || g.diasCode || sched.dias || '');
-          const hora = cgHoraLabel(g) || 'Horario';
-          const ciclo = cgCicloGrupo(code);
-          const active = String(activo) === String(code);
-          return (
-            <button key={code} type="button" onClick={() => onFiltro && onFiltro(code)} title={grupoHorarioLabelCG(g)}
-              style={agendaCardFiltroStyle(active, col)}>
-              <span style={{ display:'flex', alignItems:'center', justifyContent:'space-between', gap:8 }}>
-                <strong style={{ fontSize:15, lineHeight:1.1 }}>{dias}</strong>
-                <em style={{ fontStyle:'normal', fontSize:10, fontWeight:900, color: active ? '#fff' : col, background: active ? 'rgba(255,255,255,.18)' : col + '18', borderRadius:999, padding:'2px 7px' }}>{n}</em>
-              </span>
-              <span style={{ fontSize:18, fontWeight:900, lineHeight:1 }}>{hora}</span>
-              <small style={{ fontSize:12, fontWeight:800, opacity:.85 }}>{ciclo}</small>
-            </button>
-          );
-        })}
-      </div>
-    </div>
-  );
-}
-
-function agendaCardFiltroStyle(active, color, todos) {
-  return {
-    width:'100%',
-    minHeight: todos ? 58 : 92,
-    textAlign:'left',
-    border:'1.8px solid ' + (active ? color : 'color-mix(in srgb, '+color+' 28%, #D7CCBC)'),
-    background: active ? color : '#FFFFFF',
-    color: active ? '#FFFFFF' : 'var(--ink)',
-    borderRadius:'var(--r-lg)',
-    padding: todos ? '10px 16px' : '13px 16px',
-    cursor:'pointer',
-    fontFamily:'inherit',
-    display:'flex',
-    flexDirection:'column',
-    justifyContent:'center',
-    gap: todos ? 3 : 7,
-    boxShadow: active ? '0 10px 22px rgba(0,0,0,.13)' : '0 1px 0 rgba(11,31,58,.05)',
-    transition:'transform .12s, box-shadow .12s, border-color .12s',
-  };
-}
-function agendaFiltroChipStyle(active, color) { return agendaCardFiltroStyle(active, color); }
 
 
 // ─────────────────────────────────────────────────────────────────────────
@@ -2219,7 +2003,7 @@ function ProgressBar32({ lecciones, stats, loading, onClickSeg, selLec, nivel })
 // ─────────────────────────────────────────────────────────────────────────
 // Mes (cuadrícula Lun-Dom)
 // ─────────────────────────────────────────────────────────────────────────
-function Mes({ mes, mapaLecciones, selLec, nivel, agenda = false, compacto = false, onClickLec, editor = false, onDragStartLec, onDragEndLec, onDropDia, onEmptyDia }) {
+function Mes({ mes, mapaLecciones, selLec, nivel, compacto = false, onClickLec, editor = false, onDragStartLec, onDragEndLec, onDropDia, onEmptyDia }) {
   const year  = mes.getFullYear();
   const month = mes.getMonth();
   const primero = new Date(year, month, 1);
@@ -2236,16 +2020,11 @@ function Mes({ mes, mapaLecciones, selLec, nivel, agenda = false, compacto = fal
   }
   const diasHdr = ['Dom','Lun','Mar','Mié','Jue','Vie','Sáb'];
   return (
-    <div style={{ marginBottom: agenda ? 0 : 26 }}>
+    <div style={{ marginBottom:26 }}>
       <div style={{ display:'flex', alignItems:'center', justifyContent:'space-between', marginBottom:10, gap:12 }}>
         <div style={{ fontFamily:'var(--f-serif)', fontSize:compacto ? 18 : 20, fontWeight:600, color:'var(--an-navy-ink)' }}>
-          {cgStudentMonthFull(month)} {cgStudentEnglish() ? '' : 'De '}{year}
+          {cgStudentMonthFull(month)} {cgStudentEnglish() ? '' : 'de '}{year}
         </div>
-        {!agenda && (
-          <div style={{ padding:'6px 12px', borderRadius:'999px', border:'1px solid var(--line)', background:'#fff', fontSize:11, fontWeight:800, color:'var(--ink-2)' }}>
-            {cgStudentUiT('Ver mes')} →
-          </div>
-        )}
       </div>
       <div style={{ display:'grid', gridTemplateColumns:'repeat(7,1fr)', gap:4, marginBottom:4 }}>
         {diasHdr.map(d => (
@@ -2254,60 +2033,22 @@ function Mes({ mes, mapaLecciones, selLec, nivel, agenda = false, compacto = fal
       </div>
       <div style={{ display:'grid', gridTemplateColumns:'repeat(7,1fr)', gap:4 }}>
         {celdas.map((c, i) => (
-          <CeldaDia key={i} celda={c} selLec={selLec} nivel={nivel} agenda={agenda} compacto={compacto} onClickLec={onClickLec} editor={editor} onDragStartLec={onDragStartLec} onDragEndLec={onDragEndLec} onDropDia={onDropDia} onEmptyDia={onEmptyDia} />
+          <CeldaDia key={i} celda={c} selLec={selLec} nivel={nivel} compacto={compacto} onClickLec={onClickLec} editor={editor} onDragStartLec={onDragStartLec} onDragEndLec={onDragEndLec} onDropDia={onDropDia} onEmptyDia={onEmptyDia} />
         ))}
       </div>
     </div>
   );
 }
 
-function CeldaDia({ celda, selLec, nivel, agenda = false, compacto = false, onClickLec, editor = false, onDragStartLec, onDragEndLec, onDropDia, onEmptyDia }) {
+function CeldaDia({ celda, selLec, nivel, compacto = false, onClickLec, editor = false, onDragStartLec, onDragEndLec, onDropDia, onEmptyDia }) {
   const { diaNum, dentro, lecs } = celda;
-  const minH = compacto ? 54 : (agenda ? 66 : 72);
+  const minH = compacto ? 54 : 72;
   const puedeEditarDia = editor && cgFechaEditable(celda.iso);
   const dropProps = puedeEditarDia ? {onDragOver:ev=>{ev.preventDefault(); ev.dataTransfer.dropEffect='move';},onDrop:ev=>{ev.stopPropagation();onDropDia(ev,celda.iso);}} : {};
   if (!dentro) {
     return (
       <div style={{ minHeight:minH, borderRadius:6, padding:'6px 7px', opacity:0.38 }}>
         <div style={{ fontSize:11, color:'var(--ink-3)' }}>{diaNum}</div>
-      </div>
-    );
-  }
-  if (agenda && compacto) {
-    return (
-      <div {...dropProps}
-        role={puedeEditarDia && !lecs.length?'button':undefined}
-        tabIndex={puedeEditarDia && !lecs.length?0:undefined}
-        onClick={puedeEditarDia && !lecs.length?()=>onEmptyDia(celda.iso):undefined}
-        onKeyDown={puedeEditarDia && !lecs.length?ev=>{if(ev.key==='Enter'||ev.key===' '){ev.preventDefault();onEmptyDia(celda.iso);}}:undefined}
-        title={puedeEditarDia && !lecs.length?'Previsualizar clase adelantada en '+celda.iso:undefined}
-        style={{minHeight:68,borderRadius:6,padding:'5px 4px',background:'#FAF7F1',
-          border:'1px solid #E6DAC8',display:'flex',flexDirection:'column',gap:3,
-          cursor:puedeEditarDia && !lecs.length?'pointer':'default',boxSizing:'border-box'}}>
-        <span style={{fontSize:10,fontWeight:800,lineHeight:1.2,color:'#3B4148'}}>{diaNum}</span>
-        {lecs.map((lec,i)=>{
-          const n = normalizarNivelCG(lec.nivel||nivel);
-          const move = editor && cgLeccionArrastrable(lec);
-          const tone = lec.estado==='FERIADO'?'#B71C1C':lec.tipo==='ICAN'?'#7652A4':(NIVEL_COLOR_CG[n]||'#E5A823');
-          const text = lec.estado==='FERIADO' ? 'Feriado' :
-            lec.tipo==='ICAN' ? n+' I CAN '+String(lec.leccion).padStart(2,'0') :
-            lec.tipo==='PROGRESS_CHECK' ? n+' PC '+String(lec.leccion).padStart(2,'0') :
-            n+' L'+String(lec.leccion).padStart(2,'0');
-          const active = selLec && selLec.fecha===lec.fecha && selLec.leccion===lec.leccion &&
-            String(selLec.cod_grupo||'')===String(lec.cod_grupo||'');
-          return <button key={(lec.agenda_event_id||lec.evento_id||String(i))}
-            type="button" onClick={()=>onClickLec(lec)} draggable={move}
-            onDragStart={move?ev=>onDragStartLec(ev,lec):undefined}
-            onDragEnd={move?onDragEndLec:undefined}
-            title={text+' · '+(lec.hora_inicio||'')+'–'+(lec.hora_fin||'')+' · '+(lec.estado||'')+(move?' · Arrastrar para mover':'')}
-            aria-label={text+' '+(lec.estado||'')}
-            style={{width:'100%',minHeight:17,display:'block',padding:'2px 4px',textAlign:'left',
-              fontSize:9.5,fontWeight:900,lineHeight:1.25,letterSpacing:'.01em',
-              color:'#fff',background:tone,border:active?'1px solid #10283E':'1px solid transparent',
-              borderRadius:3,whiteSpace:'nowrap',overflow:'hidden',textOverflow:'ellipsis',
-              boxShadow:active?'0 0 0 1px #10283E':'none',cursor:move?'grab':'pointer'}}>{text}</button>;
-        })}
-        {puedeEditarDia && !lecs.length && <span style={{fontSize:9,color:'#748599',fontWeight:800,marginTop:1}}>＋ Adelantar</span>}
       </div>
     );
   }
@@ -2328,7 +2069,6 @@ function CeldaDia({ celda, selLec, nivel, agenda = false, compacto = false, onCl
       {lecs.map((lec, i) => (
         <BloqueLeccion key={i} lec={lec} diaNum={i === 0 ? diaNum : null}
                        nivel={lec.nivel || nivel}
-                       agenda={agenda}
                        compacto={compacto}
                        selected={selLec && selLec.fecha === lec.fecha && selLec.leccion === lec.leccion && (!lec.cod_grupo || !selLec.cod_grupo || lec.cod_grupo === selLec.cod_grupo)}
                        onClick={() => onClickLec(lec)}
@@ -2339,7 +2079,7 @@ function CeldaDia({ celda, selLec, nivel, agenda = false, compacto = false, onCl
   );
 }
 
-function BloqueLeccion({ lec, diaNum, selected, onClick, nivel, agenda = false, compacto = false, movible = false, onDragStart, onDragEnd }) {
+function BloqueLeccion({ lec, diaNum, selected, onClick, nivel, compacto = false, movible = false, onDragStart, onDragEnd }) {
   const pal = paletaCelda(lec.estado, lec.tipo, nivel);
   const evalLabel = etiquetaEvaluacionCG(lec.tipo, lec.leccion);
   const badgeText = lec.tipo === 'ICAN'
@@ -2348,7 +2088,10 @@ function BloqueLeccion({ lec, diaNum, selected, onClick, nivel, agenda = false, 
   const isFeriado = lec.estado === 'FERIADO';
   return (
     <div
+      role="button" tabIndex={0} aria-pressed={!!selected}
+      aria-label={`${isFeriado ? cgStudentUiT('Feriado') : `${cgStudentUiT(TIPO_LABEL_LARGO[lec.tipo] || 'Lección')} ${lec.leccion}`} · ${fmtLargo(lec.fecha)}`}
       onClick={onClick}
+      onKeyDown={ev => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); onClick(); } }}
       draggable={movible}
       onDragStart={movible?onDragStart:undefined}
       onDragEnd={movible?onDragEnd:undefined}
@@ -2376,107 +2119,38 @@ function BloqueLeccion({ lec, diaNum, selected, onClick, nivel, agenda = false, 
       </div>
       {isFeriado ? (
         <div style={{ fontSize:9.5, color:pal.fg, fontWeight:700, lineHeight:1.1 }}>{cgStudentUiT('Fer.')}</div>
-      ) : agenda ? (
-        <div style={{ fontSize:9.2, color:pal.fg, opacity:0.92, fontWeight:800, lineHeight:1.1, whiteSpace:'nowrap' }}>
-          {cgHoraLabel(lec)}
-        </div>
       ) : null}
     </div>
   );
 }
 
 
-function AgendaAccionesLeccionF76({ selLec, detalle, nivel, rol, codigoUsr, grupoUsr, esAdmin, onAbrirAsistencia, onNavigate }) {
-  if (!selLec) return null;
-  const fecha = fmtDDMMM(selLec.fecha);
-  const pal = paletaCelda(selLec.estado, selLec.tipo, nivel);
-  const status = selLec.estado === 'CERRADA' ? 'Clase dada' : selLec.estado === 'HOY' ? 'Hoy' : selLec.estado === 'PROGRAMADA' ? 'Programada' : 'Proyectada';
-  return (
-    <div className="card" style={{
-      marginTop:12,
-      padding:'10px 12px',
-      display:'grid',
-      gridTemplateColumns:'minmax(220px, 1fr) auto',
-      gap:12,
-      alignItems:'center',
-      borderLeft:`5px solid ${pal.accent}`,
-      background:'#FFFFFF',
-    }}>
-      <div style={{ minWidth:0 }}>
-        <div style={{ fontSize:10, fontWeight:900, color:'var(--ink-3)', letterSpacing:'0.12em', textTransform:'uppercase' }}>
-          Lección seleccionada
-        </div>
-        <div style={{ display:'flex', alignItems:'center', gap:8, flexWrap:'wrap', marginTop:3 }}>
-          <strong style={{ fontFamily:'var(--f-serif)', fontSize:18, color:'var(--ink)' }}>
-            {etiquetaEvaluacionCG(selLec.tipo, selLec.leccion, true) || `Lec ${String(selLec.leccion).padStart(2,'0')}`}
-          </strong>
-          <span style={{ fontSize:12, fontWeight:800, color:pal.fg, background:pal.bg, borderRadius:999, padding:'4px 9px' }}>{status}</span>
-          <span style={{ fontSize:12, color:'var(--ink-3)', fontWeight:700 }}>{fecha}</span>
-          <span style={{ fontSize:12, color:'var(--ink-3)', fontWeight:700 }}>{cgHoraLabel(selLec)}</span>
-        </div>
-      </div>
-      <div style={{ display:'flex', gap:8, alignItems:'center', flexWrap:'wrap', justifyContent:'flex-end' }}>
-        <button type="button" onClick={onAbrirAsistencia} style={{
-          padding:'10px 14px', border:'none', borderRadius:'var(--r-md)',
-          background:'var(--an-navy, #073B7A)', color:'#FFF',
-          fontSize:12, fontWeight:900, cursor:'pointer', fontFamily:'inherit',
-        }}>✓ Pasar asistencia</button>
-        {detalle && (
-          <BotonMaterialPDF
-            selLec={selLec}
-            nivel={nivel}
-            rol={rol}
-            codigoUsr={codigoUsr}
-            grupoUsr={grupoUsr}
-            detalle={detalle}
-          />
-        )}
-        {selLec.tipo === 'EVAL_ESCRITO' && onNavigate && (
-          <button type="button" onClick={() => onNavigate('examenes')} style={{
-            padding:'10px 14px', border:'1.5px solid var(--an-navy, #073B7A)',
-            borderRadius:'var(--r-md)', background:'var(--surface)', color:'var(--an-navy, #073B7A)',
-            fontSize:12, fontWeight:900, cursor:'pointer', fontFamily:'inherit',
-          }}>Ver exámenes</button>
-        )}
-        {selLec.tipo === 'EVAL_ORAL' && onNavigate && (
-          <button type="button" onClick={() => onNavigate('examen_oral', { oral: contextoOralCG(selLec, nivel) })} style={{
-            padding:'10px 14px', border:'1.5px solid #8B1A10', borderRadius:'var(--r-md)',
-            background:'var(--surface)', color:'#8B1A10', fontSize:12, fontWeight:900,
-            cursor:'pointer', fontFamily:'inherit',
-          }}>{`Aplicar ${etiquetaEvaluacionCG(selLec.tipo, selLec.leccion) || 'oral'}`}</button>
-        )}
-      </div>
-    </div>
-  );
-}
-
 // ─────────────────────────────────────────────────────────────────────────
 // Panel de detalle (sticky a la derecha)
 // ─────────────────────────────────────────────────────────────────────────
-function PanelDetalle({ agendaDocente = false, selLec, detalle, cargando, nivelColor, stats, nivel, codGrupo, grupoLabel, docente, bloqueado, soloFechas, soloFechasMsg, esAdmin, rol, codigoUsr, grupoUsr, esSuperadmin, adminNombre, cobertura, onPedirCobertura, onPedirEditarCerrada, onAbrirAsistencia, onCerrar, onRecargar, onNavigate }) {
+function PanelDetalle({ panelRef, selLec, detalle, cargando, nivelColor, stats, nivel, codGrupo, grupoLabel, docente, bloqueado, soloFechas, soloFechasMsg, esAdmin, rol, codigoUsr, grupoUsr, esSuperadmin, adminNombre, cobertura, onPedirCobertura, onPedirEditarCerrada, onAbrirAsistencia, onCerrar, onRecargar, onNavigate }) {
   return (
-    <div className="cg-panel-f984e" style={{
+    <div className="cg-panel-f984e" ref={panelRef} style={{
       // CALGRUPO_F73_20260618_PANEL_DETALLE_FIJO_VISIBLE
-      position:'sticky', top: agendaDocente ? 8 : 12,
+      position:'sticky', top:12, scrollMarginTop:76,
       alignSelf:'start',
-      height: agendaDocente ? 'calc(100dvh - 156px)' : 'calc(100dvh - 24px)',
-      maxHeight: agendaDocente ? 'calc(100dvh - 156px)' : 'calc(100dvh - 24px)',
+      height:'calc(100dvh - 24px)', maxHeight:'calc(100dvh - 24px)',
       overflowY:'auto', overflowX:'hidden', paddingRight:6, paddingBottom:8,
       display:'flex', flexDirection:'column', gap:10,
       scrollbarGutter:'stable',
     }}>
 
       {/* Resumen del nivel */}
-      <div className="card" style={{ padding: agendaDocente ? 10 : 16, overflow:'hidden', position:'relative' }}>
+      <div className="card" style={{ padding:16, overflow:'hidden', position:'relative' }}>
         <div style={{ position:'absolute', top:0, left:0, right:0, height:4, background:nivelColor }} />
         <div style={{ marginTop:4 }}>
           <div style={labelStyle}>{cgStudentUiT('Nivel activo')}</div>
           <div style={{ display:'flex', alignItems:'baseline', gap:8 }}>
             <span style={{
-              fontFamily:'var(--f-mono)', fontSize: agendaDocente ? 18 : 22, fontWeight:700, color:nivelColor,
+              fontFamily:'var(--f-mono)', fontSize:22, fontWeight:700, color:nivelColor,
             }}>{nivel}</span>
             <span style={{
-              fontFamily:'var(--f-serif)', fontWeight:500, fontSize: agendaDocente ? 13 : 15,
+              fontFamily:'var(--f-serif)', fontWeight:500, fontSize:15,
               color:'var(--ink)', letterSpacing:'-0.015em',
             }}>{cgStudentUiT(NIVEL_LABEL_CG[nivel])}</span>
             {bloqueado && (
@@ -2498,7 +2172,7 @@ function PanelDetalle({ agendaDocente = false, selLec, detalle, cargando, nivelC
         </div>
         <div style={{
           display:'grid', gridTemplateColumns:'repeat(3, 1fr)',
-          gap:6, marginTop: agendaDocente ? 8 : 12, textAlign:'center',
+          gap:6, marginTop:12, textAlign:'center',
         }}>
           <MiniStat n={stats.cerradas + stats.hoy} l={cgStudentUiT('dadas')} c="#2E7D32" />
           <MiniStat n={stats.feriados}             l={cgStudentUiT('feriados')} c="#C67100" />
@@ -2563,14 +2237,14 @@ function DetalleLeccion({ selLec, detalle, cargando, nivel, bloqueado, soloFecha
   return (
     <div className="card" style={{ padding:0, overflow:'hidden' }}>
       <div style={{ height:4, background: palVis.accent }} />
-      <div style={{ padding: rol === 'teacher' ? '10px 12px 12px' : '14px 18px 18px' }}>
+      <div style={{ padding:'14px 18px 18px' }}>
         <div style={{ display:'flex', justifyContent:'space-between', alignItems:'flex-start', gap:10 }}>
           <div>
             <div style={{ ...labelStyle, marginBottom:4 }}>
-              {isFeriado ? cgStudentUiT('Feriado') : selLec.leccion ? `${cgStudentUiT(etiquetaEvaluacionCG(selLec.tipo, selLec.leccion, true) || `${cgStudentUiT('Lección')} ${String(selLec.leccion).padStart(2,'0')}`)} · ${idLeccion(nivel, selLec.leccion)}` : cgStudentUiT('Sin lección asignada')}
+              {isFeriado ? cgStudentUiT('Feriado') : selLec.leccion ? `${cgStudentUiT(etiquetaEvaluacionCG(selLec.tipo, selLec.leccion, true) || `${cgStudentUiT('Lección')} ${String(selLec.leccion).padStart(2,'0')}`)} · ${cgCodigoLeccion(selLec, nivel)}` : cgStudentUiT('Sin lección asignada')}
             </div>
             <div style={{
-              fontFamily:'var(--f-serif)', fontSize: rol === 'teacher' ? 18 : 20, fontWeight:500,
+              fontFamily:'var(--f-serif)', fontSize:20, fontWeight:500,
               color:'var(--ink)', lineHeight:1.15, letterSpacing:'-0.02em',
             }}>
               {fmtLargo(selLec.fecha)}
@@ -2709,7 +2383,7 @@ function DetalleLeccion({ selLec, detalle, cargando, nivel, bloqueado, soloFecha
               marginTop:12, fontSize:10, color:'var(--ink-3)',
               fontFamily:'var(--f-mono)', letterSpacing:'0.06em',
             }}>
-              {idLeccion(nivel, selLec.leccion)} · {fmtDDMMM(selLec.fecha)}
+              {cgCodigoLeccion(selLec, nivel)} · {fmtDDMMM(selLec.fecha)}
             </div>
           </div>
         ) : cargando ? (
@@ -2794,7 +2468,7 @@ function DetalleLeccion({ selLec, detalle, cargando, nivel, bloqueado, soloFecha
                     fontSize:9, fontWeight:700, letterSpacing:'0.12em',
                     textTransform:'uppercase', color:'#1B5E20', marginBottom:2,
                   }}>
-                    {cgStudentUiT('Cobertura asignada')}
+                    {cobertura.dada ? 'Clase dada por' : 'Cobertura asignada'}
                   </div>
                   <div style={{ fontSize:13, color:'var(--ink)', fontWeight:600, lineHeight:1.35 }}>
                     {cobertura.docente_cobertura}
@@ -2802,9 +2476,8 @@ function DetalleLeccion({ selLec, detalle, cargando, nivel, bloqueado, soloFecha
                   {cobertura.docente_anterior && (
                     <div style={{
                       fontSize:11, color:'var(--ink-3)', marginTop:2,
-                      textDecoration:'line-through',
                     }}>
-                      {cgStudentUiT('Titular:')} {cobertura.docente_anterior}
+                      Titular: {cobertura.docente_anterior}
                     </div>
                   )}
                 </div>
@@ -2871,7 +2544,7 @@ function DetalleLeccion({ selLec, detalle, cargando, nivel, bloqueado, soloFecha
             {/* STUDENT-ACCESS-CALENDAR-001: en CALENDAR_ONLY (matrícula pagada
                 sin primera cuota) el estudiante ve fecha/horario/tema básico
                 pero NO material ni Zoom. */}
-            {soloFechas ? (
+            {soloFechas && (
               <div style={{
                 marginTop:2, padding:'12px 14px', display:'flex', gap:10, alignItems:'flex-start',
                 background:'color-mix(in srgb, var(--an-gold) 10%, white)',
@@ -2881,13 +2554,15 @@ function DetalleLeccion({ selLec, detalle, cargando, nivel, bloqueado, soloFecha
                 <span style={{ color:'#9A6A00', flexShrink:0, marginTop:1 }}><IconoCandado /></span>
                 <span>{cgStudentUiT('Material disponible al cancelar la primera cuota.')}</span>
               </div>
-            ) : (
-              <>
-              </>
             )}
+          </div>
+        )}
 
+        {/* Lo que hace la administración no depende de que cargue el contenido de la lección. */}
+        {!isFeriado && !bloqueado && esAdmin && (
+          <div style={{ marginTop:12, display:'flex', flexDirection:'column', gap:8 }}>
             {/* Botón Asignar cobertura — solo admin + lección PROGRAMADA */}
-            {esAdmin && selLec.estado === 'PROGRAMADA' && (
+            {(selLec.estado === 'PROGRAMADA' || selLec.estado === 'HOY') && (
               <button
                 type="button"
                 onClick={onPedirCobertura}
@@ -2901,7 +2576,6 @@ function DetalleLeccion({ selLec, detalle, cargando, nivel, bloqueado, soloFecha
                   borderRadius:'var(--r-md)',
                   cursor:'pointer',
                   letterSpacing:'0.02em',
-                  marginTop: detalle.pdf_drive_id ? 0 : 2,
                   fontFamily:'inherit',
                 }}
                 onMouseEnter={e => { e.currentTarget.style.background = 'var(--bg-deep)'; }}
@@ -2918,7 +2592,7 @@ function DetalleLeccion({ selLec, detalle, cargando, nivel, bloqueado, soloFecha
             )}
 
             {/* Botón Editar (SUPERADMIN) — solo lecciones CERRADA/CALCULADA */}
-            {esSuperadmin && (selLec.estado === 'CERRADA' || selLec.estado === 'CALCULADA') && (
+            {esSuperadmin && cgRielDeLeccion(selLec) === 'curso' && (selLec.estado === 'CERRADA' || selLec.estado === 'CALCULADA') && (
               <button
                 type="button"
                 onClick={onPedirEditarCerrada}
@@ -3283,7 +2957,7 @@ function ModalPDF({ pdfId, pdfUrl, titulo, unidad, leccion, nivel, tipoPdf, onCe
     <div
       onClick={(e) => { if (e.target === e.currentTarget) onCerrar(); }}
       style={{
-        position:'fixed', inset:0, zIndex:1100,
+        position:'fixed', inset:0, zIndex:1400,
         background:'rgba(20, 16, 12, 0.65)',
         backdropFilter:'blur(4px)',
         display:'flex', alignItems:'center', justifyContent:'center',
@@ -3541,7 +3215,7 @@ function SkeletonMeses() {
 // ────────────────────────────────────────────────────────────────────────
 // Modal de Asignar Cobertura
 // ────────────────────────────────────────────────────────────────────────
-function ModalCobertura({ rol = 'admin', selLec, codGrupo, nivel, docenteTitular, adminNombre, onCerrar, onAsignada }) {
+function ModalCobertura({ selLec, codGrupo, nivel, docenteTitular, adminNombre, onCerrar, onAsignada }) {
   const [docentes, setDocentes]   = React.useState([]);
   const [cargandoDoc, setCargandoDoc] = React.useState(true);
   const [docSel, setDocSel]       = React.useState('');
@@ -3552,12 +3226,12 @@ function ModalCobertura({ rol = 'admin', selLec, codGrupo, nivel, docenteTitular
   const [catalogoError, setCatalogoError] = React.useState(null);
   const [catalogoIntento, setCatalogoIntento] = React.useState(0);
 
-  // El backend consulta DOCENTES activos; nunca usar nombres de respaldo.
+  // Solo docentes activos de la hoja; nunca nombres de respaldo.
   React.useEffect(() => {
     let alive = true;
     setCargandoDoc(true); setCatalogoError(null); setErr(null);
     setDocentes([]); setDocSel('');
-    const fetcher = window.fetchDocentesAtrasados;
+    const fetcher = window.fetchDocentesActivos;
     Promise.resolve().then(() => fetcher ? fetcher() : { ok:false }).then(r => {
       if (!alive) return;
       if (!r || !r.ok || !Array.isArray(r.docentes)) throw new Error('catalogo_docentes');
@@ -3568,7 +3242,7 @@ function ModalCobertura({ rol = 'admin', selLec, codGrupo, nivel, docenteTitular
     }).catch(() => {
       if (!alive) return;
       setDocentes([]); setDocSel(''); setCargandoDoc(false);
-      setCatalogoError('No se pudo cargar el cat?logo de docentes activos. Reintent? antes de asignar una cobertura.');
+      setCatalogoError('No se pudo cargar la lista de docentes activos. Reintentá antes de asignar una cobertura.');
     });
     return () => { alive = false; };
   }, [docenteTitular, catalogoIntento]);
@@ -3585,39 +3259,28 @@ function ModalCobertura({ rol = 'admin', selLec, codGrupo, nivel, docenteTitular
     if (!docSel) { setErr('Seleccioná un docente.'); return; }
     setEnviando(true); setErr(null);
     // CALGRUPO_F53_20260617_CRONOGRAMA_DETALLE_ROUTER_FIX
-    const riel = selLec.tipo === 'ICAN' ? 'ican' : 'curso';
-    const payload = {
-      cod_grupo: codGrupo,
-      nivel,
-      leccion: selLec.leccion,
-      riel,
-      docente_cobertura: docSel,
-      motivo: motivo.trim(),
-      registrado_por: adminNombre,
-    };
-    const fn = window.fetchAsignarCobertura;
     let res;
     try {
-      res = fn ? await fn(payload) : { ok: false, error: 'fetchAsignarCobertura no disponible' };
-    } catch (e) {
-      res = { ok: false, error: 'Error de red: ' + e.message };
-    }
-    if (res && res.ok) {
-      const idLec = idLeccion(nivel, selLec.leccion);
-      onAsignada(idLec, res.docente_cobertura || docSel, res.docente_anterior || docenteTitular);
-    } else {
-      setErr(cronoSafeUserError(res?.error, 'No se pudo asignar la cobertura. Intentá de nuevo.', 'asignar_cobertura'));
-      setEnviando(false);
-    }
+      res = await window.fetchAsignarCobertura({
+        cod_grupo: codGrupo,
+        nivel,
+        leccion: selLec.leccion,
+        riel: cgRielDeLeccion(selLec),
+        docente_cobertura: docSel,
+        motivo: motivo.trim(),
+        registrado_por: adminNombre,
+      });
+    } catch (e) { res = { ok:false, error:e }; }
+    if (res?.ok) { onAsignada(selLec, res.docente_cobertura || docSel); return; }
+    setErr(cronoSafeUserError(res?.mensaje || res?.error, 'No se pudo asignar la cobertura. Intentá de nuevo.', 'asignar_cobertura'));
+    setEnviando(false);
   };
-
-  const idLec = idLeccion(nivel, selLec.leccion);
 
   return (
     <div
       onClick={(e) => { if (e.target === e.currentTarget && !enviando) onCerrar(); }}
       style={{
-        position:'fixed', inset:0, zIndex:1100,
+        position:'fixed', inset:0, zIndex:1400,
         background:'rgba(20, 16, 12, 0.55)',
         backdropFilter:'blur(3px)',
         display:'flex', alignItems:'center', justifyContent:'center',
@@ -3650,7 +3313,7 @@ function ModalCobertura({ rol = 'admin', selLec, codGrupo, nivel, docenteTitular
               Cobertura puntual
             </div>
             <div style={{
-              fontFamily:'var(--f-serif)', fontSize: rol === 'teacher' ? 18 : 20, fontWeight:500,
+              fontFamily:'var(--f-serif)', fontSize:20, fontWeight:500,
               color:'var(--ink)', letterSpacing:'-0.02em',
               marginTop:4, lineHeight:1.15,
             }}>
@@ -3688,7 +3351,7 @@ function ModalCobertura({ rol = 'admin', selLec, codGrupo, nivel, docenteTitular
             <ContextField label="Nivel" value={`${nivel} · ${NIVEL_LABEL_CG[nivel] || ''}`} />
             <ContextField
               label="Lección"
-              value={`${idLec} · #${String(selLec.leccion).padStart(2,'0')}`}
+              value={`${cgCodigoLeccion(selLec, nivel)} · #${String(selLec.leccion).padStart(2,'0')}`}
               mono
             />
             <ContextField label="Fecha" value={fmtLargo(selLec.fecha)} />
@@ -3829,114 +3492,54 @@ const LECCIONES_CON_PC = [4, 8, 13, 16, 21, 24, 28, 30];
 function ModalEditarCerrada({ selLec, codGrupo, nivel, superadminNombre, onCerrar, onGuardado }) {
   const leccionNum = selLec.leccion;
   const tipo       = selLec.tipo;
-  const riel       = tipo === 'ICAN' ? 'ican' : 'curso';
+  const tienePC    = LECCIONES_CON_PC.includes(leccionNum);
 
-  const tieneNotas = tipo === 'EVAL_ORAL' || tipo === 'EVAL_ESCRITO';
-  const tienePC    = LECCIONES_CON_PC.includes(leccionNum) && riel === 'curso';
+  const TABS = [
+    { id: 'retro', label: 'Retroalimentación' },
+    ...(tienePC ? [{ id: 'pc', label: 'Progress Check' }] : []),
+    { id: 'asist', label: 'Asistencia' },
+  ];
 
-  const TABS = React.useMemo(() => {
-    const t = [{ id: 'retro', label: 'Retroalimentación' }];
-    if (tienePC)    t.push({ id: 'pc',    label: 'Progress Check' });
-    t.push({ id: 'asist', label: 'Asistencia' });
-    if (tieneNotas) t.push({ id: 'notas', label: 'Notas' });
-    return t;
-  }, [tienePC, tieneNotas]);
-
-  const [tab, setTab]               = React.useState(TABS[0].id);
+  const [tab, setTab]               = React.useState('retro');
   const [cargando, setCargando]     = React.useState(true);
   const [errCarga, setErrCarga]     = React.useState('');
+  const [intento, setIntento]       = React.useState(0);
   const [estudiantes, setEst]       = React.useState([]); // [{cod, nombre}]
-  const [form, setForm]             = React.useState({}); // { [cod]: {presente, retro, pc, nota} }
+  const [form, setForm]             = React.useState({}); // { [cod]: {presente, retro, pc} }
   const [initial, setInitial]       = React.useState({}); // snapshot para detectar dirty
   const [confirmar, setConfirmar]   = React.useState(false);
   const [enviando, setEnviando]     = React.useState(false);
   const [errEnvio, setErrEnvio]     = React.useState('');
+  const [parcial, setParcial]       = React.useState(false); // algo quedó guardado o sin confirmar
   const [justificacion, setJustificacion] = React.useState('');
 
-  // Cargar estudiantes + intentar precargar valores actuales
+  // Se abre con lo que ya está guardado. Si no se puede leer, no se abre en blanco:
+  // guardar encima borraría comentarios.
   React.useEffect(() => {
     let vivo = true;
     setCargando(true); setErrCarga('');
-
-    const cargar = async () => {
-      // Paso 1: lista de estudiantes del nivel (cerrar)
-      let lista = [];
-      try {
-        const r = await window.fetchEstudiantesParaCierre(codGrupo, nivel);
-        if (!r?.ok) {
-          if (vivo) { setErrCarga(cronoSafeUserError(r?.error, 'No se pudieron cargar los estudiantes. Intentá de nuevo.', 'cargar_estudiantes')); setCargando(false); }
-          return;
-        }
-        lista = r.estudiantes || [];
-      } catch (e) {
-        if (vivo) { setErrCarga(cronoSafeUserError(e, 'No se pudieron cargar los estudiantes. Intentá de nuevo.', 'cargar_estudiantes')); setCargando(false); }
-        return;
-      }
-
-      // Paso 2: precargar valores actuales (si el endpoint existe)
-      let actual = {};
-      try {
-        const r = await window.fetchLeccionCerradaDetalle({
-          cod_grupo: codGrupo, nivel, leccion: leccionNum, riel,
-        });
-        if (r?.ok && Array.isArray(r.estudiantes)) {
-          for (const e of r.estudiantes) {
-            const cod = e.cod_estudiante || e.cod || e.codigo;
-            if (cod) actual[String(cod)] = e;
-          }
-        }
-      } catch { /* opcional: si no existe, arrancamos en blanco */ }
-
+    Promise.all([
+      window.fetchEstudiantesParaCierre(codGrupo, nivel),
+      window.fetchLeccionCerradaDetalle({ cod_grupo: codGrupo, nivel, leccion: leccionNum, riel: 'curso' }),
+    ]).then(([lista, guardado]) => {
       if (!vivo) return;
-      const init = {};
-      for (const e of lista) {
-        const cod = String(e.code || e.cod || e.codigo);
+      if (!lista?.ok || !guardado?.ok || !Array.isArray(guardado.estudiantes)) throw new Error('lectura_incompleta');
+      const actual = Object.fromEntries(guardado.estudiantes.map(e => [String(e.cod_estudiante), e]));
+      const personas = (lista.estudiantes || []).map(e => ({ cod: String(e.code || e.cod || e.codigo), nombre: e.name || e.nombre || '—' }));
+      const init = Object.fromEntries(personas.map(({ cod }) => {
         const a = actual[cod] || {};
-        init[cod] = {
-          presente: a.presente !== undefined ? !!a.presente : true,
-          retro:    a.retro || a.retroalimentacion || '',
-          pc:       a.pc || a.progress_check || '',
-          nota:     a.nota !== undefined && a.nota !== null ? String(a.nota) : '',
-        };
-      }
-      setEst(lista.map(e => ({
-        cod: String(e.code || e.cod || e.codigo),
-        nombre: e.name || e.nombre || '—',
-      })));
-      setForm(init);
-      setInitial(JSON.parse(JSON.stringify(init)));
-      setCargando(false);
-    };
-
-    cargar();
+        return [cod, { presente: a.presente === true || a.presente === false ? a.presente : null, retro: a.retro || '', pc: a.pc || '' }];
+      }));
+      setEst(personas); setForm(init); setInitial(init);
+    }).catch(e => {
+      if (vivo) setErrCarga(cronoSafeUserError(e, 'No pudimos leer lo que está guardado en esta lección. Intentá de nuevo.', 'cargar_leccion_cerrada'));
+    }).finally(() => { if (vivo) setCargando(false); });
     return () => { vivo = false; };
-  }, [codGrupo, nivel, leccionNum, riel]);
-
-  // ESC + bloquear scroll
-  React.useEffect(() => {
-    const onKey = (e) => { if (e.key === 'Escape' && !enviando) handleCerrar(); };
-    document.body.style.overflow = 'hidden';
-    window.addEventListener('keydown', onKey);
-    return () => {
-      document.body.style.overflow = '';
-      window.removeEventListener('keydown', onKey);
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [enviando]);
-
-  const dirty = React.useMemo(() => {
-    return JSON.stringify(form) !== JSON.stringify(initial);
-  }, [form, initial]);
+  }, [codGrupo, nivel, leccionNum, intento]);
 
   const updateField = (cod, field, value) => {
     setForm(prev => ({ ...prev, [cod]: { ...prev[cod], [field]: value } }));
     setErrEnvio('');
-  };
-
-  const handleCerrar = () => {
-    if (enviando) return;
-    if (dirty && !window.confirm('Tenés cambios sin guardar. ¿Cerrar igual?')) return;
-    onCerrar();
   };
 
   // Detectar qué grupos cambiaron
@@ -3944,83 +3547,58 @@ function ModalEditarCerrada({ selLec, codGrupo, nivel, superadminNombre, onCerra
     const cambioRetro = [];
     const cambioPC    = [];
     const cambioAsist = [];
-    const cambioNota  = [];
     for (const e of estudiantes) {
       const a = form[e.cod] || {};
       const b = initial[e.cod] || {};
       if ((a.retro || '') !== (b.retro || '')) cambioRetro.push({ cod_estudiante: e.cod, comentario: a.retro || '' });
       if (tienePC && (a.pc || '') !== (b.pc || '')) cambioPC.push({ cod_estudiante: e.cod, comentario: a.pc || '' });
-      if (!!a.presente !== !!b.presente) cambioAsist.push({ cod_estudiante: e.cod, presente: !!a.presente });
-      if (tieneNotas && (a.nota || '') !== (b.nota || '')) cambioNota.push({ cod_estudiante: e.cod, nota: a.nota });
+      if (a.presente !== b.presente && a.presente != null) cambioAsist.push({ cod_estudiante: e.cod, presente: a.presente });
     }
-    return { cambioRetro, cambioPC, cambioAsist, cambioNota };
-  }, [form, initial, estudiantes, tienePC, tieneNotas]);
+    return { cambioRetro, cambioPC, cambioAsist };
+  }, [form, initial, estudiantes, tienePC]);
 
-  const totalCambios =
-    cambios.cambioRetro.length + cambios.cambioPC.length +
-    cambios.cambioAsist.length + cambios.cambioNota.length;
+  const totalCambios = cambios.cambioRetro.length + cambios.cambioPC.length + cambios.cambioAsist.length;
+  // Solo las ausencias que todavía no existían piden motivo.
+  const pideMotivo  = cambios.cambioAsist.some(c => initial[c.cod_estudiante]?.presente == null);
+  const faltaMotivo = pideMotivo && justificacion.trim().length < 12;
+
+  const handleCerrar = () => {
+    if (enviando) return;
+    if (totalCambios && !parcial && !window.confirm('Tenés cambios sin guardar. ¿Cerrar igual?')) return;
+    onCerrar();
+  };
+  const cerrarRef = React.useRef(handleCerrar);
+  cerrarRef.current = handleCerrar;
+
+  // ESC + bloquear scroll
+  React.useEffect(() => {
+    const onKey = (e) => { if (e.key === 'Escape') cerrarRef.current(); };
+    document.body.style.overflow = 'hidden';
+    window.addEventListener('keydown', onKey);
+    return () => {
+      document.body.style.overflow = '';
+      window.removeEventListener('keydown', onKey);
+    };
+  }, []);
 
   const handleGuardar = async () => {
-    if (enviando || !totalCambios) return;
+    if (enviando || !totalCambios || faltaMotivo) return;
     setEnviando(true); setErrEnvio('');
-
-    const calls = [];
-    const resumen = [];
-
-    if (cambios.cambioRetro.length) {
-      calls.push(
-        window.fetchEditarRetroPCCerrada({
-          tipo: 'retro',
-          cod_grupo: codGrupo,
-          leccion_num: leccionNum,
-          lista: cambios.cambioRetro,
-          editado_por: superadminNombre,
-        }).then(r => {
-          if (!r?.ok) throw new Error(r?.error || 'Error guardando retro.');
-          resumen.push(r.mensaje || `Retro: ${r.actualizados || 0}↻ ${r.agregados || 0}+`);
-        })
-      );
-    }
-    if (cambios.cambioPC.length) {
-      calls.push(
-        window.fetchEditarRetroPCCerrada({
-          tipo: 'pc',
-          cod_grupo: codGrupo,
-          leccion_num: leccionNum,
-          lista: cambios.cambioPC,
-          editado_por: superadminNombre,
-        }).then(r => {
-          if (!r?.ok) throw new Error(r?.error || 'Error guardando PC.');
-          resumen.push(r.mensaje || `PC: ${r.actualizados || 0}↻ ${r.agregados || 0}+`);
-        })
-      );
-    }
-    if (cambios.cambioAsist.length || cambios.cambioNota.length) {
-      calls.push(
-        window.fetchEditarAsistenciaNotaCerrada({
-          cod_grupo: codGrupo,
-          nivel,
-          leccion: leccionNum,
-          asistencias: cambios.cambioAsist,
-          notas:       cambios.cambioNota,
-          justificacion: justificacion.trim(),
-          editado_por: superadminNombre,
-        }).then(r => {
-          if (!r?.ok) throw new Error(r?.error || 'Error guardando asistencia/notas.');
-          resumen.push(r.mensaje ||
-            `Asistencia: ${r.asistencia_editada || 0} · Notas: ${r.notas_editadas || 0}`);
-        })
-      );
-    }
-
     try {
-      await Promise.all(calls);
-      onGuardado(`Lección actualizada · ${resumen.join(' · ')}`);
+      const r = await window.guardarCorreccionLeccion({
+        cod_grupo: codGrupo, nivel, leccion: leccionNum, editado_por: superadminNombre,
+        justificacion: justificacion.trim(),
+        asistencias: cambios.cambioAsist, retro: cambios.cambioRetro, pc: cambios.cambioPC,
+      });
+      if (r.ok) { onGuardado(`Lección actualizada: ${r.guardado.join(', ')}.`); return; }
+      if (r.guardado.length || r.sin_confirmar) setParcial(true);
+      setErrEnvio(r.mensaje);
     } catch (e) {
+      setParcial(true);
       setErrEnvio(cronoSafeUserError(e, 'No se pudieron guardar los cambios. Intentá de nuevo.', 'guardar_leccion'));
-      setEnviando(false);
-      setConfirmar(false);
     }
+    setEnviando(false);
+    setConfirmar(false);
   };
 
   const colorNivel = NIVEL_COLOR_CG[nivel] || 'var(--an-navy)';
@@ -4030,7 +3608,7 @@ function ModalEditarCerrada({ selLec, codGrupo, nivel, superadminNombre, onCerra
     <div
       onClick={(e) => { if (e.target === e.currentTarget && !enviando) handleCerrar(); }}
       style={{
-        position:'fixed', inset:0, zIndex:1100,
+        position:'fixed', inset:0, zIndex:1400,
         background:'rgba(20, 16, 12, 0.6)',
         backdropFilter:'blur(3px)',
         display:'flex', alignItems:'center', justifyContent:'center',
@@ -4075,7 +3653,7 @@ function ModalEditarCerrada({ selLec, codGrupo, nivel, superadminNombre, onCerra
               fontSize:10, fontWeight:800, letterSpacing:'0.18em',
               textTransform:'uppercase', color:'#9A6A00',
             }}>
-              Poder superadmin · Lección cerrada
+              Corrección · Lección cerrada
             </div>
             <div style={{
               fontFamily:'var(--f-serif)', fontSize:19, fontWeight:600,
@@ -4116,9 +3694,9 @@ function ModalEditarCerrada({ selLec, codGrupo, nivel, superadminNombre, onCerra
 
         {/* Tabs */}
         <div style={{
-          display:'flex', gap:0,
+          display:'flex', gap:0, flexWrap:'wrap',
           borderBottom:'1px solid var(--line)',
-          padding:'0 22px',
+          padding:'0 clamp(10px, 3vw, 22px)',
           background:'var(--surface)',
         }}>
           {TABS.map(t => {
@@ -4186,13 +3764,16 @@ function ModalEditarCerrada({ selLec, codGrupo, nivel, superadminNombre, onCerra
               border:'1px solid color-mix(in srgb, var(--danger, #B71C1C) 28%, white)',
               borderRadius:'var(--r-md)',
               fontSize:12, color:'var(--danger, #B71C1C)',
-            }}>⚠ {errCarga}</div>
+            }}>
+              <div role="alert">⚠ {errCarga}</div>
+              <button type="button" className="btn btn-ghost" style={{ marginTop:10, padding:'7px 14px', fontSize:12 }} onClick={() => setIntento(n => n + 1)}>Reintentar</button>
+            </div>
           ) : estudiantes.length === 0 ? (
             <div style={{
               padding:'30px 16px', textAlign:'center',
               color:'var(--ink-3)', fontSize:13, fontStyle:'italic',
             }}>
-              No hay estudiantes activos (CA) en este nivel.
+              No hay estudiantes activos en este nivel.
             </div>
           ) : (
             <ul style={{ listStyle:'none', margin:0, padding:0, display:'flex', flexDirection:'column', gap:10 }}>
@@ -4213,7 +3794,7 @@ function ModalEditarCerrada({ selLec, codGrupo, nivel, superadminNombre, onCerra
           )}
         </div>
 
-        {cambios.cambioAsist.some(a => a.presente === false) && (
+        {pideMotivo && (
           <div style={{padding:'10px 22px 14px',background:'var(--surface)',borderTop:'1px solid var(--line)'}}>
             <label htmlFor="cg-motivo-ausencia" style={{display:'block',fontSize:12,fontWeight:700,marginBottom:6}}>
               Motivo de corrección de asistencia
@@ -4225,7 +3806,7 @@ function ModalEditarCerrada({ selLec, codGrupo, nivel, superadminNombre, onCerra
               style={{width:'100%',boxSizing:'border-box',padding:'9px 11px',border:'1px solid var(--line)',borderRadius:8,fontSize:12}}
             />
             <div style={{fontSize:11,color:'var(--ink-3)',marginTop:5}}>
-              Necesario para crear una ausencia faltante en lección cerrada.
+              Obligatorio (mínimo 12 letras) porque esa ausencia todavía no existía.
             </div>
           </div>
         )}
@@ -4247,9 +3828,9 @@ function ModalEditarCerrada({ selLec, codGrupo, nivel, superadminNombre, onCerra
           </div>
 
           {errEnvio && (
-            <div style={{
-              fontSize:11, color:'var(--danger, #B71C1C)', fontWeight:700,
-              padding:'6px 10px',
+            <div role="alert" style={{
+              fontSize:12, color:'var(--danger, #B71C1C)', fontWeight:700, lineHeight:1.4,
+              padding:'6px 10px', flex:'1 1 100%',
               background:'color-mix(in srgb, var(--danger, #B71C1C) 8%, white)',
               border:'1px solid color-mix(in srgb, var(--danger, #B71C1C) 24%, white)',
               borderRadius:'var(--r-sm)',
@@ -4270,20 +3851,20 @@ function ModalEditarCerrada({ selLec, codGrupo, nivel, superadminNombre, onCerra
               cursor: enviando ? 'not-allowed' : 'pointer',
               fontFamily:'inherit',
             }}>
-            Cancelar
+            {parcial ? 'Cerrar y revisar' : 'Cancelar'}
           </button>
           <button
             type="button"
             onClick={() => setConfirmar(true)}
-            disabled={enviando || !totalCambios}
+            disabled={enviando || !totalCambios || faltaMotivo}
             style={{
               padding:'10px 18px',
-              background: (!totalCambios || enviando) ? '#C9BFB1' : '#9A6A00',
+              background: (!totalCambios || enviando || faltaMotivo) ? '#8B8178' : '#9A6A00',
               border:'none',
               color:'#FFFFFF',
               fontSize:13, fontWeight:700,
               borderRadius:'var(--r-md)',
-              cursor: (!totalCambios || enviando) ? 'not-allowed' : 'pointer',
+              cursor: (!totalCambios || enviando || faltaMotivo) ? 'not-allowed' : 'pointer',
               letterSpacing:'0.02em',
               fontFamily:'inherit',
               display:'inline-flex', alignItems:'center', gap:8,
@@ -4334,7 +3915,6 @@ function ModalEditarCerrada({ selLec, codGrupo, nivel, superadminNombre, onCerra
                   {cambios.cambioRetro.length > 0 && <li><b>{cambios.cambioRetro.length}</b> retroalimentación{cambios.cambioRetro.length !== 1 ? 'es' : ''}</li>}
                   {cambios.cambioPC.length    > 0 && <li><b>{cambios.cambioPC.length}</b> Progress Check</li>}
                   {cambios.cambioAsist.length > 0 && <li><b>{cambios.cambioAsist.length}</b> asistencia{cambios.cambioAsist.length !== 1 ? 's' : ''}</li>}
-                  {cambios.cambioNota.length  > 0 && <li><b>{cambios.cambioNota.length}</b> nota{cambios.cambioNota.length !== 1 ? 's' : ''}</li>}
                 </ul>
               </div>
               <div style={{
@@ -4385,7 +3965,7 @@ function ModalEditarCerrada({ selLec, codGrupo, nivel, superadminNombre, onCerra
 
 function FilaEditar({ est, idx, tab, valores, initial, onChange, disabled, colorNivel }) {
   const cambiado = (campo) => (valores[campo] || '') !== (initial[campo] || '');
-  const cambiadoBool = (campo) => !!valores[campo] !== !!initial[campo];
+  const sinRegistro = initial.presente == null;
 
   return (
     <li style={{
@@ -4437,40 +4017,32 @@ function FilaEditar({ est, idx, tab, valores, initial, onChange, disabled, color
       )}
 
       {tab === 'asist' && (
-        <div style={{ display:'flex', gap:8 }}>
+        <div style={{ display:'flex', gap:8, flexWrap:'wrap' }}>
           <ToggleAsist
             label="Presente"
-            activo={!!valores.presente}
-            cambiado={cambiadoBool('presente') && !!valores.presente}
-            onClick={() => !disabled && onChange('presente', true)}
-            disabled={disabled}
+            activo={valores.presente === true}
+            cambiado={valores.presente === true && initial.presente !== true}
+            onClick={() => onChange('presente', true)}
+            disabled={disabled || sinRegistro}
             color="#1E4D2B"
           />
           <ToggleAsist
             label="Ausente"
-            activo={!valores.presente}
-            cambiado={cambiadoBool('presente') && !valores.presente}
-            onClick={() => !disabled && onChange('presente', false)}
+            activo={valores.presente === false}
+            cambiado={valores.presente === false && initial.presente !== false}
+            onClick={() => onChange('presente', false)}
             disabled={disabled}
             color="#7A1F15"
           />
+          {sinRegistro && (
+            <div style={{ flex:'1 1 100%', fontSize:11, color:'var(--ink-3)' }}>
+              Sin asistencia registrada: aquí solo se puede anotar una ausencia.
+              {valores.presente === false && <button type="button" disabled={disabled} onClick={() => onChange('presente', null)} style={{ marginLeft:6, background:'none', border:0, padding:0, color:'var(--an-navy)', fontWeight:700, textDecoration:'underline', cursor:'pointer', fontFamily:'inherit', fontSize:11 }}>Quitar</button>}
+            </div>
+          )}
         </div>
       )}
 
-      {tab === 'notas' && (
-        <input
-          type="text"
-          inputMode="decimal"
-          value={valores.nota || ''}
-          onChange={(e) => onChange('nota', e.target.value)}
-          disabled={disabled}
-          placeholder="Nota (ej. 85)"
-          style={{
-            ...textAreaStyle(cambiado('nota'), colorNivel),
-            fontFamily:'var(--f-mono)', fontSize:14, padding:'8px 12px',
-          }}
-        />
-      )}
     </li>
   );
 }
@@ -4493,7 +4065,7 @@ function textAreaStyle(cambiado, colorNivel) {
 function ToggleAsist({ label, activo, cambiado, onClick, disabled, color }) {
   return (
     <button
-      type="button"
+      type="button" aria-pressed={activo}
       onClick={onClick}
       disabled={disabled}
       style={{
@@ -4503,7 +4075,7 @@ function ToggleAsist({ label, activo, cambiado, onClick, disabled, color }) {
         color:    activo ? '#FFF'  : 'var(--ink-2)',
         fontSize:12, fontWeight:700,
         borderRadius:'var(--r-md)',
-        cursor: disabled ? 'not-allowed' : 'pointer',
+        cursor: disabled ? 'not-allowed' : 'pointer', opacity: disabled && !activo ? 0.5 : 1,
         letterSpacing:'0.04em', textTransform:'uppercase',
         fontFamily:'inherit',
         flex:1,

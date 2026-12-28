@@ -510,11 +510,12 @@ function LeccionRow({ lec, variant = 'active', diasAtraso = null, highlight = nu
   // Tipo chip
   const tipoChip = (() => {
     if (esICAN) return { label: 'I CAN', bg: '#4CAF50', fg: 'white' };
+    const n = Number(lec.leccion || 0);
+    if (lec.tipo === 'EVAL_ORAL' || (lec.tipo === 'PRACTICA' && [9, 17, 25, 31].includes(n))) return { label: 'Oral', bg: '#F57F17', fg: 'white' };
+    if (lec.tipo === 'EVAL_ESCRITO' || (lec.tipo === 'PRACTICA' && [18, 32].includes(n))) return { label: 'Escrito', bg: '#E65100', fg: 'white' };
     if (lec.tipo === 'TEORICA')  return { label: 'Teórica',  bg: pal.mid, fg: 'white' };
     if (lec.tipo === 'PRACTICA') return { label: 'Práctica', bg: pal.dark, fg: 'white' };
     if (lec.tipo === 'PROGRESS_CHECK') return { label: 'Progress', bg: 'var(--an-navy)', fg: 'white' };
-    if (lec.tipo === 'EVAL_ORAL')    return { label: 'Oral',    bg: '#F57F17', fg: 'white' };
-    if (lec.tipo === 'EVAL_ESCRITO') return { label: 'Escrito', bg: '#E65100', fg: 'white' };
     return null;
   })();
 
@@ -1343,7 +1344,7 @@ function ModalCierreHeader({ lec, pal, programa, includesPC, onClose, onSolicita
                   padding: '3px 8px', borderRadius: 4,
                   marginLeft: 8, verticalAlign: 'middle',
                   fontFamily: 'var(--f-sans)',
-                }}>{lec.tipo}</span>
+                }}>{({ PRACTICA: 'Examen', EVAL_ORAL: 'Examen oral', EVAL_ESCRITO: 'Examen escrito', PROGRESS_CHECK: 'Progress Check', ICAN: 'I CAN' })[lec.tipo] || lec.tipo}</span>
               )}
             </h2>
             <span style={{

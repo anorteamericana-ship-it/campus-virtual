@@ -594,7 +594,8 @@ function tvEvalLabelF86(tipo, leccion, largo=false) {
     EVAL_ORAL:{9:['1.er oral','1.er Examen Oral'],17:['2.º oral','2.º Examen Oral'],25:['3.er oral','3.er Examen Oral'],31:['4.º oral','4.º Examen Oral']},
     EVAL_ESCRITO:{18:['1.er escrito','1.er Examen Escrito'],32:['2.º escrito','2.º Examen Escrito']},
   };
-  const v=map[t]?.[n];
+  // La hoja las guarda como PRACTICA: la evaluación se reconoce por el número de lección.
+  const v=map[t]?.[n]||(['','CLASE','TEORICA','PRACTICA'].includes(t)?map.EVAL_ORAL[n]||map.EVAL_ESCRITO[n]:null);
   return v ? v[largo?1:0] : '';
 }
 const TV_PROGRESS_CHECK_LESSONS_F96 = new Set([4,8,13,16,21,24,28,30]);
@@ -628,8 +629,7 @@ function tvAgendaEventLabelF96(evento, largo=false) {
 function tvAgendaToneF96(evento, meta) {
   if(tvIsIcanEventF96(evento)) return {dark:'#6A3D91',light:'#F2EAF8'};
   if(tvIsProgressCheckF96(evento)) return {dark:'#A45D00',light:'#FFF1D8'};
-  const tipo=tvUpper(evento?.tipo);
-  if(tipo==='EVAL_ORAL'||tipo==='EVAL_ESCRITO') return {dark:'#A32424',light:'#FDE8E8'};
+  if(tvEvalLabelF86(evento?.tipo,evento?.leccion)) return {dark:'#A32424',light:'#FDE8E8'};
   return nivelPal(tvNivelId(meta));
 }
 function tvDateLabelF82(iso) {

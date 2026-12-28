@@ -161,6 +161,7 @@ function PanelSuspensiones({ embedded = false } = {}) {
     });
       setConfirmAprobar(null);
     if (!res?.ok) {
+      if (res?.sin_confirmar) refrescar();
       showToast(psuSafeUserError(res?.error || res?.mensaje, 'No se pudo aprobar la solicitud. Intentá de nuevo.', 'aprobar_solicitud'), 'err');
       return;
     }
@@ -184,6 +185,7 @@ function PanelSuspensiones({ embedded = false } = {}) {
     });
       setModalRechazar(null);
     if (!res?.ok) {
+      if (res?.sin_confirmar) refrescar();
       showToast(psuSafeUserError(res?.error || res?.mensaje, 'No se pudo rechazar la solicitud. Intentá de nuevo.', 'rechazar_solicitud'), 'err');
       return;
     }
@@ -402,12 +404,11 @@ function TarjetaSolicitud({ sol, onAprobar, onRechazar, resolviendo }) {
       border:'1px solid var(--line)',
       borderLeft:`5px solid ${c}`,
       borderRadius:'var(--r-md)',
-      display:'grid',
-      gridTemplateColumns:'1fr auto',
+      display:'flex', flexWrap:'wrap',
       gap:'14px 22px',
-      alignItems:'start',
+      alignItems:'flex-start',
     }}>
-      <div style={{ minWidth:0 }}>
+      <div style={{ minWidth:0, flex:'1 1 260px' }}>
         {/* Encabezado */}
         <div style={{ display:'flex', alignItems:'center', flexWrap:'wrap', gap:8 }}>
           <span style={{
@@ -498,7 +499,7 @@ function TarjetaSolicitud({ sol, onAprobar, onRechazar, resolviendo }) {
         }}>
           <span>Solicitante: <b style={{ color:'var(--ink-2)' }}>{sol.solicitante || '—'}</b></span>
           <span>Solicitada: <b style={{ color:'var(--ink-2)', fontFamily:'var(--f-mono)' }}>{psuFmtTs(sol.fecha)}</b></span>
-          <span>Riel: <b style={{ color:'var(--ink-2)' }}>{esICAN ? 'I CAN' : 'Curso'}</b></span>
+          <span>Clase: <b style={{ color:'var(--ink-2)' }}>{esICAN ? 'I CAN' : 'Curso'}</b></span>
           {!isPendiente && sol.resuelto_por && (
             <span>Resuelto por: <b style={{ color:'var(--ink-2)' }}>{sol.resuelto_por}</b></span>
           )}
@@ -656,7 +657,7 @@ function ModalRechazar({ sol, enviando, onCerrar, onConfirmar }) {
   return (
     <div onClick={(e)=>{ if (e.target === e.currentTarget && !enviando) onCerrar(); }}
       style={{
-        position:'fixed', inset:0, zIndex:1100,
+        position:'fixed', inset:0, zIndex:1400,
         background:'rgba(20,16,12,0.55)',
         backdropFilter:'blur(3px)',
         display:'flex', alignItems:'center', justifyContent:'center',
