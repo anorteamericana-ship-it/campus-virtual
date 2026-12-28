@@ -78,7 +78,7 @@ function openQuiz(item){
    new URL('./',location.href));
  url.searchParams.set('grupo',item.grupo);url.searchParams.set('nivel',upper?item.nivel:'B1');
  url.searchParams.set('leccion',String(item.leccion));
- if(digital||upper){url.searchParams.set('live','1');url.searchParams.set('v','CORE537QZ32_20261216');}
+ if(digital||upper){url.searchParams.set('live','1');url.searchParams.set('v','R69_20261228');}
  frame.src=url.href;frame.setAttribute('referrerpolicy','same-origin');
  pane.append(frame);modal.append(pane);document.body.append(modal);
  close.focus();

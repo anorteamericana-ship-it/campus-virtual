@@ -299,7 +299,7 @@ async function initialize(){
     meta.peso_oficial!==0||meta.disponible_hoy!==true)throw Error('This quiz is not open for your group.');
   const own=meta.intento===undefined?await api('qzProgressMyAttempt'):meta.intento;
   if(!own||own.ok!==true||own.quiz_id!==expected||!['SIN_INICIAR','BORRADOR','ENTREGADO','REVISADO'].includes(own.estado))throw Error('Your quiz record could not be verified.');
-  if(own.quiz_schema_version&&own.quiz_schema_version!=='LEGACY'){if(!own.versioned_bank||own.versioned_bank.quiz_id!==expected||own.versioned_bank.quiz_schema_version!==own.quiz_schema_version)throw Error('Version not verified');const target=new URL('qz_levels_digital.html',location.href);target.search=new URLSearchParams({nivel:'B1',leccion:String(lesson),grupo:group,live:'1',v:'CORE536QZ32_20261216'}).toString();location.replace(target.href);return;}
+  if(own.quiz_schema_version&&own.quiz_schema_version!=='LEGACY'){if(!own.versioned_bank||own.versioned_bank.quiz_id!==expected||own.versioned_bank.quiz_schema_version!==own.quiz_schema_version)throw Error('Version not verified');const target=new URL('qz_levels_digital.html',location.href);target.search=new URLSearchParams({nivel:'B1',leccion:String(lesson),grupo:group,live:'1',v:'R69_20261228'}).toString();location.replace(target.href);return;}
   for(const s of sections)for(const q of s.items)
    if(typeof own.respuestas?.[q[0]]==='string')answers[q[0]]=own.respuestas[q[0]];
   ready=true;retryBtn.hidden=true;quizState=own.estado;finished=['ENTREGADO','REVISADO'].includes(own.estado);

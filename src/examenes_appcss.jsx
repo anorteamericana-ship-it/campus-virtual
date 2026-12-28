@@ -445,6 +445,14 @@ body{ margin:0; background:var(--bg); font-family:var(--f-sans); color:var(--ink
 }
 
 .actbox-body-live{ grid-template-columns:1.05fr 0.95fr; }
+@media (max-width: 860px){ .actbox-body-live{ grid-template-columns:minmax(0,1fr); padding:14px; } .actbox-body-live > *{ min-width:0; } }
+@media (max-width: 560px){
+  .actbox-h,.opsbox-h{ flex-wrap:wrap; gap:10px; }
+  .actbox-h > div:first-child,.opsbox-h > div:first-child{ flex:1 1 100%; }
+  .stbar{ flex-direction:column; align-items:stretch; gap:10px; padding:10px 12px; margin-top:14px; }
+  .stbar-prog{ gap:4px; }
+  .stbar-actions > *{ flex:1; padding-left:10px; padding-right:10px; min-height:44px; }
+}
 .actnotes{ display:flex; flex-direction:column; gap:5px; margin-top:12px; }
 .actnotes span{ font-family:var(--f-mono); font-size:9.5px; letter-spacing:0.08em; text-transform:uppercase; color:var(--ink-3); }
 .actnotes textarea{ width:100%; min-height:74px; resize:vertical; border:1px solid var(--line-2); border-radius:9px; background:#fff; color:var(--an-navy-ink); font-family:var(--f-sans); font-size:12.5px; padding:9px 10px; outline:none; }

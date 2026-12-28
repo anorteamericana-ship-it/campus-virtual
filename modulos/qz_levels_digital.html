@@ -85,7 +85,7 @@ function acceptBank(reply){
  $('pill').textContent=live?'PRACTICE QUIZ':review?'TEACHER REVIEW':'PREVIEW';
 }
 const answers=Object.create(null);
-let active=0,finished=false,busy=false,uncertain=false,dirty=false,saveTimer=null,token='',audioUrl='',audioLoading=false,audioError=false,audioReason='',audioAttempt=0;
+let active=0,finished=false,busy=false,sending=false,uncertain=false,notSent=false,dirty=false,saveTimer=null,saveDelay=1300,token='',audioUrl='',audioLoading=false,audioError=false,audioReason='',audioAttempt=0;
 const context={cod_grupo:group,nivel:level,leccion:lesson};
 function sessionToken(){try{if(window.parent!==window&&typeof window.parent.getSessionToken==='function')return String(window.parent.getSessionToken()||'')}catch(_){}
  try{return String(JSON.parse(sessionStorage.getItem('an_usuario')||'{}').token||'')}catch(_){return ''}}
@@ -101,6 +101,8 @@ async function api(fn,payload={}){
  return j;
 }
 function message(t){$('notice').textContent=t}
+// What the student sees is always what is recorded: inputs are locked only when an answer could not count.
+function locked(){return finished||review||sending||uncertain;}
 function isComplete(val,spec){
  const t=String(val||'');
  if(spec.type!=='compound')return t.trim().length>0;
@@ -131,25 +133,30 @@ function attemptPayload(values){return schemaVersion==='LEGACY'?{respuestas:valu
 function confirmedVersion(rec){return (rec.quiz_schema_version||'LEGACY')===schemaVersion&&Number(rec.peso_oficial)===0;}
 function controlState(){
  $('save').disabled=busy||finished||uncertain||!live;
- $('submit').disabled=busy||finished||uncertain||!live||!audioUrl||(schemaVersion!=='LEGACY'&&!versionedAudioPlayed)||answerCount()===0;
+ $('submit').textContent=uncertain?'CHECK SUBMISSION':'SUBMIT QUIZ';
+ $('submit').disabled=busy||finished||!live||!uncertain&&(!audioUrl||(schemaVersion!=='LEGACY'&&!versionedAudioPlayed)||answerCount()===0);
 }
 function progress(){
  const n=answerCount();
  $('progress').textContent=n+'/'+total+' answered · '+Math.round(n/total*100)+'%'+(preview?' (not saved)':'');
  $('fill').style.width=Math.round(n/total*100)+'%';controlState();
 }
+function scheduleSave(){clearTimeout(saveTimer);saveTimer=setTimeout(()=>void save(),saveDelay);}
 function onChange(key,value){
- if(finished||busy||uncertain||review||!live&& !preview)return;
+ if(locked()||!live&& !preview)return;
  answers[key]=String(value);dirty=true;progress();
- if(live){message('Saving your changes…');clearTimeout(saveTimer);saveTimer=setTimeout(()=>void save(),1300)}
+ // A change made while another save is on its way is kept and saved right after it.
+ if(live){message('Saving your changes…');scheduleSave();}
 }
+// After a repeated option is refused, show again the answer that is really recorded.
+function restoreChoice(key,root){const now=String(answers[key]||'');root.querySelectorAll('input').forEach(x=>{x.checked=x.value===now;});}
 function optionField(key,items,kind,value,changed){
  const root=create('div');let n=0;
  for(const labelText of items){
   n++;const label=create('label'),input=create('input');
   input.type=kind;input.value=String(n);input.name=key;
   input.checked=kind==='checkbox'?String(value||'').split(',').includes(String(n)):String(value||'')===String(n);
-  input.disabled=finished||review;
+  input.disabled=locked();
   input.onchange=()=>changed(input,root);
   label.append(input,create('span',labelText));root.append(label);
  }
@@ -162,13 +169,13 @@ function makeQuestion(s,q){
  if(s.type==='versioned'){
   const d=q[2];
   if(d.arrange?.length){const hint=create('p',d.arrange.join(' / '));box.append(hint);}
-  if(d.kind==='L'){const select=create('select');const empty=create('option','Choose an option');empty.value='';select.append(empty);for(const x of d.options){const opt=create('option',x.label);opt.value=x.value;select.append(opt);}select.value=saved;select.disabled=finished||review;select.onchange=()=>{if(sections.flatMap(s=>s.items).some(x=>x[0]!==key&&x[2]?.kind==='L'&&answers[x[0]]===select.value&&select.value)){select.value=saved;message('Each option can be used only once.');return;}onChange(key,select.value);};box.append(select);
+  if(d.kind==='L'){const select=create('select');const empty=create('option','Choose an option');empty.value='';select.append(empty);for(const x of d.options){const opt=create('option',x.label);opt.value=x.value;select.append(opt);}select.value=saved;select.disabled=locked();select.onchange=()=>{if(sections.flatMap(s=>s.items).some(x=>x[0]!==key&&x[2]?.kind==='L'&&answers[x[0]]===select.value&&select.value)){select.value=String(answers[key]||'');message('Each option can be used only once.');return;}onChange(key,select.value);};box.append(select);
   }else if(d.kind==='T'){
-   const input=create('textarea');input.maxLength=240;input.value=saved;input.disabled=finished||review;input.oninput=()=>onChange(key,input.value);box.append(input);
+   const input=create('textarea');input.maxLength=240;input.value=saved;input.disabled=locked();input.oninput=()=>onChange(key,input.value);box.append(input);
   }else{
    box.append(optionField(key,d.options,d.kind==='M'?'checkbox':'radio',saved,(field,root)=>{
     if(d.kind==='M'){const checked=[...root.querySelectorAll('input:checked')].map(x=>x.value);if(checked.length>d.max){field.checked=false;return;}onChange(key,checked.join(','));}
-    else {if(d.unique&&sections.flatMap(s=>s.items).some(x=>x[0]!==key&&x[2]?.unique===d.unique&&answers[x[0]]===field.value)){field.checked=false;message('Each option can be used only once.');return;}onChange(key,field.value);}
+    else {if(d.unique&&sections.flatMap(s=>s.items).some(x=>x[0]!==key&&x[2]?.unique===d.unique&&answers[x[0]]===field.value)){restoreChoice(key,root);message('Each option can be used only once.');return;}onChange(key,field.value);}
    }));
   }
  }else if(s.type==='compound'){
@@ -180,12 +187,12 @@ function makeQuestion(s,q){
     const sel=create('select');sel.append(create('option','Choose an answer'));
     sel.firstChild.value='';
     options.forEach((v,k)=>{const option=create('option',v);option.value=String(k+1);sel.append(option)});
-    sel.value=String(previous[index]||'');sel.disabled=finished||review;
+    sel.value=String(previous[index]||'');sel.disabled=locked();
     sel.onchange=()=>{previous[index]=sel.value;onChange(key,JSON.stringify(Array.from({length:all.length},(_,i)=>String(previous[i]||''))))};
     sub.append(sel);
    }else{
     const input=create('input');input.type='text';input.maxLength=500;input.placeholder='Write your answer';
-    input.value=String(previous[index]||'');input.disabled=finished||review;
+    input.value=String(previous[index]||'');input.disabled=locked();
     input.oninput=()=>{previous[index]=input.value;onChange(key,JSON.stringify(Array.from({length:all.length},(_,i)=>String(previous[i]||''))))};
     sub.append(input);
    }box.append(sub);
@@ -200,15 +207,15 @@ function makeQuestion(s,q){
  }else if(s.type==='select'||s.type==='distinct'){
   const select=create('select');select.append(create('option','Choose an option'));select.firstChild.value='';
   (s.options||[]).forEach(([value,name])=>{const opt=create('option',name);opt.value=String(value);select.append(opt)});
-  select.value=saved;select.disabled=finished||review;
+  select.value=saved;select.disabled=locked();
   select.onchange=()=>{
    if(s.type==='distinct'&&sections[active].items.some(x=>x[0]!==key&&answers[x[0]]===select.value)){
-    select.value=saved;message('Each option can be used only once.');return;
+    select.value=String(answers[key]||'');message('Each option can be used only once.');return;
    }onChange(key,select.value);
   };box.append(select);
  }else{
   const input=create('textarea');input.maxLength=800;input.placeholder='Write your answer';
-  input.value=saved;input.disabled=finished||review;input.oninput=()=>onChange(key,input.value);box.append(input);
+  input.value=saved;input.disabled=locked();input.oninput=()=>onChange(key,input.value);box.append(input);
  }
  if(review){const out=create('div',saved||'No answer');out.className='result';box.append(create('strong','Saved answer: '),out)}
  return box;
@@ -252,34 +259,51 @@ function render(){
  sections.forEach((entry,index)=>{const btn=create('button',entry.id+' · '+entry.points+' pts');btn.type='button';
   btn.setAttribute('aria-selected',String(active===index));btn.onclick=()=>{active=index;render()};$('tabs').append(btn)});
  $('previous').disabled=active===0;$('next').hidden=active===sections.length-1;
- $('submit').hidden=active!==sections.length-1||finished||review||preview;
+ $('submit').hidden=(active!==sections.length-1&&!uncertain)||finished||review||preview;
  progress();
 }
 async function save(){
  if(!live||busy||finished||uncertain||!dirty)return;
- busy=true;controlState();const vals={...answers};dirty=false;
+ clearTimeout(saveTimer);busy=true;controlState();const vals={...answers};dirty=false;let again=true;
  try{const r=await api('qzProgressSaveDraft',attemptPayload(vals));
   if(r.quiz_id!==quizId||!confirmedVersion(r)||!['BORRADOR','ENTREGADO','REVISADO'].includes(r.estado))throw Error('Your progress was not confirmed');
   if(r.estado!=='BORRADOR'){finished=true;render()}
-  message(finished?'This quiz was already submitted.':'✓ Progress saved.');
- }catch(e){dirty=true;message('Your progress could not be saved: '+friendly(e)+' Try again.')}
- finally{busy=false;controlState()}
+  saveDelay=1300;if(finished||!dirty)message(finished?'This quiz was already submitted.':'✓ Progress saved.'+(notSent?' YOUR QUIZ HAS NOT BEEN SUBMITTED YET: submit it again when you are ready.':''));
+ }catch(e){dirty=true;saveDelay=Math.min(saveDelay*2,30000);again=!/^sesion_/.test(String(e&&e.message||''));
+  message('Your progress could not be saved: '+friendly(e)+(again?' Your answers are still here and will be saved again automatically.':''))}
+ finally{busy=false;controlState();if(dirty&&!finished&&again)scheduleSave()}
+}
+// A submission that got no clear answer is never guessed: the Campus is asked what it has.
+async function checkSubmission(reason){
+ for(let i=0;i<3;i++){
+  if(i)await new Promise(ok=>setTimeout(ok,2500));
+  try{
+   const rec=await api('qzProgressMyAttempt');
+   if(rec.quiz_id!==quizId||!confirmedVersion(rec))continue;
+   uncertain=false;
+   if(['ENTREGADO','REVISADO'].includes(rec.estado)){finished=true;dirty=false;return '✓ SUBMITTED · Your answers were saved for your teacher to review.';}
+   dirty=notSent=true;return 'YOUR QUIZ HAS NOT BEEN SUBMITTED. '+(reason?friendly(reason)+' ':'')+'Your answers are still here: wait a few seconds and submit it again.';
+  }catch(_){}
+ }
+ uncertain=true;return 'SUBMISSION NOT CONFIRMED. Keep this page open and tap “Check submission”.'+(reason?' Reason: '+friendly(reason):'');
 }
 $('save').onclick=()=>{dirty=true;clearTimeout(saveTimer);void save()};
 $('previous').onclick=()=>{if(active>0){active--;render()}};
 $('next').onclick=()=>{if(active<sections.length-1){active++;render()}};
 $('submit').onclick=async()=>{
- if(!live||busy||finished||uncertain||!audioUrl||(schemaVersion!=='LEGACY'&&!versionedAudioPlayed)||answerCount()===0)return;
+ if(!live||busy||finished)return;
+ if(uncertain){busy=true;controlState();message('Checking your submission…');const text=await checkSubmission();busy=false;render();message(text);if(dirty&&!uncertain)scheduleSave();return;}
+ if(!audioUrl||(schemaVersion!=='LEGACY'&&!versionedAudioPlayed)||answerCount()===0)return;
  if(!confirm('Submit Quiz '+data.quiz+'? You will not be able to change your answers after this.'))return;
- clearTimeout(saveTimer);busy=true;controlState();
+ clearTimeout(saveTimer);busy=sending=true;render();message('Submitting your quiz…');let text='✓ SUBMITTED · Your answers were saved for your teacher to review.';
  try{
   const sent=await api('qzProgressSubmit',attemptPayload({...answers}));
   if(sent.quiz_id!==quizId||!confirmedVersion(sent)||!['ENTREGADO','REVISADO'].includes(sent.estado))throw Error('Your submission was not confirmed');
   const read=await api('qzProgressMyAttempt');
   if(read.quiz_id!==quizId||!confirmedVersion(read)||!['ENTREGADO','REVISADO'].includes(read.estado))throw Error('The submission check failed');
-  finished=true;dirty=false;render();message('✓ SUBMITTED · Your answers were saved for your teacher to review.');
- }catch(e){uncertain=true;message('SUBMISSION NOT CONFIRMED. Do not submit again yet: reload the page to check your quiz. Reason: '+friendly(e))}
- finally{busy=false;controlState()}
+  finished=true;dirty=false;
+ }catch(e){text=await checkSubmission(e);}
+ busy=sending=false;render();message(text);if(dirty&&!finished&&!uncertain)scheduleSave();
 };
 async function start(){
  token=sessionToken();
@@ -328,6 +352,15 @@ async function start(){
   render();void loadAudio();
  }catch(e){finished=true;message('This quiz is not available: '+friendly(e));render()}
 }
+// Leaving with unsaved answers: the browser finishes sending them after the page is gone.
+let leftWith='';
+function saveOnLeave(){
+ const url=String((window.parent!==window&&window.parent.F111_QZ_API_URL)||window.F111_QZ_API_URL||''),body=JSON.stringify({fn:'qzProgressSaveDraft',token,...context,...attemptPayload({...answers})});
+ if(!live||!dirty||finished||sending||uncertain||!token||!url||body===leftWith)return;
+ leftWith=body;try{fetch(url+'?fn=qzProgressSaveDraft',{method:'POST',keepalive:true,headers:{'Content-Type':'text/plain;charset=utf-8'},body}).catch(()=>{})}catch(_){}
+}
+window.addEventListener('pagehide',saveOnLeave);
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden')saveOnLeave()});
 window.addEventListener('beforeunload',()=>{clearTimeout(saveTimer);if(audioUrl)URL.revokeObjectURL(audioUrl)});
 start();
 })();

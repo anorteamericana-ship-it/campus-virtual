@@ -359,7 +359,7 @@ if(liveMode){
    if(expected.length!==25||Object.keys(allowed).length!==25||expected.some(function(x){return !allowed[x]}))
     throw Error('The 25 questions do not match the quiz content.');
    var prior=await call('qzProgressMyAttempt',context);
-   if(prior.quiz_schema_version&&prior.quiz_schema_version!=='LEGACY'){if(!prior.versioned_bank||prior.versioned_bank.quiz_id!=='IC5_B1_WQ01'||prior.versioned_bank.quiz_schema_version!==prior.quiz_schema_version)throw Error('Version not verified');var target=new URL('qz_levels_digital.html',location.href);target.search=new URLSearchParams({nivel:'B1',leccion:'4',grupo:group,live:'1',v:'CORE536QZ32_20261216'}).toString();location.replace(target.href);return;}
+   if(prior.quiz_schema_version&&prior.quiz_schema_version!=='LEGACY'){if(!prior.versioned_bank||prior.versioned_bank.quiz_id!=='IC5_B1_WQ01'||prior.versioned_bank.quiz_schema_version!==prior.quiz_schema_version)throw Error('Version not verified');var target=new URL('qz_levels_digital.html',location.href);target.search=new URLSearchParams({nivel:'B1',leccion:'4',grupo:group,live:'1',v:'R69_20261228'}).toString();location.replace(target.href);return;}
    if(group!=='B1-KJ18-C3-0826'){var legacy=new URL('quiz_progress.html',location.href);legacy.search=new URLSearchParams({grupo:group,nivel:'B1',leccion:'4'}).toString();location.replace(legacy.href);return;}
    answers=prior.respuestas&&typeof prior.respuestas==='object'?prior.respuestas:{};
    sent=prior.estado==='ENTREGADO'||prior.estado==='REVISADO';

@@ -270,7 +270,7 @@ function TeacherActiveSessionBanner({ state, viewKey }) {
 // El módulo monta su propio React sobre modulos/examenes.html y consulta Apps
 // Script con el token del Campus. El aislamiento evita colisiones de scripts.
 function ExamenesIframePanel({ view, screenLabel, eyebrow, description, badge, iframeTitle, topContent, hideHeader = false }) {
-  const src = `modulos/examenes.html?r35=A&view=${view}&v=F111R57WRITTENPDF20261109B&exui05c=F111EXUI05C20261111&written=F111WRITTENINVITE20261125&review=F111REVIEWCOMPACT20261125`;
+  const src = `modulos/examenes.html?r35=A&view=${view}&v=F111R57WRITTENPDF20261109B&exui05c=F111EXUI05C20261111&written=F111WRITTENINVITE20261125&review=F111REVIEWCOMPACT20261125&r69=A`;
   const [teacherBankOpen,setTeacherBankOpen]=React.useState(false);
   const [writtenFocus,setWrittenFocus]=React.useState(null);
   const writtenFrameRef=React.useRef(null),writtenBankRef=React.useRef(null);

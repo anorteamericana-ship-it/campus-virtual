@@ -61,11 +61,13 @@ function getExam(nivel, test, opcion) {
 }
 
 // CALGRUPO_F43_20260617_EXAMENES_ESTUDIANTE_QA_AUTOSAVE_TIMER
-function examParseLocalMs(v) {
+// El servidor manda la hora de dos formas: con zona («…Z») o como hora de Costa Rica (UTC-6) sin zona.
+// La hora o la zona del celular del estudiante nunca entran en la cuenta.
+function examParseServerMs(v) {
   const s = String(v || '').trim();
   if (!s) return 0;
-  const m = s.match(/^(\d{4})[-\/](\d{1,2})[-\/](\d{1,2})[ T](\d{1,2}):(\d{2})(?::(\d{2}))?/);
-  if (m) return new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]), Number(m[4]), Number(m[5]), Number(m[6] || 0)).getTime();
+  const m = s.match(/^(\d{4})[-\/](\d{1,2})[-\/](\d{1,2})[ T](\d{1,2}):(\d{2})(?::(\d{2}))?$/);
+  if (m) return Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]), Number(m[4]) + 6, Number(m[5]), Number(m[6] || 0));
   const t = Date.parse(s);
   return Number.isFinite(t) ? t : 0;
 }
@@ -114,9 +116,21 @@ function StudentMode({ shell, density, nivel='I2', test='TEST1', opcion, plan, e
   const timeLimitMin = Number((backend && backend.timeLimitMin) || (assignment && assignment.TIME_LIMIT_MIN) || 90) || 90;
   const limitSec = timeLimitMin > 0 ? timeLimitMin * 60 : 0;
   const startedAtText = (backend && backend.startedAt) || '';
-  const startMs = useMemo(() => examParseLocalMs(startedAtText) || Date.now(), [startedAtText, backend && backend.attemptId]);
-  const elapsedNow = useCallback(() => Math.max(0, Math.floor((Date.now() - startMs) / 1000)), [startMs]);
-  const [timeLeftSec, setTimeLeftSec] = useState(() => limitSec ? Math.max(0, limitSec - elapsedNow()) : null);
+  const attemptKey = (backend && backend.attemptId) || '';
+  const seedLeft = backend && typeof backend.remainingSec === 'number' ? backend.remainingSec : null;
+  const serverClock = !!(attemptKey && backend && typeof backend.onHeartbeat === 'function');
+  // Reloj: segundos que faltan según el servidor, menos lo que pasó desde que los dijo.
+  const clockRef = React.useRef({ left:null, perf:0, date:0, synced:false });
+  const syncClock = useCallback((left, synced) => {
+    clockRef.current = { left:left == null ? null : Math.max(0, Number(left) || 0), perf:performance.now(), date:Date.now(), synced:!!synced };
+  }, []);
+  const leftNow = useCallback(() => {
+    const c = clockRef.current;
+    if (c.left == null) return null;
+    return Math.max(0, Math.round(c.left - Math.max(performance.now() - c.perf, Date.now() - c.date) / 1000));
+  }, []);
+  const elapsedNow = useCallback(() => { const left = leftNow(); return left == null ? 0 : Math.max(0, limitSec - left); }, [leftNow, limitSec]);
+  const [timeLeftSec, setTimeLeftSec] = useState(null);
 
   const answersRef = React.useRef(answers);
   const dirtyRef = React.useRef(false);
@@ -124,6 +138,8 @@ function StudentMode({ shell, density, nivel='I2', test='TEST1', opcion, plan, e
   const sendingRef = React.useRef(false);
   const lastSavedJsonRef = React.useRef(JSON.stringify(answers || {}));
   const autoSubmitRef = React.useRef(false);
+  const retryRef = React.useRef({ at:0, wait:0 });
+  const leaveJsonRef = React.useRef('');
 
   useEffect(() => { answersRef.current = answers; }, [answers]);
   useEffect(() => { savingRef.current = saving; }, [saving]);
@@ -145,8 +161,15 @@ function StudentMode({ shell, density, nivel='I2', test='TEST1', opcion, plan, e
 
   useEffect(() => {
     if (stage !== 'taking' || !limitSec) return;
-    setTimeLeftSec(Math.max(0, limitSec - elapsedNow()));
-  }, [stage, limitSec, startMs]);
+    // Mientras responde el servidor se muestra lo que él dijo al abrir; si no lo dijo, se estima, y si no cuadra no se inventa.
+    if (seedLeft != null) syncClock(Math.min(limitSec, seedLeft), false);
+    else if (!serverClock) syncClock(limitSec, true);
+    else {
+      const start = examParseServerMs(startedAtText), left = start ? limitSec - (Date.now() - start) / 1000 : 0;
+      syncClock(left > 0 && left <= limitSec ? left : null, false);
+    }
+    setTimeLeftSec(leftNow());
+  }, [stage, limitSec, attemptKey, startedAtText, seedLeft, serverClock, syncClock, leftNow]);
 
   const doSave = useCallback(async (source='manual') => {
     if (!(backend && typeof backend.onSave === 'function') || !(backend && backend.attemptId)) return null;
@@ -160,8 +183,10 @@ function StudentMode({ shell, density, nivel='I2', test='TEST1', opcion, plan, e
       const r = await backend.onSave(answersRef.current || {}, { source });
       if (r && r.ok && r.saved !== false && !r.deferred) {
         lastSavedJsonRef.current = snapshot;
-        dirtyRef.current = false;
-        setDirty(false);
+        // Lo que respondió mientras se guardaba sigue pendiente: se guarda en la próxima vuelta.
+        const pending = JSON.stringify(answersRef.current || {}) !== snapshot;
+        dirtyRef.current = pending;
+        setDirty(pending);
         setSaveMsg(source === 'auto' ? (english?"Progress saved automatically.":'Guardado automático correcto.') : (english?"Progress saved.":'Avance guardado correctamente.'));
       } else if (r && r.ok && (r.deferred || r.saved === false)) {
         // El servidor estaba atendiendo otros estudiantes. Conservamos el
@@ -189,11 +214,10 @@ function StudentMode({ shell, density, nivel='I2', test='TEST1', opcion, plan, e
       setSending(true);
       setSaveMsg(auto ? (english?"Time is up. Submitting automatically.":'Tiempo agotado. Enviando automáticamente…') : (english?"Submitting...":'Enviando…'));
       try {
-        const elapsed = limitSec ? Math.min(limitSec, elapsedNow()) : elapsedNow();
+        const elapsed = Math.min(limitSec, elapsedNow());
         const r = await backend.onSubmit(answersRef.current || {}, { autoSubmit:auto, timeSpentSec:elapsed });
         if (!r || r.ok === false) {
           setSaveMsg(examStudentSafeUserError(r && (r.mensaje || r.error), (english?"Could not submit the exam. Please try again.":'No se pudo enviar el examen. Intentá nuevamente.'), 'submit'));
-          autoSubmitRef.current = false;
           return r;
         }
         dirtyRef.current = false;
@@ -203,7 +227,6 @@ function StudentMode({ shell, density, nivel='I2', test='TEST1', opcion, plan, e
         return r;
       } catch (e) {
         setSaveMsg((english?"Could not submit. Check your connection.":'No se pudo enviar. Revise la conexión.'));
-        autoSubmitRef.current = false;
         return { ok:false, error:'submit_exception' };
       } finally {
         sendingRef.current = false;
@@ -213,6 +236,48 @@ function StudentMode({ shell, density, nivel='I2', test='TEST1', opcion, plan, e
     setStage('sent');
     return { ok:true };
   }, [backend && backend.attemptId, backend && backend.onSubmit, limitSec, elapsedNow]);
+
+  // Se acabó el tiempo en pantalla: antes de entregar solo, el servidor confirma que de verdad se acabó.
+  // Si algo falla se espera 10, 20 y luego 30 segundos entre intentos.
+  const expire = useCallback(async (confirmed=false) => {
+    if (autoSubmitRef.current || sendingRef.current || performance.now() < retryRef.current.at) return;
+    autoSubmitRef.current = true;
+    let done = false;
+    try {
+      if (serverClock && !confirmed) {
+        const r = await Promise.resolve(backend.onHeartbeat()).catch(() => null);
+        if (r && r.ok !== false) {
+          if (String(r.status || '').toUpperCase() === 'SUBMITTED') { done = true; dirtyRef.current = false; setDirty(false); setStage('sent'); return; }
+          if (!r.should_auto_submit && typeof r.remaining_sec === 'number' && r.remaining_sec > 3) { done = true; syncClock(r.remaining_sec, true); setTimeLeftSec(leftNow()); return; }
+          if (r.can_submit === false) { setSaveMsg(english?"This attempt is no longer available for submission.":'El intento ya no está disponible para envío.'); return; }
+        } else if (!clockRef.current.synced) {
+          setSaveMsg(english?"Could not verify your attempt with the server.":'No se pudo validar el intento con el servidor.');
+          return;
+        }
+      }
+      const sent = await doSubmit(true);
+      done = !!(sent && sent.ok !== false);
+    } finally {
+      const wait = done ? 0 : Math.min(30000, retryRef.current.wait + 10000);
+      retryRef.current = { at:performance.now() + wait, wait };
+      autoSubmitRef.current = false;
+    }
+  }, [serverClock, backend && backend.onHeartbeat, doSubmit, syncClock, leftNow, english]);
+
+  // Si se va de la página (o de Exámenes dentro del Campus) con cambios, se mandan a guardar en ese momento.
+  useEffect(() => {
+    if (stage !== 'taking' || !(backend && typeof backend.onLeave === 'function')) return;
+    const leave = () => {
+      const json = JSON.stringify(answersRef.current || {});
+      if (!dirtyRef.current || sendingRef.current || json === leaveJsonRef.current) return;
+      leaveJsonRef.current = json;
+      backend.onLeave(answersRef.current || {});
+    };
+    const hidden = () => { if (document.visibilityState === 'hidden') leave(); };
+    window.addEventListener('pagehide', leave);
+    document.addEventListener('visibilitychange', hidden);
+    return () => { window.removeEventListener('pagehide', leave); document.removeEventListener('visibilitychange', hidden); };
+  }, [stage, attemptKey, backend && backend.onLeave]);
 
   useEffect(() => {
     if (stage !== 'taking') return;
@@ -249,17 +314,14 @@ function StudentMode({ shell, density, nivel='I2', test='TEST1', opcion, plan, e
   useEffect(() => {
     if (stage !== 'taking' || !limitSec) return;
     const tick = () => {
-      const left = Math.max(0, limitSec - elapsedNow());
+      const left = leftNow();
       setTimeLeftSec(left);
-      if (left <= 0 && !autoSubmitRef.current) {
-        autoSubmitRef.current = true;
-        doSubmit(true);
-      }
+      if (left != null && left <= 0) expire();
     };
     tick();
     const t = window.setInterval(tick, 1000);
     return () => window.clearInterval(t);
-  }, [stage, limitSec, elapsedNow, doSubmit]);
+  }, [stage, limitSec, leftNow, expire]);
 
   useEffect(() => {
     if (stage !== 'taking' || !(backend && backend.attemptId) || !(backend && typeof backend.onHeartbeat === 'function')) return;
@@ -273,18 +335,14 @@ function StudentMode({ shell, density, nivel='I2', test='TEST1', opcion, plan, e
           setSaveMsg(examStudentSafeUserError(r && (r.mensaje || r.error), (english?"Could not verify your attempt. Please try again.":'No pudimos validar el estado del intento. Intentá nuevamente.'), 'heartbeat'));
           return;
         }
-        if (typeof r.remaining_sec === 'number') setTimeLeftSec(Math.max(0, r.remaining_sec));
+        if (typeof r.remaining_sec === 'number') { syncClock(r.remaining_sec, true); setTimeLeftSec(leftNow()); }
         if (String(r.status || '').toUpperCase() === 'SUBMITTED') {
           dirtyRef.current = false;
           setDirty(false);
           setStage('sent');
           return;
         }
-        if (r.should_auto_submit && !autoSubmitRef.current) {
-          autoSubmitRef.current = true;
-          doSubmit(true);
-          return;
-        }
+        if (r.should_auto_submit) { expire(true); return; }
         if (r.can_submit === false) setSaveMsg(examStudentSafeUserError(r.mensaje, (english?"This attempt is no longer available for submission.":'El intento ya no está disponible para envío.'), 'heartbeat_unavailable'));
       } catch (e) {
         if (!cancelled) setSaveMsg((english?"Could not verify your attempt with the server.":'No se pudo validar el intento con el servidor.'));
@@ -293,7 +351,7 @@ function StudentMode({ shell, density, nivel='I2', test='TEST1', opcion, plan, e
     beat();
     const t = window.setInterval(beat, 45000);
     return () => { cancelled = true; window.clearInterval(t); };
-  }, [stage, backend && backend.attemptId, backend && backend.onHeartbeat, doSubmit]);
+  }, [stage, backend && backend.attemptId, backend && backend.onHeartbeat, expire, syncClock, leftNow]);
 
   const all = useMemo(() => exam ? examQuestions(exam) : [], [exam]);
   const missingQuestions = useMemo(() => all.filter(({ q, kind, section }) => {
@@ -327,8 +385,8 @@ function StudentMode({ shell, density, nivel='I2', test='TEST1', opcion, plan, e
 
   const answered = all.length - missingQuestions.length;
   const pct = Math.round((answered / Math.max(1, all.length)) * 100);
-  const timeExpired = !!(limitSec && Number(timeLeftSec) <= 0);
-  const lowTime = limitSec && Number(timeLeftSec) <= 60;
+  const timeExpired = !!(limitSec && timeLeftSec != null && timeLeftSec <= 0);
+  const lowTime = limitSec && timeLeftSec != null && timeLeftSec <= 60;
 
   const handleStart = async () => {
     setSaveMsg('');
@@ -379,7 +437,7 @@ function StudentMode({ shell, density, nivel='I2', test='TEST1', opcion, plan, e
   if (stage === 'sent') {
     const sentMeta = {
       nombre:(assignment && (assignment.NOMBRE || assignment.nombre)) || (backend && backend.student && backend.student.nombre) || (english?'Student':'Estudiante'),
-      fecha:(backend && backend.submittedAt) || new Date().toLocaleDateString('es-CR'),
+      fecha:normalizeBackendDate(backend && backend.submittedAt) || new Date().toLocaleDateString('es-CR'),
       grupo:(assignment && (assignment.COD_GRUPO || assignment.grupo)) || (backend && backend.student && backend.student.grupo) || (english?'Active group':'Grupo activo'),
     };
     return <div className="stwrap"><SentCard exam={exam} tema={tema} opcion={opcion} plan={plan} attemptId={backend && backend.attemptId} answers={answers} meta={sentMeta} reposicionSyncPending={reposicionSyncPending} /></div>;
@@ -400,7 +458,7 @@ function StudentMode({ shell, density, nivel='I2', test='TEST1', opcion, plan, e
         <div className="stbar-prog">
           <div className="stbar-track"><div className="stbar-fill" style={{ width:pct+'%', background:tema.color }} /></div>
           <span>{answered} {english?'of':'de'} {all.length} {english?'answered':'respondidas'} · {pct}%</span>
-          {limitSec > 0 && <span style={{ marginLeft:10, color:lowTime ? '#7A1E2C' : '#001E47', fontWeight:800 }}>{english?'Time':'Tiempo'}: {examFormatClock(timeLeftSec == null ? limitSec : timeLeftSec)}</span>}
+          {limitSec > 0 && <span style={{ marginLeft:10, color:lowTime ? '#7A1E2C' : '#001E47', fontWeight:800 }}>{english?'Time':'Tiempo'}: {timeLeftSec == null ? '…' : examFormatClock(timeLeftSec)}</span>}
           {dirty && <span style={{ marginLeft:10, color:'#7A4A00' }}>{english?'Unsaved changes':'Cambios sin guardar'}</span>}
           {saveMsg && <span style={{ marginLeft:10, color: (english?saveMsg.startsWith('Progress saved'):saveMsg.includes('correct')) ? '#1F6B25' : '#7A1E2C' }}>{saveMsg}</span>}
           {missingWarningShown && missingIds.length > 0 && (
@@ -608,16 +666,22 @@ function TeacherWrittenBackendReviewF940({ row, onBack, onDone }) {
   const [scriptSec, setScriptSec] = useState(null);
   const [pdfState, setPdfState] = useState(null);
   const [pdfError, setPdfError] = useState('');
+  // Lo último que se sabe guardado: sirve para avisar si hay cambios y para no mandar lo que ya está.
+  const [savedJson, setSavedJson] = useState('');
+  const [saveFailed, setSaveFailed] = useState(false);
+  const workJson = JSON.stringify([marks, comments, String(studentFeedback || '').trim()]);
 
   const hydrateReview = useCallback((rev) => {
     const adj = examTeacherAdjustmentsF940(rev && rev.MANUAL_ADJUSTMENTS_JSON);
+    const feedback = String(rev && rev.STUDENT_FEEDBACK || '');
     setMarks(adj.marks);
     setComments(adj.comments);
-    setStudentFeedback(String(rev && rev.STUDENT_FEEDBACK || ''));
+    setStudentFeedback(feedback);
+    setSavedJson(JSON.stringify([adj.marks, adj.comments, feedback.trim()]));
   }, []);
 
   const load = useCallback(async () => {
-    if (!attemptId) { setLoading(false); setErr('La entrega no tiene ATTEMPT_ID.'); return; }
+    if (!attemptId) { setLoading(false); setErr('A esta entrega le falta su número y no se puede abrir. Avisá a la Academia.'); return; }
     setLoading(true); setErr(''); setMsg('');
     const attRes = await postExamBackend('examGetAttempt', { attempt_id:attemptId });
     if (!attRes || attRes.ok === false || !attRes.attempt) {
@@ -714,11 +778,28 @@ function TeacherWrittenBackendReviewF940({ row, onBack, onDone }) {
   const saveDraft=async()=>{
     if(!reviewData?.REVIEW_ID||closed||busy)return false;
     setBusy('save');setErr('');setMsg('');
-    try{const r=await postExamBackend('examSaveReviewDraft',payload(),45000);if(r?.ok!==true){setErr('No se pudo guardar la revisión. Conservá esta pantalla y reintentá.');return false;}
-      setMsg('Revisión guardada. Podés continuarla más tarde.');return true;
-    }catch(_){setErr('No se confirmó el guardado de la revisión.');return false;}finally{setBusy('');}
+    try{const r=await postExamBackend('examSaveReviewDraft',payload(),45000);if(r?.ok!==true){setSaveFailed(true);setErr('No se pudo guardar la revisión. Conservá esta pantalla y reintentá.');return false;}
+      setSavedJson(workJson);setSaveFailed(false);setMsg('Revisión guardada. Podés continuarla más tarde.');return true;
+    }catch(_){setSaveFailed(true);setErr('No se confirmó el guardado de la revisión.');return false;}finally{setBusy('');}
   };
-  const saveAndBack=async()=>{if(closed||!reviewData?.REVIEW_ID){onBack?.();return;}if(await saveDraft())onBack?.();};
+  const unsaved=!closed&&!!reviewData?.REVIEW_ID&&workJson!==savedJson;
+  const saveAndBack=async()=>{if(!unsaved){onBack?.();return;}if(await saveDraft())onBack?.();};
+  const leaveWithoutSaving=()=>{if(window.confirm('Se van a perder los cambios que no se guardaron. ¿Salir de todos modos?'))onBack?.();};
+  // Recargar avisa; irse a otra sección del Campus deja guardado el borrador.
+  const leaveRef=React.useRef(null);
+  leaveRef.current=unsaved&&!busy?payload:null;
+  useEffect(()=>{
+    let sent='';
+    const warn=e=>{if(leaveRef.current){e.preventDefault();e.returnValue='';}};
+    const leave=()=>{
+      if(!leaveRef.current)return;
+      const body=JSON.stringify(Object.assign({fn:'examSaveReviewDraft',token:getExamParentToken()},leaveRef.current())),url=getExamAppsScriptUrl();
+      if(!url||body===sent)return;sent=body;
+      try{fetch(`${url}?fn=examSaveReviewDraft`,{method:'POST',keepalive:true,headers:{'Content-Type':'text/plain;charset=utf-8'},body}).catch(()=>{});}catch(_){}
+    };
+    window.addEventListener('beforeunload',warn);window.addEventListener('pagehide',leave);
+    return()=>{window.removeEventListener('beforeunload',warn);window.removeEventListener('pagehide',leave);};
+  },[]);
   const refreshReview = async () => {
     const r = await postExamBackend('examGetReview', { review_id:reviewData && reviewData.REVIEW_ID, attempt_id:attemptId });
     if (r && r.ok && r.review) { setReviewData(r.review); hydrateReview(r.review); }
@@ -850,6 +931,8 @@ function TeacherWrittenBackendReviewF940({ row, onBack, onDone }) {
         {err && <div className="rev-live-err">⚠ {err}</div>}
         {!hasPrivateModel&&!closed&&<div role="alert" className="rev-live-err">No se confirmó el modelo privado de corrección. No se puede enviar una nota sin verificar las claves.</div>}
         {!closed&&<button type="button" className="btn-sm" disabled={!!busy||!reviewData?.REVIEW_ID} onClick={saveDraft}>{busy==='save'?'Guardando…':'Guardar revisión y continuar después'}</button>}
+        {unsaved&&!busy&&<div role="status" style={{fontSize:12,color:'#7A4A00',fontWeight:700}}>Cambios sin guardar</div>}
+        {unsaved&&saveFailed&&!busy&&<button type="button" className="btn-sm" onClick={leaveWithoutSaving}>Salir sin guardar</button>}
         {!closed && <button type="button" className="btn-close" disabled={!!busy||!canClose} onClick={closeAndPush}>{busy === 'close' ? 'Enviando nota…' : 'Enviar Nota'}</button>}
         {closed && !pushed && <button type="button" className="btn-close" disabled={!!busy} onClick={pushToNotas}>{busy === 'push' ? 'Enviando nota…' : 'Enviar Nota'}</button>}
         {closed && pushed && <div className="rev-closed">✓ Revisión cerrada y nota registrada en <b>Mis Notas</b>.</div>}
@@ -941,7 +1024,7 @@ function TeacherWrittenLiveInbox() {
       setErr('No se encontró un grupo docente asignado para consultar entregas.');
       return;
     }
-    // Retain already verified rows during the 15-second same-group refresh,
+    // Retain already verified rows during the automatic same-group refresh,
     // but never show previous-group rows while a new group is being checked.
     const lista=g+(enviadas?'|enviadas':'');
     if(lastLoadedList.current!==lista){
@@ -974,13 +1057,21 @@ function TeacherWrittenLiveInbox() {
   useEffect(() => { setSelected(null); load(true); }, [grupo, load, focus?.leccion, focus?.cod_estudiante]);
   useEffect(() => {
     if (!grupo || selected) return undefined;
-    const refresh = () => load(true);
-    const timer = window.setInterval(refresh, 15000);
-    const onFocus = () => refresh();
-    window.addEventListener('focus', onFocus);
+    // Solo se consulta con la pestaña a la vista: cada 30 segundos y al volver a ella.
+    let last = Date.now();
+    const refresh = (min) => {
+      if (document.visibilityState === 'hidden' || Date.now() - last < min) return;
+      last = Date.now();
+      load(true);
+    };
+    const timer = window.setInterval(() => refresh(0), 30000);
+    const onReturn = () => refresh(5000);
+    window.addEventListener('focus', onReturn);
+    document.addEventListener('visibilitychange', onReturn);
     return () => {
       window.clearInterval(timer);
-      window.removeEventListener('focus', onFocus);
+      window.removeEventListener('focus', onReturn);
+      document.removeEventListener('visibilitychange', onReturn);
     };
   }, [grupo, selected, load]);
 
@@ -1186,6 +1277,9 @@ function normalizeBackendDate(v) {
   return Number.isNaN(t) ? s.replace('T', ' ') : new Date(t - 216e5).toISOString().slice(0, 16).replace('T', ' ');
 }
 
+const EXAM_STATUS_TEXT = { DRAFT:'Borrador', SCHEDULED:'Programada', OPEN:'Abierta', CLOSED:'Cerrada', CANCELLED:'Cancelada', STARTED:'En curso', SUBMITTED:'Entregado', REVIEWED:'Revisado', PENDING:'Sin revisar', IN_REVIEW:'En revisión', VOID:'Anulado', SUBMITTED_WITHOUT_REVIEW:'Sin revisar', CLOSED_NOT_PUSHED:'Falta enviar la nota', PUSHED:'En Mis Notas', OTHER:'Otro' };
+function examStatusText(v) { return EXAM_STATUS_TEXT[String(v || '').toUpperCase()] || v || '—'; }
+
 function normalizeBackendPlan(v) {
   return String(v || '').toUpperCase().replace(/\s+/g, '_');
 }
@@ -1283,15 +1377,16 @@ function ActivationBackendPanel({ onPreview }) {
 
   const createActivation = async (status) => {
     if (warnings.length) { setErr('No guardé: ' + warnings.join(' ')); setMsg(''); return; }
+    if (status === 'OPEN' && !window.confirm(`¿Crear y abrir ya el examen ${entry.id} para el grupo ${grupo.trim()}?`)) return;
     setLoading(true);
     const r = await postExamBackend('examCreateActivation', Object.assign(payload(), { status }));
     setLoading(false);
-    setResult(r, `Activación ${status} creada correctamente.`);
+    setResult(r, `Activación creada: ${examStatusText(status).toLowerCase()}.`);
     if (r && r.ok) loadRows();
   };
 
-  const changeStatus = async (fn, id, label) => {
-    if (!id) return;
+  const changeStatus = async (fn, id, label, question) => {
+    if (!id || !window.confirm(question)) return;
     setLoading(true);
     const r = await postExamBackend(fn, { activation_id:id });
     setLoading(false);
@@ -1303,11 +1398,11 @@ function ActivationBackendPanel({ onPreview }) {
     <div className="actbox" style={{ '--lvl':tema.color, '--lvl-soft':tema.soft, '--lvl-ink':tema.ink }}>
       <button className="actbox-h" onClick={()=>setOpen(v=>!v)}>
         <div>
-          <div className="actbox-k">ACTIVACIONES DE EXÁMENES · BACKEND V10F</div>
-          <div className="actbox-t">Crear, listar, abrir y cerrar activaciones reales</div>
-          <div className="actbox-s">Conecta con backend V10F en CAMPUS_OPERATIVO. No habilita estudiante y no envía notas.</div>
+          <div className="actbox-k">ACTIVACIONES DE EXÁMENES</div>
+          <div className="actbox-t">Crear, abrir y cerrar activaciones</div>
+          <div className="actbox-s">Una activación abierta deja el examen disponible para ese grupo en su lección. No envía notas.</div>
         </div>
-        <span className="actbox-state">Backend conectado</span>
+        <span className="actbox-state">Datos reales</span>
         <span className="pmodel-chev">{open ? '▴' : '▾'}</span>
       </button>
       {open && (
@@ -1337,21 +1432,21 @@ function ActivationBackendPanel({ onPreview }) {
             <div className="actgrid">
               <div><span>Contenido</span><b>{exam ? 'oficial' : 'no disponible'}</b></div>
               <div><span>Valor</span><b>{valor}</b></div>
-              <div><span>Backend</span><b>V10F</b></div>
-              <div><span>Estudiante</span><b>Cerrado</b></div>
+              <div><span>Lección</span><b>{leccion}</b></div>
+              <div><span>Duración</span><b>{Number(timeLimit) || 90} min</b></div>
             </div>
             <div className="actwarns">
               {warnings.map((w,i)=><div key={i}>⚠ {w}</div>)}
-              <div>🔒 Esta conexión solo administra activaciones. No abre exámenes al estudiante.</div>
+              <div>Guardada como borrador no la ve nadie. Abierta, el grupo ya puede iniciar el examen.</div>
             </div>
             {msg && <div className="ex-okmsg">✓ {msg}</div>}
             {err && <div className="ex-errmsg">⚠ {err}</div>}
             <div className="actactions">
-              <button className="btn-sm" disabled={!exam} onClick={()=>entry && onPreview(entry)}>Preview admin</button>
+              <button className="btn-sm" disabled={!exam} onClick={()=>entry && onPreview(entry)}>Ver examen</button>
               <button className="btn-sm" disabled={loading} onClick={setupSheets}>Verificar hojas</button>
-              <button className="btn-sm" disabled={loading || warnings.length>0} onClick={()=>createActivation('DRAFT')}>Guardar DRAFT</button>
-              <button className="btn-sm" disabled={loading || warnings.length>0} onClick={()=>createActivation('SCHEDULED')}>Guardar SCHEDULED</button>
-              <button className="ad-meta-btn" disabled={loading || warnings.length>0} onClick={()=>createActivation('OPEN')}>Crear y abrir OPEN</button>
+              <button className="btn-sm" disabled={loading || warnings.length>0} onClick={()=>createActivation('DRAFT')}>Guardar borrador</button>
+              <button className="btn-sm" disabled={loading || warnings.length>0} onClick={()=>createActivation('SCHEDULED')}>Programar</button>
+              <button className="ad-meta-btn" disabled={loading || warnings.length>0} onClick={()=>createActivation('OPEN')}>Crear y abrir</button>
               <button className="ad-meta-btn" disabled={loading} onClick={loadRows}>Refrescar lista</button>
             </div>
           </div>
@@ -1370,15 +1465,15 @@ function ActivationBackendPanel({ onPreview }) {
                     const id = r.ACTIVATION_ID || r.activation_id;
                     const st = r.STATUS || 'DRAFT';
                     return <tr key={id || i}>
-                      <td><span className={`actstatus ${statusClass(st)}`}>{st}</span></td>
+                      <td><span className={`actstatus ${statusClass(st)}`}>{examStatusText(st)}</span></td>
                       <td><b>{r.COD_GRUPO || '—'}</b><small>{r.NIVEL || '—'} · {r.PLAN || '—'}</small></td>
                       <td><code>{r.EXAM_ID || '—'}</code><small>{r.TEST_CODE || '—'} · Op. {r.OPCION || '—'}</small></td>
                       <td><small>{normalizeBackendDate(r.OPEN_AT) || 'sin apertura'}</small><small>{normalizeBackendDate(r.CLOSE_AT) || 'sin cierre'}</small></td>
                       <td>{r.TIPO || '—'}</td>
                       <td className="actrow-actions">
-                        {st !== 'OPEN' && st !== 'CLOSED' && st !== 'CANCELLED' && <button onClick={()=>changeStatus('examOpenActivation', id, 'Activación abierta.')} disabled={loading}>Abrir</button>}
-                        {st === 'OPEN' && <button onClick={()=>changeStatus('examCloseActivation', id, 'Activación cerrada.')} disabled={loading}>Cerrar</button>}
-                        {isSuper && st !== 'CANCELLED' && <button onClick={()=>changeStatus('examCancelActivation', id, 'Activación cancelada.')} disabled={loading}>Cancelar</button>}
+                        {st !== 'OPEN' && st !== 'CLOSED' && st !== 'CANCELLED' && <button onClick={()=>changeStatus('examOpenActivation', id, 'Activación abierta.', `¿Abrir el examen ${r.EXAM_ID || ''} para el grupo ${r.COD_GRUPO || ''}? El grupo ya podrá iniciarlo.`)} disabled={loading}>Abrir</button>}
+                        {st === 'OPEN' && <button onClick={()=>changeStatus('examCloseActivation', id, 'Activación cerrada.', `¿Cerrar el examen ${r.EXAM_ID || ''} del grupo ${r.COD_GRUPO || ''}? Desde aquí no se puede volver a abrir.`)} disabled={loading}>Cerrar</button>}
+                        {isSuper && st !== 'CANCELLED' && <button onClick={()=>changeStatus('examCancelActivation', id, 'Activación cancelada.', `¿Cancelar la activación del examen ${r.EXAM_ID || ''} del grupo ${r.COD_GRUPO || ''}? No se puede deshacer desde aquí.`)} disabled={loading}>Cancelar</button>}
                       </td>
                     </tr>;
                   })}
@@ -1628,7 +1723,8 @@ function BackendOperationsPanel({academicOnly=false}={}) {
 
   const pushReviewIdToNotas = async (reviewId, attemptIdValue) => {
     const rid = String(reviewId || '').trim();
-    if (!rid) { setErr('No hay REVIEW_ID para enviar a Mis Notas.'); setMsg(''); return; }
+    if (!rid) { setErr('Esta entrega todavía no tiene una revisión para enviar a Mis Notas.'); setMsg(''); return; }
+    if (!window.confirm('¿Enviar a Mis Notas la nota de esta revisión?')) return;
     setLoading(true);
     const r = await postExamBackend('examPushReviewToNotas', {
       review_id: rid,
@@ -1639,7 +1735,7 @@ function BackendOperationsPanel({academicOnly=false}={}) {
     setLastPushResult(r || null);
     if (r && r.ok) {
       setErr('');
-      setMsg(r.already_pushed ? 'Esta revisión ya estaba enviada a Mis Notas.' : 'Revisión enviada a Mis Notas desde bandeja F45.');
+      setMsg(r.already_pushed ? 'Esta revisión ya estaba enviada a Mis Notas.' : 'Revisión enviada a Mis Notas.');
       if (attemptIdValue) await loadReview(attemptIdValue);
       await loadInbox();
       loadReviews();
@@ -1648,11 +1744,11 @@ function BackendOperationsPanel({academicOnly=false}={}) {
 
   const inspectAttempt = async (id) => {
     const target = String(id || attemptId || '').trim();
-    if (!target) { setErr('Indicá ATTEMPT_ID para inspeccionar.'); setMsg(''); return; }
+    if (!target) { setErr('Escribí el número de la entrega que querés ver.'); setMsg(''); return; }
     setLoading(true);
     const r = await postExamBackend('examGetAttempt', { attempt_id: target });
     setLoading(false);
-    if (r && r.ok) { setSelected(r.attempt || null); setAttemptId(target); setErr(''); setMsg('Intento cargado para inspección admin.'); }
+    if (r && r.ok) { setSelected(r.attempt || null); setAttemptId(target); setErr(''); setMsg('Entrega cargada. El detalle está al final de esta sección.'); }
     else setResult(r);
   };
 
@@ -1677,7 +1773,7 @@ function BackendOperationsPanel({academicOnly=false}={}) {
 
   const loadReview = async (id) => {
     const target = String(id || attemptId || '').trim();
-    if (!target) { setErr('Indicá ATTEMPT_ID para cargar revisión.'); setMsg(''); return null; }
+    if (!target) { setErr('Escribí el número de la entrega para cargar su revisión.'); setMsg(''); return null; }
     setLoading(true);
     const r = await postExamBackend('examGetReview', { attempt_id: target });
     setLoading(false);
@@ -1691,7 +1787,7 @@ function BackendOperationsPanel({academicOnly=false}={}) {
         student_feedback: r.review && r.review.STUDENT_FEEDBACK ? String(r.review.STUDENT_FEEDBACK) : '',
       });
       setErr('');
-      setMsg('Revisión cargada desde backend.');
+      setMsg('Revisión cargada. El detalle está al final de esta sección.');
       return r.review || null;
     }
     setResult(r);
@@ -1700,7 +1796,7 @@ function BackendOperationsPanel({academicOnly=false}={}) {
 
   const createReview = async (id) => {
     const target = String(id || attemptId || '').trim();
-    if (!target) { setErr('Indicá ATTEMPT_ID para crear revisión.'); setMsg(''); return; }
+    if (!target) { setErr('Escribí el número de la entrega para crear su revisión.'); setMsg(''); return; }
     setLoading(true);
     const r = await postExamBackend('examCreateReviewDraft', { attempt_id: target });
     setLoading(false);
@@ -1727,7 +1823,7 @@ function BackendOperationsPanel({academicOnly=false}={}) {
       manual_adjustments_json: { source:'admin_panel_f45', note:'draft only' },
     });
     setLoading(false);
-    if (r && r.ok) { setReview(r.review || review); setErr(''); setMsg('Borrador de revisión guardado en backend.'); loadReviews(); }
+    if (r && r.ok) { setReview(r.review || review); setErr(''); setMsg('Borrador de revisión guardado.'); loadReviews(); }
     else setResult(r);
   };
 
@@ -1735,6 +1831,7 @@ function BackendOperationsPanel({academicOnly=false}={}) {
     const rid = review && review.REVIEW_ID;
     if (!rid) { setErr('Primero creá o cargá una revisión.'); setMsg(''); return; }
     if (reviewDraft.final_score_100 === '') { setErr('Para cerrar, indicá nota final 0–100.'); setMsg(''); return; }
+    if (!window.confirm(`¿Cerrar esta revisión con nota ${reviewDraft.final_score_100}${pushOnClose ? ' y enviarla a Mis Notas' : ''}?`)) return;
     setLoading(true);
     const r = await postExamBackend('examCloseReview', {
       review_id: rid,
@@ -1751,7 +1848,7 @@ function BackendOperationsPanel({academicOnly=false}={}) {
       setErr('');
       setMsg(pushOnClose
         ? (r.pushed_to_notas === 'SI' ? 'Revisión cerrada y enviada a Mis Notas.' : 'Revisión cerrada, pero Mis Notas no confirmó sincronización. Revisá detalle.')
-        : 'Revisión cerrada en backend. No se envió a Mis Notas porque no marcaste la opción.');
+        : 'Revisión cerrada. No se envió a Mis Notas porque no marcaste la opción.');
       await loadReview(attemptId || (review && review.ATTEMPT_ID));
       loadReviews();
     }
@@ -1761,6 +1858,7 @@ function BackendOperationsPanel({academicOnly=false}={}) {
   const pushReviewToNotas = async () => {
     const rid = review && review.REVIEW_ID;
     if (!rid) { setErr('Primero cargá una revisión cerrada.'); setMsg(''); return; }
+    if (!window.confirm('¿Enviar a Mis Notas la nota de esta revisión?')) return;
     setLoading(true);
     const r = await postExamBackend('examPushReviewToNotas', {
       review_id: rid,
@@ -1808,8 +1906,8 @@ function BackendOperationsPanel({academicOnly=false}={}) {
           <div className="ops-actions">
             <button className="btn-sm" disabled={loading} onClick={loadAttempts}>Listar intentos</button>
             <button className="btn-sm" disabled={loading} onClick={loadReviews}>Listar revisiones</button>
-            <label><span>ATTEMPT_ID</span><input value={attemptId} onChange={e=>setAttemptId(e.target.value)} placeholder="ATT-..." /></label>
-            <button className="btn-sm" disabled={loading} onClick={()=>inspectAttempt()}>Inspeccionar intento</button>
+            <label><span>Número de entrega</span><input value={attemptId} onChange={e=>setAttemptId(e.target.value)} placeholder="ATT-..." /></label>
+            <button className="btn-sm" disabled={loading} onClick={()=>inspectAttempt()}>Ver entrega</button>
             <button className="ad-meta-btn" disabled={loading} onClick={()=>createReview()}>Crear/abrir revisión</button>
             <button className="btn-sm" disabled={loading} onClick={()=>loadReview()}>Cargar revisión</button>
           </div>
@@ -2002,7 +2100,7 @@ function BackendOperationsPanel({academicOnly=false}={}) {
 
           </>}
           <div className="ops-inbox">
-            <div className="ops-card-h"><b>Bandeja F45 · revisión docente/admin</b><span>{inboxRows.length} visibles</span></div>
+            <div className="ops-card-h"><b>Entregas por revisar</b><span>{inboxRows.length} visibles</span></div>
             <div className="ops-filterline">
               <label><span>Grupo</span><input value={inboxFilters.cod_grupo} onChange={e=>setInboxFilter('cod_grupo', e.target.value)} placeholder="B1-LM6..." /></label>
               <label><span>Nivel</span><select value={inboxFilters.nivel} onChange={e=>setInboxFilter('nivel', e.target.value)}><option value="">Todos</option><option>B1</option><option>B2</option><option>I1</option><option>I2</option></select></label>
@@ -2029,10 +2127,10 @@ function BackendOperationsPanel({academicOnly=false}={}) {
                     const att = r.ATTEMPT_ID || '';
                     const rev = r.REVIEW_ID || '';
                     return <tr key={(att || rev || i)}>
-                      <td><span className={`actstatus ${bucket}`}>{r.bucket || '—'}</span><small>{r.ATTEMPT_STATUS || '—'}</small></td>
+                      <td><span className={`actstatus ${bucket}`}>{examStatusText(r.bucket)}</span><small>{examStatusText(r.ATTEMPT_STATUS)}</small></td>
                       <td><b>{r.NOMBRE || '—'}</b><small>{r.CODIGO || '—'} · {r.COD_GRUPO || '—'}</small></td>
                       <td><code>{r.EXAM_ID || '—'}</code><small>{r.NIVEL || '—'} · {compactDate(r.SUBMITTED_AT || r.STARTED_AT)}</small></td>
-                      <td><b>{r.REVIEW_STATUS || 'PENDING'}</b><small>{rev || 'sin REVIEW_ID'} · nota {r.FINAL_SCORE_100 || '—'}</small></td>
+                      <td><b>{examStatusText(r.REVIEW_STATUS || 'PENDING')}</b><small>{rev || 'sin revisión'} · nota {r.FINAL_SCORE_100 || '—'}</small></td>
                       <td><b>{r.PUSHED_TO_NOTAS || 'NO'}</b><small>{compactDate(r.PUSHED_AT)}</small></td>
                       <td className="ops-row-actions">
                         <button disabled={loading} onClick={()=>inspectAttempt(att)}>Ver</button>
@@ -2051,7 +2149,7 @@ function BackendOperationsPanel({academicOnly=false}={}) {
 
 
           <div className="ops-signals">
-            <div className="ops-card-h"><b>Señales F47 · antifraude e inconsistencias</b><span>{signalRows.length} visibles</span></div>
+            <div className="ops-card-h"><b>Señales para revisar</b><span>{signalRows.length} visibles</span></div>
             <div className="ops-filterline signal-filterline">
               <label><span>Grupo</span><input value={signalFilters.cod_grupo} onChange={e=>setSignalFilter('cod_grupo', e.target.value)} placeholder="opcional admin / obligatorio docente" /></label>
               <label><span>Nivel</span><select value={signalFilters.nivel} onChange={e=>setSignalFilter('nivel', e.target.value)}><option value="">Todos</option><option>B1</option><option>B2</option><option>I1</option><option>I2</option></select></label>
@@ -2091,12 +2189,12 @@ function BackendOperationsPanel({academicOnly=false}={}) {
           </div>
 
           <div className="ops-auditbox">
-            <div className="ops-card-h"><b>Bitácora F46 · auditoría de exámenes</b><span>{auditRows.length} logs visibles</span></div>
+            <div className="ops-card-h"><b>Bitácora de exámenes</b><span>{auditRows.length} líneas visibles</span></div>
             <div className="ops-filterline audit-filterline">
               <label><span>Grupo</span><input value={auditFilters.cod_grupo} onChange={e=>setAuditFilter('cod_grupo', e.target.value)} placeholder="opcional admin / obligatorio docente" /></label>
               <label><span>Nivel</span><select value={auditFilters.nivel} onChange={e=>setAuditFilter('nivel', e.target.value)}><option value="">Todos</option><option>B1</option><option>B2</option><option>I1</option><option>I2</option></select></label>
               <label><span>Acción</span><select value={auditFilters.action} onChange={e=>setAuditFilter('action', e.target.value)}><option value="">Todas</option><option value="ATTEMPT">Intentos</option><option value="REVIEW">Revisión</option><option value="NOTAS">Mis Notas</option><option value="AUDIT">Lecturas auditoría</option><option value="ERROR">Errores</option></select></label>
-              <label><span>Target / intento</span><input value={auditFilters.target_id} onChange={e=>setAuditFilter('target_id', e.target.value)} placeholder="ATT/REV/ACT/LOG" /></label>
+              <label><span>Entrega o revisión</span><input value={auditFilters.target_id} onChange={e=>setAuditFilter('target_id', e.target.value)} placeholder="ATT/REV/ACT/LOG" /></label>
               <label><span>Buscar</span><input value={auditFilters.search} onChange={e=>setAuditFilter('search', e.target.value)} placeholder="actor, estudiante, acción" /></label>
               <label><span>Límite</span><input value={auditFilters.limit} onChange={e=>setAuditFilter('limit', e.target.value)} placeholder="100" /></label>
               <button className="ad-meta-btn" disabled={loading} onClick={()=>loadAuditTrail()}>Cargar bitácora</button>
@@ -2165,7 +2263,7 @@ function BackendOperationsPanel({academicOnly=false}={}) {
                     {attempts.slice(0, 12).map((r,i)=>{
                       const id = r.ATTEMPT_ID || '';
                       return <tr key={id || i}>
-                        <td><span className={`actstatus ${attemptStatusClass(r.STATUS)}`}>{r.STATUS || '—'}</span></td>
+                        <td><span className={`actstatus ${attemptStatusClass(r.STATUS)}`}>{examStatusText(r.STATUS)}</span></td>
                         <td><b>{r.NOMBRE || '—'}</b><small>{r.CODIGO || '—'} · {r.COD_GRUPO || '—'}</small></td>
                         <td><code>{r.EXAM_ID || '—'}</code><small>{r.NIVEL || '—'} · {r.WEIGHT_PERCENT || '—'}%</small></td>
                         <td><small>{compactDate(r.SUBMITTED_AT)}</small></td>
@@ -2180,11 +2278,11 @@ function BackendOperationsPanel({academicOnly=false}={}) {
               <div className="ops-card-h"><b>Revisiones</b><span>{reviews.length}</span></div>
               <div className="opstable-wrap">
                 <table className="opstable">
-                  <thead><tr><th>Estado</th><th>Intento</th><th>Nota</th><th>Locked</th></tr></thead>
+                  <thead><tr><th>Estado</th><th>Intento</th><th>Nota</th><th>Cerrada</th></tr></thead>
                   <tbody>
                     {!reviews.length && <tr><td colSpan="4" className="actempty">Sin revisiones registradas.</td></tr>}
                     {reviews.slice(0, 12).map((r,i)=><tr key={r.REVIEW_ID || i}>
-                      <td><span className={`actstatus ${attemptStatusClass(r.REVIEW_STATUS)}`}>{r.REVIEW_STATUS || '—'}</span></td>
+                      <td><span className={`actstatus ${attemptStatusClass(r.REVIEW_STATUS)}`}>{examStatusText(r.REVIEW_STATUS)}</span></td>
                       <td><code>{r.ATTEMPT_ID || '—'}</code><small>{r.REVIEWER_ROLE || '—'} · {compactDate(r.REVIEWED_AT)}</small></td>
                       <td><b>{r.FINAL_SCORE_100 || '—'}</b><small>{r.WEIGHTED_SCORE || '—'} pond.</small></td>
                       <td>{r.LOCKED || 'NO'}</td>
@@ -2198,19 +2296,19 @@ function BackendOperationsPanel({academicOnly=false}={}) {
           {(selected || review) && <div className="ops-detail">
             {selected && <div className="ops-json"><h4>Intento seleccionado</h4><pre>{JSON.stringify(Object.assign({}, selected, { ANSWERS_JSON: parseJsonMaybe(selected.ANSWERS_JSON) || selected.ANSWERS_JSON }), null, 2)}</pre></div>}
             <div className="ops-reviewbox">
-              <h4>Revisión admin · preparación</h4>
-              {review ? <div className="ops-mini"><b>{review.REVIEW_ID}</b><span>{review.REVIEW_STATUS}</span></div> : <p>No hay revisión cargada todavía.</p>}
+              <h4>Revisión de esta entrega</h4>
+              {review ? <div className="ops-mini"><b>{review.REVIEW_ID}</b><span>{examStatusText(review.REVIEW_STATUS)}</span></div> : <p>No hay revisión cargada todavía.</p>}
               <label><span>Nota final 0–100</span><input type="number" min="0" max="100" value={reviewDraft.final_score_100} onChange={e=>setReviewDraft(d=>Object.assign({}, d, { final_score_100:e.target.value }))} /></label>
               <label><span>Comentarios internos</span><textarea value={reviewDraft.comments} onChange={e=>setReviewDraft(d=>Object.assign({}, d, { comments:e.target.value }))} /></label>
-              <label><span>Feedback estudiante</span><textarea value={reviewDraft.student_feedback} onChange={e=>setReviewDraft(d=>Object.assign({}, d, { student_feedback:e.target.value }))} /></label>
+              <label><span>Retroalimentación para el estudiante</span><textarea value={reviewDraft.student_feedback} onChange={e=>setReviewDraft(d=>Object.assign({}, d, { student_feedback:e.target.value }))} /></label>
               <label className="ops-checkline"><input type="checkbox" checked={pushOnClose} onChange={e=>setPushOnClose(e.target.checked)} /> <span>Enviar a Mis Notas al cerrar esta revisión</span></label>
               <label className="ops-checkline"><input type="checkbox" checked={pushForce} onChange={e=>setPushForce(e.target.checked)} /> <span>Forzar reenvío si ya fue sincronizada</span></label>
               <div className="ops-actions tight">
-                <button className="btn-sm" disabled={loading || !review} onClick={saveReview}>Guardar borrador backend</button>
-                <button className="ad-meta-btn" disabled={loading || !review} onClick={closeReview}>Cerrar revisión backend</button>
+                <button className="btn-sm" disabled={loading || !review} onClick={saveReview}>Guardar borrador</button>
+                <button className="ad-meta-btn" disabled={loading || !review} onClick={closeReview}>Cerrar revisión</button>
                 <button className="btn-sm" disabled={loading || !review || String(review.REVIEW_STATUS || '').toUpperCase() !== 'CLOSED'} onClick={pushReviewToNotas}>Pasar a Mis Notas</button>
               </div>
-              <div className="ops-warning small">El botón de Mis Notas usa examPushReviewToNotas. Si EXAM_PUSH_TO_NOTAS_ENABLED está en NO, backend debe rechazarlo.</div>
+              <div className="ops-warning small">La nota solo pasa a Mis Notas con la revisión cerrada.</div>
               {lastPushResult && <div className="ops-json compact"><h4>Resultado Mis Notas</h4><pre>{JSON.stringify(lastPushResult, null, 2)}</pre></div>}
             </div>
           </div>}
@@ -2477,7 +2575,7 @@ function f111QuizCatalogEntry(level,number){
   const lesson=slot[1],page=level!=='B1'?'qz_levels_digital.html':number===1?'qz_b1_pc01_digital.html':number<=3?'qz_b1_pc02_pc03_digital.html':'qz_b1_pc04_pc08_digital.html';
   return {level,number,lesson,units:slot[2],page,id:'IC5_'+level+'_WQ'+String(number).padStart(2,'0')};
 }
-function f111QuizPreviewPath(entry,group){const q=new URLSearchParams({teacher_preview:'1',preview:'1',grupo:group,nivel:entry.level,leccion:String(entry.lesson),v:'F111CENTERLEAN20261209J'});return entry.page+'?'+q.toString();}
+function f111QuizPreviewPath(entry,group){const q=new URLSearchParams({teacher_preview:'1',preview:'1',grupo:group,nivel:entry.level,leccion:String(entry.lesson),v:'R69_20261228'});return entry.page+'?'+q.toString();}
 function f111QuizMetaValid(meta,entry){return meta?.ok===true&&meta.quiz_id===entry.id&&meta.nivel===entry.level&&Number(meta.leccion)===entry.lesson&&Number(meta.peso_oficial)===0&&meta.vista_previa===true;}
 function f111QuizBankValid(bank,entry,group){return bank?.ok===true&&bank.solo_docente===true&&bank.quiz_id===entry.id&&bank.nivel===entry.level&&bank.grupo===group&&Number(bank.leccion)===entry.lesson&&Number(bank.peso_oficial)===0&&Array.isArray(bank.banco?.sections)&&bank.banco.sections.length>0;}
 async function f111QuizCatalogRead(fn,entry,group){
@@ -2492,7 +2590,7 @@ function f111QuizCatalogGroups(rows,level){
   const rank={ACTIVO:0,COMPLETADO:1,PROYECTADO:2};const seen=new Set();
   return (Array.isArray(rows)?rows:[]).filter(g=>String(g?.nivelId||'').toUpperCase()===level&&/^[A-Z0-9][A-Z0-9-]{5,45}$/.test(String(g?.code||'').toUpperCase())).sort((a,b)=>(rank[String(a.estadoCategoria||'').toUpperCase()]??9)-(rank[String(b.estadoCategoria||'').toUpperCase()]??9)||String(b.fechaInicioNivel||'').localeCompare(String(a.fechaInicioNivel||''))||String(a.code).localeCompare(String(b.code))).map(g=>String(g.code).toUpperCase()).filter(g=>{if(seen.has(g))return false;seen.add(g);return true;});
 }
-function f111QuizCatalogState(entry,status){if(status?.state==='ready')return 'Disponible';if(status?.state==='partial')return 'Audio por confirmar';if(status?.state==='blocked')return 'Requiere atención';if(status?.state==='checking')return 'Consultando…';return entry.level==='B1'?'Vista digital':'Pendiente de habilitar';}
+function f111QuizCatalogState(entry,status){if(status?.state==='ready')return 'Disponible';if(status?.state==='partial')return 'Audio por confirmar';if(status?.state==='blocked')return 'Requiere atención';if(status?.state==='checking')return 'Consultando…';return 'Vista digital';}
 async function f111QuizResolveCatalog(entry,candidates,read){
   const local=entry.level==='B1',direct=local&&entry.number<=2;
   if(direct)return {state:'ready',group:'',open:true,detail:'Cuestionario digital con pista integrada; comprobá la reproducción en el visor.'};
@@ -2517,7 +2615,7 @@ function F111QuizCatalogD1(){
   const open=async()=>{if(inFlight.current)return;inFlight.current=true;setBusy(true);setMessage('Abriendo quiz…');try{const result=await verify(entry);if(!mounted.current)return;if(result.open){setModal({entry,group:result.group});setMessage('');}else setMessage(result.detail);}finally{inFlight.current=false;if(mounted.current)setBusy(false);}};
   const checkLevel=async()=>{if(inFlight.current)return;inFlight.current=true;setBusy(true);setMessage('Consultando disponibilidad del nivel…');try{const list=F111_PC_SCHEDULE_D1.map(([n])=>f111QuizCatalogEntry(entry.level,n));for(let i=0;i<list.length;i+=2){if(!mounted.current)break;await Promise.all(list.slice(i,i+2).map(verify));}if(mounted.current)setMessage('Consulta del nivel completada.');}finally{inFlight.current=false;if(mounted.current)setBusy(false);}};
   const close=()=>setModal(null);React.useEffect(()=>{if(!modal)return;const doc=window.parent.document;const handler=e=>{if(e.key==='Escape')setModal(null);};doc.addEventListener('keydown',handler);return()=>doc.removeEventListener('keydown',handler);},[modal]);
-  return <div className="d1-workspace"><section className="d1-matrix-card" aria-label="Catálogo de quizzes interactivos"><div className="d1-section-heading"><div><h2>Quizzes interactivos</h2><p>8 modelos de Básico I · 24 de niveles superiores pendientes de habilitación completa</p></div></div><div className="d1-matrix-scroll" tabIndex="0"><div className="d1-matrix" style={{gridTemplateColumns:'minmax(112px,1.3fr) repeat(8,minmax(80px,1fr))',minWidth:800}}><div className="d1-matrix-corner">NIVEL</div>{F111_PC_SCHEDULE_D1.map(([n])=><div className="d1-matrix-label" key={n}>QUIZ {String(n).padStart(2,'0')}</div>)}{F111_D1_LEVELS.map(l=><React.Fragment key={l}><div className="d1-level-cell"><span className={'d1-level-badge d1-'+l}>{l}</span><span><b>{NIVEL_TEMA[l].nombre}</b></span></div>{F111_PC_SCHEDULE_D1.map(([n,lesson,units])=>{const e=f111QuizCatalogEntry(l,n),s=status(e),active=entry.id===e.id;return <button key={n} type="button" aria-pressed={active} disabled={busy} className={'d1-matrix-choice'+(active?' selected':'')} onClick={()=>{setSelection({level:l,number:n});setMessage('');}}><b>L{lesson}</b><small>U{units}</small><small style={{color:s?.state==='ready'?'#187341':s?.state==='blocked'?'#9b3b31':s?.state==='partial'?'#9a6700':'#52677c'}}>{f111QuizCatalogState(e,s)}</small></button>})}</React.Fragment>)}</div></div><div className="d1-matrix-footer"><span>Elegí un quiz para abrirlo. La consulta no inicia evaluaciones.</span></div></section>
+  return <div className="d1-workspace"><section className="d1-matrix-card" aria-label="Catálogo de quizzes interactivos"><div className="d1-section-heading"><div><h2>Quizzes interactivos</h2><p>32 quizzes · 8 por nivel · son de práctica y no suman a la nota</p></div></div><div className="d1-matrix-scroll" tabIndex="0"><div className="d1-matrix" style={{gridTemplateColumns:'minmax(112px,1.3fr) repeat(8,minmax(80px,1fr))',minWidth:800}}><div className="d1-matrix-corner">NIVEL</div>{F111_PC_SCHEDULE_D1.map(([n])=><div className="d1-matrix-label" key={n}>QUIZ {String(n).padStart(2,'0')}</div>)}{F111_D1_LEVELS.map(l=><React.Fragment key={l}><div className="d1-level-cell"><span className={'d1-level-badge d1-'+l}>{l}</span><span><b>{NIVEL_TEMA[l].nombre}</b></span></div>{F111_PC_SCHEDULE_D1.map(([n,lesson,units])=>{const e=f111QuizCatalogEntry(l,n),s=status(e),active=entry.id===e.id;return <button key={n} type="button" aria-pressed={active} disabled={busy} className={'d1-matrix-choice'+(active?' selected':'')} onClick={()=>{setSelection({level:l,number:n});setMessage('');}}><b>L{lesson}</b><small>U{units}</small><small style={{color:s?.state==='ready'?'#187341':s?.state==='blocked'?'#9b3b31':s?.state==='partial'?'#9a6700':'#52677c'}}>{f111QuizCatalogState(e,s)}</small></button>})}</React.Fragment>)}</div></div><div className="d1-matrix-footer"><span>Elegí un quiz para abrirlo. La consulta no inicia evaluaciones.</span></div></section>
   <aside className="d1-inspector" style={{borderTopColor:NIVEL_TEMA[entry.level].color}}><div className="d1-inspector-top"><span className={'d1-level-badge d1-'+entry.level}>{entry.level}</span><span className="d1-soft-state">{f111QuizCatalogState(entry,selected)}</span></div><h2>Quiz {String(entry.number).padStart(2,'0')}</h2><p>{NIVEL_TEMA[entry.level].nombre} · {NIVEL_TEMA[entry.level].libro}</p><dl className="d1-detail-grid"><div><dt>Lección</dt><dd>{entry.lesson}</dd></div><div><dt>Unidades</dt><dd>{entry.units}</dd></div></dl><div className="d1-action-stack"><button className="d1-primary" type="button" disabled={busy} onClick={open}>Ver como estudiante</button><button className="d1-secondary" type="button" disabled={busy} onClick={checkLevel}>Consultar disponibilidad del nivel</button></div>{(message||selected?.detail)&&<p role="status" className="d1-help">{message||selected?.detail}</p>}</aside>
   {modal&&ReactDOM.createPortal(<div role="dialog" aria-modal="true" aria-label="Vista previa de quiz" style={{position:'fixed',inset:0,zIndex:65000,background:'#001e47aa',display:'flex',justifyContent:'center',alignItems:'center',padding:14}} onClick={e=>{if(e.target===e.currentTarget)close();}}><section style={{width:'min(1250px,100%)',height:'94vh',background:'#fff',display:'flex',flexDirection:'column',borderRadius:12,overflow:'hidden'}}><header style={{display:'flex',alignItems:'center',justifyContent:'space-between',gap:12,padding:14,background:'#073b7a',color:'#fff'}}><b>Quiz {modal.entry.number} · {modal.entry.level} · Vista previa</b><button type="button" onClick={close} style={{background:'#fff',color:'#073b7a',border:0,borderRadius:8,padding:'9px 15px',cursor:'pointer'}}>Cerrar</button></header><iframe title="Quiz interactivo" src={new URL(f111QuizPreviewPath(modal.entry,modal.group),location.href).href} style={{width:'100%',flex:1,minHeight:0,border:0}}/></section></div>,window.parent.document.body)}</div>;
 }
@@ -2605,7 +2703,7 @@ function F111SuperadminCenterMode({ shell, density, onPreview }) {
         <div className="d1-section-heading"><div><h2>Evaluaciones orales</h2><p>Lecciones 9, 17, 25 y 31 · cuatro evaluaciones por nivel · 15 % cada una</p></div></div>
         <div className="d1-level-nav" aria-label="Nivel oral">{F111_D1_LEVELS.map(nv=><button type="button" key={nv} aria-pressed={selectedLevel===nv} className={'d1-level-select'+(selectedLevel===nv?' active':'')} onClick={()=>setSelectedLevel(nv)}><span className={'d1-level-badge d1-'+nv}>{nv}</span>{NIVEL_TEMA[nv].nombre}</button>)}</div>
         <div className="d1-oral-grid">{F111_ORAL_LESSONS_D1.map((lesson,i)=><button key={lesson} type="button" className={'d1-eval-card'+(selectedOral===lesson?' active':'')} aria-pressed={selectedOral===lesson} onClick={()=>setSelectedOral(lesson)}><span className="d1-card-eyebrow">ORAL {i+1}</span><b>Lección {lesson}</b><small>Rúbrica 5 criterios · 0–5 · 15 %</small></button>)}</div>
-        <div className="d1-selection-info" style={{borderLeftColor:levelTheme.color}}><b>{selectedLevel} · Oral de lección {selectedOral}</b><p>{selectedLevel==='B1'?'Banco Intro existente. La pantalla operativa del docente se conserva.':'El banco de preguntas de este nivel requiere verificación. El docente utilizará sus preguntas ingresadas hasta su aprobación.'}</p></div>
+        <div className="d1-selection-info" style={{borderLeftColor:levelTheme.color}}><b>{selectedLevel} · Oral de lección {selectedOral}</b><p>{selectedLevel==='B1'||selectedLevel==='B2'?'El docente tiene en pantalla el banco de preguntas de este nivel.':'Este nivel todavía no tiene banco de preguntas aprobado: el docente escribe las suyas al evaluar.'}</p></div>
       </section>}
 
       {tab==='progress' && <F111QuizCatalogD1 />}
