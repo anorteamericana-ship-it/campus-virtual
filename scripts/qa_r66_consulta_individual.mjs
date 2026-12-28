@@ -20,7 +20,7 @@ const pide = async (fn, p) => { envios = 0; espera = []; let error = null, ok = 
 const usadas = [...new Set([...s.matchAll(/postAdminStudents\('([A-Za-z]+)'/g)].map(m => m[1]))].concat('generarCartaIntegralConape');
 const consultas = usadas.filter(f => /^(get|buscar|listar|simular|descargar)/.test(f)), guardados = usadas.filter(f => !consultas.includes(f));
 for (const f of ['registrarSeguimientoEstudiante', 'eliminarSeguimientoEstudiante', 'actualizarEstatus', 'generarCertificado', 'generarCertificadosNivel', 'generarCertificadoProgramaCompleto',
-  'ejecutarCierreAcademicoNivel', 'registrarNotaComponenteOficial', 'registrarNotaEstatus', 'ejecutarCambioGrupo', 'revertirCambioGrupo', 'aprobarAplicarCambioConape', 'cerrarCambioConapeNoContinuo',
+  'ejecutarCierreAcademicoNivel', 'registrarNotaComponenteOficial', 'ejecutarCambioGrupo', 'revertirCambioGrupo', 'aprobarAplicarCambioConape', 'cerrarCambioConapeNoContinuo',
   'subirMatriculaFirmadaVentas', 'guardarComentarioAdminEstudiante', 'sincronizarCONAPE']) assert.ok(guardados.includes(f), f);
 for (const f of guardados) {
   const r = await pide(f, {});

@@ -1052,7 +1052,7 @@ function AACierreAcademicoAuditoriaPanel({ grupo, nivel, auditoriaData, onBuscar
             <AAResumenCard label="Sin acción" valor={resumen.sin_accion || 0} />
           </div>
 
-          <div style={{ display: 'grid', gridTemplateColumns: 'minmax(220px, 1.1fr) minmax(260px, 1.4fr)', gap: 14, alignItems: 'stretch' }}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 260px), 1fr))', gap: 14, alignItems: 'stretch' }}>
             <div style={{ padding: 14, borderRadius: 'var(--r-md)', background: 'var(--surface-2)', border: '1px solid var(--line)' }}>
               <div style={aaLabelStyle}>Semáforo de cierre</div>
               <div style={{ height: 8, borderRadius: 999, background: 'var(--bg-deep)', overflow: 'hidden', marginBottom: 8 }}>

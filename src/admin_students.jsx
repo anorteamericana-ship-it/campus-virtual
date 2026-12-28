@@ -2580,7 +2580,7 @@ function CierreAcademicoNivelPanel({ grupo, secciones, onRefresh }) {
 
       {preview && (
         <div style={{ marginTop:16 }}>
-          <div style={{ display:'grid', gridTemplateColumns:'repeat(6, minmax(0,1fr))', gap:10, marginBottom:14 }}>
+          <div style={{ display:'grid', gridTemplateColumns:'repeat(auto-fit, minmax(104px,1fr))', gap:10, marginBottom:14 }}>
             {[
               ['Total', resumen.total || 0, '#14213D'],
               ['Listos APR', resumen.listo_apr || 0, '#2E7D32'],
@@ -2632,6 +2632,14 @@ function CierreAcademicoNivelPanel({ grupo, secciones, onRefresh }) {
 // ─────────────────────────────────────────────────────────────────────────
 // COMPONENTE PRINCIPAL
 // ─────────────────────────────────────────────────────────────────────────
+// Lo que quedó sin hacer en un lote de certificados, con el nombre de la persona.
+function certPorRevisar(r) {
+  return [
+    ...(r?.detalle || []).filter(d => d?.estado === 'error').map(d => `${d.nombre || d.codigo}: ${adminStudentsSafeUserError(d.error, 'no se pudo crear el PDF.', 'certificado_lote')}`),
+    ...(r?.detalle || []).filter(d => d?.estado === 'sin_pdf').map(d => `${d.nombre || d.codigo}: tiene número (${d.registro}), pero no se encontró su PDF.`),
+    ...(r?.registros_no_encontrados || []).map(n => `${n}: ese número no está en este grupo y nivel.`),
+  ];
+}
 function AdminEstudiantesView({ onNavigate, grupoInicial, modo }) {
   const embebidoCalGrupo = modo === 'calgrupo';
   // En Calendario de Grupo ya conocemos el código exacto. Evitar una llamada
@@ -2875,13 +2883,8 @@ function AdminEstudiantesView({ onNavigate, grupoInicial, modo }) {
       }, AK_ESPERA_LOTE_MS);
       setCertEstado({ ...data, masivo: true, nivel });
       if (data.ok) {
-        const r2 = data.resumen || {};
-        setToast({
-          tipo: (r2.errores || 0) ? 'err' : 'ok',
-          msg: `Certificados ${nivel}: ${r2.generados || 0} creados · ${r2.ya_existentes || 0} ya existían · ${r2.sin_pdf || 0} sin PDF · ${r2.no_aptos || 0} no aptos${(r2.errores || 0) ? ` · ${r2.errores} errores` : ''}`,
-        });
         setRefreshKey(k => k + 1);
-        setTimeout(() => { setCertEstado(null); }, 7600);
+        if (!certPorRevisar(data).length) setTimeout(() => { setCertEstado(null); }, 7600);
       }
     } catch(e) {
       setCertEstado({ ok: false, masivo: true, error: adminStudentsSafeUserError(e?.message, 'No se pudo preparar la lista de certificados. Intentá de nuevo.', 'certificados_nivel'), nivel });
@@ -2950,14 +2953,8 @@ function AdminEstudiantesView({ onNavigate, grupoInicial, modo }) {
       }, AK_ESPERA_LOTE_MS);
       setCertEstado({ ...data, masivo:true, regenerando:true, nivel });
       if (data && data.ok) {
-        const rr = data.resumen || {};
-        const noEncontrados = (data.registros_no_encontrados || []).length;
-        setToast({
-          tipo: (rr.errores || noEncontrados) ? 'err' : 'ok',
-          msg: `Certificados ${nivel}: ${rr.regenerados || 0} regenerados con el mismo número${(rr.errores || 0) ? ` · ${rr.errores} errores` : ''}${noEncontrados ? ` · ${noEncontrados} registros no encontrados` : ''}`,
-        });
         setRefreshKey(k => k + 1);
-        setTimeout(() => setCertEstado(null), 9000);
+        if (!certPorRevisar(data).length) setTimeout(() => setCertEstado(null), 9000);
       }
     } catch(e) {
       setCertEstado({ ok:false, masivo:true, regenerando:true, error:adminStudentsSafeUserError(e?.message || String(e), 'No se pudo regenerar los certificados. Intentá de nuevo.', 'regenerar_certificados'), nivel });
@@ -3368,24 +3365,31 @@ function AdminEstudiantesView({ onNavigate, grupoInicial, modo }) {
         <div className="ak-aviso" role="status" style={{
           position:'fixed', bottom:24, right:24, zIndex:2590,
           background: certEstado.loading ? '#14213D'
-            : certEstado.ok ? '#2E7D32' : '#C62828',
-          color:'white', padding:'14px 20px', borderRadius:12,
+            : !certEstado.ok ? '#C62828' : certPorRevisar(certEstado).length && !certEstado.cancelado ? '#8A4B00' : '#2E7D32',
+          color:'white', padding: certEstado.loading ? '14px 20px' : '14px 50px 14px 20px', borderRadius:12,
           boxShadow:'0 4px 20px rgba(0,0,0,0.25)', maxWidth:380,
           fontSize:13, lineHeight:1.5,
         }}>
+          {!certEstado.loading && <button type="button" aria-label="Cerrar aviso" onClick={() => setCertEstado(null)}
+            style={{ position:'absolute', top:0, right:0, width:44, height:44, background:'transparent', border:'none', color:'white', cursor:'pointer', fontSize:20, lineHeight:1 }}>×</button>}
           {certEstado.loading ? (
             <span>⏳ {certEstado.masivo ? (certEstado.preview ? `Preparando vista previa del nivel ${certEstado.nivel}...` : `Generando certificados seguros del nivel ${certEstado.nivel}...`) : `Generando certificado ${certEstado.nivel}...`}</span>
           ) : certEstado.ok ? (
             certEstado.masivo ? (
               <div>
                 <div style={{ fontWeight:700, marginBottom:4 }}>🏅 Certificados del nivel {certEstado.nivel}</div>
-                <div style={{ fontSize:11, opacity:0.9, lineHeight:1.45 }}>
-                  {certEstado.regenerando ? (
-                    <>{(certEstado.resumen?.regenerados || 0)} regenerados · {(certEstado.resumen?.omitidos || 0)} omitidos · {(certEstado.resumen?.no_aptos || 0)} no aptos · {(certEstado.resumen?.errores || 0)} errores</>
+                <div style={{ fontSize:12, opacity:0.95, lineHeight:1.45 }}>
+                  {certEstado.cancelado ? certEstado.mensaje : certEstado.regenerando ? (
+                    <>{(certEstado.resumen?.regenerados || 0)} rehechos con el mismo número · {(certEstado.resumen?.omitidos || 0)} omitidos · {(certEstado.resumen?.no_aptos || 0)} no aptos · {(certEstado.resumen?.errores || 0)} errores</>
                   ) : (
                     <>{(certEstado.resumen?.generados || 0)} creados · {(certEstado.resumen?.ya_existentes || 0)} ya existían · {(certEstado.resumen?.sin_pdf || 0)} sin PDF · {(certEstado.resumen?.no_aptos || 0)} no aptos · {(certEstado.resumen?.errores || 0)} errores</>
                   )}
                 </div>
+                {!certEstado.cancelado && certPorRevisar(certEstado).length > 0 && (
+                  <ul style={{ margin:'8px 0 0', paddingLeft:18, fontSize:12, lineHeight:1.45, maxHeight:180, overflowY:'auto' }}>
+                    {certPorRevisar(certEstado).map(x => <li key={x}>{x}</li>)}
+                  </ul>
+                )}
               </div>
             ) : (
               <div>
@@ -3855,6 +3859,15 @@ function TabPagosPanel({ pagosEst, niveles, detalle, onNavigate, est }) {
 }
 
 // ── TAB NOTAS ─────────────────────────────────────────────────────────────
+const AK_COMPONENTES_NOTA = { ORAL_1:'Oral 1', ORAL_2:'Oral 2', ORAL_3:'Oral 3', ORAL_4:'Oral 4', ESCRITO_1:'Escrito 1', ESCRITO_2:'Escrito 2', SOCIAL:'Social', ICAN:'I CAN' };
+function adminErrorNota(r) {
+  const claro = {
+    nota_ya_registrada_requiere_rectificacion_autorizada: `Ese componente ya tiene una nota guardada (${r?.nota_existente ?? '—'} puntos). Desde acá no se puede cambiar.`,
+    matricula_no_evaluable: 'A este estudiante no se le puede guardar nota en este nivel: no está cursando ni aprobado.',
+    estatus_duplicado: 'Este estudiante aparece dos veces en el mismo grupo y nivel. Hay que corregirlo antes de guardar notas.',
+  }[r?.error];
+  return claro || adminStudentsSafeUserError(r?.error || r?.mensaje, 'No se pudo guardar. Intentá de nuevo.', 'resultado_calificacion');
+}
 function TabNotasPanel({ niveles, nivelActivo, est, detalle }) {
   const [tipoEval, setTipoEval] = React.useState('ORAL_1');
   const [nota100, setNota100] = React.useState('');
@@ -3867,7 +3880,8 @@ function TabNotasPanel({ niveles, nivelActivo, est, detalle }) {
   const codigoEst = est?.codigo || est?.rec_m || detalle?.codigo || detalle?.CODIGO || '';
   const grupoActual = hActivo.grupo || hActivo.GRUPO || detalle?.grupo?.COD_GRUPO || detalle?.grupo?.GRUPO || est?.grupo || est?.cod_grupo || '';
   const programaTxt = String(hActivo.programa || hActivo.PROGRAMA || detalle?.grupo?.PROGRAMA || detalle?.grupo?.PLAN || est?.programa || est?.convenio || '').toUpperCase();
-  const esINA = programaTxt.includes('INA') && !programaTxt.includes('SIN');
+  // El programa que confirma el servidor manda sobre el de la ficha.
+  const esINA = resumenF29 ? resumenF29.programa === 'INA' : programaTxt.includes('INA') && !programaTxt.includes('SIN');
 
   const opciones = [
     ['ORAL_1', 'Oral 1', 15, 'L9'],
@@ -3883,16 +3897,10 @@ function TabNotasPanel({ niveles, nivelActivo, est, detalle }) {
   const notaNum = Number(nota100);
   const puntosCalc = Number.isFinite(notaNum) && notaNum >= 0 ? Math.round((Math.min(100, Math.max(0, notaNum)) * maxActual / 100) * 100) / 100 : '';
 
-  const componentesActuales = [
-    ['ORAL_1', 'Oral 1', hActivo.o1, 15],
-    ['ORAL_2', 'Oral 2', hActivo.o2, 15],
-    ['ORAL_3', 'Oral 3', hActivo.o3, 15],
-    ['ORAL_4', 'Oral 4', hActivo.o4, 15],
-    ['ESCRITO_1', 'Escrito 1', hActivo.e1, esINA ? 5 : 15],
-    ['ESCRITO_2', 'Escrito 2', hActivo.e2, esINA ? 5 : 15],
-    ['SOCIAL', 'Social', hActivo.s1, 10],
-  ];
-  const totalActual = componentesActuales.reduce((a, c) => a + (Number(c[2]) || 0), 0);
+  // La ficha trae la nota de cada nivel; el detalle por componente solo viene en el resumen.
+  const resumenComponentes = resumenF29?.componentes || null;
+  const totalActual = Number(resumenF29 ? resumenF29.nota_total : hActivo.nota) || 0;
+  const provisional = !!resumenF29?.provisional;
 
   React.useEffect(() => {
     let vivo = true;
@@ -3935,10 +3943,7 @@ function TabNotasPanel({ niveles, nivelActivo, est, detalle }) {
       comentario,
     };
     try {
-      let r = await postAdminStudents('registrarNotaComponenteOficial', payload);
-      if (!r || (!r.ok && String(r.error || '').includes('no reconocida'))) {
-        r = await postAdminStudents('registrarNotaEstatus', { ...payload, nota: puntosCalc });
-      }
+      const r = await postAdminStudents('registrarNotaComponenteOficial', payload);
       setResultado(r);
       if (r && r.ok) {
         setNota100('');
@@ -3955,8 +3960,6 @@ function TabNotasPanel({ niveles, nivelActivo, est, detalle }) {
     }
   };
 
-  const resumenComponentes = resumenF29?.componentes || null;
-
   return (
     <div>
       <div style={{ display:'flex', justifyContent:'space-between', gap:12, alignItems:'flex-start', marginBottom:16 }}>
@@ -3970,9 +3973,10 @@ function TabNotasPanel({ niveles, nivelActivo, est, detalle }) {
         </div>
         <div style={{ textAlign:'right', minWidth:110 }}>
           <div style={{ fontSize:10, fontWeight:900, color:'var(--ink-3,#777)', textTransform:'uppercase', letterSpacing:'.08em' }}>Nota actual</div>
-          <div style={{ fontFamily:'var(--f-serif, serif)', fontSize:28, color: totalActual >= 70 ? '#2E7D32' : totalActual > 0 ? '#C00000' : 'var(--ink-3,#999)', lineHeight:1 }}>
-            {totalActual > 0 ? Math.round(totalActual * 10) / 10 : '—'}
+          <div style={{ fontFamily:'var(--f-serif, serif)', fontSize:28, color: totalActual >= 70 ? '#2E7D32' : provisional ? 'var(--an-navy,#14213D)' : totalActual > 0 ? '#C00000' : 'var(--ink-3,#999)', lineHeight:1 }}>
+            {totalActual > 0 ? Math.round(totalActual * 100) / 100 : '—'}
           </div>
+          {provisional && totalActual > 0 && <div style={{ fontSize:10.5, color:'var(--ink-3,#777)', marginTop:4 }}>Va acumulando</div>}
         </div>
       </div>
 
@@ -3981,6 +3985,7 @@ function TabNotasPanel({ niveles, nivelActivo, est, detalle }) {
           const h = niveles[niv];
           const c = NIVEL_COLOR_P[niv];
           const esActivo = niv === nivelActivo;
+          const notaNivel = esActivo ? totalActual : Number(h?.nota) || 0;
           return (
             <div key={niv} style={{
               border:`2px solid ${h ? c : 'var(--line, #eee)'}`,
@@ -4001,23 +4006,15 @@ function TabNotasPanel({ niveles, nivelActivo, est, detalle }) {
                 <React.Fragment>
                   <div style={{ display:'flex', justifyContent:'space-between', alignItems:'baseline', marginBottom:12 }}>
                     <div style={{ fontFamily:'var(--f-serif, serif)', fontSize:38, fontWeight:500, color:c, lineHeight:1, letterSpacing:'-0.04em' }}>
-                      {h.nota > 0 ? h.nota : '—'}
+                      {notaNivel > 0 ? Math.round(notaNivel * 100) / 100 : '—'}
                     </div>
-                    {h.nota > 0 && <div style={{ fontSize:12, color:'var(--ink-3, #999)', fontWeight:600 }}>/100</div>}
+                    {notaNivel > 0 && <div style={{ fontSize:12, color:'var(--ink-3, #999)', fontWeight:600 }}>/100</div>}
                   </div>
-                  {[
-                    { label:'Oral 1 (L9)',    val: h.o1, max:15 },
-                    { label:'Oral 2 (L17)',   val: h.o2, max:15 },
-                    { label:'Oral 3 (L25)',   val: h.o3, max:15 },
-                    { label:'Oral 4 (L31)',   val: h.o4, max:15 },
-                    { label:'Escrito 1',      val: h.e1, max: esINA ? 5 : 15 },
-                    { label:'Escrito 2',      val: h.e2, max: esINA ? 5 : 15 },
-                    { label:'Social',         val: h.s1, max:10 },
-                  ].filter(e => Number(e.val) > 0).map(({ label, val, max }) => (
-                    <div key={label} style={{ display:'flex', justifyContent:'space-between', fontSize:11, marginBottom:3 }}>
-                      <span style={{ color:'var(--ink-3, #999)' }}>{label}</span>
-                      <span style={{ fontFamily:'var(--f-mono, monospace)', fontWeight:700, color: val >= (max*0.7) ? '#2E7D32' : '#C00000' }}>
-                        {val}/{max}
+                  {esActivo && Object.entries(resumenComponentes || {}).filter(([, v]) => Number(v?.puntos) > 0).map(([k, { puntos, max }]) => (
+                    <div key={k} style={{ display:'flex', justifyContent:'space-between', gap:6, fontSize:11, marginBottom:3 }}>
+                      <span style={{ color:'var(--ink-3, #999)' }}>{AK_COMPONENTES_NOTA[k] || k}</span>
+                      <span style={{ fontFamily:'var(--f-mono, monospace)', fontWeight:700, color: k === 'ICAN' ? 'var(--ink-2,#555)' : puntos >= (max*0.7) ? '#2E7D32' : '#C00000' }}>
+                        {puntos}/{max}
                       </span>
                     </div>
                   ))}
@@ -4051,7 +4048,7 @@ function TabNotasPanel({ niveles, nivelActivo, est, detalle }) {
           <label style={{ fontSize:11, fontWeight:800, color:'var(--ink-2,#555)' }}>
             Componente
             <select value={tipoEval} onChange={e => setTipoEval(e.target.value)} style={{ width:'100%', marginTop:5, padding:'9px 10px', borderRadius:9, border:'1px solid var(--line,#ddd)', background:'white', fontWeight:800 }}>
-              {opciones.map(o => <option key={o[0]} value={o[0]}>{o[1]} · máx. {o[2]} pts · {o[3]}</option>)}
+              {opciones.map(o => <option key={o[0]} value={o[0]}>{o[1]} · máx. {o[2]} pts · {o[3]}{resumenComponentes?.[o[0]]?.registrado ? ' · ya guardada' : ''}</option>)}
             </select>
           </label>
           <label style={{ fontSize:11, fontWeight:800, color:'var(--ink-2,#555)' }}>
@@ -4077,7 +4074,7 @@ function TabNotasPanel({ niveles, nivelActivo, est, detalle }) {
 
         {resultado && (
           <div style={{ marginTop:10, padding:'9px 11px', borderRadius:10, background: resultado.ok ? '#E8F5E9' : '#FFEBEE', border:`1px solid ${resultado.ok ? '#BFE4C3' : '#F4B7B7'}`, color: resultado.ok ? '#2E7D32' : '#C62828', fontSize:12, fontWeight:800 }}>
-            {resultado.ok ? `✅ Guardado. ${resultado.tipo_eval || tipoEval}: ${resultado.puntos ?? puntosCalc} pts. Total: ${resultado.nota_total ?? resultado.total ?? 'actualizado'}` : `❌ ${adminStudentsSafeUserError(resultado.error || resultado.mensaje, 'No se pudo guardar. Intentá de nuevo.', 'resultado_calificacion')}`}
+            {resultado.ok ? `✅ Guardado. ${AK_COMPONENTES_NOTA[resultado.tipo_eval || tipoEval]}: ${resultado.puntos ?? puntosCalc} pts. Total: ${resultado.nota_total ?? resultado.total ?? 'actualizado'}` : `❌ ${adminErrorNota(resultado)}`}
           </div>
         )}
 
@@ -4085,7 +4082,7 @@ function TabNotasPanel({ niveles, nivelActivo, est, detalle }) {
           <div style={{ display:'flex', flexWrap:'wrap', gap:6, marginTop:10 }}>
             {Object.entries(resumenComponentes).map(([k, v]) => (
               <span key={k} style={{ fontSize:10.5, fontWeight:900, border:'1px solid rgba(20,33,61,.12)', background:'white', borderRadius:999, padding:'4px 8px', color:'var(--ink-2,#555)' }}>
-                {k}: {v?.puntos || 0}/{v?.max || '—'}
+                {AK_COMPONENTES_NOTA[k] || k}: {v?.puntos || 0}/{v?.max || '—'}
               </span>
             ))}
           </div>
