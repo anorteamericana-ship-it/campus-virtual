@@ -6,13 +6,12 @@ function count(s,n){return s.split(n).length-1;}
 
 must(src.includes('function matriculasSafeUserError('),'safe-user helper exists');
 must(src.includes("console.error('[Matrículas]'"),'technical detail remains console-only');
-must(count(src,'matriculasSafeUserError(')===5,'exactly four call sites plus helper');
+// R75: el asistente viejo (inalcanzable) se retiró; quedan las dos fronteras de la lista.
+must(count(src,'matriculasSafeUserError(')===3,'exactly two call sites plus helper');
 
 for(const [needle,label] of [
   ["setError(matriculasSafeUserError(d,'No se pudieron cargar los prospectos.','getProspectos'))",'prospects backend safe'],
-  ["setError(matriculasSafeUserError(e,'No se pudieron cargar los prospectos.','getProspectos'))",'prospects transport safe'],
-  ["setErrGuardar(matriculasSafeUserError(data,'No se pudo guardar la matrícula.','actualizarEstatus'))",'matricula save backend safe'],
-  ["setErrGuardar(matriculasSafeUserError(e,'No se pudo guardar la matrícula.','actualizarEstatus'))",'matricula save transport safe']
+  ["setError(matriculasSafeUserError(e,'No se pudieron cargar los prospectos.','getProspectos'))",'prospects transport safe']
 ]) must(src.includes(needle),label);
 
 for(const raw of [
@@ -22,11 +21,10 @@ for(const raw of [
   "setErrGuardar('Error de conexión: ' + e.message)"
 ]) must(!src.includes(raw),`raw sink removed: ${raw}`);
 
-for(const needle of ['?fn=getProspectos','?fn=getGruposDisponibles','?fn=actualizarEstatus']) must(src.includes(needle),`endpoint preserved: ${needle}`);
+must(src.includes('?fn=getProspectos'),'endpoint preserved: getProspectos');
+for(const needle of ['WizardMatricula','ESTUDIANTES_DB','?fn=getGruposDisponibles','?fn=actualizarEstatus']) must(!src.includes(needle),`R75 retired wizard stays out: ${needle}`);
 must(src.includes("body: JSON.stringify({ fn: 'getProspectos', token: window.getSessionToken ? window.getSessionToken() : '', decay_pre_matricula: true })"),'getProspectos POST payload preserved');
-must(src.includes("if (MAT_DEMO) { setGrupos([]); setCargandoGrupos(false); return; }"),'demo groups fail-closed preserved');
-must(src.includes("if (MAT_DEMO) { setErrGuardar('Modo demostración: esta vista es solo lectura. No se enviaron cambios.'); return; }"),'demo save fail-closed preserved');
 must(src.includes("const previewReadOnly = React.useCallback"),'preview action boundary preserved');
-for(const state of ['showWizard','fichaProsp','verProsp','proformaProsp','conapeProsp','genProsp']) must(src.includes(`${state} && !MAT_DEMO && (`),`demo mount guard preserved: ${state}`);
+for(const state of ['fichaProsp','verProsp','proformaProsp','conapeProsp','genProsp']) must(src.includes(`${state} && !MAT_DEMO && (`),`demo mount guard preserved: ${state}`);
 
 if(!process.exitCode) console.log('CS21A210X PASS');

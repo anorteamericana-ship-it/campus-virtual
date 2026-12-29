@@ -26,24 +26,11 @@
     return DEMO_DETALLE[k] || { nombre: 'Prospecto (demo)', cedula, correo: '—', whatsapp: '—', programa: '—', financiamiento: '—', etapa: '—', notas: '(datos de ejemplo — modo demo)' };
   }
 
-  async function apiGet(qs) {
-    if (MAT_ADMIN_DEMO) {
-      if (qs.includes('fn=getProspectoDetalle')) {
-        const m = qs.match(/cedula=([^&]+)/);
-        return { ok: true, prospecto: demoDetalle(m ? decodeURIComponent(m[1]) : '') };
-      }
-      if (qs.includes('fn=generarProformaProspecto')) return { ok: true, url_programa: '#demo', url_equipo: '#demo' };
-      if (qs.includes('fn=actualizarEstadoConapeProspecto')) return { ok: true, novedad: 'aprobado_sin_desembolso', ultima_consulta: '2026-06-04 10:00', nombre_ws: 'SALAZAR CHACON (demo)' };
-      return { ok: true };
-    }
-    const r = await fetch(`${API}?${qs}`);
-    return await r.json();
-  }
   // POST en text/plain para esquivar el preflight CORS (mismo patrón que ventas_data.jsx).
   async function apiPost(payload) {
     if (MAT_ADMIN_DEMO) {
       // En demo NO tocamos el backend real: getProspectoDetalle/getBecas
-      // devuelven datos de ejemplo (mismo comportamiento que tenía apiGet).
+      // devuelven datos de ejemplo (modo demostración).
       const fn = payload && payload.fn;
       if (fn === 'getProspectoDetalle') return { ok: true, prospecto: demoDetalle(payload.cedula || '') };
       if (fn === 'getBecas' && window.getBecas) return await window.getBecas(payload);
@@ -885,6 +872,7 @@
     const [becasEstado, setBecasEstado] = useState('loading'); // loading | ok | error
     const [submitting, setSubmitting] = useState(false);
     const [sobrecupo, setSobrecupo] = useState(''); // R28: aviso de grupo lleno por confirmar
+    const cortada = React.useRef(false); // R75: un intento anterior quedó sin respuesta
 
     // Carga del prospecto (self-contained, igual que los otros modales admin).
     useEffect(() => {
@@ -989,6 +977,23 @@
     const tieneCompat = compat.length > 0;
     const tienePrecios = !!grupoSel && (precioCuota > 0 || precioMatricula > 0);
 
+    // R75: si se corta la respuesta, la matrícula pudo quedar hecha. Se consulta el expediente antes de decir que falló.
+    // Devuelve el código, '' si se consultó y no está, o null si no se pudo consultar.
+    const codigoYaGenerado = async (esperas = [2500, 6000, 10000]) => {
+      let visto = null;
+      for (const ms of esperas) {
+        await new Promise(ok => setTimeout(ok, ms));
+        try {
+          const d = await getDetalle(cedula);
+          if (!d || d.ok === false) { visto = null; continue; }
+          const codigo = String(makeGet(flatten(d.prospecto || d))('codigo_estudiante', 'CODIGO_ESTUDIANTE') || '').trim();
+          if (codigo) return codigo;
+          visto = '';
+        } catch (_) { visto = null; }
+      }
+      return visto;
+    };
+
     const generar = async () => {
       if (!grupoSel || submitting) return;
       if (becaAprobadaSinConfig) {
@@ -1014,6 +1019,9 @@
           setSobrecupo(data.mensaje || 'Este grupo está lleno.');
           setSubmitting(false);
         } else if (data && typeof data === 'object' && 'ok' in data) {
+          // R75: tras un corte, «ya es estudiante» quiere decir que el primer intento sí quedó.
+          const codigo = cortada.current ? await codigoYaGenerado([0, 3000]) : '';
+          if (codigo) { onSuccess({ ok: true, codigo_estudiante: codigo }); return; }
           // Error tipado del backend { ok:false, error:'...' } → toast controlado.
           onToast(data.mensaje || data.error || 'No se pudo generar la matrícula.', 'err');
           setSubmitting(false);
@@ -1024,7 +1032,13 @@
         }
       } catch (e) {
         console.error('[Matrículas CS21A176] Error técnico generando matrícula.', e);
-        onToast('No se pudo generar la matrícula. Revisá tu conexión e intentá nuevamente.', 'err');
+        onToast('Se cortó la respuesta. Estamos revisando si la matrícula quedó hecha…', 'info');
+        cortada.current = true;
+        const codigo = await codigoYaGenerado();
+        if (codigo) { onSuccess({ ok: true, codigo_estudiante: codigo }); return; }
+        onToast(codigo === ''
+          ? 'La matrícula todavía no aparece. Esperá un minuto y volvé a intentar: si ya se hizo, el Campus no la repite.'
+          : 'No pudimos confirmar si la matrícula quedó hecha. Revisá la conexión y buscá a la persona en la lista antes de repetir.', 'err');
         setSubmitting(false);
       }
     };

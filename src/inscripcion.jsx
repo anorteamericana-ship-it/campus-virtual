@@ -74,6 +74,17 @@ async function insPost(fn,payload={}){
  };
  return INS_SERIAL_FNS.has(fn)?insSerial(run):run();
 }
+const INS_NO_LLEGO='Tu solicitud no llegó, probablemente por la conexión. Tus datos y fotos siguen acá: presioná «Enviar solicitud» otra vez.';
+const INS_SIN_CONFIRMAR='No pudimos confirmar si tu solicitud llegó. Revisá tu conexión y presioná «Enviar solicitud» otra vez: si ya había llegado te lo decimos y no se repite.';
+// true: quedó registrada · false: se consultó y no está · null: no se pudo consultar.
+async function insSolicitudLlego(cedula,esperas=[3000,7000,12000,18000]){
+ let visto=null;
+ for(const ms of esperas){
+  await new Promise(ok=>setTimeout(ok,ms));
+  try{const r=await insPostOnce('verificarCedulaInscripcion',{cedula},15000);if(r.puedeContinuar===false)return true;visto=false;}catch(_){visto=null;}
+ }
+ return visto;
+}
 function inscripcionSafeUserError(raw,fallback,context){
  if(raw?.timeout)return INS_TIMEOUT_MSG;
  for(const code of raw?.codes||[]){
@@ -99,11 +110,6 @@ function fmtMoney(v){
   try { return new Intl.NumberFormat('es-CR',{style:'currency',currency:'CRC',maximumFractionDigits:0}).format(n); }
   catch(_){ return '₡' + Math.round(n).toLocaleString('es-CR'); }
 }
-function fmtMoneyShort(v){
-  const n = Number(v || 0);
-  if(!n) return 'Sin costo adicional';
-  return fmtMoney(n);
-}
 function conapeToeicAmount(group){return Number(group?.toeic_monto)||0;}
 function conapeToeicAvailable(group){return group?.toeic_disponible===true && conapeToeicAmount(group)>0;}
 const SOSTENIMIENTO_OPTIONS = [
@@ -125,10 +131,6 @@ function conapeEquipoLabel(v){
   if(upper(v) === 'LAPTOP') return 'Laptop solicitada';
   return 'No solicitada';
 }
-function isConapeEquipoSelected(v){
-  const k = upper(v);
-  return k === 'LAPTOP' || k === 'LAPTOP_319' || k === 'LAPTOP_360';
-}
 function timeTo12h(v){
   const s = clean(v);
   if(!s) return '';
@@ -146,19 +148,12 @@ function rangeTo12h(inicio, fin){
   return a && b ? `${a} a ${b}` : '';
 }
 function normalizeHorarioFromGroup(g){return clean(g.hora_label||g.hora||g.HORA||'')||rangeTo12h(g.hora_inicio||g.HORA_INICIO||'',g.hora_fin||g.HORA_FIN||'')||'Por confirmar';}
-function becaKey(v){
-  return upper(v).normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^A-Z0-9]+/g,'_').replace(/^_|_$/g,'');
-}
 function conapeSostenimientoLabel(v){
   const k = clean(v);
   const found = SOSTENIMIENTO_OPTIONS.find(o => o.value === k);
   if(found) return found.label;
   if(upper(v) === 'SI') return 'Solicitado';
   return 'No solicitado';
-}
-function isSostenimientoSelected(v){
-  const k = clean(v);
-  return k !== '' && k !== 'NO';
 }
 function paymentLabel(v){
   return upper(v) === 'CONAPE' ? 'Financiado por CONAPE' : 'Matrícula con la Academia';
@@ -169,52 +164,6 @@ const ENGLISH_EXPERIENCE_OPTIONS = [
   'He matriculado antes un curso de inglés, pero no aprendí nada',
   'Tengo conocimientos suficientes para aplicar prueba de ubicación'
 ];
-function formatPercent(v){
-  const n = Number(v || 0);
-  if(!n) return '';
-  const pct = n > 0 && n <= 1 ? n * 100 : n;
-  const rounded = Math.round(pct * 100) / 100;
-  return String(Number.isInteger(rounded) ? rounded.toFixed(0) : rounded.toFixed(2)).replace(/\.00$/,'').replace(/(\.[1-9]*)0+$/,'$1') + '%';
-}
-function simplifyTimeLabel(v){
-  const raw = clean(v).toLowerCase();
-  if(!raw) return 'Horario por confirmar';
-  return raw
-    .replace(/\./g,'')
-    .replace(/\s+/g,' ')
-    .replace(/:00/g,'')
-    .replace(/ a m/g,'am')
-    .replace(/ p m/g,'pm')
-    .replace(/a\.m\.?/g,'am')
-    .replace(/p\.m\.?/g,'pm')
-    .replace(/am /g,'am ')
-    .replace(/pm /g,'pm ')
-    .replace(/^\s+|\s+$/g,'');
-}
-function toShortDayLabel(v){
-  const raw = upper(v)
-    .normalize('NFD').replace(/[\u0300-\u036f]/g,'')
-    .replace(/\s+/g,' ');
-  const map = {
-    'LUNES Y MIERCOLES':'LUN/MIE',
-    'LUNES Y MIERCOLES ':'LUN/MIE',
-    'LUNES / MIERCOLES':'LUN/MIE',
-    'LUNES Y JUEVES':'LUN/JUE',
-    'MARTES Y JUEVES':'MAR/JUE',
-    'LUNES MARTES MIERCOLES Y JUEVES':'LUN-JUE',
-    'LUNES, MARTES, MIERCOLES Y JUEVES':'LUN-JUE',
-    'LUNES A JUEVES':'LUN-JUE',
-    'SABADO':'SAB',
-    'MIERCOLES Y VIERNES':'MIE/VIE',
-    'LUNES Y VIERNES':'LUN/VIE',
-    'MARTES Y VIERNES':'MAR/VIE',
-    'DOMINGO':'DOM'
-  };
-  return map[raw] || clean(v) || 'Horario';
-}
-function formatScheduleShort(group){
-  return `${toShortDayLabel(group?.dias_label)} ${simplifyTimeLabel(group?.hora_label)}`.trim();
-}
 function normalizeDateLabel(v){
   const raw = clean(v);
   return raw || 'Por confirmar';
@@ -275,50 +224,13 @@ const LOCATION_DATA = {
   'Limón':['Limón','Pococí','Siquirres','Talamanca','Matina','Guácimo']
 };
 
-const GENERIC_DISTRICTS = ['Central','San José','San Juan','San Rafael','San Pedro','Mercedes','Concepción','San Antonio','San Isidro','Guadalupe','San Francisco','Otro'];
-
-function districtOptionsFor(canton){
-  const base = canton ? [canton, 'Central'] : [];
-  return Array.from(new Set(base.concat(GENERIC_DISTRICTS)));
+// R75: los distritos de ese cantón (src/distritos_cr.js). «Otro» queda para escribirlo a mano.
+function districtOptionsFor(provincia,canton){
+  const lista=window.CR_DISTRITOS?.[provincia]?.[canton];
+  return canton ? [...(lista ? lista.split('|') : []),'Otro'] : [];
 }
 
-function publicBecaDescription(key, pct, rawDescription){
-  const desc = clean(rawDescription || '');
-  if(key === 'BECA_IMPACTA'){
-    return pct ? `Beca del ${pct} en todas las mensualidades` : 'Beca en todas las mensualidades';
-  }
-  if(key === 'BECA_MUJER'){
-    return 'Beca para mujeres amas de casa, trabajadoras, estudiantes y mamas solteras.';
-  }
-  if(pct && /\d+\s*%/.test(desc) && !desc.includes(pct)){
-    return `Beca del ${pct}`;
-  }
-  return desc;
-}
 
-function normalizeBeca(raw){
-  if(!raw) return null;
-  const name = clean(raw.nombre || raw.NOMBRE || raw.id || raw.ID);
-  if(!name) return null;
-  const key = becaKey(name);
-  const pctRaw = raw.porcentaje_publico ?? raw.PORCENTAJE_PUBLICO ?? raw.pct_cuota ?? raw.PCT_CUOTA ?? raw.pct_matricula ?? raw.PCT_MATRICULA ?? raw.porcentaje ?? raw.PORCENTAJE ?? raw.pct_total ?? raw.PCT_TOTAL ?? 0;
-  const pct = formatPercent(pctRaw);
-  const cupoTotal = Number(raw.cupo_total ?? raw.CUPO_TOTAL ?? 0);
-  const cupo = Number(raw.cupo_disponible ?? raw.CUPO_DISPONIBLE ?? 0);
-  const activa = raw.activa === undefined ? true : !!raw.activa;
-  const visible = raw.visible_inscripcion === undefined ? true : !!raw.visible_inscripcion;
-  const disponibleRaw = raw.disponible;
-  const disponible = disponibleRaw === undefined ? (activa && visible && (cupo > 0 || cupoTotal === 0)) : !!disponibleRaw;
-  return {
-    id: clean(raw.id || raw.ID || name).toUpperCase(),
-    key,
-    nombre: key === 'BECA_IMPACTA' ? 'BECA IMPACTA' : (key === 'BECA_MUJER' ? 'BECA MUJER' : name),
-    porcentaje: pct,
-    cupo_disponible: cupo,
-    disponible,
-    descripcion: publicBecaDescription(key, pct, raw.descripcion || raw.DESCRIPCION || '')
-  };
-}
 
 function normalizeGroup(g){
   const code = clean(g.code || g.codigo || g.cod || g.CODIGO_GRUPO);
@@ -337,9 +249,7 @@ function normalizeGroup(g){
     modalidad_key: modalityKey(g),
     modalidad_label: clean(g.modalidad_label || modalidad || 'Modalidad por confirmar'),
     dias_label: diasLabel,
-    dias_short: toShortDayLabel(diasLabel),
     hora_label: horaLabel,
-    hora_short: simplifyTimeLabel(horaLabel),
     schedule_short: [diasLabel,horaLabel].join(' · '),
     fecha_inicio_label: normalizeDateLabel(g.fecha_inicio_label || g.fecha_inicio),
     estado_cupo: upper(g.estado_cupo || 'DISPONIBLE'),
@@ -889,7 +799,7 @@ function insNormTutorId(value){return upper(value).replace(/[\s-]/g,'');}
 function insValidTutorId(value){const v=insNormTutorId(value);return ['CEDULA_NACIONAL','DIMEX','PASAPORTE'].some(type=>insValidId(type,v));}
 function insValidId(type,value){const v=clean(value);return type==='CEDULA_NACIONAL'?/^\d{9}$/.test(v):type==='DIMEX'?/^\d{11,12}$/.test(v):type==='PASAPORTE'?/^[A-Za-z0-9]{5,20}$/.test(v):false;}
 function insValidEmail(v){return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(clean(v));}
-function insNormPhone(v){return clean(v).replace(/[\s().-]/g,'');}
+function insNormPhone(v){return clean(v).replace(/[\s().-]/g,'').replace(/^(?:00)?506(?=\d{8}$)/,'+506');}
 function insValidPhone(v){return /^(?:\d{8}|\+\d{8,15})$/.test(insNormPhone(v));}
 function insPhonePayload(v){const n=insNormPhone(v);return /^\+506\d{8}$/.test(n)?n.slice(4):onlyDigits(n);}
 function insPersonalError(form){
@@ -908,7 +818,7 @@ function RequirementCard({req,form,setForm,onChange}){
 }
 const INS_GUARDIAN_REQUIREMENT={key:'confirm_encargado',title:'Confirmación del encargado legal',text:'Como encargado legal, confirmo las declaraciones y autorizaciones del Paso 1'};
 
-function CedulaStep({form,setForm,cedulaStatus,setCedulaStatus,setStep,setPadronName,setPadron,lastVerified,groups,groupsLoading}){
+function CedulaStep({form,setForm,cedulaStatus,setCedulaStatus,setStep,setPadronName,setPadron,lastVerified,groups,groupsLoading,groupsError,reloadGroups}){
   const [busy,setBusy]=React.useState(false);
   const [err,setErr]=React.useState('');
   const busyRef=React.useRef(false),latest=React.useRef(form),mounted=React.useRef(true);
@@ -969,7 +879,7 @@ function CedulaStep({form,setForm,cedulaStatus,setCedulaStatus,setStep,setPadron
   const motivo = upper(cedulaStatus?.motivo);
   return <section className="ins-card ins-step-card" id="inscripcion-form">
     <div className="ins-card-head"><span>Paso 1</span><h2>Verificá tu identificación</h2><p>Antes de seguir comprobamos que no exista una matrícula o una solicitud activa con la misma cédula.</p></div>
-    <div className="ins-subcard"><strong>Horarios disponibles</strong>{groupsLoading && <p>Cargando horarios…</p>}{(groups||[]).map(g=><p key={g.codigo}>{g.schedule_short} · Inicio {g.fecha_inicio_label}{g.ican_aplica && <> · Club iCAN {g.ican_dias_label} {g.ican_horario}</>} · Matrícula {fmtMoney(g.precio_matricula)} · Mensualidad {fmtMoney(g.precio_cuota)}{g.estado_cupo==='LLENO' && <b> · Lleno</b>}</p>)}<a href="https://wa.me/50686860097">Consultá por WhatsApp</a></div>
+    <div className="ins-subcard"><strong>Horarios disponibles</strong>{groupsLoading && <p>Cargando horarios…</p>}{!groupsLoading && groupsError && <p role="status">No pudimos cargar los horarios. Podés seguir con tu identificación. <button type="button" className="ins-link" onClick={reloadGroups}>Intentar de nuevo</button></p>}{(groups||[]).map(g=><p key={g.codigo}>{g.schedule_short} · Inicio {g.fecha_inicio_label}{g.ican_aplica && <> · Club iCAN {g.ican_dias_label} {g.ican_horario}</>} · Matrícula {fmtMoney(g.precio_matricula)} · Mensualidad {fmtMoney(g.precio_cuota)}{g.estado_cupo==='LLENO' && <b> · Lleno</b>}</p>)}<a href="https://wa.me/50686860097">Consultá por WhatsApp</a></div>
     <div className="ins-grid two">
       <Field label="Tipo de identificación" required>
         <SelectInput value={form.tipo_id} disabled={busy} onChange={v=>changeIdentity({tipo_id:v})}>
@@ -997,7 +907,7 @@ function CedulaStep({form,setForm,cedulaStatus,setCedulaStatus,setStep,setPadron
   </section>;
 }
 
-function CourseTypeCard({type,selected,count,onSelect,includeICAN=false}){
+function CourseTypeCard({type,selected,count,onSelect}){
   return <button type="button" className={`ins-course-card ${selected?'selected':''}`} onClick={()=>onSelect(type.key)}>
     <div className="ins-course-head"><span>{type.icon}</span><b>{count || 0} horarios</b></div>
     <h3>{type.title}</h3>
@@ -1087,7 +997,7 @@ function GroupStep({groups,loading,error,form,setForm,selectedGroup,setSelectedG
       <img src="assets/inscripcion/logo-ina-acreditacion-2027.webp?v=F111INAINSC20261029R2" alt="Unidad de Acreditación e Instituto Nacional de Aprendizaje (INA)" loading="eager" />
     </div>}
     <div className="ins-course-grid">
-      {COURSE_TYPES.map(type=><CourseTypeCard key={type.key} type={type} selected={courseType===type.key} count={counts[type.key]} includeICAN={onlyINA} onSelect={chooseCourseType} />)}
+      {COURSE_TYPES.map(type=><CourseTypeCard key={type.key} type={type} selected={courseType===type.key} count={counts[type.key]} onSelect={chooseCourseType} />)}
     </div>
     {loading && <div className="ins-skeleton-list"><span></span><span></span><span></span></div>}
     {error && <Alert type="error">{error}</Alert>}
@@ -1117,7 +1027,7 @@ function DatosStep({form,setForm,setStep,padronName,padron,setPadron}){
   const nombreConfirmado=!!padron&&padron.revisado===clean(form.nombre);
   React.useEffect(()=>{if(avisarNombre)avisoRef.current?.scrollIntoView({block:'center'});},[avisarNombre]);
   const cantons = React.useMemo(()=> LOCATION_DATA[form.provincia] || [], [form.provincia]);
-  const districtOptions = React.useMemo(()=> districtOptionsFor(form.canton), [form.canton]);
+  const districtOptions = React.useMemo(()=> districtOptionsFor(form.provincia,form.canton), [form.provincia,form.canton]);
 
   function updateProvince(v){
     setForm({provincia:v, canton:'', distrito:'', distrito_otro:''});
@@ -1130,7 +1040,6 @@ function DatosStep({form,setForm,setStep,padronName,padron,setPadron}){
   }
   function next(){
     if(nombreAjeno&&!nombreConfirmado){setErr('');setAvisarNombre(true);avisoRef.current?.scrollIntoView({block:'center'});return;}
-    const invalid=insPersonalError(form);if(invalid){setErr(invalid);return;}
     const missing=[];
     if(!clean(form.nombre)) missing.push('nombre completo');
     if(!clean(form.correo)) missing.push('correo electrónico');
@@ -1144,6 +1053,7 @@ function DatosStep({form,setForm,setStep,padronName,padron,setPadron}){
     if(!clean(form.direccion)) missing.push('dirección exacta');
     if(form.es_menor && (!clean(form.tutor_nombre) || !clean(form.tutor_cedula) || !clean(form.tutor_tel))) missing.push('datos del encargado');
     if(missing.length){ setErr('Falta completar: ' + missing.join(', ') + '.'); return; }
+    const invalid=insPersonalError(form);if(invalid){setErr(invalid);return;}
     setErr('');
     setStep(3);
   }
@@ -1274,24 +1184,8 @@ function ConapeWizard({form,setForm,group,question,setQuestion,lastChange,setLas
 }
 
 
-function BecaCard({beca,selected,onSelect,onUnavailable}){
-  const disabled = beca && beca.disponible===false;
-  const mujer = beca && beca.key === 'BECA_MUJER';
-  function handleClick(){
-    if(disabled){
-      if(onUnavailable) onUnavailable(beca);
-      return;
-    }
-    if(beca) onSelect(beca.id);
-  }
-  return <button type="button" className={`ins-beca-card ${mujer?'mujer':''} ${selected?'selected':''} ${disabled?'disabled':''}`} onClick={handleClick}>
-    <div className="ins-beca-top"><span>{disabled ? 'Sin cupos' : 'Beca activa'}</span>{beca && <b>{beca.porcentaje || 'Por confirmar'}</b>}</div>
-    <h4>{beca ? beca.nombre : ''}</h4>
-    <small>{beca ? (beca.descripcion || 'Aplicación sujeta a revisión de admisiones.') : ''}</small>
-  </button>;
-}
 
-function FinanceStep({form,setForm,setStep,selectedGroup,becas,asesores}){
+function FinanceStep({form,setForm,setStep,selectedGroup,asesores}){
   const [err,setErr]=React.useState('');
   const propio = upper(form.financiamiento) === 'PROPIO';
   const conape = upper(form.financiamiento) === 'CONAPE';
@@ -1448,7 +1342,7 @@ function ReviewPanel({title,editLabel,onEdit,children}){
   </div>;
 }
 
-function ReviewStep({form,selectedGroup,setStep,onSubmit,submitting,error,becas}){
+function ReviewStep({form,selectedGroup,setStep,onSubmit,submitting,error,aviso}){
   const conape = upper(form.financiamiento)==='CONAPE';
   const wait = selectedGroup?.estado_cupo === 'LISTA_ESPERA';
   const [confirmed,setConfirmed]=React.useState('');
@@ -1488,8 +1382,9 @@ function ReviewStep({form,selectedGroup,setStep,onSubmit,submitting,error,becas}
     <label className="ins-legal" style={{display:"flex",gap:"12px",alignItems:"center"}}><input type="checkbox" checked={horarioReady} disabled={!horarioToken} onChange={e=>setConfirmed(e.target.checked?horarioToken:"")}/> Confirmo el horario completo de clases{selectedGroup?.ican_aplica ? " y Club iCAN" : ""} mostrado arriba.</label>
     {!horarioToken && <Alert type="error">Este horario no está completo. Volvé a elegirlo o recargá la página.</Alert>}
     {!canSubmit && <Alert type="error">Este horario está en lista de espera. Marcá la aceptación en el paso anterior o elegí otra opción.</Alert>}
+    {aviso && <Alert>{aviso}</Alert>}
     {error && <Alert type="error">{error}</Alert>}
-    <div className="ins-actions"><button type="button" className="ins-btn ghost" onClick={()=>setStep(4)}>Atrás</button><button type="button" className="ins-btn primary" onClick={()=>onSubmit(confirmed)} disabled={submitting || !canSubmit || !horarioReady}>{submitting?'Enviando…':'Enviar solicitud'}</button></div>
+    <div className="ins-actions"><button type="button" className="ins-btn ghost" disabled={submitting} onClick={()=>setStep(4)}>Atrás</button><button type="button" className="ins-btn primary" onClick={()=>onSubmit(confirmed)} disabled={submitting || !canSubmit || !horarioReady}>{submitting?'Enviando…':'Enviar solicitud'}</button></div>
   </section>;
 }
 
@@ -1527,31 +1422,12 @@ function Timeline({active=0}){
   return <div className="ins-timeline">{items.map((t,i)=><div key={t} className={`${i<active?'done':''} ${i===active?'active':''}`}><b>{i<active?'✓':i+1}</b><span>{t}</span></div>)}</div>;
 }
 
-function LoadingPage(){
-  const messages = ['Cargando configuración de la academia…','Consultando horarios disponibles…','Revisando opciones de ingreso…'];
-  const [index,setIndex]=React.useState(0);
-  React.useEffect(()=>{
-    const timer = setInterval(()=>setIndex(prev=>(prev+1)%messages.length), 1400);
-    return ()=>clearInterval(timer);
-  },[]);
-  return <main className="ins-page"><div className="ins-loading">
-    <div className="ins-loader-mark"><span></span><span></span><span></span></div>
-    <h1>Preparando tu inscripción</h1>
-    <p>{messages[index]}</p>
-    <div className="ins-loader-rail"><i></i></div>
-    <div className="ins-loader-cards"><em></em><em></em><em></em></div>
-  </div></main>;
-}
 
 function InscripcionApp(){
-  const [config,setConfig]=React.useState(null);
   const [groups,setGroups]=React.useState([]);
-  const becas=[];
   const [asesores,setAsesores]=React.useState([]);
-  const [loading,setLoading]=React.useState(true);
   const [groupsLoading,setGroupsLoading]=React.useState(true);
   const [groupsError,setGroupsError]=React.useState('');
-  const [globalError,setGlobalError]=React.useState('');
   const [step,setStep]=React.useState(0);
   const [form,setForm]=useDraft(INITIAL_FORM);
   const [cedulaStatus,setCedulaStatus]=React.useState(null);
@@ -1560,9 +1436,12 @@ function InscripcionApp(){
   const [padron,setPadron]=React.useState(null);
   const [submitting,setSubmitting]=React.useState(false);
   const [submitError,setSubmitError]=React.useState('');
+  const [submitAviso,setSubmitAviso]=React.useState('');
   const [success,setSuccess]=React.useState(null);
   const lastVerified=React.useRef(null);
   const submittingRef=React.useRef(false);
+  const sinRespuesta=React.useRef('');
+  const mainRef=React.useRef(null),pasoVisto=React.useRef(0);
 
   const reloadGroups = React.useCallback(async()=>{
     setGroupsLoading(true); setGroupsError('');
@@ -1583,12 +1462,18 @@ function InscripcionApp(){
     let mounted=true;
     // Paso 1 (identificación) no necesita catálogos: se muestra de inmediato.
     // Grupos y asesores cargan en segundo plano, con reintentos acotados.
-    setConfig({});
     reloadGroups();
     insPost('getAsesoresActivos', {}).then(r=>{if(mounted)setAsesores(Array.isArray(r.asesores)?r.asesores:[]);}).catch(()=>{});
-    setLoading(false);
     return ()=>{ mounted=false; };
   },[]);
+  // R75: cada paso arranca arriba y el lector de pantalla cae en su título.
+  React.useEffect(()=>{
+    if(pasoVisto.current===step)return;
+    pasoVisto.current=step;
+    const main=mainRef.current,titulo=main?.querySelector('.ins-card-head h2');
+    main?.scrollIntoView({block:'start',behavior:'instant'});
+    if(titulo){titulo.tabIndex=-1;titulo.focus({preventScroll:true});}
+  },[step]);
   function scrollToForm(){ document.getElementById('inscripcion-form')?.scrollIntoView({behavior:'smooth', block:'start'}); }
 
   function validateBeforeSubmit(){
@@ -1667,27 +1552,36 @@ function InscripcionApp(){
       delete payload.confirm_crediticio;
       delete payload.confirm_ina;
       delete payload.confirm_encargado;
-      const r = await insPost('crearInscripcionPublica', payload);
-      setSuccess(r);
+      let r=null;
+      try{ r = await insPost('crearInscripcionPublica', payload); }
+      catch(e){
+        // R75: sin respuesta no se sabe si llegó. Se pregunta antes de decir que falló; nunca se reenvía solo.
+        const yaEsta=sinRespuesta.current===payload.cedula && (e?.codes||[]).includes('cedula_duplicada_prospecto');
+        if(e?.codes && !yaEsta) throw e;
+        sinRespuesta.current=payload.cedula;
+        if(!yaEsta){
+          setSubmitAviso('Se cortó la respuesta. Estamos confirmando si tu solicitud llegó; no cerrés esta página.');
+          const llego=await insSolicitudLlego(payload.cedula);
+          if(llego!==true){ setSubmitError(llego===false ? INS_NO_LLEGO : INS_SIN_CONFIRMAR); return; }
+        }
+      }
+      setSuccess(r||{ok:true});
       try{ localStorage.removeItem(INS_STORAGE_KEY); }catch(_){ }
       window.scrollTo({top:0, behavior:'smooth'});
     }catch(e){ setSubmitError(inscripcionSafeUserError(e, 'No pudimos enviar la inscripción. Revisá los datos e intentá nuevamente.', 'crearInscripcionPublica')); }
-    finally{ submittingRef.current=false;setSubmitting(false); }
+    finally{ submittingRef.current=false;setSubmitting(false);setSubmitAviso(''); }
   }
 
-  if(loading) return <LoadingPage/>;
-
   return <main className="ins-page">
-    <Header config={config} scrollToForm={scrollToForm}/>
-    {globalError && <div className="ins-main"><Alert type="error">{globalError}</Alert></div>}
-    {!success && <div className="ins-main">
+    <Header scrollToForm={scrollToForm}/>
+    {!success && <div className="ins-main" ref={mainRef}>
       <Stepper step={step} />
-      {step===0 && <CedulaStep form={form} setForm={setForm} cedulaStatus={cedulaStatus} setCedulaStatus={setCedulaStatus} setStep={setStep} setPadronName={setPadronName} setPadron={setPadron} lastVerified={lastVerified} groups={groups} groupsLoading={groupsLoading}/>}
+      {step===0 && <CedulaStep form={form} setForm={setForm} cedulaStatus={cedulaStatus} setCedulaStatus={setCedulaStatus} setStep={setStep} setPadronName={setPadronName} setPadron={setPadron} lastVerified={lastVerified} groups={groups} groupsLoading={groupsLoading} groupsError={groupsError} reloadGroups={reloadGroups}/>}
       {step===1 && <GroupStep groups={groups} loading={groupsLoading} error={groupsError} form={form} setForm={setForm} selectedGroup={selectedGroup} setSelectedGroup={setSelectedGroup} setStep={setStep} reloadGroups={reloadGroups}/>}
       {step===2 && <DatosStep form={form} setForm={setForm} setStep={setStep} padronName={padronName} padron={padron} setPadron={setPadron}/>}
-      {step===3 && <FinanceStep form={form} setForm={setForm} setStep={setStep} selectedGroup={selectedGroup} becas={becas} asesores={asesores}/>}
+      {step===3 && <FinanceStep form={form} setForm={setForm} setStep={setStep} selectedGroup={selectedGroup} asesores={asesores}/>}
       {step===4 && <DocsStep form={form} setForm={setForm} setStep={setStep}/>}
-      {step===5 && <ReviewStep form={form} selectedGroup={selectedGroup} setStep={setStep} onSubmit={submit} submitting={submitting} error={submitError} becas={becas}/>}
+      {step===5 && <ReviewStep form={form} selectedGroup={selectedGroup} setStep={setStep} onSubmit={submit} submitting={submitting} error={submitError} aviso={submitAviso}/>}
     </div>}
     {success && <div className="ins-main"><SuccessTicket result={success} form={form} selectedGroup={selectedGroup}/></div>}
     <footer className="ins-footer">
