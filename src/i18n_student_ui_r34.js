@@ -95,6 +95,7 @@ window.AN_I18N_UI = {
   'Es práctica: no cambia tus notas ni tu asistencia.':'This is practice: it does not change your grades or attendance.', 'Sonidos: activados':'Sounds: on', 'Sonidos: apagados':'Sounds: off', 'Intermedio I':'Intermediate I',
   'Intermedio II':'Intermediate II', 'Abriendo tu ruta…':'Opening your path…', 'Preparando el ejercicio…':'Preparing the exercise…', 'Volver a la unidad':'Back to the Unit',
   'Este ejercicio todavía no tiene contenido.':'This exercise has no content yet.', 'Tu sesión venció. Volvé a ingresar al Campus.':'Your session expired. Please sign in again.',
+  'Tu sesión venció':'Your session expired', 'Ingresar de nuevo':'Sign in again', 'Ingresá de nuevo para seguir. Si tenías algo escrito sin guardar, copialo antes.':'Sign in again to continue. If you had unsaved text, copy it first.',
   'No pudimos conectar. Revisá tu internet y probá de nuevo.':'We could not connect. Check your internet and try again.', 'Tu English LAB se abre con tu nivel':'Your English LAB Opens with Your Level',
   'Todavía no tenés un nivel activo. Cuando tu matrícula quede lista vas a ver acá los ejercicios de tu curso.':'You do not have an active level yet. Once your enrollment is ready, your course exercises will appear here.',
   'Guardando tu avance…':'Saving your progress…', 'Avance guardado.':'Progress saved.', 'Quedó guardado en este equipo. Lo enviamos cuando vuelva la conexión.':'Saved on this device. We will send it when the connection is back.',

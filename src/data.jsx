@@ -1051,6 +1051,66 @@ async function cerrarSesionServidor() {
   return { ok: true };
 }
 
+// ── R78: aviso único de sesión vencida ───────────────────────────────────
+// La sesión dura 8 horas y solo se revisaba al abrir. Si vencía trabajando, cada pantalla decía otra cosa
+// («revisá tu conexión», «no hay niveles»). Acá se detecta en cualquier respuesta, se confirma con el
+// servidor y se avisa una sola vez, sin sacar a nadie de la pantalla ni borrar lo que tenga escrito.
+(function anAvisoSesion() {
+  if (typeof window === 'undefined' || window.__anAvisoSesion || typeof window.fetch !== 'function') return;
+  window.__anAvisoSesion = true;
+  const VENCIDA = /^(?:r57_)?sesion_(?:expirada|invalida|revocada|requerida)$/;
+  let revisando = false, sigueBien = 0;
+  function mostrar() {
+    if (!document.body || document.querySelector('[data-sesion-vencida]')) return;
+    const barra = document.createElement('div');
+    barra.setAttribute('data-sesion-vencida', '');
+    barra.setAttribute('role', 'alert');
+    barra.style.cssText = 'position:fixed;left:12px;right:12px;bottom:calc(12px + env(safe-area-inset-bottom,0px));z-index:2147483000;max-width:640px;margin:0 auto;' +
+      'box-sizing:border-box;display:flex;flex-wrap:wrap;align-items:center;gap:10px 14px;padding:14px 16px;border-radius:14px;background:#001E47;color:#fff;' +
+      'box-shadow:0 12px 34px rgba(0,0,0,.35);font:600 14px/1.45 system-ui,sans-serif;';
+    const texto = document.createElement('div');
+    texto.style.cssText = 'flex:1 1 240px;';
+    const titulo = document.createElement('strong');
+    titulo.style.cssText = 'display:block;font-size:16px;';
+    titulo.textContent = 'Tu sesión venció';
+    const detalle = document.createElement('span');
+    detalle.textContent = 'Ingresá de nuevo para seguir. Si tenías algo escrito sin guardar, copialo antes.';
+    texto.append(titulo, detalle);
+    const boton = document.createElement('button');
+    boton.type = 'button';
+    boton.textContent = 'Ingresar de nuevo';
+    boton.style.cssText = 'flex:0 0 auto;min-height:44px;padding:0 18px;border:0;border-radius:10px;background:#fff;color:#001E47;font:800 14px system-ui,sans-serif;cursor:pointer;';
+    boton.addEventListener('click', () => { setSesion(null); window.location.href = 'login.html'; });
+    barra.append(texto, boton);
+    document.body.appendChild(barra);
+  }
+  async function revisar(respuesta) {
+    if (!respuesta || respuesta.ok !== false || !VENCIDA.test(String(respuesta.error || ''))) return;
+    if (revisando || !getSesion() || Date.now() - sigueBien < 60000) return;
+    revisando = true;
+    try {
+      const real = await validarSesionServidor();
+      if (real && real.ok === true) sigueBien = Date.now();
+      else if (real && !real.network_error && VENCIDA.test(String(real.error || ''))) mostrar();
+    } finally { revisando = false; }
+  }
+  const pedir = window.fetch;
+  window.fetch = async function anFetchConSesion(recurso, opciones) {
+    const res = await pedir.call(window, recurso, opciones);
+    const url = String((recurso && recurso.url) || recurso || '');
+    if (!/script\.google(?:usercontent)?\.com/.test(url) || !res) return res;
+    // No se baja nada dos veces: se mira el resultado cuando la pantalla lo lee.
+    const json = res.json, text = res.text;
+    if (typeof json === 'function') res.json = async () => { const d = await json.call(res); revisar(d); return d; };
+    if (typeof text === 'function') res.text = async () => {
+      const t = await text.call(res);
+      if (t.length < 2000 && t.includes('sesion_')) { try { revisar(JSON.parse(t)); } catch (_) {} }
+      return t;
+    };
+    return res;
+  };
+})();
+
 // ── Data: estructura del programa (NO datos personales) ──────────────────
 // Regla absoluta: cero datos inventados de estudiantes en producción.
 // Aquí solo viven constantes ESTRUCTURALES (niveles del programa, colores).
