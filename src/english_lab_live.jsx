@@ -4,7 +4,6 @@
 /* global React, PageHeader */
 (function(){
   const SCRIPT_URL_LIVE = window.APPS_SCRIPT_URL;
-  const VERSION = 'F98.4-Z6-CS20H';
   const GAME_TYPES = [
     { code:'VOCAB_SPRINT', label:'Vocabulary Sprint', area:'Vocabulario', note:'Rondas rápidas de vocabulario.' },
     { code:'WORD_MATCH', label:'Word Match', area:'Vocabulario', note:'Parejas palabra / significado.' },
@@ -85,7 +84,11 @@
       const text = await res.text();
       let data = null;
       try { data = text ? JSON.parse(text) : null; } catch(_) { throw new Error('El Campus no respondió bien. Probá de nuevo.'); }
-      if(!res.ok || !data || data.ok === false) throw new Error((data && (data.mensaje || data.error)) || 'El Campus no respondió. Probá de nuevo.');
+      if(!res.ok || !data || data.ok === false){
+        const e = new Error((data && (data.mensaje || data.error)) || 'El Campus no respondió. Probá de nuevo.');
+        e.codigo = clean(data && data.error); // con código contestó el Campus; sin código fue la conexión
+        throw e;
+      }
       return data;
     } catch(e){
       if(e && e.name === 'AbortError') throw new Error('El Campus tardó demasiado en responder. Probá de nuevo.');
@@ -94,6 +97,28 @@
     } finally { if(timer) clearTimeout(timer); }
   }
 
+  // Vuelve a preguntar cada tantos segundos: una consulta a la vez, en pausa con la pestaña oculta y de inmediato al volver.
+  function useRefresco(activo, hacer, cada){
+    const fn = React.useRef(hacer);
+    fn.current = hacer;
+    React.useEffect(()=>{
+      if(!activo) return;
+      let vivo=true, reloj=0, andando=false;
+      const vuelta = async()=>{
+        clearTimeout(reloj);
+        if(!vivo || andando) return;
+        andando = true;
+        try{ if(!document.hidden) await fn.current(); }
+        finally{ andando = false; if(vivo) reloj = setTimeout(vuelta, cada); }
+      };
+      const volver = ()=>{ if(!document.hidden) vuelta(); };
+      reloj = setTimeout(vuelta, cada);
+      document.addEventListener('visibilitychange', volver);
+      return ()=>{ vivo=false; clearTimeout(reloj); document.removeEventListener('visibilitychange', volver); };
+    },[activo, cada]);
+  }
+  const SIN_CONEXION = 'Se cortó la conexión con el Campus. Seguimos intentando; no cerrés esta pestaña.';
+
   function Header({title, sub}){
     if(typeof PageHeader === 'function') return <PageHeader kicker="English LAB Live" title={title} sub={sub}/>;
     return <div style={{marginBottom:18}}><div style={{fontSize:11,fontWeight:900,letterSpacing:'.15em',color:'#7A1E2C',textTransform:'uppercase'}}>English LAB Live</div><h1 style={{margin:'4px 0',fontSize:34,color:'#001E47'}}>{title}</h1>{sub&&<p style={{color:'#667085'}}>{sub}</p>}</div>;
@@ -101,7 +126,7 @@
   function Alert({children, tone='info'}){
     const map={info:['#EEF4FF','#073B7A','#B7D5FF'],warn:['#FFF7E6','#7A4B00','#FFD88A'],err:['#FDECEA','#8B1F1F','#F5B5B5'],ok:['#EAF8EF','#145C38','#BDE8CD']};
     const [bg,ink,border]=map[tone]||map.info;
-    return <div style={{padding:'12px 14px',borderRadius:14,background:bg,color:ink,border:`1px solid ${border}`,fontSize:12.5,lineHeight:1.45,fontWeight:650}}>{children}</div>;
+    return <div role={tone==='err'?'alert':undefined} style={{padding:'12px 14px',borderRadius:14,background:bg,color:ink,border:`1px solid ${border}`,fontSize:12.5,lineHeight:1.45,fontWeight:650}}>{children}</div>;
   }
   function roomPublicCode(room){
     return clean(room?.room_code || room?.ROOM_CODE || room?.room_id || room?.ROOM_ID || '').toUpperCase();
@@ -255,14 +280,14 @@
     </div>;
   }
 
-  function LiveProjectionView({room={}, question=null, leaderboard=[], teamLeaderboard=[], stats={}, onExit, onRefresh, loading=false}){
+  function LiveProjectionView({room={}, question=null, leaderboard=[], teamLeaderboard=[], stats={}, onExit, onRefresh, loading=false, corte=false}){
     const status = upper(room.status || room.STATUS);
     const round = upper(room.round_status || room.ROUND_STATUS);
     const showAnswer = round === 'CLOSED' || status === 'CLOSED';
     const code = clean(room.room_code || room.ROOM_CODE || 'LAB');
     const players = Number(stats?.players || 0) || 0;
     const answers = Number(stats?.answers_current || 0) || 0;
-    return <div style={{minHeight:'calc(100vh - 40px)',width:'100%',background:'radial-gradient(circle at 18% 20%,#EEF4FF 0,#EEF4FF 22%,transparent 23%),linear-gradient(135deg,#FFF 0%,#F8FAFC 55%,#FBF7EF 100%)',borderRadius:24,padding:24,display:'grid',gap:18}}>
+    return <div style={{minHeight:'calc(100vh - 40px)',width:'100%',background:'radial-gradient(circle at 18% 20%,#EEF4FF 0,#EEF4FF 22%,transparent 23%),linear-gradient(135deg,#FFF 0%,#F8FAFC 55%,#FBF7EF 100%)',borderRadius:24,padding:24,display:'grid',alignContent:'start',gap:18}}>
       <div style={{display:'flex',justifyContent:'space-between',gap:14,alignItems:'center',flexWrap:'wrap'}}>
         <div>
           <div style={{fontSize:12,fontWeight:950,letterSpacing:'.16em',color:'#7A1E2C',textTransform:'uppercase'}}>English LAB Live · Pantalla proyector</div>
@@ -277,6 +302,7 @@
           <button className="btn btn-primary" type="button" onClick={onExit}>Volver al control</button>
         </div>
       </div>
+      {corte && <Alert tone="warn">{SIN_CONEXION}</Alert>}
       <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(170px,1fr))',gap:12}}>
         <div style={{padding:16,borderRadius:18,background:'#FFF',border:'1px solid #E4E7EC',boxShadow:'0 8px 20px rgba(15,23,42,.05)'}}><div style={{fontSize:11,fontWeight:950,color:'#667085',textTransform:'uppercase'}}>Participantes</div><div style={{fontSize:42,fontWeight:950,color:'#001E47'}}>{players}</div></div>
         <div style={{padding:16,borderRadius:18,background:'#FFF',border:'1px solid #E4E7EC',boxShadow:'0 8px 20px rgba(15,23,42,.05)'}}><div style={{fontSize:11,fontWeight:950,color:'#667085',textTransform:'uppercase'}}>Respuestas</div><div style={{fontSize:42,fontWeight:950,color:'#001E47'}}>{answers}</div></div>
@@ -285,18 +311,18 @@
       {status === 'CLOSED'
         ? <FinalResultsCard room={room} rows={leaderboard} teams={teamLeaderboard}/>
         : <div style={{display:'grid',gridTemplateColumns:'minmax(0,1.25fr) minmax(280px,.75fr)',gap:16,alignItems:'start'}} className="elive-projector-grid">
-            <QuestionCard question={question} showAnswer={showAnswer}/>
+            {question ? <QuestionCard question={question} showAnswer={showAnswer}/> : <Alert>La primera pregunta sale en un momento. Andá entrando a la sala.</Alert>}
             <div style={{border:'1px solid #E4E7EC',borderRadius:20,background:'#FFF',padding:16,boxShadow:'0 10px 24px rgba(15,23,42,.06)'}}>
               <div style={{fontSize:11,fontWeight:950,letterSpacing:'.13em',color:'#7A1E2C',textTransform:'uppercase'}}>Marcador</div>
               {round==='OPEN' && <div style={{fontSize:12,color:'#667085',marginTop:4}}>Los puntos se suman al cerrar la pregunta.</div>}
               <div style={{marginTop:12}}><LiveLeaderboard rows={leaderboard} teams={teamLeaderboard} compact={false}/></div>
             </div>
           </div>}
-      <style>{`@media(max-width:900px){.elive-projector-grid{grid-template-columns:1fr!important}}`}</style>
+      <style>{`@media(max-width:900px){.elive-projector-grid{grid-template-columns:minmax(0,1fr)!important}}`}</style>
     </div>;
   }
 
-  function RoomCard({room, onRefresh, onOpen}){
+  function RoomCard({room, onOpen}){
     const t=toneStatus(room.status || room.STATUS);
     const rt=toneRound(room.round_status || room.ROUND_STATUS);
     const code=clean(room.room_code || room.ROOM_CODE || room.room_id || room.ROOM_ID);
@@ -315,9 +341,8 @@
         <div><span style={{display:'inline-flex',padding:'3px 7px',borderRadius:999,background:rt.bg,color:rt.ink,border:`1px solid ${rt.border}`,fontSize:10.5,fontWeight:900}}>{roundLabel(room.round_status || room.ROUND_STATUS)}</span></div>
         <div style={{color:'#98A2B3'}}>Creada: {cuando(room.created_at || room.CREATED_AT) || '—'}</div>
       </div>
-      <div style={{marginTop:12,display:'flex',gap:8,flexWrap:'wrap'}}>
-        <button className="btn btn-ghost" type="button" onClick={onRefresh}>Actualizar</button>
-        <button className="btn btn-primary" type="button" onClick={()=>onOpen && onOpen(room)}>Abrir sala</button>
+      <div style={{marginTop:12}}>
+        <button className="btn btn-primary" type="button" onClick={()=>onOpen(room)}>{upper(status)==='CLOSED'?'Ver resultados':'Abrir sala'}</button>
       </div>
     </div>;
   }
@@ -345,13 +370,15 @@
     </div>;
   }
 
-  function RoomControl({roomRef, onBack, onChanged}){
+  function RoomControl({roomRef, onBack}){
     const roomId = clean(roomRef?.room_id || roomRef?.ROOM_ID || roomRef?.room_code || roomRef?.ROOM_CODE);
     const [loading,setLoading]=React.useState(true);
     const [busy,setBusy]=React.useState(false);
     const [error,setError]=React.useState('');
     const [data,setData]=React.useState(null);
     const [projector,setProjector]=React.useState(false);
+    const [corte,setCorte]=React.useState(false);
+    const pedido=React.useRef(0); // solo vale la respuesta del último pedido
     const room=data?.room || roomRef || {};
     const questions=Array.isArray(data?.questions) ? data.questions : [];
     const current=data?.current_question || null;
@@ -363,45 +390,54 @@
     const total=Number(room.question_count || room.QUESTION_COUNT || questions.length || 0) || questions.length;
     const currentIndex=Number(room.current_index || room.CURRENT_INDEX || 0) || 0;
 
-    const load=React.useCallback(async()=>{
+    // En silencio: se pone al día sola, sin borrar avisos ni tapar la pregunta.
+    const load=React.useCallback(async(silencio=false)=>{
       if(!roomId) return;
-      setLoading(true); setError('');
-      try{ const r=await postLive('englishLabLiveGetRoomControl',{room_id:roomId},45000); setData(r); }
-      catch(e){ setError(e.message || String(e)); }
-      finally{ setLoading(false); }
+      const n=++pedido.current;
+      if(!silencio){ setLoading(true); setError(''); }
+      try{
+        const r=await postLive('englishLabLiveGetRoomControl',{room_id:roomId},45000);
+        if(n===pedido.current){ setData(r); setCorte(false); }
+      }catch(e){
+        if(n!==pedido.current) return;
+        if(silencio && !e.codigo) setCorte(true); else setError(e.message || String(e));
+      }finally{ if(!silencio) setLoading(false); }
     },[roomId]);
     React.useEffect(()=>{ load(); },[load]);
+    useRefresco(!!data && status!=='CLOSED', ()=>busy ? null : load(true), 5000);
 
     async function action(fn,payload={}){
-      setBusy(true); setError('');
+      setBusy(true); setError(''); pedido.current++;
       try{
-        await postLive(fn,{room_id:roomId,...payload},45000);
-        await load();
-        onChanged && onChanged();
-      }catch(e){ setError(e.message || String(e)); }
-      finally{ setBusy(false); }
+        const r=await postLive(fn,{room_id:roomId,...payload},45000);
+        if(Array.isArray(r.questions) && r.stats && r.events){ setData(r); setCorte(false); } else await load(true);
+      }catch(e){
+        setError(e.message || String(e));
+        await load(true); // el cambio pudo haber entrado: la pantalla se queda con lo que diga el Campus
+      }finally{ setBusy(false); }
     }
     const canOpen = status !== 'CLOSED';
     const canStart = status === 'CREATED';
     const canLaunch = canOpen && (round !== 'OPEN');
     const canCloseRound = canOpen && round === 'OPEN';
-    const nextIndex = Math.min(Math.max(currentIndex + 1, 1), total || 1);
-    const closedOrStarted = status === 'LIVE' || status === 'CLOSED';
+    const nextIndex = currentIndex + 1;
+    const salieronTodas = total > 0 && currentIndex >= total;
 
     if(projector){
-      return <LiveProjectionView room={room} question={current || questions[Math.max(0,nextIndex-1)]} leaderboard={leaderboard} teamLeaderboard={teamLeaderboard} stats={data?.stats || {}} onExit={()=>setProjector(false)} onRefresh={load} loading={loading}/>;
+      return <LiveProjectionView room={room} question={current} leaderboard={leaderboard} teamLeaderboard={teamLeaderboard} stats={data?.stats || {}} onExit={()=>setProjector(false)} onRefresh={()=>load()} loading={loading} corte={corte}/>;
     }
 
     return <div style={{display:'grid',gap:14}}>
       <div style={{display:'flex',justifyContent:'space-between',gap:12,alignItems:'center',flexWrap:'wrap'}}>
         <button className="btn btn-ghost" type="button" onClick={onBack}>← Volver a salas</button>
         <div style={{display:'flex',gap:8,flexWrap:'wrap'}}>
-          <button className="btn btn-ghost" type="button" disabled={loading||busy} onClick={load}>Actualizar</button>
-          <button className="btn btn-primary" type="button" disabled={loading} onClick={()=>setProjector(true)}>Pantalla proyector</button>
+          <button className="btn btn-ghost" type="button" disabled={loading||busy} onClick={()=>load()}>{loading?'Actualizando…':'Actualizar'}</button>
+          <button className="btn btn-primary" type="button" disabled={!data} onClick={()=>setProjector(true)}>Pantalla proyector</button>
           <button className="btn btn-ghost" type="button" disabled={busy||status==='CLOSED'} onClick={()=>{ if(confirm('¿Cerrar esta sala? Los estudiantes ya no van a poder contestar.')) action('englishLabLiveCloseRoom'); }}>Cerrar sala</button>
         </div>
       </div>
       {error && <Alert tone="err">{error}</Alert>}
+      {corte && <Alert tone="warn">{SIN_CONEXION}</Alert>}
       <div className="card" style={{padding:18,borderRadius:18,background:'#FFF'}}>
         <div style={{display:'flex',justifyContent:'space-between',gap:12,alignItems:'flex-start',flexWrap:'wrap'}}>
           <div>
@@ -423,15 +459,19 @@
       <ShareRoomPanel room={room}/>
       <div style={{display:'grid',gridTemplateColumns:'minmax(0,1fr) 280px',gap:14,alignItems:'start'}} className="elive-control-grid">
         <div style={{display:'grid',gap:12}}>
-          {loading ? <Alert>Cargando la sala…</Alert> : <QuestionCard question={current || questions[Math.max(0,nextIndex-1)]} showAnswer={round==='CLOSED' || status==='CLOSED'}/>}
+          {!data ? (loading ? <Alert>Cargando la sala…</Alert> : null) : <>
+            {!current && status!=='CLOSED' && <Alert>Así va a salir la primera pregunta. Tus estudiantes todavía no la ven.</Alert>}
+            {(current || status!=='CLOSED') && <QuestionCard question={current || questions[0]} showAnswer={round==='CLOSED' || status==='CLOSED'}/>}
+          </>}
           <div className="card" style={{padding:14,borderRadius:18,background:'#FFF'}}>
             <div style={{display:'flex',gap:8,flexWrap:'wrap',justifyContent:'center'}}>
               {canStart && <button className="btn btn-primary" type="button" disabled={busy} onClick={()=>action('englishLabLiveStartRoom')}>Iniciar sala</button>}
-              {canLaunch && <button className="btn btn-primary" type="button" disabled={busy||!total} onClick={()=>action('englishLabLiveLaunchQuestion',{question_index:nextIndex})}>{closedOrStarted?'Lanzar siguiente pregunta':'Lanzar pregunta 1'}</button>}
+              {canLaunch && !salieronTodas && <button className="btn btn-primary" type="button" disabled={busy||!data||!total} onClick={()=>action('englishLabLiveLaunchQuestion',{question_index:nextIndex})}>{`Lanzar pregunta ${nextIndex}`}</button>}
+              {canLaunch && salieronTodas && <button className="btn btn-primary" type="button" disabled={busy} onClick={()=>action('englishLabLiveCloseRoom')}>Cerrar sala y ver resultados</button>}
               {canCloseRound && <button className="btn btn-primary" type="button" disabled={busy} onClick={()=>action('englishLabLiveCloseRound')}>Cerrar pregunta</button>}
               {status==='CLOSED' && <span style={{padding:'10px 14px',borderRadius:999,background:'#F3F4F6',color:'#475467',fontWeight:900}}>Sala cerrada</span>}
             </div>
-            <div style={{marginTop:10,textAlign:'center',fontSize:12,color:'#667085',lineHeight:1.45}}>Es práctica: no cambia notas ni asistencia.</div>
+            <div style={{marginTop:10,textAlign:'center',fontSize:12,color:'#667085',lineHeight:1.45}}>{canLaunch && salieronTodas ? 'Ya salieron todas las preguntas de esta sala.' : 'Es práctica: no cambia notas ni asistencia.'}</div>
           </div>
           {status==='CLOSED' && <FinalResultsCard room={room} rows={leaderboard} teams={teamLeaderboard} compact={true}/>} 
         </div>
@@ -448,7 +488,7 @@
           </div>
         </div></aside>
       </div>
-      <style>{`@media(max-width:900px){.elive-control-grid{grid-template-columns:1fr!important}}`}</style>
+      <style>{`@media(max-width:900px){.elive-control-grid{grid-template-columns:minmax(0,1fr)!important}}`}</style>
     </div>;
   }
 
@@ -462,10 +502,6 @@
     const u = liveSessionUser(usuario);
     return clean(u.nombre || u.nombre_completo || u.name || u.NOMBRE || u.estudiante || u.usuario || '');
   }
-  function liveStudentCode(usuario){
-    const u = liveSessionUser(usuario);
-    return clean(u.codigo || u.CODIGO || u.cod_estudiante || u.COD_ESTUDIANTE || u.cedula || u.CEDULA || u.identificacion || '');
-  }
   function publicCode(v){ return upper(v).replace(/[^A-Z0-9-]/g,'').slice(0,12); }
   function optionText(op){ return clean(op?.label || op?.text || op?.value || op); }
   function optionValue(op){ return clean(op?.value || op?.label || op?.text || op); }
@@ -474,23 +510,27 @@
     const options = Array.isArray(question.options) ? question.options : [];
     const answered = !!answer;
     const correctValue = clean(question.correct);
+    // Lo que se marcó sin enviar no cuenta como respuesta.
+    const elegida = clean(answered ? answer.answer_value : reveal ? '' : selected);
+    const [aviso, tono] = !answered ? [reveal ? 'Sin responder' : 'Elegí una opción', reveal ? 'warn' : 'info'] : reveal && answer.is_correct === true ? [`Correcta · +${answer.points || 0} puntos`, 'ok'] : reveal && answer.is_correct === false ? ['Incorrecta', 'err'] : ['Respuesta enviada', 'ok'];
+    const [fondo, letra, borde] = {info:['#EEF4FF','#073B7A','#B7D5FF'],warn:['#FFF7E6','#7A4B00','#FFD88A'],err:['#FDECEA','#8B1F1F','#F5B5B5'],ok:['#EAF8EF','#145C38','#BDE8CD']}[tono];
     return <div style={{border:'1px solid #D0D5DD',borderRadius:18,background:'#FFF',padding:18,boxShadow:'0 10px 24px rgba(15,23,42,.06)'}}>
       <div style={{display:'flex',justifyContent:'space-between',gap:12,flexWrap:'wrap',alignItems:'center',marginBottom:10}}>
         <div style={{fontSize:11,fontWeight:950,letterSpacing:'.13em',color:'#7A1E2C',textTransform:'uppercase'}}>Pregunta {question.index || 1}</div>
-        <span style={{fontSize:10.5,fontWeight:950,padding:'5px 9px',borderRadius:999,background:answered?'#EAF8EF':'#EEF4FF',border:`1px solid ${answered?'#BDE8CD':'#B7D5FF'}`,color:answered?'#145C38':'#073B7A'}}>{answered ? 'Respuesta enviada' : 'Elegí una opción'}</span>
+        <span role="status" style={{fontSize:11.5,fontWeight:950,padding:'5px 9px',borderRadius:999,background:fondo,border:`1px solid ${borde}`,color:letra}}>{aviso}</span>
       </div>
       <div style={{fontSize:24,fontWeight:950,color:'#001E47',lineHeight:1.15,marginBottom:14}}>{question.prompt}</div>
       {question.context && <div style={{padding:'10px 12px',borderRadius:12,background:'#F8FAFC',border:'1px solid #E4E7EC',color:'#475467',fontSize:13,lineHeight:1.45,marginBottom:12}}>{question.context}</div>}
       <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(190px,1fr))',gap:9}}>
         {options.map((op,i)=>{
           const val=optionValue(op);
-          const chosen = clean(selected || answer?.answer_value) === val;
+          const chosen = elegida === val;
           const isCorrect = reveal && correctValue && val === correctValue;
           const isWrongChosen = reveal && chosen && correctValue && val !== correctValue;
           const bg = isCorrect ? '#EAF8EF' : isWrongChosen ? '#FDECEA' : chosen ? '#EEF4FF' : '#FFF';
           const border = isCorrect ? '#20A15C' : isWrongChosen ? '#C62828' : chosen ? '#073B7A' : '#E4E7EC';
           const ink = isCorrect ? '#145C38' : isWrongChosen ? '#8B1F1F' : '#344054';
-          return <button key={i} type="button" disabled={answered || busy || reveal} onClick={()=>onSelect(val)} style={{border:`1.5px solid ${border}`,background:bg,borderRadius:13,padding:'12px 13px',fontSize:14,fontWeight:850,color:ink,textAlign:'left',cursor:(answered||busy||reveal)?'default':'pointer',fontFamily:'inherit',boxShadow:chosen?'0 8px 18px rgba(7,59,122,.10)':'0 2px 7px rgba(15,23,42,.03)'}}>
+          return <button key={i} type="button" aria-pressed={chosen} disabled={answered || busy || reveal} onClick={()=>onSelect(val)} style={{border:`1.5px solid ${border}`,background:bg,borderRadius:13,padding:'12px 13px',fontSize:14,fontWeight:850,color:ink,textAlign:'left',cursor:(answered||busy||reveal)?'default':'pointer',fontFamily:'inherit',boxShadow:chosen?'0 8px 18px rgba(7,59,122,.10)':'0 2px 7px rgba(15,23,42,.03)'}}>
             <span style={{display:'inline-grid',placeItems:'center',width:23,height:23,borderRadius:999,background:isCorrect?'#20A15C':isWrongChosen?'#C62828':'#EEF4FF',color:isCorrect||isWrongChosen?'#FFF':'#073B7A',fontSize:11,fontWeight:950,marginRight:7}}>{String.fromCharCode(65+i)}</span>
             {optionText(op)}
           </button>;
@@ -513,7 +553,6 @@
     const [roomCode,setRoomCode]=React.useState(initialCode);
     // El Campus toma el nombre y el código de la sesión; lo que se escriba aquí no los cambia.
     const playerName=liveStudentName(u);
-    const studentCode=liveStudentCode(u);
     const [playerId,setPlayerId]=React.useState('');
     const [joined,setJoined]=React.useState(false);
     const [state,setState]=React.useState(null);
@@ -522,6 +561,8 @@
     const [loading,setLoading]=React.useState(false);
     const [error,setError]=React.useState('');
     const [questionStartedAt,setQuestionStartedAt]=React.useState(Date.now());
+    const [corte,setCorte]=React.useState(''); // 'red' = sin conexión, seguimos intentando · 'fin' = ya no tiene caso preguntar
+    const pedido=React.useRef(0), fallos=React.useRef(0); // solo vale la respuesta del último pedido
     const room=state?.room || {};
     const question=state?.question || null;
     const answer=state?.answer || null;
@@ -532,51 +573,58 @@
     const myRank=state?.my_rank || null;
     const qIndex=Number(question?.index || room.current_index || 0) || 0;
 
+    const cerrada=upper(room.status)==='CLOSED';
+
     React.useEffect(()=>{ setSelected(''); setQuestionStartedAt(Date.now()); },[qIndex, answer?.answer_value]);
-    const loadState=React.useCallback(async(pid=playerId, code=roomCode)=>{
+    React.useEffect(()=>{ setError(''); },[qIndex]);
+    const recibir=React.useCallback((r, rc)=>{
+      const pid=clean(r.player && r.player.cod_estudiante);
+      fallos.current=0; setCorte(''); setState(r); setJoined(!!pid); setPlayerId(pid);
+      if(pid) try{ localStorage.setItem('elive_player_'+rc, pid); localStorage.setItem('elive_last_room', rc); }catch(_){}
+    },[]);
+    const loadState=React.useCallback(async(code, silencio=false)=>{
       const rc=publicCode(code);
       if(!rc) return;
-      setLoading(true); setError('');
+      const n=++pedido.current;
+      if(!silencio){ setLoading(true); setError(''); }
       try{
-        const r=await postLive('englishLabLiveGetPlayerState',{room_code:rc, player_id:pid || '', player_name:playerName || '', cod_estudiante:studentCode || ''},35000);
-        setState(r); setJoined(!!(r.player && r.player.cod_estudiante));
-        if(r.player && r.player.cod_estudiante){ setPlayerId(r.player.cod_estudiante); try{ localStorage.setItem('elive_player_'+rc, r.player.cod_estudiante); }catch(_){} }
-      }catch(e){ setError(e.message || String(e)); }
-      finally{ setLoading(false); }
-    },[playerId,roomCode,playerName,studentCode]);
+        const r=await postLive('englishLabLiveGetPlayerState',{room_code:rc},35000);
+        if(n===pedido.current) recibir(r, rc);
+      }catch(e){
+        if(n!==pedido.current) return;
+        if(e.codigo && !/^doPost_/.test(e.codigo)){ setCorte('fin'); setError(e.message || String(e)); }
+        else if(silencio){ if(++fallos.current > 1) setCorte('red'); } // un tropiezo suelto no se le muestra a nadie
+        else setError(e.message || String(e));
+      }finally{ if(!silencio) setLoading(false); }
+    },[recibir]);
 
     React.useEffect(()=>{
       const rc=publicCode(roomCode);
       if(!rc || playerId) return;
-      try{ const saved=localStorage.getItem('elive_player_'+rc) || ''; if(saved) { setPlayerId(saved); setJoined(true); loadState(saved, rc); } }catch(_){}
+      try{ const saved=localStorage.getItem('elive_player_'+rc) || ''; if(saved) { setPlayerId(saved); setJoined(true); loadState(rc); } }catch(_){}
     },[roomCode,playerId,loadState]);
-    React.useEffect(()=>{
-      if(!joined || !roomCode) return;
-      const id=setInterval(()=>loadState(),4000);
-      return ()=>clearInterval(id);
-    },[joined,roomCode,loadState]);
+    useRefresco(joined && !!roomCode && !cerrada && corte!=='fin', ()=>busy || loading ? null : loadState(roomCode, true), 4000);
 
     async function joinRoom(){
       const rc=publicCode(roomCode);
       if(!rc){ setError('Escribí el código de sala.'); return; }
-      setBusy(true); setError('');
+      setBusy(true); setError(''); pedido.current++;
       try{
-        const saved = (()=>{ try{return localStorage.getItem('elive_player_'+rc)||'';}catch(_){return '';} })();
-        const r=await postLive('englishLabLiveJoinRoom',{room_code:rc, player_name:playerName, cod_estudiante:studentCode, player_id:saved || playerId},35000);
-        setRoomCode(rc); setState(r); setJoined(true);
-        const pid=clean(r.player?.cod_estudiante || saved || playerId);
-        if(pid){ setPlayerId(pid); try{ localStorage.setItem('elive_player_'+rc,pid); localStorage.setItem('elive_last_room',rc); }catch(_){} }
+        const r=await postLive('englishLabLiveJoinRoom',{room_code:rc},35000);
+        setRoomCode(rc); recibir(r, rc);
       }catch(e){ setError(e.message || String(e)); }
       finally{ setBusy(false); }
     }
     async function submitAnswer(){
       if(!selected || !question) return;
-      setBusy(true); setError('');
+      setBusy(true); setError(''); pedido.current++;
       try{
-        await postLive('englishLabLiveSubmitAnswer',{room_code:roomCode, player_id:playerId, player_name:playerName, cod_estudiante:studentCode, question_index:question.index, answer_value:selected, time_ms:Math.max(0, Date.now()-questionStartedAt)},35000);
-        await loadState();
-      }catch(e){ setError(e.message || String(e)); }
-      finally{ setBusy(false); }
+        const r=await postLive('englishLabLiveSubmitAnswer',{room_code:roomCode, question_index:question.index, answer_value:selected, time_ms:Math.max(0, Date.now()-questionStartedAt)},35000);
+        if(r.room && r.player) recibir(r, publicCode(roomCode)); else await loadState(roomCode, true);
+      }catch(e){
+        setError(e.message || String(e));
+        await loadState(roomCode, true); // pudo haber entrado, o la pregunta ya se cerró
+      }finally{ setBusy(false); }
     }
 
     if(!joined){
@@ -608,12 +656,12 @@
       </div>;
     }
 
-    const cerrada = upper(room.status)==='CLOSED';
     const abierta = !cerrada && upper(room.round_status)==='OPEN';
     const tono = cerrada ? toneStatus('CLOSED') : toneRound(room.round_status);
     return <div style={{width:'100%',maxWidth:980,margin:'0 auto',display:'grid',gridTemplateColumns:'minmax(0,1fr)',gap:12}}>
       <Header title={<>English LAB <em>Live</em></>} />
       {error && <Alert tone="err">{error}</Alert>}
+      {corte==='red' && <Alert tone="warn">{SIN_CONEXION}</Alert>}
       <div className="card" style={{padding:'11px 15px',borderRadius:16,background:'#FFF',display:'flex',justifyContent:'space-between',alignItems:'center',gap:'6px 12px',flexWrap:'wrap'}}>
         <div style={{display:'flex',alignItems:'baseline',gap:'2px 10px',flexWrap:'wrap'}}>
           <span style={{fontSize:20,fontWeight:950,color:'#001E47',fontFamily:'var(--f-mono,monospace)',lineHeight:1.1}}>{room.room_code || roomCode}</span>
@@ -622,7 +670,7 @@
         </div>
         <span style={{fontSize:11,fontWeight:950,borderRadius:999,padding:'6px 10px',background:tono.bg,color:tono.ink,border:`1px solid ${tono.border}`}}>{cerrada ? 'Sala cerrada' : roundLabel(room.round_status)}</span>
       </div>
-      {cerrada ? <FinalResultsCard room={room} rows={leaderboard} teams={teamLeaderboard} myRank={myRank} compact={false}/> : !question ? <Alert tone="warn">Esperá: tu docente está por abrir una pregunta.</Alert> : <PlayerQuestionCard question={question} answer={answer} selected={selected} onSelect={setSelected} onSubmit={submitAnswer} busy={busy} reveal={reveal} />}
+      {cerrada ? <FinalResultsCard room={room} rows={leaderboard} teams={teamLeaderboard} myRank={myRank} compact={false}/> : !state ? <Alert>{loading ? 'Abriendo la sala…' : 'Tocá «Actualizar» para volver a intentar.'}</Alert> : !question ? <Alert tone="warn">Esperá: tu docente está por abrir una pregunta.</Alert> : <PlayerQuestionCard question={question} answer={answer} selected={selected} onSelect={setSelected} onSubmit={submitAnswer} busy={busy} reveal={reveal} />}
       {question && !canAnswer && !answer && abierta && <Alert tone="warn">Esta pregunta ya no acepta respuestas.</Alert>}
       {!cerrada && <div className="card" style={{padding:16,borderRadius:18,background:'#FFF'}}>
         <div style={{display:'flex',justifyContent:'space-between',gap:12,alignItems:'center',flexWrap:'wrap',marginBottom:10}}>
@@ -634,8 +682,8 @@
       <div style={{display:'flex',justifyContent:'space-between',gap:10,alignItems:'center',flexWrap:'wrap'}}>
         <div style={{fontSize:12.5,color:'#667085',lineHeight:1.45}}>{room.game_label || 'English LAB Live'} · {unitLabel(room.unit)} · {levelLabel(room.nivel)} · {state?.stats?.players || 0} en la sala</div>
         <div style={{display:'flex',gap:8,flexWrap:'wrap'}}>
-          <button className="btn btn-ghost" type="button" onClick={()=>{setJoined(false);setState(null);}}>← Cambiar sala</button>
-          <button className="btn btn-ghost" type="button" disabled={loading||busy} onClick={()=>loadState()}>{loading?'Actualizando…':'Actualizar'}</button>
+          <button className="btn btn-ghost" type="button" onClick={()=>{pedido.current++;setJoined(false);setState(null);setError('');setCorte('');}}>← Cambiar sala</button>
+          <button className="btn btn-ghost" type="button" disabled={loading||busy} onClick={()=>{setCorte('');loadState(roomCode);}}>{loading?'Actualizando…':'Actualizar'}</button>
         </div>
       </div>
     </div>;
@@ -677,7 +725,6 @@
         const r = await postLive('englishLabLiveCreateRoom', { cod_grupo:codGrupo, nivel:levelId(selectedGroup), game_code:selectedGame.code, question_count:Number(count)||8, mode, unit }, 45000);
         setCreated(r.room || r);
         setControlRoom(r.room || r);
-        await load();
       }catch(e){ setError(e.message || String(e)); }
       finally{ setBusy(false); }
     }
@@ -685,7 +732,7 @@
     if(controlRoom){
       return <div style={{width:'100%',maxWidth:1180,margin:'0 auto'}}>
         <Header title={<>English LAB <em>Live</em></>} sub="Abrí y cerrá las preguntas desde aquí. Es práctica: no cambia notas ni asistencia." />
-        <RoomControl roomRef={controlRoom} onBack={()=>setControlRoom(null)} onChanged={load}/>
+        <RoomControl roomRef={controlRoom} onBack={()=>{setControlRoom(null);load();}}/>
       </div>;
     }
 
@@ -700,35 +747,34 @@
               <div><div style={{fontSize:11,fontWeight:900,letterSpacing:'.13em',color:'#7A1E2C',textTransform:'uppercase'}}>Crear sala</div><div style={{fontSize:22,fontWeight:950,color:'#001E47'}}>Armá la práctica</div></div>
             </div>
             {loading ? <Alert>Cargando tus grupos…</Alert> : error ? <Alert tone="err">{error}</Alert> : null}
-            <div style={{display:'grid',gap:12,marginTop:12}}>
-              <label style={{display:'grid',gap:6,fontSize:12,fontWeight:850,color:'#344054'}}>Grupo
-                <select value={codGrupo} onChange={e=>setCodGrupo(e.target.value)} style={{height:44,border:'1px solid var(--line,#D0D5DD)',borderRadius:12,padding:'0 12px',fontWeight:800,background:'#FFF'}}>
+            <div style={{display:'grid',gridTemplateColumns:'minmax(0,1fr)',gap:12,marginTop:12}}>
+              <label style={{display:'grid',gridTemplateColumns:'minmax(0,1fr)',minWidth:0,gap:6,fontSize:12,fontWeight:850,color:'#344054'}}>Grupo
+                <select value={codGrupo} onChange={e=>setCodGrupo(e.target.value)} style={{width:'100%',minWidth:0,height:44,border:'1px solid var(--line,#D0D5DD)',borderRadius:12,padding:'0 12px',fontWeight:800,background:'#FFF'}}>
                   {grupos.map(g=><option key={groupCode(g)} value={groupCode(g)}>{groupTitle(g)}</option>)}
                 </select>
               </label>
-              <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(185px,1fr))',gap:10}}>
+              <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(min(100%,150px),1fr))',gap:10}}>
                 {GAME_TYPES.map(g=><GameButton key={g.code} game={g} active={game===g.code} onClick={()=>setGame(g.code)}/>) }
               </div>
-              <label style={{display:'grid',gap:6,fontSize:12,fontWeight:850,color:'#344054'}}>Unidad
-                <select value={unit} onChange={e=>setUnit(e.target.value)} style={{height:42,border:'1px solid var(--line,#D0D5DD)',borderRadius:12,padding:'0 12px',fontWeight:800,background:'#FFF'}}>
+              <label style={{display:'grid',gridTemplateColumns:'minmax(0,1fr)',minWidth:0,gap:6,fontSize:12,fontWeight:850,color:'#344054'}}>Unidad
+                <select value={unit} onChange={e=>setUnit(e.target.value)} style={{width:'100%',minWidth:0,height:44,border:'1px solid var(--line,#D0D5DD)',borderRadius:12,padding:'0 12px',fontWeight:800,background:'#FFF'}}>
                   {UNIT_OPTIONS.map(u=><option key={u.code} value={u.code}>{u.label}</option>)}
                 </select>
               </label>
               <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(160px,1fr))',gap:10,alignItems:'start'}}>
-                <label style={{display:'grid',gap:6,fontSize:12,fontWeight:850,color:'#344054'}}>Modo
-                  <select value={mode} onChange={e=>setMode(e.target.value)} style={{height:42,border:'1px solid var(--line,#D0D5DD)',borderRadius:12,padding:'0 12px',fontWeight:800,background:'#FFF'}}>
+                <label style={{display:'grid',gridTemplateColumns:'minmax(0,1fr)',minWidth:0,gap:6,fontSize:12,fontWeight:850,color:'#344054'}}>Modo
+                  <select value={mode} onChange={e=>setMode(e.target.value)} style={{width:'100%',minWidth:0,height:44,border:'1px solid var(--line,#D0D5DD)',borderRadius:12,padding:'0 12px',fontWeight:800,background:'#FFF'}}>
                     {MODES.map(m=><option key={m.code} value={m.code}>{m.label}</option>)}
                   </select>
                   {mode==='TEAMS' && <span style={{fontSize:12,fontWeight:600,color:'#667085',lineHeight:1.4}}>Dos equipos, Azul y Rojo. El Campus reparte a los estudiantes conforme entran.</span>}
                 </label>
-                <label style={{display:'grid',gap:6,fontSize:12,fontWeight:850,color:'#344054'}}>Cantidad de preguntas
-                  <select value={count} onChange={e=>setCount(Number(e.target.value)||8)} style={{height:42,border:'1px solid var(--line,#D0D5DD)',borderRadius:12,padding:'0 12px',fontWeight:800,background:'#FFF'}}>
+                <label style={{display:'grid',gridTemplateColumns:'minmax(0,1fr)',minWidth:0,gap:6,fontSize:12,fontWeight:850,color:'#344054'}}>Cantidad de preguntas
+                  <select value={count} onChange={e=>setCount(Number(e.target.value)||8)} style={{width:'100%',minWidth:0,height:44,border:'1px solid var(--line,#D0D5DD)',borderRadius:12,padding:'0 12px',fontWeight:800,background:'#FFF'}}>
                     {[5,8,10,12,15].map(n=><option key={n} value={n}>{n} preguntas</option>)}
                   </select>
                 </label>
               </div>
               <div style={{display:'flex',justifyContent:'flex-end',gap:8,flexWrap:'wrap'}}>
-                <button className="btn btn-ghost" type="button" disabled={loading||busy} onClick={load}>Actualizar</button>
                 <button className="btn btn-primary" type="button" disabled={loading||busy||!selectedGroup} onClick={createRoom}>{busy?'Creando…':'Crear sala'}</button>
               </div>
             </div>
@@ -739,21 +785,18 @@
         <aside style={{display:'grid',gap:12}}>
           <QuestionBankHealthCard meta={data.question_bank}/>
           <div className="card" style={{padding:16,borderRadius:18,background:'#FFF'}}>
-            <div style={{fontSize:11,fontWeight:900,letterSpacing:'.13em',color:'#7A1E2C',textTransform:'uppercase'}}>Salas recientes</div>
-            <div style={{fontSize:13,color:'#667085',marginTop:4,lineHeight:1.45}}>Las últimas que creaste.</div>
+            <div style={{display:'flex',justifyContent:'space-between',gap:10,alignItems:'center',flexWrap:'wrap'}}>
+              <div><div style={{fontSize:11,fontWeight:900,letterSpacing:'.13em',color:'#7A1E2C',textTransform:'uppercase'}}>Salas recientes</div>
+              <div style={{fontSize:13,color:'#667085',marginTop:4,lineHeight:1.45}}>Las últimas que creaste.</div></div>
+              <button className="btn btn-ghost" type="button" disabled={loading||busy} onClick={load}>Actualizar</button>
+            </div>
           </div>
-          {loading ? <Alert>Cargando salas…</Alert> : recent.length ? recent.slice(0,8).map(r=><RoomCard key={r.room_id || r.ROOM_ID || r.room_code || r.ROOM_CODE} room={r} onRefresh={load} onOpen={setControlRoom}/>) : <Alert>No hay salas recientes todavía.</Alert>}
+          {loading ? <Alert>Cargando salas…</Alert> : recent.length ? recent.slice(0,8).map(r=><RoomCard key={r.room_id || r.ROOM_ID || r.room_code || r.ROOM_CODE} room={r} onOpen={setControlRoom}/>) : <Alert>No hay salas recientes todavía.</Alert>}
         </aside>
       </div>
-      <style>{`@media(max-width:900px){.elive-main-grid{grid-template-columns:1fr!important}}`}</style>
+      <style>{`@media(max-width:900px){.elive-main-grid{grid-template-columns:minmax(0,1fr)!important}}`}</style>
     </div>;
   }
   window.EnglishLabLiveTeacherView = EnglishLabLiveTeacherView;
   window.EnglishLabLiveStudentView = EnglishLabLiveStudentView;
-  window.ENGLISH_LAB_LIVE_CS20H = { version:VERSION, games:GAME_TYPES.map(g=>g.code), units:UNIT_OPTIONS.map(u=>u.code), questionBank:true, shareRoom:true, studentJoin:true };
-  window.ENGLISH_LAB_LIVE_CS20G = window.ENGLISH_LAB_LIVE_CS20H;
-  window.ENGLISH_LAB_LIVE_CS20E = window.ENGLISH_LAB_LIVE_CS20H;
-  window.ENGLISH_LAB_LIVE_CS20D = window.ENGLISH_LAB_LIVE_CS20E;
-  window.ENGLISH_LAB_LIVE_CS20C = window.ENGLISH_LAB_LIVE_CS20E;
-  window.ENGLISH_LAB_LIVE_CS20B = window.ENGLISH_LAB_LIVE_CS20E;
 })();

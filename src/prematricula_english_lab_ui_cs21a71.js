@@ -5,7 +5,6 @@
 
   const VERSION = 'F98.4-Z6-CS21A71';
   const FREE_MARKER = /gratis|free|prospect|prematric|lead|formulario/i;
-  const LEVEL_LABELS = { B1:'Básico I', B2:'Básico II', I1:'Intermedio I', I2:'Intermedio II' };
   let scheduled = false;
 
   function clean(value) {
@@ -68,14 +67,6 @@
       } catch (_) {}
     }
     return next;
-  }
-
-  function levelCode(user) {
-    const direct = clean(user?.nivel_activo || user?.NIVEL_ACTIVO || user?.nivel || user?.NIVEL).toUpperCase();
-    if (LEVEL_LABELS[direct]) return direct;
-    const group = clean(user?.grupo || user?.GRUPO || user?.grupo_actual || user?.GRUPO_ACTUAL).toUpperCase();
-    const match = group.match(/(?:^|[-_])(B1|B2|I1|I2)(?:[-_]|$)/);
-    return match ? match[1] : 'B1';
   }
 
   function publishStudentKind(user) {
@@ -146,16 +137,6 @@
     return 2;
   }
 
-  function findHeading(root, exact) {
-    return Array.from(root.querySelectorAll('h1,h2,h3,h4')).find(node => clean(node.textContent).toLowerCase() === exact.toLowerCase()) || null;
-  }
-
-  function setVisible(node, visible) {
-    if (!node) return;
-    node.style.display = visible ? '' : 'none';
-    node.setAttribute('aria-hidden', visible ? 'false' : 'true');
-  }
-
   function cleanFreeSidebar(user) {
     const aside = document.querySelector('aside.student-sb, aside[data-role="student"]');
     if (!aside || !isFreeStudent(user)) return;
@@ -174,54 +155,12 @@
     document.documentElement.setAttribute('data-an-premat-sidebar-ready', 'true');
   }
 
-  function arrangeEnglishLab(user) {
-    const root = document.querySelector('.ap-view.ap-view-student');
-    if (!root) return;
-
-    const free = isFreeStudent(user);
-    const progressMap = root.querySelector('.ap-progress-map');
-    const bankPanel = root.querySelector('.ap-bank-student-panel');
-    const areaHeading = findHeading(root, 'Áreas cognitivas demo') || findHeading(root, 'Áreas cognitivas');
-    const areaHead = areaHeading?.closest('.ap-catalog-head') || null;
-    const areaGrid = areaHead?.nextElementSibling?.classList?.contains('ap-area-grid') ? areaHead.nextElementSibling : root.querySelector('.ap-area-grid');
-    const catalogHeading = findHeading(root, 'Catálogo demo') || Array.from(root.querySelectorAll('.ap-catalog-head h3')).find(node => /^Catálogo\s+/i.test(clean(node.textContent)));
-    const catalogHead = catalogHeading?.closest('.ap-catalog-head') || null;
-    const catalogGrid = catalogHead?.nextElementSibling?.classList?.contains('ap-card-grid') ? catalogHead.nextElementSibling : null;
-
-    setVisible(progressMap, !free);
-    setVisible(bankPanel, !free);
-    setVisible(areaHead, !free);
-    setVisible(areaGrid, !free);
-
-    if (free) {
-      if (catalogHeading) catalogHeading.textContent = 'Catálogo demo';
-      root.setAttribute('data-access-mode', 'prematricula');
-      return;
-    }
-
-    const level = levelCode(user);
-    const levelLabel = LEVEL_LABELS[level] || 'Básico I';
-    if (catalogHeading) catalogHeading.textContent = `Catálogo ${levelLabel}`;
-    if (areaHeading) areaHeading.textContent = `Áreas cognitivas · ${levelLabel}`;
-
-    if (catalogHead && catalogGrid && progressMap && catalogHead.parentElement === progressMap.parentElement) {
-      const parent = progressMap.parentElement;
-      if (catalogHead.nextElementSibling !== catalogGrid || catalogGrid.nextElementSibling !== progressMap) {
-        parent.insertBefore(catalogHead, progressMap);
-        parent.insertBefore(catalogGrid, progressMap);
-      }
-    }
-    root.setAttribute('data-access-mode', 'estudiante');
-    root.setAttribute('data-academic-level', level);
-  }
-
   function scan() {
     scheduled = false;
     const user = normalizeMatriculatedSession();
     publishStudentKind(user);
     const installState = installSidebarBypass();
     cleanFreeSidebar(user);
-    arrangeEnglishLab(user);
 
     if (installState === 2 && isFreeStudent(user)) {
       setTimeout(() => {

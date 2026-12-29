@@ -1,6 +1,6 @@
 {
   "archivo": "src/english_lab_live.jsx",
   "prueba": "tests/qa_r48_pantalla_salas.cjs",
-  "sha256": "a10a89c61887d0614f389b9d956767f8a99af105ac0189dbdfd99857ac4fd7a0",
+  "sha256": "69ada82c9fd31bc37a6ace1c3e258a4386a4ee151b58dd7ecdc779e941673fc8",
   "nota": "Si cambia la pantalla de las salas: revisarla en teléfono y computadora, pasar su prueba y anotar aquí la huella nueva."
 }
