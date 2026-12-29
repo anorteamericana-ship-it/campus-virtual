@@ -212,7 +212,7 @@ function apBackendUrl() {
 
 async function apPost(fn, payload = {}, timeoutMs = 18000) {
   const url = apBackendUrl();
-  if (!url) return { ok:false, error:'backend_no_configurado' };
+  if (!url) return { ok:false, red:true, error:'backend_no_configurado' };
   const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
   const timer = controller ? window.setTimeout(() => controller.abort(), timeoutMs) : null;
   try {
@@ -223,9 +223,9 @@ async function apPost(fn, payload = {}, timeoutMs = 18000) {
       signal:controller?.signal,
     });
     const raw = await res.text();
-    return raw ? JSON.parse(raw) : { ok:false, error:'respuesta_vacia' };
+    return raw ? JSON.parse(raw) : { ok:false, red:true, error:'respuesta_vacia' };
   } catch (err) {
-    return { ok:false, error:err?.name === 'AbortError' ? 'timeout' : (err?.message || String(err)) };
+    return { ok:false, red:true, error:err?.name === 'AbortError' ? 'timeout' : (err?.message || String(err)) }; // red: no llegó respuesta del Campus
   } finally { if (timer) window.clearTimeout(timer); }
 }
 
@@ -253,11 +253,17 @@ const AP_LECCION_PRUEBA = [9, 17, 25, 31]; // prueba oral que cierra las unidade
 const AP_DIAS = [2, 7, 21];
 const AP_PAQUETES = {}; // unidades ya bajadas en esta visita
 
+const AP_AVISOS = {
+  sesion_requerida: 'Tu sesión venció. Volvé a ingresar al Campus.', sesion_invalida: 'Tu sesión venció. Volvé a ingresar al Campus.', no_autorizado: 'Tu usuario no tiene acceso a esta parte.',
+  nivel_no_autorizado: 'Esa unidad es de un nivel que todavía no tenés abierto.', unidad_sin_ejercicios: 'Esta unidad todavía no tiene ejercicios.', unidad_invalida: 'No encontramos esa unidad.',
+};
 function apMensajeError(res) {
-  if (res?.mensaje) return res.mensaje;
-  if (res?.error === 'sesion_requerida') return 'Tu sesión venció. Volvé a ingresar al Campus.';
-  return 'No pudimos conectar. Revisá tu internet y probá de nuevo.';
+  if (AP_AVISOS[res?.error]) return AP_AVISOS[res.error];
+  if (!res?.error || res.red) return 'No pudimos conectar. Revisá tu internet y probá de nuevo.';
+  // Lo que llega de un error interno no es para leerlo: se dice qué hacer.
+  return res.mensaje && !/_error$/.test(res.error) ? res.mensaje : 'El Campus no pudo completar esto. Probá de nuevo en un momento.';
 }
+const apCuantos = (n, uno, varios) => (Number(n) || 0) + ' ' + (Number(n) === 1 ? uno : varios);
 async function apPaquete(unidad) {
   if (AP_PAQUETES[unidad]) return { ok: true, paquete: AP_PAQUETES[unidad] };
   const res = await apPost('academiaPlayUnidad', { unit_id: unidad }, 40000);
@@ -372,15 +378,20 @@ function APRuta({ usuario, prueba }) {
     return apPost('academiaPlayMarkCompletion', {
       game_id: id, game_title: AP_NIVELES[u.slice(0, 2)] + ' ' + u.slice(3) + ' · ' + M.TITULOS[plantilla], level_id: u.slice(0, 2), unit_id: u,
       area_id: plantilla.split('-')[0], template_id: plantilla.replace('-', '_'), percent: 100, score: g.score, total: g.total, errors: g.errors, completed_100: true, tipo_usuario: 'ESTUDIANTE',
-    }, 40000).then(res => { anotar(id, { pendiente: !res?.ok }); return !!res?.ok; });
+    }, 40000).then(res => { anotar(id, { pendiente: !res?.ok }); return res || { ok: false, red: true }; });
   }
   // Lo que se completó sin conexión se envía al entrar, al volver internet, al salir de un ejercicio y tras cada guardado que sí entró.
-  const ahora = apUseRef(estado), enviando = apUseRef(false);
+  const ahora = apUseRef(estado), enviando = apUseRef(false), rechazados = apUseRef({});
   ahora.current = estado;
   async function reenviar() {
     if (prueba || enviando.current) return;
     enviando.current = true;
-    for (const [id, g] of Object.entries(ahora.current.games || {}).filter(([, g]) => g.pendiente).slice(0, 12)) if (!(await guardar(id, g))) break;
+    // Sin conexión se deja para después; si el Campus rechaza uno, se sigue con los demás y ese no se repite en esta visita.
+    for (const [id, g] of Object.entries(ahora.current.games || {}).filter(([id, g]) => g.pendiente && !rechazados.current[id]).slice(0, 12)) {
+      const res = await guardar(id, g);
+      if (!res.ok && res.red) break;
+      if (!res.ok) rechazados.current[id] = true;
+    }
     enviando.current = false;
   }
   apUseEffect(() => { window.addEventListener('online', reenviar); return () => window.removeEventListener('online', reenviar); }, []);
@@ -389,7 +400,7 @@ function APRuta({ usuario, prueba }) {
     anotar(id, { percent: 100, score: r.score, total: r.total, errors: r.errors, pendiente: !prueba, lastPlayedAt: Date.now() });
     if (prueba) { setAviso('Vista de prueba: no se guarda avance.'); return; }
     setAviso('Guardando tu avance…');
-    guardar(id, r).then(ok => { setAviso(ok ? 'Avance guardado.' : 'Quedó guardado en este equipo. Lo enviamos cuando vuelva la conexión.'); if (ok) reenviar(); });
+    guardar(id, r).then(res => { setAviso(res.ok ? 'Avance guardado.' : 'Quedó guardado en este equipo. ' + (res.red ? 'Lo enviamos cuando vuelva la conexión.' : 'El Campus todavía no lo recibió: ' + apMensajeError(res))); if (res.ok) reenviar(); });
   }
   const abrir = (u, p) => { setAviso(''); setUnidad(u); setJuego({ u, p }); setVez(vez + 1); };
   const abrirOtro = que => { setAviso(''); setJuego(que); setVez(vez + 1); };
@@ -525,6 +536,9 @@ function APGratis({ usuario, onNavigate }) {
 }
 
 // ── Administración ─────────────────────────────────────────────────────────
+const AP_TIPOS = { PREMATRICULA: 'Prematrícula', ESTUDIANTE: 'Estudiante' };
+const apTipo = t => AP_TIPOS[String(t || '').toUpperCase()] || t || 'Sin tipo';
+const apEstado = s => (s === 'cargando' ? 'cargando…' : s === 'sincronizado' ? 'al día' : 'sin datos');
 function APBadge({ children, tone }) {
   return <span className={'ap-badge ' + (tone || '')}>{children}</span>;
 }
@@ -569,33 +583,33 @@ function APAdminUserProfile({ profile, status, onClose, onRefresh }) {
         <div>
           <APBadge tone="navy">Ficha de progreso</APBadge>
           <h3>{summary.nombre || summary.user_key || 'Usuario'}</h3>
-          <p>{summary.tipo_usuario || 'SIN_TIPO'} · {summary.cedula || summary.codigo || summary.user_key || 'sin identificador'}</p>
+          <p>{apTipo(summary.tipo_usuario)} · {summary.cedula || summary.codigo || summary.user_key || 'sin identificador'}</p>
         </div>
         <button type="button" className="ap-btn ap-btn-light" onClick={onClose}>Cerrar ficha</button>
       </div>
-      {status && status !== 'sincronizado' && <p className="ap-demo-note">Estado: {status}</p>}
+      {status && status !== 'sincronizado' && <p className="ap-demo-note" role="status">{status === 'cargando' ? 'Abriendo la ficha…' : status}</p>}
       {profile ? (
         <>
           <div className="ap-stats-grid ap-stats-grid-profile">
-            <APStat label="Intentos" value={String(summary.total_attempts || 0)} sub="práctica real" tone="red" />
-            <APStat label="100%" value={String(summary.completed_games || 0)} sub="juegos completados" />
-            <APStat label="Promedio" value={String(summary.avg_percent || 0) + '%'} sub="separado de notas" />
+            <APStat label="Intentos" value={String(summary.total_attempts || 0)} sub="de práctica" tone="red" />
+            <APStat label="Completos" value={String(summary.completed_games || 0)} sub="ejercicios al 100 %" />
+            <APStat label="Promedio" value={String(summary.avg_percent || 0) + '%'} sub="no es nota" />
             <APStat label="Última actividad" value={summary.last_played_label || '—'} sub="English LAB" />
           </div>
           <div className="ap-profile-note">
-            <strong>Lectura administrativa:</strong>
+            <strong>Para tener en cuenta:</strong>
             <span>{summary.admin_note || 'Sin recomendación todavía.'}</span>
           </div>
           <div className="ap-profile-layout">
             <div>
-              <h4>Juegos</h4>
+              <h4>Ejercicios</h4>
               <div className="ap-profile-game-list">
                 {rows.length ? rows.map(item => (
                   <div key={item.game_id} className="ap-profile-game-row">
-                    <span><strong>{item.game_title || item.game_id}</strong><small>{item.category || 'Sin área'} · {item.attempts || 0} intento(s)</small></span>
+                    <span><strong>{item.game_title || item.game_id}</strong><small>{item.category || 'Sin área'} · {apCuantos(item.attempts, 'intento', 'intentos')}</small></span>
                     <div><APProgress value={item.percent || 0} label={'Progreso ' + (item.game_title || item.game_id)} /><em>{item.percent || 0}%</em></div>
                   </div>
-                )) : <p className="ap-demo-note">Este usuario todavía no tiene juegos registrados.</p>}
+                )) : <p className="ap-demo-note">Todavía no tiene práctica registrada.</p>}
               </div>
             </div>
             <div>
@@ -604,7 +618,7 @@ function APAdminUserProfile({ profile, status, onClose, onRefresh }) {
                 {areas.length ? areas.map(area => (
                   <div key={area.category} className="ap-profile-area-row">
                     <strong>{area.category}</strong>
-                    <small>{area.games} juego(s) · {area.completed} al 100%</small>
+                    <small>{apCuantos(area.games, 'ejercicio', 'ejercicios')} · {area.completed} al 100 %</small>
                     <APProgress value={area.avg_percent || 0} label={'Área ' + area.category} />
                   </div>
                 )) : <p className="ap-demo-note">Sin áreas registradas.</p>}
@@ -615,7 +629,7 @@ function APAdminUserProfile({ profile, status, onClose, onRefresh }) {
             </div>
           </div>
         </>
-      ) : <p className="ap-demo-note">Seleccioná un registro para abrir la ficha.</p>}
+      ) : null}
     </div>
   );
 }
@@ -628,12 +642,13 @@ function APBankAdminPanel() {
   const [sourceId, setSourceId] = apUseState(AP_DEFAULT_BANK_SOURCE_ID);
   const [importStatus, setImportStatus] = apUseState('');
   const [importResult, setImportResult] = apUseState(null);
+  const pasos = { '': 'sin revisar', validando: 'revisando…', validado: 'revisada', importando: 'importando…', importado: 'importada' };
 
   function loadBank() {
     setStatus('cargando');
     apPost('academiaPlayBankDashboard', {}, 22000).then(res => {
       if (res && res.ok) { setBank(res); setStatus('sincronizado'); }
-      else { setBank(null); setStatus(res?.error || 'error'); }
+      else { setBank(null); setStatus(apMensajeError(res)); }
     });
   }
 
@@ -647,7 +662,7 @@ function APBankAdminPanel() {
   }
 
   function importSource() {
-    const ok = window.confirm('Esto reemplaza solo el/los nivel(es) detectados en la fuente validada y conserva los demás. No toca notas oficiales. ¿Continuar?');
+    const ok = window.confirm('Se reemplaza el contenido de los niveles que trae esta hoja; los demás quedan igual. No toca notas. ¿Continuar?');
     if (!ok) return;
     setImportStatus('importando');
     apPost('academiaPlayBankImport', { source_spreadsheet_id: sourceId }, 60000).then(res => {
@@ -676,8 +691,9 @@ function APBankAdminPanel() {
       <div className="ap-catalog-head ap-catalog-head-clean">
         <div>
           <APBadge tone={empty ? 'red' : 'navy'}>Banco curricular</APBadge>
-          <h3>ACADEMIA_PLAY_BANK</h3>
-          <p>{empty ? 'La estructura está lista. Importá la lista pedagógica corregida.' : 'Contenido listo para motor por nivel, unidad, área y template.'}</p>
+          <h3>Contenido de los ejercicios</h3>
+          <p>{empty ? 'Todavía no hay contenido. Importá la hoja de un nivel.' : 'Lo que ven los estudiantes, por nivel, unidad y área.'}</p>
+          {bank === null && status !== 'cargando' && <p className="ap-demo-note" role="alert">{status}</p>}
         </div>
         <button type="button" className="ap-btn ap-btn-light" onClick={loadBank}>Actualizar banco</button>
       </div>
@@ -685,65 +701,66 @@ function APBankAdminPanel() {
       <div className="ap-import-card">
         <div className="ap-import-head">
           <div>
-            <APBadge tone={resultOk ? 'ok' : 'navy'}>CS14 Importador</APBadge>
-            <h4>Importar banco por nivel</h4>
-            <p>Valida la fuente antes de importar. Reemplaza solo el nivel detectado y conserva los demás.</p>
+            <APBadge tone={resultOk ? 'ok' : 'navy'}>Importar</APBadge>
+            <h4>Cambiar el contenido de un nivel</h4>
+            <p>Primero se revisa la hoja. Al importar se reemplaza solo el nivel que trae; los demás quedan igual.</p>
           </div>
-          <span className="ap-import-status">{importStatus || 'pendiente'}</span>
+          <span className="ap-import-status" role="status">{pasos[importStatus] || 'con errores'}</span>
         </div>
         <label className="ap-import-label">
-          ID o URL de Google Sheet
-          <input value={sourceId} onChange={e => setSourceId(e.target.value)} placeholder="ID del spreadsheet fuente" />
+          Enlace de la hoja de Google
+          <input value={sourceId} onChange={e => { setSourceId(e.target.value); setImportResult(null); setImportStatus(''); }} placeholder="Pegá el enlace de la hoja" />
         </label>
         <div className="ap-hero-actions ap-import-actions">
-          <button type="button" className="ap-btn ap-btn-light" onClick={validateSource}>Validar fuente</button>
-          <button type="button" className="ap-btn ap-btn-primary" onClick={importSource} disabled={!resultOk}>Importar al banco</button>
+          <button type="button" className="ap-btn ap-btn-light" onClick={validateSource} disabled={!sourceId.trim() || /ando$/.test(importStatus)}>Revisar hoja</button>
+          <button type="button" className="ap-btn ap-btn-primary" onClick={importSource} disabled={!resultOk || importStatus === 'importando'}>Importar al banco</button>
         </div>
         {importResult ? (
           <div className={"ap-import-result " + (resultOk ? 'is-ok' : 'is-error')}>
-            <strong>{importResult.message || (resultOk ? 'Fuente validada' : 'Revisar fuente')}</strong>
+            <strong>{importResult.message || (resultOk ? 'La hoja está lista para importar' : importResult.error ? apMensajeError(importResult) : 'Hay que corregir la hoja')}</strong>
             <div className="ap-import-metrics">
-              <span>{importResult.total_items || 0} ítems</span>
-              <span>{importResult.total_games || 0} juegos</span>
-              <span>{importResult.total_units || 0} unidades</span>
-              <span>{resultErrors.length} errores</span>
-              <span>{resultWarnings.length} alertas</span>
+              <span>{apCuantos(importResult.total_items, 'pregunta', 'preguntas')}</span>
+              <span>{apCuantos(importResult.total_games, 'ejercicio', 'ejercicios')}</span>
+              <span>{apCuantos(importResult.total_units, 'unidad', 'unidades')}</span>
+              <span>{apCuantos(resultErrors.length, 'error', 'errores')}</span>
+              <span>{apCuantos(resultWarnings.length, 'aviso', 'avisos')}</span>
             </div>
             {resultErrors.length ? <div className="ap-import-list"><b>Errores</b>{resultErrors.slice(0, 5).map((x, i) => <small key={i}>{x}</small>)}</div> : null}
-            {resultWarnings.length ? <div className="ap-import-list"><b>Alertas</b>{resultWarnings.slice(0, 5).map((x, i) => <small key={i}>{x}</small>)}</div> : null}
+            {resultWarnings.length ? <div className="ap-import-list"><b>Avisos</b>{resultWarnings.slice(0, 5).map((x, i) => <small key={i}>{x}</small>)}</div> : null}
           </div>
         ) : null}
       </div>
 
       <div className="ap-stats-grid ap-stats-grid-compact">
-        <APStat label="Ítems" value={bank ? String(bank.total_items || 0) : '...'} sub={status} tone="red" />
-        <APStat label="Juegos" value={bank ? String(bank.total_games || 0) : '...'} sub="GAME_ID únicos" />
-        <APStat label="Completados" value={bank ? String(bank.total_completions || 0) : '...'} sub="100% registrados" />
+        <APStat label="Preguntas" value={bank ? String(bank.total_items || 0) : '—'} sub={apEstado(bank ? 'sincronizado' : status)} tone="red" />
+        <APStat label="Ejercicios" value={bank ? String(bank.total_games || 0) : '—'} sub="distintos" />
+        <APStat label="Completos" value={bank ? String(bank.total_completions || 0) : '—'} sub="hechos por estudiantes" />
       </div>
-      <div className="ap-bank-grid">
+      {/* Mientras carga no se dice que falta contenido. */}
+      {bank && <div className="ap-bank-grid">
         <div>
           <h4>Niveles</h4>
           <div className="ap-mini-list">
-            {levels.length ? levels.slice(0, 8).map(x => <span key={x.level_id}>{x.level_id || 'SIN NIVEL'} · {x.items} ítems · {x.games} juegos</span>) : <span>Sin contenido importado.</span>}
+            {levels.length ? levels.slice(0, 8).map(x => <span key={x.level_id}>{AP_NIVELES[x.level_id] || x.level_id || 'Sin nivel'} · {x.items} preguntas · {x.games} ejercicios</span>) : <span>Sin contenido importado.</span>}
           </div>
         </div>
         <div>
           <h4>Áreas</h4>
           <div className="ap-mini-list">
-            {areas.length ? areas.map(x => <span key={x.area_id}>{x.area_id || 'SIN ÁREA'} · {x.items} ítems · {x.games} juegos</span>) : <span>Sin áreas todavía.</span>}
+            {areas.length ? areas.map(x => <span key={x.area_id}>{APX_HABILIDAD[x.area_id] || x.area_id || 'Sin área'} · {x.items} preguntas · {x.games} ejercicios</span>) : <span>Sin áreas todavía.</span>}
           </div>
         </div>
         <div>
-          <h4>Templates</h4>
+          <h4>Tipos de ejercicio</h4>
           <div className="ap-mini-list">
-            {templates.length ? templates.slice(0, 12).map(x => <span key={x.template_id}>{x.template_id || 'SIN TEMPLATE'} · {x.items} ítems</span>) : <span>Sin templates todavía.</span>}
+            {templates.length ? templates.slice(0, 12).map(x => <span key={x.template_id}>{APMotor.TITULOS[String(x.template_id).replace('_', '-')] || x.template_id || 'Sin tipo'} · {x.items} preguntas</span>) : <span>Sin ejercicios todavía.</span>}
           </div>
         </div>
-      </div>
+      </div>}
       <div className="ap-bank-unit-strip">
-        {units.slice(0, 16).map(x => <span key={x.unit_id}>{x.unit_id || 'SIN UNIDAD'} <b>{x.games}</b></span>)}
+        {units.slice(0, 16).map(x => <span key={x.unit_id}>{x.unit_id || 'Sin unidad'} <b>{x.games}</b></span>)}
       </div>
-      <p className="ap-demo-note">CS14 importa el banco validado y sigue guardando solo completados 100%. No toca DATOS, ESTATUS ni notas oficiales.</p>
+      <p className="ap-demo-note">Importar cambia solo este contenido. No toca notas, matrículas ni el avance de nadie.</p>
     </div>
   );
 }
@@ -760,7 +777,7 @@ function APAdminView() {
     setStatus('cargando');
     apPost('academiaPlayAdminDashboard', { limit: 40 }, 20000).then(res => {
       if (res && res.ok) { setDash(res); setStatus('sincronizado'); }
-      else { setDash(null); setStatus(res?.error || 'error'); }
+      else { setDash(null); setStatus(apMensajeError(res)); }
     });
   }
 
@@ -772,7 +789,7 @@ function APAdminView() {
       user_key:item.user_key || '', cedula:item.cedula || '', codigo:item.codigo || '', nombre:item.nombre || ''
     }, 20000).then(res => {
       if (res && res.ok) { setProfile(res); setProfileStatus('sincronizado'); }
-      else { setProfile(null); setProfileStatus(res?.error || 'error'); }
+      else { setProfile(null); setProfileStatus(apMensajeError(res)); }
     });
   }
 
@@ -789,23 +806,24 @@ function APAdminView() {
 
   return (
     <div className="ap-view ap-view-admin">
-      <APSectionTitle eyebrow="Admin · Superadmin" title="Panel English LAB">
-        Progreso real separado de notas oficiales.
+      <APSectionTitle eyebrow="Administración" title="Panel English LAB">
+        Juegos gratis y ejercicios del curso. Es práctica: no cuenta para la nota.
       </APSectionTitle>
+      {!dash && status !== 'cargando' && <APFallo mensaje={status} onReintentar={loadDashboard} />}
       <div className="ap-stats-grid">
-        <APStat label="Usuarios" value={dash ? String(dash.total_users || 0) : '...'} sub="con práctica registrada" tone="red" />
-        <APStat label="Intentos" value={dash ? String(dash.total_attempts || 0) : '...'} sub="en hoja separada" />
-        <APStat label="Completados" value={dash ? String(dash.completed_records || 0) : '...'} sub="juegos al 100%" />
-        <APStat label="Promedio" value={dash ? String(dash.avg_percent || 0) + '%' : '...'} sub={status === 'sincronizado' ? 'sincronizado' : status} />
+        <APStat label="Usuarios" value={dash ? String(dash.total_users || 0) : '—'} sub={dash ? 'con práctica registrada' : apEstado(status)} tone="red" />
+        <APStat label="Intentos" value={dash ? String(dash.total_attempts || 0) : '—'} sub="entre todos" />
+        <APStat label="Completos" value={dash ? String(dash.completed_records || 0) : '—'} sub="al 100 %" />
+        <APStat label="Promedio" value={dash ? String(dash.avg_percent || 0) + '%' : '—'} sub="en los juegos gratis" />
       </div>
 
       <APBankAdminPanel />
 
       <div className="ap-admin-grid ap-admin-grid-live">
         <div className="ap-panel ap-admin-note-panel">
-          <APBadge tone="red">Nota admin</APBadge>
-          <h3>Hoja separada</h3>
-          <p>Este panel lee ACADEMIA_PLAY_PROGRESS. La ficha por estudiante ayuda a ventas/admin sin tocar notas oficiales.</p>
+          <APBadge tone="navy">Seguimiento</APBadge>
+          <h3>Quién está practicando</h3>
+          <p>Tocá a una persona en «Actividad reciente» para ver su ficha.</p>
           <div className="ap-hero-actions">
             <button type="button" className="ap-btn ap-btn-primary" onClick={loadDashboard}>Actualizar panel</button>
             <button type="button" className="ap-btn ap-btn-ghost" onClick={() => setFilter('PREMATRICULA')}>Ver prematrícula</button>
@@ -813,8 +831,8 @@ function APAdminView() {
         </div>
         <div className="ap-panel ap-admin-note-panel">
           <APBadge tone={needs.length ? 'red' : 'ok'}>{needs.length ? 'Revisar' : 'OK'}</APBadge>
-          <h3>{needs.length} con intentos sin 100%</h3>
-          <p>{needs.length ? 'Tocá un caso para abrir ficha de progreso.' : 'No hay alertas de práctica pendientes.'}</p>
+          <h3>{needs.length} sin llegar al 100 %</h3>
+          <p>{needs.length ? 'Lo intentaron dos veces o más. Tocá un caso para ver su ficha.' : 'Nadie se quedó a medias.'}</p>
           <div className="ap-mini-list ap-mini-list-clickable">
             {needs.slice(0, 4).map(item => <button type="button" key={(item.user_key || item.nombre) + item.game_id} onClick={() => loadProfile(item)}>{item.nombre || item.user_key} · {item.game_title} · {item.percent}%</button>)}
           </div>
@@ -825,33 +843,33 @@ function APAdminView() {
 
       <div className="ap-panel ap-admin-progress-panel">
         <div className="ap-catalog-head ap-catalog-head-clean">
-          <div><h3>Juegos con progreso</h3><p>{games.length} juegos con registros reales.</p></div>
+          <div><h3>Juegos gratis</h3><p>{apCuantos(games.length, 'juego', 'juegos')} con práctica.</p></div>
         </div>
         <div className="ap-admin-game-grid">
           {games.length ? games.map(g => (
             <div key={g.game_id} className="ap-admin-game-card">
               <strong>{g.game_title || g.game_id}</strong>
-              <small>{g.category || 'Sin categoría'} · {g.users} usuarios</small>
+              <small>{g.category || 'Sin categoría'} · {apCuantos(g.users, 'persona', 'personas')}</small>
               <APProgress value={g.avg_percent || 0} label={'Promedio ' + (g.game_title || g.game_id)} />
-              <span>{g.completed} completados · {g.attempts} intentos</span>
+              <span>{apCuantos(g.completed, 'completo', 'completos')} · {apCuantos(g.attempts, 'intento', 'intentos')}</span>
             </div>
-          )) : <p className="ap-demo-note">Todavía no hay progreso real registrado.</p>}
+          )) : <p className="ap-demo-note">Todavía no hay práctica registrada.</p>}
         </div>
       </div>
 
       <div className="ap-panel ap-table-panel ap-admin-live-table">
         <div className="ap-table-title-row">
           <h3>Actividad reciente</h3>
-          <div className="ap-filter-tabs" role="tablist" aria-label="Filtrar actividad English LAB">
-            {filters.map(f => <button key={f} type="button" className={filter === f ? 'active' : ''} onClick={() => setFilter(f)}>{f}</button>)}
+          <div className="ap-filter-tabs" role="group" aria-label="Filtrar actividad English LAB">
+            {filters.map(f => <button key={f} type="button" aria-pressed={filter === f} className={filter === f ? 'active' : ''} onClick={() => setFilter(f)}>{f === 'Speaking' ? 'Conversación' : apTipo(f)}</button>)}
           </div>
         </div>
         <div className="ap-table ap-table-rich ap-table-clickable">
           {filteredRecent.length ? filteredRecent.slice(0, 30).map((item, idx) => (
             <button type="button" key={(item.user_key || item.nombre || idx) + '-' + item.game_id + '-' + idx} onClick={() => loadProfile(item)}>
-              <span><strong>{item.nombre || item.user_key || 'Usuario'}</strong><small>{item.tipo_usuario || 'SIN_TIPO'} · {item.game_title || item.game_id}</small></span>
+              <span><strong>{item.nombre || item.user_key || 'Usuario'}</strong><small>{apTipo(item.tipo_usuario)} · {item.game_title || item.game_id}</small></span>
               <strong>{item.percent || 0}%</strong>
-              <em>{item.attempts || 0} intento(s)</em>
+              <em>{apCuantos(item.attempts, 'intento', 'intentos')}</em>
             </button>
           )) : <div><span>No hay registros para este filtro.</span><strong>—</strong></div>}
         </div>

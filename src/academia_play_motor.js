@@ -561,7 +561,18 @@
   const tarea = (plantilla, nivel) => (TAREAS[plantilla] || {})[nivel] || '';
 
   // Un texto suelto se dice oración por oración: así cada oración se graba una sola vez aunque aparezca en varios textos.
-  const frases = texto => limpio(texto).split(/(?<!\b(?:Mr|Mrs|Ms|Dr|St|[ap]\.m)\.)(?<=[.!?]["']?) (?=["']?[A-Z0-9])/);
+  // Sin mirar hacia atrás en la expresión: los iPhone con iOS anterior a 16.4 no la entienden y no abrían el laboratorio.
+  const frases = texto => {
+    const t = limpio(texto), partes = [];
+    let desde = 0;
+    for (let i = t.indexOf(' '); i >= 0; i = t.indexOf(' ', i + 1)) {
+      const antes = t.slice(0, i);
+      if (!/[.!?]["']?$/.test(antes) || /\b(?:Mr|Mrs|Ms|Dr|St|[ap]\.m)\.$/.test(antes) || !/^["']?[A-Z0-9]/.test(t.slice(i + 1, i + 3))) continue;
+      partes.push(t.slice(desde, i));
+      desde = i + 1;
+    }
+    return partes.concat(t.slice(desde));
+  };
 
   // Nombre del audio grabado de una frase: 0 = primera persona o frase suelta, 1 = segunda persona.
   const huella = (persona, texto) => {

@@ -4,7 +4,7 @@ const fs=require('fs'),vm=require('vm'),assert=require('assert');const Babel=req
 const codigo=Babel.transform(fs.readFileSync('src/english_lab_live.jsx','utf8'),{presets:['react']}).code;
 const enlace='https://ejemplo.test/campus.html?x=1#perfil';
 function vista(nombre,estados,props={}){
-  let n=0;const React={createElement:(tipo,p,...h)=>({tipo,p:p||{},h}),useState:i=>{const k=n++;return [estados&&k in estados?estados[k]:(typeof i==='function'?i():i),()=>{}]},useEffect(){},useCallback:f=>f,Fragment:'F'};
+  let n=0;const React={createElement:(tipo,p,...h)=>({tipo,p:p||{},h}),useState:i=>{const k=n++;return [estados&&k in estados?estados[k]:(typeof i==='function'?i():i),()=>{}]},useEffect(){},useRef:i=>({current:i}),useCallback:f=>f,Fragment:'F'};
   const w={location:new URL(enlace)};const c=vm.createContext({window:w,React,URL,URLSearchParams,localStorage:{getItem:()=>null},sessionStorage:{getItem:()=>null},console});
   vm.runInContext(codigo,c);
   const nodos=[],texto=[];const baja=x=>{if(x==null||x===false||x===true)return;if(Array.isArray(x))return x.forEach(baja);if(typeof x!=='object'){texto.push(String(x));return;}
