@@ -138,10 +138,7 @@
     const [src, setSrc] = React.useState(page?.image_url || '');
     const [attempt, setAttempt] = React.useState(0);
     const retry = () => { setSrc(page?.image_url || ''); setAttempt(value => value + 1); setStatus('loading'); };
-    React.useEffect(() => {
-      setStatus(page ? 'loading' : 'empty');
-      setSrc(page?.image_url || '');
-    }, [page?.file_id, page?.image_url]);
+    // Cada hoja nace con su propia «key»: así una imagen que ya estaba guardada no queda tapada por «Cargando hoja…».
     const useFallback = () => {
       if (page?.fallback_url && src !== page.fallback_url) {
         setSrc(page.fallback_url);
@@ -339,7 +336,7 @@
           </div>
           {status === 'loading' && <div style={{ minHeight: 520, display: 'grid', placeItems: 'center', background: 'radial-gradient(circle at 50% 12%,#887664 0%,#4B4137 53%,#27231E 100%)', color: '#fff', fontWeight: 900 }}>{bookViewerT('Cargando las primeras dos hojas…')}</div>}
           {status === 'error' && <div style={{ minHeight: 420, display: 'grid', placeItems: 'center', padding: 24, background: 'radial-gradient(circle at 50% 12%,#887664 0%,#4B4137 53%,#27231E 100%)', color: '#fff' }}><button className="btn btn-primary" type="button" onClick={() => load(true)}>{bookViewerT('Reintentar')}</button></div>}
-          {status === 'ready' && <div style={{ overflow: 'auto', padding: compact ? '10px 8px 16px' : '22px 18px 34px', background: 'radial-gradient(circle at 50% 12%,#887664 0%,#4B4137 53%,#27231E 100%)' }}><div style={{ width: `${zoom * 100}%`, minWidth: compact ? 0 : 820, maxWidth: 1900, margin: '0 auto', display: 'flex', flexDirection: compact ? 'column' : 'row', gap: compact ? 14 : 0, alignItems: 'stretch' }}><ImagePage page={leftPage} stacked={compact} t={bookViewerT} /><div aria-hidden="true" style={{ display: compact ? 'none' : 'block', width: 20, margin: '0 -10px', zIndex: 3, background: 'linear-gradient(90deg,rgba(0,0,0,.42),rgba(255,255,255,.18),rgba(0,0,0,.42))', boxShadow: '0 0 22px rgba(0,0,0,.46)' }} />{(rightPage || !compact) && <ImagePage page={rightPage} stacked={compact} emptyLabel={bookViewerT('Fin del libro')} t={bookViewerT} />}</div></div>}
+          {status === 'ready' && <div style={{ overflow: 'auto', padding: compact ? '10px 8px 16px' : '22px 18px 34px', background: 'radial-gradient(circle at 50% 12%,#887664 0%,#4B4137 53%,#27231E 100%)' }}><div style={{ width: `${zoom * 100}%`, minWidth: compact ? 0 : 820, maxWidth: 1900, margin: '0 auto', display: 'flex', flexDirection: compact ? 'column' : 'row', gap: compact ? 14 : 0, alignItems: 'stretch' }}><ImagePage key={`izq-${leftPage?.file_id || leftPage?.image_url || ''}`} page={leftPage} stacked={compact} t={bookViewerT} /><div aria-hidden="true" style={{ display: compact ? 'none' : 'block', width: 20, margin: '0 -10px', zIndex: 3, background: 'linear-gradient(90deg,rgba(0,0,0,.42),rgba(255,255,255,.18),rgba(0,0,0,.42))', boxShadow: '0 0 22px rgba(0,0,0,.46)' }} />{(rightPage || !compact) && <ImagePage key={`der-${rightPage?.file_id || rightPage?.image_url || ''}`} page={rightPage} stacked={compact} emptyLabel={bookViewerT('Fin del libro')} t={bookViewerT} />}</div></div>}
         </div>
       </section>
     );

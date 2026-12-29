@@ -19,6 +19,8 @@ for (const f of ['unitsFromAudioName', 'unidadesDeNombreAudio']) {
 }
 // Libros: primera hoja correcta, un solo visor, y gana el último libro pedido.
 assert(visor.includes('fallbackSB: [8, 14, 22, 28, 36, 42, 50, 56, 64, 70, 78, 84, 92, 98, 106, 112],\n      SB: { id: \'13r'));
+const hoja = corta(visor, '  function ImagePage', '    return (');
+assert(!hoja.includes('useEffect') && visor.includes('<ImagePage key={`izq-') && visor.includes('<ImagePage key={`der-'), 'una hoja ya bajada no puede quedar en «Cargando»');
 assert.equal(visor.split('if (request !== requestRef.current) return;').length, 5);
 assert(estudiante.includes('studentMode initialType="SB"') && estudiante.includes('conVisorLibro=') && visor.includes('!props.conVisorLibro'));
 assert(visor.includes('data-book-level={level}') && audio.includes("getAttribute('data-book-level')"));
