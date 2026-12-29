@@ -272,3 +272,9 @@
 .mat-toast.ok  { background: var(--ok, #2e7d32); }
 .mat-toast.err { background: var(--an-granate, #9c1f15); }
 .mat-toast.info { background: var(--an-navy, #1a2547); }
+
+/* R75 · Pre matrícula en pantallas angostas: la tabla se desliza en vez de encimarse */
+@media (max-width: 1240px) {
+  .mat-pre-scroll { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+  .mat-pre-tabla { min-width: 1000px; }
+}

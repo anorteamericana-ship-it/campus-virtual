@@ -12,6 +12,13 @@ const ERR_MSG = {
 };
 
 
+// R75: la cédula se puede escribir con guiones o espacios; un usuario con letras queda como está.
+function limpiarUsuarioLogin(v) {
+  const u = String(v || '').trim().toLowerCase();
+  return /^[0-9\s-]+$/.test(u) ? u.replace(/[\s-]+/g, '') : u;
+}
+const recordarUsuarioLogin = v => { try { sessionStorage.setItem('an_recovery_id', limpiarUsuarioLogin(v)); } catch (_) {} };
+
 function clearLocalLoginSession() {
   try {
     sessionStorage.removeItem('an_usuario');
@@ -187,28 +194,6 @@ function nombreSaludoLogin(account) {
   return parts[0];
 }
 
-function GroupModal({ data, onPick, onCancel }) {
-  return (
-    <div className="modal-scrim" onClick={onCancel}>
-      <div className="modal" onClick={event => event.stopPropagation()}>
-        <div className="m-kicker">Selección de grupo</div>
-        <h2>Hola, {nombreSaludoLogin(data)}</h2>
-        <div className="m-sub">Tenés {data.grupos.length} grupos asignados. Elegí con cuál querés trabajar en esta sesión.</div>
-        {data.grupos.map((group, index) => (
-          <button key={index} className="group-opt" onClick={() => onPick(group)}>
-            <div>
-              <div className="g-name">{group.grupo}</div>
-              <div className="g-prog">Programa {group.programa || 'SIN_INA'}</div>
-            </div>
-            <span className="g-arrow"><ArrowIcon /></span>
-          </button>
-        ))}
-        <button className="m-cancel" onClick={onCancel}>Cancelar</button>
-      </div>
-    </div>
-  );
-}
-
 function RedirectOverlay({ account }) {
   return (
     <div className="redirect">
@@ -235,7 +220,6 @@ function App() {
   }, [loading]);
   const [err, setErr] = useState('');
   const [activationNeeded, setActivationNeeded] = useState(false);
-  const [pendingMulti, setPendingMulti] = useState(null);
   const [account, setAccount] = useState(null);
   const [shaking, setShaking] = useState(false);
   const requestRef = useRef(0);
@@ -290,7 +274,7 @@ function App() {
     if (loading) return;
     setErr('');
     setActivationNeeded(false);
-    const usuarioLimpio = String(usuario || '').trim().toLowerCase();
+    const usuarioLimpio = limpiarUsuarioLogin(usuario);
     if (!usuarioLimpio || !pass) {
       setErr('Completá ambos campos para continuar.');
       return;
@@ -363,25 +347,6 @@ function App() {
     });
   };
 
-  const pickGroup = (group) => {
-    const pending = pendingMulti;
-    setPendingMulti(null);
-    const gruposAsignados = (Array.isArray(pending.grupos) ? pending.grupos : [])
-      .map(item => typeof item === 'string' ? item : item.grupo)
-      .filter(Boolean);
-    finishLogin({
-      rol: pending.rol,
-      nombre: pending.nombre,
-      grupos: gruposAsignados.length ? gruposAsignados : [group.grupo],
-      grupoActivo: group.grupo,
-      codigo: group.codigo || null,
-      cedula: pending.cedula || (usuario || '').toString().trim().toLowerCase() || null,
-      programa: group.programa || 'SIN_INA',
-      token: pending.token || null,
-      expira: pending.expira || null,
-    });
-  };
-
   const busy = loading || !!account;
 
   return (
@@ -408,14 +373,14 @@ function App() {
                 <div className={'ctrl' + (err ? ' has-error' : '')}>
                   <input id="clave" type={showPass ? 'text' : 'password'} autoComplete="current-password"
                          placeholder="Tu contraseña" className="with-trail" value={pass}
-                         disabled={busy}
+                         disabled={busy} aria-describedby={err ? 'login-error' : undefined}
                          onChange={event => { setPass(event.target.value); setErr(''); }} />
                   <button type="button" className="toggle-eye" disabled={busy} onClick={() => setShowPass(value => !value)}
                           aria-label={showPass ? 'Ocultar contraseña' : 'Mostrar contraseña'}>
                     <EyeIcon off={showPass} />
                   </button>
                 </div>
-                {err && <div className="field-error"><WarnIcon /> {err}</div>}
+                {err && <div className="field-error" id="login-error" role="alert"><WarnIcon /> {err}</div>}
               </div>
 
               <div className="btns">
@@ -425,18 +390,17 @@ function App() {
                     : <>Ingresar al Campus <ArrowIcon /></>}
                 </button>
                 {loading && delayed && <p role="status">Estamos verificando tu acceso. Puede tardar unos segundos.</p>}
-                <a className="btn btn-secondary activation-link" href="recovery.html?modo=activar" onClick={() => { try { sessionStorage.setItem('an_recovery_id', String(usuario || '').trim().toLowerCase()); } catch (_) {} }}>Activar cuenta</a>
+                <a className="btn btn-secondary activation-link" href="recovery.html?modo=activar" onClick={() => recordarUsuarioLogin(usuario)}>Activar cuenta</a>
                 <button type="button" className="btn btn-secondary" onClick={() => { window.location.href = 'inscripcion.html'; }}>
                   ¡Matricúlate aquí!
                 </button>
               </div>
             </form>
-            <div className="forgot"><a href="recovery.html">¿Olvidaste tu contraseña?</a></div>
+            <div className="forgot"><a href="recovery.html" onClick={() => recordarUsuarioLogin(usuario)}>¿Olvidaste tu contraseña?</a></div>
           </div>
         </section>
       </main>
 
-      {pendingMulti && <GroupModal data={pendingMulti} onPick={pickGroup} onCancel={() => setPendingMulti(null)} />}
       {account && <RedirectOverlay account={account} />}
     </>
   );

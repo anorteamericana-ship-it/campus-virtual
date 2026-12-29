@@ -102,7 +102,10 @@ function RecoveryApp() {
     });
     setBusy(false);
     if (!data.ok) {
-      setError(data.mensaje || 'No se pudo cambiar la contraseña.');
+      // R75: sin respuesta, la clave pudo quedar cambiada y el código ya usado.
+      setError(data.error === 'conexion'
+        ? 'Se cortó la conexión y no sabemos si la contraseña quedó cambiada. Probá ingresar con la nueva; si no entra, pedí otro código.'
+        : (data.mensaje || 'No se pudo cambiar la contraseña.'));
       return;
     }
     setCodigo(''); setClave(''); setConfirmar('');
@@ -129,8 +132,8 @@ function RecoveryApp() {
             <p style={{ margin:'0 0 22px', fontSize:13, color:'#6B7280', lineHeight:1.55 }}>
               Ingresá tu cédula o usuario. Si la cuenta tiene un correo registrado, podés solicitar un código para crear o recuperar tu contraseña.
             </p>
-            <label style={{ fontSize:12, fontWeight:600, display:'block' }}>Cédula o usuario</label>
-            <input type="text" autoComplete="username" value={identificador}
+            <label htmlFor="identificador" style={{ fontSize:12, fontWeight:600, display:'block' }}>Cédula o usuario</label>
+            <input id="identificador" type="text" autoComplete="username" value={identificador}
               onChange={e => { setIdentificador(e.target.value); setError(''); }} onKeyDown={e => e.key === 'Enter' && pedirCodigo()}
               placeholder="Ej: 1-2345-6789" autoFocus style={{...field, marginBottom:16}} />
             <button type="button" disabled={busy} onClick={pedirCodigo}
@@ -146,11 +149,11 @@ function RecoveryApp() {
             <p style={{ margin:'0 0 18px', fontSize:13, color:'#6B7280', lineHeight:1.55 }}>
               Si existe una cuenta activa con correo registrado, recibirá un código de 6 dígitos válido durante 10 minutos. Si no llega, contactá a la Academia.
             </p>
-            {info && <div style={{ fontSize:12, lineHeight:1.5, padding:'11px 12px', borderRadius:9,
+            {info && <div role="status" style={{ fontSize:12, lineHeight:1.5, padding:'11px 12px', borderRadius:9,
               background:'#F6F4EF', marginBottom:16 }}>{info}</div>}
 
-            <label style={{ fontSize:12, fontWeight:600, display:'block' }}>Código de recuperación</label>
-            <input type="text" inputMode="numeric" autoComplete="one-time-code" maxLength={6}
+            <label htmlFor="codigo-recuperacion" style={{ fontSize:12, fontWeight:600, display:'block' }}>Código de recuperación</label>
+            <input id="codigo-recuperacion" type="text" inputMode="numeric" autoComplete="one-time-code" maxLength={6}
               value={codigo} onChange={e => { setCodigo(e.target.value.replace(/\D/g,'').slice(0,6)); setError(''); }}
               placeholder="000000" autoFocus style={{...field, marginBottom:14, letterSpacing:'0.22em', fontWeight:700}} />
 
@@ -187,6 +190,10 @@ function RecoveryApp() {
             </button>
             <button type="button" disabled={busy} onClick={pedirCodigo} style={{...secondary, cursor:busy?'wait':'pointer'}}>
               Reenviar código
+            </button>
+            <button type="button" disabled={busy} onClick={() => { setError(''); setInfo(''); setCodigo(''); setStep('request'); }}
+              style={{...secondary, border:'none', background:'none', fontWeight:600, marginTop:4, cursor:busy?'wait':'pointer'}}>
+              Corregir la cédula o usuario
             </button>
           </>}
 
