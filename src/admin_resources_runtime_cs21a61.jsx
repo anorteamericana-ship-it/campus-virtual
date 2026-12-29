@@ -5,7 +5,7 @@
   const OPEN_KEY = 'an_admin_resources_open';
   const TAB_KEY = 'an_admin_resources_tab';
   const EVENT_NAME = 'an:admin-resource-tab';
-  const SYLLABUS_FILE = 'src/syllabus_views.jsx?v=F98.4Z6G';
+  const SYLLABUS_FILE = 'src/syllabus_views.jsx?v=F98.4Z6G&r77=A';
 
   function isOpen() {
     try { return sessionStorage.getItem(OPEN_KEY) === '1'; }

@@ -87,6 +87,22 @@
     return match ? Number(match[1]) : null;
   }
 
+  // Las pistas de Progress Check cubren dos unidades («Unit 05-06 PC …»): salen en las dos.
+  function unitsFromAudioName(name) {
+    const first = unitFromAudioName(name);
+    const pair = String(name || '').match(/(?:UNIT|UNIDAD)S?[\s_-]*0*(\d{1,2})\s*[-_&]\s*0*(\d{1,2})(?=\D|$)/i);
+    return pair && Number(pair[2]) === first + 1 && /\bPC\b|PROGRESS/i.test(String(name).replace(/_/g, ' ')) ? [first, first + 1] : [first];
+  }
+
+  // El detalle técnico queda en la consola; en pantalla, qué pasó y qué hacer.
+  function friendlyError(error, fallback) {
+    console.warn('[Audios del libro]', error);
+    const raw = String(error?.message || error || '');
+    if (/sesi[oó]n|token/i.test(raw)) return 'Tu sesión venció. Volvé a ingresar.';
+    if (/tard[oó] demasiado/i.test(raw)) return 'Tardó demasiado. Reintentá.';
+    return fallback;
+  }
+
   function rawTrackName(track) {
     return normalizeText(track?.nombre || track?.name || track?.archivo_nombre || track?.filename || '');
   }
@@ -109,7 +125,7 @@
       (group?.pistas || []).forEach(track => {
         const originalName = rawTrackName(track);
         const id = String(track?.id || originalName);
-        if (!originalName || !/\.mp3$/i.test(originalName) || unitFromAudioName(originalName) !== Number(unit) || seen.has(id)) return;
+        if (!originalName || !/\.mp3$/i.test(originalName) || !unitsFromAudioName(originalName).includes(Number(unit)) || seen.has(id)) return;
         seen.add(id);
         result.push({ id, name: cleanAudioName(originalName), originalName, track });
       });
@@ -154,6 +170,8 @@
     state.status.textContent = text || '';
     state.status.style.display = text ? 'block' : 'none';
     state.status.style.color = tone === 'error' ? '#9B2C2C' : '#667085';
+    state.status.title = text || '';
+    state.retry.style.display = tone === 'error' ? 'inline-flex' : 'none';
     state.audio.style.display = 'none';
   }
 
@@ -256,7 +274,7 @@
     } catch (error) {
       if (state.catalogRequest !== requestId) return;
       state.catalogStatus = 'error';
-      state.catalogError = String(error?.message || error || 'No se pudieron cargar los recursos.');
+      state.catalogError = friendlyError(error, 'No se pudieron cargar los audios.');
       renderTrackOptions(state);
     }
   }
@@ -304,10 +322,11 @@
       state.audio.title = selected.name;
       state.audio.style.display = 'block';
       state.status.style.display = 'none';
+      state.retry.style.display = 'none';
       try { state.audio.load(); } catch (_) {}
     } catch (error) {
       if (state.trackRequest !== requestId) return;
-      showStatus(state, String(error?.message || error || 'No se pudo cargar la pista.'), 'error');
+      showStatus(state, friendlyError(error, 'No se pudo cargar la pista.'), 'error');
     }
   }
 
@@ -325,7 +344,7 @@
     mount.setAttribute('data-version', VERSION);
     Object.assign(mount.style, {
       display:'flex', alignItems:'center', justifyContent:'flex-end', gap:'7px',
-      flex:'1 1 650px', minWidth:'300px', marginLeft:'auto', flexWrap:'wrap',
+      flex:'1 1 650px', minWidth:'0', maxWidth:'100%', marginLeft:'auto', flexWrap:'wrap',
     });
 
     const badge = document.createElement('div');
@@ -338,20 +357,20 @@
     const select = document.createElement('select');
     select.setAttribute('aria-label', 'Audio de la unidad seleccionada');
     Object.assign(select.style, {
-      flex:'1 1 210px', minWidth:'170px', maxWidth:'270px', height:'34px', border:'1px solid #B9C5D2',
+      flex:'1 1 210px', minWidth:'170px', maxWidth:'270px', height:'40px', border:'1px solid #B9C5D2',
       borderRadius:'9px', background:'#fff', color:'#001E47', padding:'0 30px 0 9px', fontSize:'10.5px', fontWeight:'750',
     });
 
     const playerSlot = document.createElement('div');
     Object.assign(playerSlot.style, {
-      flex:'0 1 205px', minWidth:'150px', height:'34px', display:'flex', alignItems:'center', justifyContent:'center',
+      flex:'1 1 205px', minWidth:'150px', maxWidth:'300px', minHeight:'40px', gap:'6px', display:'flex', alignItems:'center', justifyContent:'center',
     });
 
     const audio = document.createElement('audio');
     audio.controls = true;
     audio.preload = 'metadata';
     audio.style.width = '100%';
-    audio.style.height = '32px';
+    audio.style.height = '40px';
     audio.style.display = 'none';
 
     const status = document.createElement('div');
@@ -360,25 +379,39 @@
       fontSize:'9.5px', fontWeight:'800', color:'#667085',
     });
 
+    status.setAttribute('role', 'status');
+
+    const retry = document.createElement('button');
+    retry.type = 'button';
+    retry.textContent = 'Reintentar';
+    Object.assign(retry.style, {
+      display:'none', alignItems:'center', flex:'0 0 auto', minHeight:'40px', padding:'0 11px', borderRadius:'9px',
+      border:'1px solid #D9A3A3', background:'#fff', color:'#9B2C2C', fontSize:'11px', fontWeight:'850', cursor:'pointer',
+    });
+
     const resourceSelect = document.createElement('select');
     resourceSelect.setAttribute('aria-label', 'Recursos adicionales del nivel');
     Object.assign(resourceSelect.style, {
-      flex:'1 1 190px', minWidth:'165px', maxWidth:'245px', height:'34px', border:'1px solid #C9B573',
+      flex:'1 1 190px', minWidth:'165px', maxWidth:'245px', height:'40px', border:'1px solid #C9B573',
       borderRadius:'9px', background:'#FFF9E8', color:'#5E4800', padding:'0 30px 0 9px', fontSize:'10.5px', fontWeight:'800',
     });
 
-    playerSlot.append(audio, status);
+    playerSlot.append(audio, status, retry);
     mount.append(badge, select, playerSlot, resourceSelect);
 
     const user = session();
     const state = {
-      viewer, mount, badge, select, audio, status, resourceSelect,
+      viewer, mount, badge, select, audio, status, retry, resourceSelect,
       role:roleOf(user), level:inferLevel(user), bookType:'SB', unit:1,
       catalog:null, catalogStatus:'idle', catalogError:'', catalogRequest:0, trackRequest:0,
       selectedId:'', tracks:[], resources:[], objectUrl:'', clickHandler:null,
     };
 
     select.addEventListener('change', () => loadTrack(state, select.value));
+    retry.addEventListener('click', () => {
+      if (state.catalogStatus === 'error') loadCatalog(state);
+      else if (state.selectedId) loadTrack(state, state.selectedId);
+    });
     resourceSelect.addEventListener('change', () => openResource(state, resourceSelect.value));
     audio.addEventListener('error', () => showStatus(state, 'El navegador no pudo reproducir esta pista.', 'error'));
     return state;
@@ -395,7 +428,8 @@
       /^(SB|TB|WB)$/.test(normalizeText(button.textContent)) && button.getAttribute('aria-pressed') === 'true'
     );
     const levelMatch = normalizeText(levelButton?.textContent).match(/^(B1|B2|I1|I2)/);
-    state.level = levelMatch ? levelMatch[1] : inferLevel(user);
+    // El estudiante puede repasar un nivel anterior: manda el libro abierto, no su nivel actual.
+    state.level = levelMatch ? levelMatch[1] : state.viewer.getAttribute('data-book-level') || inferLevel(user);
     if (typeButton) state.bookType = normalizeText(typeButton.textContent);
   }
 
