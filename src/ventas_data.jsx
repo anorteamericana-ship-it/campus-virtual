@@ -77,6 +77,9 @@ const fmtColonesV = n => '₡' + Number(n).toLocaleString('es-CR');
 const hoyISOV = () => new Intl.DateTimeFormat('en-CA', { timeZone:'America/Costa_Rica' }).format(new Date());
 const diasDesde = fecha => {
   if (!fecha) return null;
+  // R74: días de calendario en Costa Rica; restando horas, después de las 6 p. m. salía un día de más.
+  const iso = String(fecha).match(/^\d{4}-\d{2}-\d{2}(?!T.*Z$)/);
+  if (iso) return Math.max(0, Math.round((Date.parse(hoyISOV()) - Date.parse(iso[0])) / 86400000));
   const f = new Date(fecha); if (Number.isNaN(f.getTime())) return null;
   return Math.max(0, Math.floor((Date.now() - f.getTime()) / 86400000));
 };

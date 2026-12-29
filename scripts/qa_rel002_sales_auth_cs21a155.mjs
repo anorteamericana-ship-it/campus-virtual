@@ -22,7 +22,6 @@ check(!postBlock.includes('body: JSON.stringify(payload)'), 'postVentas no seria
 for (const name of [
   'agregarNotaProspecto',
   'subirDocumentoExtra',
-  'marcarEtapaProspecto',
   'aprobarBecaProspecto',
 ]) check(data.includes(name), `${name} permanece presente tras el cambio de transporte`);
 

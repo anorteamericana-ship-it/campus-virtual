@@ -66,7 +66,7 @@ check(
 const siNoMatch = ventasData.match(/const siNoV = [^\n]+;/);
 const fmtStart = ventasData.indexOf('function fmtCedulaV2(raw) {');
 const normStart = ventasData.indexOf('function normalizarProspecto(P) {');
-const normEnd = ventasData.indexOf('\n}\n// Mapea el resumen', normStart);
+const normEnd = ventasData.indexOf('\n}\n// ── ENDPOINTS GET', normStart);
 const fmtBlock = fmtStart >= 0 && normStart > fmtStart ? ventasData.slice(fmtStart, normStart) : '';
 const normBlock = normStart >= 0 && normEnd > normStart ? ventasData.slice(normStart, normEnd + 2) : '';
 check(!!siNoMatch && !!fmtBlock && !!normBlock, 'Se pudo extraer el normalizador real de Ventas para fixture ejecutable');

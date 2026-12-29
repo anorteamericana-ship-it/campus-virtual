@@ -12,8 +12,8 @@ function check(condition, message) {
 }
 
 check(!drawer.includes('llamarWhatsApp'), 'legacy shared WhatsApp/call handler is absent');
-check(drawer.includes("const waNum = waDigits(detalle && (detalle.whatsapp || detalle.telefono));"), 'WhatsApp contact prioritizes WhatsApp number');
-check(drawer.includes("const telNum = waDigits(detalle && (detalle.telefono || detalle.whatsapp));"), 'telephone contact prioritizes telephone number');
+check(drawer.includes("const waNum = window.telConPais(detalle && (detalle.whatsapp || detalle.telefono));"), 'WhatsApp contact prioritizes WhatsApp number');
+check(drawer.includes("const telNum = window.telConPais(detalle && (detalle.telefono || detalle.whatsapp));"), 'telephone contact prioritizes telephone number');
 check(drawer.includes("window.open(`https://wa.me/${waNum}`, '_blank', 'noopener')"), 'WhatsApp handler opens wa.me');
 check(drawer.includes('window.location.href = `tel:+${telNum}`'), 'call handler uses tel scheme');
 check(drawer.includes('onClick={llamarTelefono} disabled={!telNum}'), 'Llamar button uses telephone handler');
