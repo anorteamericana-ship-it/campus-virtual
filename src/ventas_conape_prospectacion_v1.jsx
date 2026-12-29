@@ -236,7 +236,7 @@
             <div className="cpv1-kicker">CONAPE · Prospectación</div>
             <h3 className="cpv1-title">Movimientos que no desaparecen al actualizar</h3>
             <div className="cpv1-sub">
-              Ventas usa el estado operativo derivado de Prospectación. Los valores 01/09/2026 son códigos: depósito 01 · período 09 · año 2026, no fechas.
+              Los valores como 01/09/2026 son códigos: depósito 01 · período 09 · año 2026, no fechas.
               {data?.actualizado_en ? ` Última lectura: ${data.actualizado_en}${data?.edad_minutos != null ? ` · hace ${data.edad_minutos} min` : ''}.` : ''}
               {data?.ttl_minutos ? ` Se consulta CONAPE al abrir solo cuando han pasado ${data.ttl_minutos} min.` : ''}
             </div>

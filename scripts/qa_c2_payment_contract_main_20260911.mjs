@@ -17,7 +17,8 @@ const reportBlock = ventas.slice(reportStart, reportEndCandidate > reportStart ?
 
 for (const token of [
   'numero_comprobante: numComp.trim()',
-  'monto_reportado: parseFloat(monto)',
+  'const montoNum = window.montoPagoV(monto);',   // R74: «20.000» ya no se lee como 20
+  'monto_reportado: montoNum',
   'foto_base64:',
   'foto_mime: foto.type',
   'window.reportarPago(body)',

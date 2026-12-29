@@ -28,4 +28,4 @@ jobs:
           grep -Fq 'C2 E0/E1: **HABILITADO**' 00_DOCUMENTACION/C2_PAYMENT_CONTRACT_REBASE_2026-09-11.md
           grep -Fq 'aplicarPago' 00_DOCUMENTACION/C2_PAYMENT_CONTRACT_REBASE_2026-09-11.md
       - name: Diff hygiene
-        run: git diff --check 67f8ad61d89cebba38204145d41165f4ca61e43c...HEAD
+        run: git diff --check origin/main...HEAD

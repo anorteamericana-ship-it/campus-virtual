@@ -1,14 +1,14 @@
-/* global React, window, ETAPA_MAP, FIN_MAP, PROG_MAP, fmtTelV, waLink, diasDesde */
+/* global React, ReactDOM, window, ETAPA_MAP, FIN_MAP, PROG_MAP, fmtTelV, waLink, diasDesde */
 /* ============================================================================
    VENTAS — Componentes presentacionales
-   KPIs, embudo, filtros, tabla/tarjetas, badges, skeletons, toast, lightbox,
-   y bloques reutilizables del drawer (docs, timeline). Sin lógica de red.
+   Badges, tarjetas del teléfono, toast, lightbox y bloques reutilizables del
+   drawer (docs, timeline). La tabla y los filtros están en ventas_sortable_table.
    ============================================================================ */
 
 // ── ICONOS ─────────────────────────────────────────────────────────────────
 const VI = {
   search: 'M11 19a8 8 0 1 0 0-16 8 8 0 0 0 0 16zM21 21l-4.3-4.3',
-  wa: 'M17.5 14.4c-.3-.15-1.76-.87-2.03-.97-.27-.1-.47-.15-.67.15-.2.3-.77.97-.94 1.16-.17.2-.35.22-.64.08-.3-.15-1.26-.47-2.4-1.48-.88-.79-1.48-1.76-1.65-2.06-.17-.3-.02-.46.13-.6.13-.14.3-.35.45-.52.15-.18.2-.3.3-.5.1-.2.05-.37-.02-.52-.08-.15-.67-1.61-.92-2.2-.24-.58-.49-.5-.67-.51h-.57c-.2 0-.52.07-.8.37-.27.3-1.04 1.02-1.04 2.48s1.07 2.88 1.22 3.07c.15.2 2.1 3.2 5.08 4.49.7.3 1.26.48 1.7.62.7.23 1.36.2 1.87.12.57-.08 1.76-.72 2-1.41.25-.7.25-1.29.18-1.41-.08-.13-.27-.2-.57-.35M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20z',
+  wa: 'M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51l-.57-.01c-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.263.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 01-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 01-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 012.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0012.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L.057 24l6.305-1.654a11.882 11.882 0 005.683 1.448h.005c6.554 0 11.89-5.335 11.893-11.893a11.821 11.821 0 00-3.48-8.413z',
   close: 'M18 6L6 18M6 6l12 12',
   copy: 'M9 9h10v10H9zM5 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1',
   check: 'M20 6L9 17l-5-5',
@@ -49,17 +49,6 @@ function FinBadge({ financiamiento }) {
   const f = FIN_MAP[financiamiento] || { label: financiamiento, tone: 'amber' };
   return <span className={`vx-fin ${f.tone}`}>{f.label}</span>;
 }
-// ── SEMÁFORO DE PRIORIDAD (VENTAS-UX-001-A) ──────────────────────────────
-// No depende solo del color: el dot da el color y el texto corto da el motivo,
-// para que el vendedor decida a quién atender primero de un vistazo.
-function PrioridadBadge({ prio }) {
-  const pr = prio || { nivel: 'verde', texto: 'Al día' };
-  return (
-    <span className={`vx-prio vx-prio-${pr.nivel}`} title={pr.texto}>
-      <span className="vx-prio-dot" /> {pr.texto}
-    </span>
-  );
-}
 // ── ESTADO DEL ESTUDIANTE (VENTAS-DASHBOARD-002) ─────────────────────────
 // Franja/badge ancho que DOMINA visualmente la columna "Estado": color fuerte +
 // palabra clara (no depende solo del color). Reemplaza a "Prioridad" en la lista.
@@ -73,168 +62,24 @@ function EstadoBadge({ est, block }) {
 }
 const progLabel = p => (PROG_MAP[p] || { label: p }).label;
 
-// ── KPI CARDS ──────────────────────────────────────────────────────────────
-function KPIRow({ resumen }) {
-  const cards = [
-    { label: 'Total prospectos',        num: resumen.total,                key: 'total' },
-    { label: 'Activados este mes',      num: resumen.activados_mes,        key: 'act' },
-    { label: 'Esperando CONAPE',        num: resumen.esperando_conape,     key: 'cnp' },
-    { label: 'Pago propio pendiente',   num: resumen.pago_propio_pendiente, key: 'pp', attn: resumen.pago_propio_pendiente > 0 },
-    { label: 'Comisiones pendientes',   num: resumen.comisiones_pendientes, key: 'com', attn: resumen.comisiones_pendientes > 0 },
-  ];
-  return (
-    <div className="vx-kpis">
-      {cards.map(c => (
-        <div key={c.key} className={`vx-kpi${c.attn ? ' attn' : ''}`}>
-          <div className="vx-kpi-label">{c.label}</div>
-          <div className="vx-kpi-num">{c.num ?? 0}</div>
-        </div>
-      ))}
-    </div>
-  );
-}
-function KPISkeleton() {
-  return <div className="vx-kpis">{[0,1,2,3,4].map(i => <div key={i} className="vx-sk vx-sk-kpi" />)}</div>;
-}
-
-// ── EMBUDO ──────────────────────────────────────────────────────────────────
-function Funnel({ counts, total }) {
-  // counts: { etapaKey: n }; total = total de prospectos (denominador del %)
-  const max = Math.max(1, ...Object.values(counts));
-  const base = total || 1;
-  return (
-    <div className="vx-funnel">
-      {window.ETAPAS.map(e => {
-        const n = counts[e.key] || 0;
-        const pct = Math.round((n / base) * 100);
-        const w = Math.round((n / max) * 100);
-        return (
-          <div key={e.key} className="vx-funnel-row">
-            <div className="vx-funnel-lbl"><span className="vx-funnel-dot" style={{ background: e.color }} /> {e.label}</div>
-            <div className="vx-funnel-track">
-              <div className="vx-funnel-bar" style={{ width: `${Math.max(w, n ? 6 : 0)}%`, background: e.color }}>
-                {n > 0 && w > 14 ? n : ''}
-              </div>
-            </div>
-            <div className="vx-funnel-meta"><b>{n}</b> · {pct}%</div>
-          </div>
-        );
-      })}
-    </div>
-  );
-}
-
-// ── FILTROS ──────────────────────────────────────────────────────────────
-function FilterBar({ filtro, setFiltro, resultCount }) {
-  const upd = (k, v) => setFiltro(f => ({ ...f, [k]: v }));
-  const limpiar = () => setFiltro({ etapa: '', fin: '', q: '' });
-  const activos = filtro.etapa || filtro.fin || filtro.q;
-  return (
-    <div className="vx-filters">
-      <div className="vx-field">
-        <span className="vx-field-lbl">Financiamiento</span>
-        <select className="vx-select" value={filtro.fin} onChange={e => upd('fin', e.target.value)}>
-          <option value="">Todos</option>
-          <option value="CONAPE">CONAPE</option>
-          <option value="BECA">Beca 25%</option>
-          <option value="PROPIO">Pago propio</option>
-        </select>
-      </div>
-      <div className="vx-field vx-search">
-        <span className="vx-field-lbl">Buscar</span>
-        <div className="vx-search-box">
-          <Vico d={VI.search} size={15} />
-          <input type="text" placeholder="Nombre o cédula…" value={filtro.q} onChange={e => upd('q', e.target.value)} />
-        </div>
-      </div>
-      {activos ? <button className="vx-clear" onClick={limpiar}>Limpiar filtros</button> : null}
-      <div className="vx-result-count">{resultCount} prospecto{resultCount === 1 ? '' : 's'}</div>
-    </div>
-  );
-}
-
 // ── FILA DE WHATSAPP ────────────────────────────────────────────────────────
 function WaLink({ tel, children, className }) {
-  const stop = e => e.stopPropagation();
+  const url = waLink(tel, 'Hola, le escribo de Academia Norteamericana.');
+  if (!url) return null;   // R74: sin número no hay botón
   return (
-    <a className={className} href={waLink(tel, 'Hola, le escribo de Academia Norteamericana.')}
-       target="_blank" rel="noopener" onClick={stop} title="Abrir WhatsApp">
+    <a className={className} href={url} target="_blank" rel="noopener"
+       onClick={e => e.stopPropagation()} title="Abrir WhatsApp" aria-label="Abrir WhatsApp">
       {children}
     </a>
   );
 }
 
-// ── TABLA (desktop) ─────────────────────────────────────────────────────────
-function ProspectoTable({ lista, onOpen }) {
-  return (
-    <div className="vx-tablecard">
-      <div className="vx-table-scroll">
-      <table className="vx-table">
-        {/* Orden visual solicitado en ventas.html: 1 Cédula · 2 Nombre · 3 Teléfono · 4 Grupo · 5 Programa · 6 Financiam. · 7 Etapa · 8 Estado · 9 Días · 10 Acción */}
-        <colgroup>
-          <col style={{ width: '8.5%' }} />
-          <col style={{ width: '19%' }} />
-          <col style={{ width: '10.5%' }} />
-          <col style={{ width: '12.5%' }} />
-          <col style={{ width: '11%' }} />
-          <col style={{ width: '9%' }} />
-          <col style={{ width: '13%' }} />
-          <col style={{ width: '10.5%' }} />
-          <col style={{ width: '4%' }} />
-          <col style={{ width: '12%' }} />
-          <col style={{ width: '10%' }} />
-        </colgroup>
-        <thead>
-          <tr>
-            <th>Cédula</th><th>Nombre</th><th>Teléfono</th><th>Grupo</th><th>Programa</th>
-            <th>Financiam.</th><th>Etapa</th><th>Estado</th><th>Días</th><th>CONAPE</th><th>Acción</th>
-          </tr>
-        </thead>
-        <tbody>
-          {lista.map((p, i) => {
-            const dias = diasDesde(p.fecha_registro);
-            const prio = window.calcularPrioridadProspecto(p);
-            const est = window.calcularEstadoEstudianteVentas(p);
-            return (
-              <tr key={p.cedula || p.id || i} className={prio.nivel === 'rojo' ? 'vx-row-rojo' : ''} onClick={() => onOpen(p)}>
-                <td className="vx-td-ced">{p.cedula}</td>
-                <td className="vx-td-name">{p.nombre}</td>
-                <td>
-                  <span className="vx-tel">
-                    <WaLink tel={p.whatsapp || p.telefono} className="vx-wa-mini"><Vico d={VI.wa} size={15} fill="currentColor" /></WaLink>
-                    {fmtTelV(p.whatsapp || p.telefono)}
-                  </span>
-                </td>
-                <td className="vx-td-grupo">{p.grupo_tentativo || '—'}</td>
-                <td className="vx-td-prog">{progLabel(p.programa)}</td>
-                <td><FinBadge financiamiento={p.financiamiento} /></td>
-                <td><EtapaBadge etapa={p.etapa} /></td>
-                <td><EstadoBadge est={est} /></td>
-                <td className="vx-td-dias">{dias != null ? <><b>{dias}</b> d</> : '—'}</td>
-                <td><span className="vx-badge" title={p.conape_estado || ''}>{p.conape_estado || '—'}</span></td>
-                <td onClick={e => e.stopPropagation()}>
-                  <div className="vx-rowacts" style={{ flexDirection:'column', alignItems:'flex-start' }}>
-                    {p.conape_accion ? <small style={{ maxWidth:180, lineHeight:1.2 }}>{p.conape_accion}</small> : null}
-                    <button className="vx-iconbtn ver" onClick={() => onOpen(p)}><Vico d={VI.eye} size={13} /> Ver</button>
-                  </div>
-                </td>
-              </tr>
-            );
-          })}
-        </tbody>
-      </table>
-      </div>
-    </div>
-  );
-}
-
 // ── TARJETAS (mobile) ───────────────────────────────────────────────────────
-function ProspectoCards({ lista, onOpen }) {
+function ProspectoCards({ lista, onOpen, onChanged, onToast }) {
   return (
     <div className="vx-cards">
       {lista.map((p, i) => {
         const dias = diasDesde(p.fecha_registro);
-        const prio = window.calcularPrioridadProspecto(p);
         const est = window.calcularEstadoEstudianteVentas(p);
         const ESTADO_BORDE = { rojo: '#DA291C', amarillo: '#C67100', verde: '#10b981' };
         return (
@@ -255,18 +100,18 @@ function ProspectoCards({ lista, onOpen }) {
             </div>
             {p.conape_accion ? <div style={{fontSize:12,fontWeight:p.conape_alerta?700:600,color:p.conape_alerta?'#A91E16':'var(--v-ink-2)',marginTop:6}}>{p.conape_accion}</div> : null}
             <div className="vx-card-foot">
-              <span className="vx-td-dias">{dias != null ? <><b>{dias}</b> días</> : '—'}</span>
-              <WaLink tel={p.whatsapp || p.telefono} className="vx-wa-mini"><Vico d={VI.wa} size={16} fill="currentColor" /></WaLink>
+              <span className="vx-td-dias">{dias != null ? <><b>{dias}</b> día{dias === 1 ? '' : 's'}</> : '—'}</span>
+              <span onClick={e => e.stopPropagation()}><window.VentasBotonConape p={p} onChanged={onChanged} onToast={onToast} /></span>
+              <span className="vx-tel">
+                {fmtTelV(p.whatsapp || p.telefono)}
+                <WaLink tel={p.whatsapp || p.telefono} className="vx-wa-mini"><Vico d={VI.wa} size={16} fill="currentColor" /></WaLink>
+              </span>
             </div>
           </div>
         );
       })}
     </div>
   );
-}
-
-function TableSkeleton() {
-  return <div className="vx-tablecard" style={{ padding: 14 }}>{[0,1,2,3,4,5].map(i => <div key={i} className="vx-sk vx-sk-row" />)}</div>;
 }
 
 // ── TOAST ────────────────────────────────────────────────────────────────
@@ -419,7 +264,7 @@ function DocsBlock({ detalle, onView, onViewPrivate }) {
             <div className="vx-doc-ph">No registrado</div>
             <div className="vx-doc-cap" style={{ marginBottom: 6 }}>{cap}</div>
             <div style={{ fontSize:11, color:'var(--v-ink-3)', textAlign:'center', lineHeight:1.35 }}>
-              Solicitar correcci?n a Administraci?n.
+              Pedí la corrección a Administración.
             </div>
           </div>
         );
@@ -448,8 +293,7 @@ function ConapeTimeline({ eventos }) {
 
 Object.assign(window, {
   VI, Vico, hexA,
-  EtapaBadge, FinBadge, progLabel, PrioridadBadge, EstadoBadge,
-  KPIRow, KPISkeleton, Funnel, FilterBar,
-  WaLink, ProspectoTable, ProspectoCards, TableSkeleton,
+  EtapaBadge, FinBadge, progLabel, EstadoBadge,
+  WaLink, ProspectoCards,
   VToast, Lightbox, DocsBlock, ConapeTimeline,
 });

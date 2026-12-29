@@ -90,9 +90,7 @@ body {
 .vx-filters,
 .vx-grp,
 .vx-grp-empty,
-.vx-week,
 .vx-emb,
-.vx-funnel,
 .vx-error-card {
   background: var(--v-surface);
   border-color: var(--v-line);
@@ -183,8 +181,13 @@ body {
 .vx-td-name,
 .vx-td-ced,
 .vx-td-prog,
-.vx-td-grupo,
 .vx-td-dias { white-space: nowrap; }
+/* R74: el grupo, la etapa y el botón de CONAPE bajan de línea en vez de salir cortados. */
+.vx-table .vx-td-name,
+.vx-table .vx-td-grupo,
+.vx-table .vx-badge,
+.vx-table .vx-c35-rowbtn { white-space: normal; }
+.vx-table .vx-badge { line-height: 1.15; }
 .vx-td-name { color: var(--v-navy-d); font-weight: 700; }
 .vx-td-ced,
 .vx-td-grupo { color: var(--v-ink-2); }
@@ -287,11 +290,6 @@ body {
 }
 .vx-grpc:hover { background: var(--v-soft); }
 .vx-grpc-horario { color: var(--v-navy-d); }
-.vx-sec-week .vx-week {
-  max-width: none;
-  width: 100%;
-  border-left-width: 5px;
-}
 .vx-mm-cell { background: var(--v-soft); border-color: var(--v-line); }
 
 @media (max-width: 1050px) {
