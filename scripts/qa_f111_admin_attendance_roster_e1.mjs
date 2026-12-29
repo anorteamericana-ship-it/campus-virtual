@@ -16,7 +16,9 @@ const one=(source,match,label)=>{
 one(app,'asistencia_grupos: <LazyRoute title="Asistencia de grupos" component="AttendanceGroupsSuperadminView" files={F96_LAZY.asistencia_grupos} />','Ruta lista docente');
 one(app,"asistencia_grupos: ['src/admin_attendance_roster.jsx?v=F111ATTLIMIT20261103A']",'Lazy asset');
 one(app,'auditoria_academica: <LazyRoute title="Auditoría Académica" component="AuditoriaAcademicaView" files={F96_LAZY.auditoria} />','Auditoría sin sustituir');
-one(html,'src/app.jsx?v=F111PEPAID20261102','Cache-bust del router');
+const appEntries=[...html.matchAll(/\bsrc="(src\/app\.jsx\?[^"]+)"/g)];
+assert.equal(appEntries.length,1,'Cache-bust del router debe aparecer exactamente una vez');
+assert.equal(new URL(appEntries[0][1],'https://fixture.invalid/').searchParams.get('v'),'F111PEPAID20261102','Conservar versión del router');
 one(src,"Object.assign(window,{AttendanceGroupsSuperadminView});",'Export lazy global');
 assert(!src.includes('<AuditoriaAcademicaView'),'No volver a duplicar la auditoría como lista');
 assert(audit.includes('function AuditoriaAcademicaView('),'Auditoría histórica conservada');
