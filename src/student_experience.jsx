@@ -57,7 +57,7 @@ function StudentCourseView({ initialTab='cronograma', onNavigate, initialLesson=
       {/* R77: el visor del libro se pinta aquí, una sola vez y siempre; antes dependía del orden en que cargaban otras capas. */}
       {materiales && typeof window.__AN_BOOK_RESOURCES_COMPONENT__ === 'function' && <window.__AN_BOOK_RESOURCES_COMPONENT__ studentMode initialType="SB" />}
       {materiales && (typeof window.MaterialesView === 'function'
-        ? <window.MaterialesView conVisorLibro={typeof window.__AN_BOOK_RESOURCES_COMPONENT__ === 'function'} initialLesson={initialLesson} onNavigate={onNavigate} />
+        ? <window.MaterialesView initialLesson={initialLesson} conVisorLibro={typeof window.__AN_BOOK_RESOURCES_COMPONENT__ === 'function'} onNavigate={onNavigate} />
         : <EmptyState icon="📚" title={studentExperienceT('Materiales no disponibles')} subtitle={studentExperienceT('No fue posible cargar la biblioteca del curso.')} />)}
     </div>
   );
