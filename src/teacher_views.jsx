@@ -640,14 +640,33 @@ function tvDateLabelF82(iso) {
 }
 function TeacherMaterialButtonF82({ lesson, nivel }) {
   const [state,setState]=React.useState({loading:true,data:null});
+  const [abriendo,setAbriendo]=React.useState(false),[aviso,setAviso]=React.useState('');
+  // R77: el planeamiento de clase es privado; sale del servidor con la sesión y no del enlace de Drive.
+  const privado=String(lesson?.tipo||'').toUpperCase()!=='ICAN'&&typeof window.anPlaneamientoDocente==='function';
   React.useEffect(()=>{
+    setAviso('');
+    if(privado) return undefined;
     let live=true; setState({loading:true,data:null});
     const fn=window.fetchMaterialLeccion;
     if(typeof fn!=='function'){ setState({loading:false,data:null}); return ()=>{live=false;}; }
     fn({nivel,leccion:lesson?.leccion,riel:String(lesson?.tipo||'').toUpperCase()==='ICAN'?'ican':'curso',rol:'teacher'})
       .then(d=>{if(live)setState({loading:false,data:d});}).catch(()=>{if(live)setState({loading:false,data:null});});
     return()=>{live=false;};
-  },[lesson?.leccion,lesson?.tipo,nivel]);
+  },[lesson?.leccion,lesson?.tipo,nivel,privado]);
+  const abrirPrivado=async()=>{
+    // La pestaña se abre con el toque; si el navegador la bloquea, el PDF se descarga.
+    const tab=window.open('','_blank'); setAbriendo(true); setAviso('');
+    try{
+      const pdf=await window.anPlaneamientoDocente(nivel,lesson?.leccion);
+      if(tab&&window.navigator.pdfViewerEnabled!==false) tab.location.replace(pdf.url);
+      else{ if(tab)tab.close(); const a=document.createElement('a'); a.href=pdf.url; a.download=pdf.nombre; document.body.appendChild(a); a.click(); a.remove(); }
+    }catch(e){ if(tab)tab.close(); setAviso(e.message); }
+    finally{ setAbriendo(false); }
+  };
+  if(privado) return <span style={{ display:'inline-grid', gap:5 }}>
+    <button type="button" disabled={abriendo||!lesson?.leccion} onClick={abrirPrivado} className="btn btn-primary" style={{ minWidth:150, opacity:abriendo?0.55:1 }}>{abriendo?'Abriendo material…':'Ver material PDF'}</button>
+    {aviso&&<span role="alert" style={{ fontSize:11.5, color:'var(--danger)', maxWidth:230 }}>{aviso}</span>}
+  </span>;
   const d=state.data;
   const url=d?.pdf_url || (d?.pdf_id?`https://drive.google.com/file/d/${d.pdf_id}/view`:'');
   return <button type="button" disabled={state.loading||!url} onClick={()=>url&&window.open(url,'_blank','noopener')} className="btn btn-primary" style={{ minWidth:150, opacity:(state.loading||!url)?0.55:1 }}>

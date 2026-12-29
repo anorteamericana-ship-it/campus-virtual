@@ -54,8 +54,10 @@ function StudentCourseView({ initialTab='cronograma', onNavigate, initialLesson=
       {!materiales && (typeof window.CronogramaGrupo === 'function'
         ? <window.CronogramaGrupo rol="student" onNavigate={onNavigate} />
         : <EmptyState icon="🗓️" title={studentExperienceT('Cronograma no disponible')} subtitle={studentExperienceT('No fue posible cargar la pantalla de cronograma.')} />)}
+      {/* R77: el visor del libro se pinta aquí, una sola vez y siempre; antes dependía del orden en que cargaban otras capas. */}
+      {materiales && typeof window.__AN_BOOK_RESOURCES_COMPONENT__ === 'function' && <window.__AN_BOOK_RESOURCES_COMPONENT__ studentMode initialType="SB" />}
       {materiales && (typeof window.MaterialesView === 'function'
-        ? <window.MaterialesView initialLesson={initialLesson} onNavigate={onNavigate} />
+        ? <window.MaterialesView conVisorLibro={typeof window.__AN_BOOK_RESOURCES_COMPONENT__ === 'function'} initialLesson={initialLesson} onNavigate={onNavigate} />
         : <EmptyState icon="📚" title={studentExperienceT('Materiales no disponibles')} subtitle={studentExperienceT('No fue posible cargar la biblioteca del curso.')} />)}
     </div>
   );

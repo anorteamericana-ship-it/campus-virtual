@@ -10,7 +10,7 @@
   const LEVELS = [
     {
       code: 'B1', name: 'Básico I', color: '#F2C94C',
-      fallbackSB: [6, 12, 20, 26, 34, 40, 48, 54, 62, 68, 76, 82, 90, 96, 104, 110],
+      fallbackSB: [8, 14, 22, 28, 36, 42, 50, 56, 64, 70, 78, 84, 92, 98, 106, 112],
       SB: { id: '13rMmy1ZLpto6SgjSyVyBd3MtivuU19j3', title: 'Interchange 5th intro-SB.pdf' },
       TB: { id: '14NQtUMU6LDt8cVaew4uTTdiqOQbX0EHa', title: 'Interchange 5th intro-TB.pdf' },
       WB: { id: '1J8TAHdFbZudX-VXjMCR6-dPRNyXOEA2d', title: 'Interchange 5th intro-WB.pdf' },
@@ -133,9 +133,11 @@
   function driveView(id) { return `https://drive.google.com/file/d/${id}/view`; }
   function driveDownload(id) { return `https://drive.google.com/uc?export=download&id=${id}`; }
 
-  function ImagePage({ page, emptyLabel }) {
+  function ImagePage({ page, emptyLabel, stacked = false, t = value => value }) {
     const [status, setStatus] = React.useState(page ? 'loading' : 'empty');
     const [src, setSrc] = React.useState(page?.image_url || '');
+    const [attempt, setAttempt] = React.useState(0);
+    const retry = () => { setSrc(page?.image_url || ''); setAttempt(value => value + 1); setStatus('loading'); };
     React.useEffect(() => {
       setStatus(page ? 'loading' : 'empty');
       setSrc(page?.image_url || '');
@@ -147,11 +149,11 @@
       } else setStatus('error');
     };
     return (
-      <div style={{ position: 'relative', flex: '1 1 0', minWidth: 0, background: '#fff', overflow: 'hidden', boxShadow: page ? '0 10px 34px rgba(0,0,0,.32)' : 'none', aspectRatio: '.768/1', display: 'grid', placeItems: 'center' }}>
-        {status === 'loading' && <div style={{ position: 'absolute', inset: 0, display: 'grid', placeItems: 'center', background: '#F7F4EF', color: '#6f6a63', fontSize: 12, fontWeight: 800 }}>Cargando hoja…</div>}
+      <div style={{ position: 'relative', flex: stacked ? '0 0 auto' : '1 1 0', minWidth: 0, background: '#fff', overflow: 'hidden', boxShadow: page ? '0 10px 34px rgba(0,0,0,.32)' : 'none', aspectRatio: '.768/1', display: 'grid', placeItems: 'center' }}>
+        {status === 'loading' && <div style={{ position: 'absolute', inset: 0, display: 'grid', placeItems: 'center', background: '#F7F4EF', color: '#6f6a63', fontSize: 12, fontWeight: 800 }}>{t('Cargando hoja…')}</div>}
         {status === 'empty' && <div style={{ position: 'absolute', inset: 0, display: 'grid', placeItems: 'center', color: '#C8BFB4', fontSize: 11 }}>{emptyLabel || ''}</div>}
-        {status === 'error' && <div style={{ position: 'absolute', inset: 0, display: 'grid', placeItems: 'center', padding: 18, color: '#9B2C2C', fontSize: 12, fontWeight: 800, textAlign: 'center' }}>No se pudo cargar esta hoja.</div>}
-        {page && <img src={src} alt={`Página ${page.source_page}`} decoding="async" loading="eager" draggable="false" onLoad={() => setStatus('ready')} onError={useFallback} style={{ width: '100%', height: '100%', objectFit: 'contain', display: status === 'ready' ? 'block' : 'none', background: '#fff', userSelect: 'none' }} />}
+        {status === 'error' && <div style={{ position: 'absolute', inset: 0, display: 'grid', placeItems: 'center', padding: 18, color: '#9B2C2C', fontSize: 12, fontWeight: 800, textAlign: 'center' }}><span>{t('No se pudo cargar esta hoja.')}<br /><button type="button" className="btn" onClick={retry} style={{ marginTop: 10, minHeight: 40 }}>{t('Reintentar')}</button></span></div>}
+        {page && <img key={attempt} src={src} alt={`Página ${page.source_page}`} decoding="async" loading="eager" draggable="false" onLoad={() => setStatus('ready')} onError={useFallback} style={{ width: '100%', height: '100%', objectFit: 'contain', display: status === 'ready' ? 'block' : 'none', background: '#fff', userSelect: 'none' }} />}
         {page && status === 'ready' && <span style={{ position: 'absolute', bottom: 8, left: '50%', transform: 'translateX(-50%)', padding: '3px 10px', borderRadius: 999, background: 'rgba(0,30,71,.82)', color: '#fff', fontSize: 10, fontWeight: 900 }}>{page.source_page}</span>}
       </div>
     );
@@ -172,12 +174,12 @@
     })}</div>;
   }
 
-  function UnitButtons({ unitStarts, selectedUnit, disabled, canCalibrate, savingUnit, currentSourcePage, onPick, onSave }) {
+  function UnitButtons({ unitStarts, selectedUnit, disabled, canCalibrate, savingUnit, currentSourcePage, onPick, onSave, t = value => value }) {
     return (
       <div style={{ padding: '10px 14px 12px', borderTop: '1px solid var(--line,#e5e0d8)', background: 'linear-gradient(180deg,#FFFDF7,#FFF8E4)' }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap', marginBottom: 8 }}>
-          <strong style={{ fontSize: 12.5, color: BLUE }}>Inicio oficial por unidad</strong>
-          <span style={{ fontSize: 10.5, fontWeight: 850, color: '#6B5A35' }}>{canCalibrate ? `Superadmin · “Actualizar” guardará la hoja visible ${currentSourcePage || '—'}` : 'Los inicios se cargan desde la configuración central del libro'}</span>
+          <strong style={{ fontSize: 12.5, color: BLUE }}>{t('Inicio oficial por unidad')}</strong>
+          <span style={{ fontSize: 10.5, fontWeight: 850, color: '#6B5A35' }}>{canCalibrate ? `Superadmin · “Actualizar” guardará la hoja visible ${currentSourcePage || '—'}` : t('Tocá una unidad para ir a su primera hoja')}</span>
         </div>
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(16,minmax(52px,1fr))', gap: 5, overflowX: 'auto', paddingBottom: 2 }}>
           {Array.from({ length: 16 }, (_, index) => {
@@ -218,6 +220,16 @@
     const [syncingDrive, setSyncingDrive] = React.useState(false);
     const [zoom, setZoom] = React.useState(1);
     const hostRef = React.useRef(null);
+    // R77: si se cambia de libro antes de que responda el anterior, gana siempre el último pedido.
+    const requestRef = React.useRef(0);
+    const [compact, setCompact] = React.useState(() => !!window.matchMedia?.('(max-width: 640px)').matches);
+    React.useEffect(() => {
+      const query = window.matchMedia?.('(max-width: 640px)');
+      if (!query?.addEventListener) return undefined;
+      const sync = () => setCompact(query.matches);
+      query.addEventListener('change', sync);
+      return () => query.removeEventListener('change', sync);
+    }, []);
 
     const selectedLevel = LEVELS.find(item => item.code === level) || LEVELS[0];
     const entry = selectedLevel[bookType];
@@ -238,14 +250,17 @@
     }, [manifest, level, bookType]);
 
     const load = React.useCallback(async (force = false) => {
+      const request = ++requestRef.current;
       setStatus('loading'); setError(''); setMessage(''); setManifest(null); setSpreadIndex(0);
       try {
         const data = await post('teacherBooksOpenImageBook', { level, book_type: bookType, force: Boolean(force) });
+        if (request !== requestRef.current) return;
         setManifest(data); setStatus('ready');
         const initial = normalizeUnitStarts(data, level, bookType)[0];
         if (initial) setSpreadIndex(findSpreadIndex(data.pages || [], initial));
         setSelectedUnit(1);
       } catch (reason) {
+        if (request !== requestRef.current) return;
         setError(bookResourcesSafeUserError(reason, 'No se pudo cargar el libro. Reintentá.', 'cargar_libro'));
         setStatus('error');
       }
@@ -259,9 +274,11 @@
 
     const saveUnitStart = async unit => {
       if (!canCalibrate || !currentSourcePage || savingUnit != null) return;
+      const request = requestRef.current;
       setSavingUnit(unit); setError(''); setMessage(`Guardando U${String(unit).padStart(2, '0')} en hoja ${currentSourcePage}…`);
       try {
         const result = await post('superadminBooksSetUnitStart', { level, book_type: bookType, unit, source_page: currentSourcePage });
+        if (request !== requestRef.current) return;
         setManifest(result); setSelectedUnit(unit); setSpreadIndex(findSpreadIndex(result.pages || [], currentSourcePage));
         setMessage(`U${String(unit).padStart(2, '0')} quedó guardada en la hoja ${currentSourcePage} para ${level} · ${bookType}. Docentes y estudiantes usarán este inicio.`);
       } catch (reason) {
@@ -271,9 +288,11 @@
 
     const refreshDrive = async () => {
       if (!canRefreshDrive || syncingDrive) return;
+      const request = requestRef.current;
       setSyncingDrive(true); setError(''); setMessage(`Actualizando únicamente ${level} · ${bookType} desde Drive…`);
       try {
         const result = await post('adminBooksRefreshOpenBook', { level, book_type: bookType });
+        if (request !== requestRef.current) return;
         setManifest(result);
         const activeSource = normalizeUnitStarts(result, level, bookType)[selectedUnit - 1];
         setSpreadIndex(findSpreadIndex(result.pages || [], activeSource));
@@ -290,7 +309,7 @@
     };
 
     return (
-      <section data-screen-label={`${studentMode ? 'Estudiante' : 'Recursos'} · CS21A75 · Libros`} style={{ padding: studentMode ? '0 0 18px' : '10px 12px 18px', width: '100%', boxSizing: 'border-box' }}>
+      <section data-screen-label={`${studentMode ? 'Estudiante' : 'Recursos'} · CS21A75 · Libros`} data-book-level={level} style={{ padding: studentMode ? '0 0 18px' : '10px 12px 18px', width: '100%', boxSizing: 'border-box' }}>
         <div ref={hostRef} style={{ width: '100%', background: '#fff', border: '1px solid var(--line,#e5e0d8)', borderRadius: 16, overflow: 'hidden', boxShadow: '0 8px 28px rgba(0,0,0,.06)' }}>
           <div style={{ padding: '12px 14px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap', borderBottom: '1px solid var(--line,#e5e0d8)' }}>
             <div style={{ minWidth: 220, flex: '1 1 260px' }}>
@@ -305,7 +324,7 @@
             </div>
           </div>
           {!studentMode && <div style={{ padding: '9px 14px', borderBottom: '1px solid var(--line,#e5e0d8)', background: 'var(--surface-2,#F7F4EF)' }}><LevelButtons level={level} setLevel={setLevel} /></div>}
-          <UnitButtons unitStarts={unitStarts} selectedUnit={selectedUnit} disabled={status !== 'ready'} canCalibrate={canCalibrate} savingUnit={savingUnit} currentSourcePage={currentSourcePage} onPick={unit => positionUnit(unit)} onSave={saveUnitStart} />
+          <UnitButtons unitStarts={unitStarts} selectedUnit={selectedUnit} disabled={status !== 'ready'} canCalibrate={canCalibrate} savingUnit={savingUnit} currentSourcePage={currentSourcePage} onPick={unit => positionUnit(unit)} onSave={saveUnitStart} t={bookViewerT} />
           {(message || error) && <div role="status" style={{ margin: '9px 12px 0', padding: '9px 12px', borderRadius: 10, border: `1px solid ${error ? '#D66' : '#58A36B'}`, background: error ? '#FFF0F0' : '#EDF9F0', color: error ? '#8D1E1E' : '#1F6333', fontSize: 11, fontWeight: 850 }}>{error || message}</div>}
           <div style={{ padding: '10px 14px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap', background: 'rgba(12,18,27,.96)', color: '#fff' }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
@@ -320,7 +339,7 @@
           </div>
           {status === 'loading' && <div style={{ minHeight: 520, display: 'grid', placeItems: 'center', background: 'radial-gradient(circle at 50% 12%,#887664 0%,#4B4137 53%,#27231E 100%)', color: '#fff', fontWeight: 900 }}>{bookViewerT('Cargando las primeras dos hojas…')}</div>}
           {status === 'error' && <div style={{ minHeight: 420, display: 'grid', placeItems: 'center', padding: 24, background: 'radial-gradient(circle at 50% 12%,#887664 0%,#4B4137 53%,#27231E 100%)', color: '#fff' }}><button className="btn btn-primary" type="button" onClick={() => load(true)}>{bookViewerT('Reintentar')}</button></div>}
-          {status === 'ready' && <div style={{ overflow: 'auto', padding: '22px 18px 34px', background: 'radial-gradient(circle at 50% 12%,#887664 0%,#4B4137 53%,#27231E 100%)' }}><div style={{ width: `${zoom * 100}%`, minWidth: 820, maxWidth: 1900, margin: '0 auto', display: 'flex', gap: 0, alignItems: 'stretch' }}><ImagePage page={leftPage} /><div aria-hidden="true" style={{ width: 20, margin: '0 -10px', zIndex: 3, background: 'linear-gradient(90deg,rgba(0,0,0,.42),rgba(255,255,255,.18),rgba(0,0,0,.42))', boxShadow: '0 0 22px rgba(0,0,0,.46)' }} /><ImagePage page={rightPage} emptyLabel={bookViewerT('Fin del libro')} /></div></div>}
+          {status === 'ready' && <div style={{ overflow: 'auto', padding: compact ? '10px 8px 16px' : '22px 18px 34px', background: 'radial-gradient(circle at 50% 12%,#887664 0%,#4B4137 53%,#27231E 100%)' }}><div style={{ width: `${zoom * 100}%`, minWidth: compact ? 0 : 820, maxWidth: 1900, margin: '0 auto', display: 'flex', flexDirection: compact ? 'column' : 'row', gap: compact ? 14 : 0, alignItems: 'stretch' }}><ImagePage page={leftPage} stacked={compact} t={bookViewerT} /><div aria-hidden="true" style={{ display: compact ? 'none' : 'block', width: 20, margin: '0 -10px', zIndex: 3, background: 'linear-gradient(90deg,rgba(0,0,0,.42),rgba(255,255,255,.18),rgba(0,0,0,.42))', boxShadow: '0 0 22px rgba(0,0,0,.46)' }} />{(rightPage || !compact) && <ImagePage page={rightPage} stacked={compact} emptyLabel={bookViewerT('Fin del libro')} t={bookViewerT} />}</div></div>}
         </div>
       </section>
     );
@@ -345,7 +364,8 @@
       if ((role === 'teacher' || role === 'docente') && (screen === 'libros' || screen === 'audios')) return <BookResourcesCS21A60 initialType="SB" />;
       if ((role === 'teacher' || role === 'docente') && screen === 'biblioteca') return <BookResourcesCS21A60 initialType="TB" />;
       if ((role === 'admin' || role === 'superadmin') && adminOpen) return <BookResourcesCS21A60 initialType={adminTab === 'audios' ? 'SB' : 'SB'} />;
-      if (role === 'student' || role === 'estudiante') return <><BookResourcesCS21A60 studentMode initialType="SB" /><Base {...props} /></>;
+      // R77: esta capa puede quedar instalada varias veces; solo la de afuera pinta el visor (antes salía cuatro veces).
+      if ((role === 'student' || role === 'estudiante') && !props.conVisorLibro) return <><BookResourcesCS21A60 studentMode initialType="SB" /><Base {...props} conVisorLibro /></>;
       return <Base {...props} />;
     };
     Wrapped.__cs21a75UnitStarts = true;

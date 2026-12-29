@@ -2744,7 +2744,7 @@ function BotonMaterialPDF({ selLec, nivel, rol, codigoUsr, grupoUsr, detalle }) 
 
     const helper = window.fetchMaterialLeccion;
     if (typeof helper !== 'function') {
-      // Helper no cargado — degradar a fallback con pdf_drive_id si existe.
+      // Helper no cargado: el botón avisa que no está disponible.
       setCargando(false);
       return () => { vivo = false; };
     }
@@ -2791,17 +2791,6 @@ function BotonMaterialPDF({ selLec, nivel, rol, codigoUsr, grupoUsr, detalle }) 
   // Fallback de red: nunca usar el PDF legacy del detalle para estudiantes,
   // porque ese campo puede corresponder al material interno del docente.
   if (errRed || !mat || mat.ok === false) {
-    if (rol !== 'student' && detalle && detalle.pdf_drive_id) {
-      return (
-        <a
-          href={`https://drive.google.com/file/d/${detalle.pdf_drive_id}/view`}
-          target="_blank" rel="noopener noreferrer"
-          style={btnPDFActivo}>
-          <IconoPDF />
-          {cgStudentUiT('Ver planeamiento PDF')}
-        </a>
-      );
-    }
     return (
       <button type="button" disabled
         title={cgStudentUiT('No se pudo verificar el planeamiento. Reintentá más tarde.')}
@@ -2951,7 +2940,20 @@ function ModalPDF({ pdfId, pdfUrl, titulo, unidad, leccion, nivel, tipoPdf, onCe
 
   const colorNivel = NIVEL_COLOR_CG[nivel] || 'var(--an-navy)';
   const idLec = idLeccion(nivel, leccion);
-  const embedUrl = `https://drive.google.com/file/d/${pdfId}/preview`;
+  // R77: el planeamiento docente es privado; se pide al servidor con la sesión en vez de usar el enlace de Drive.
+  const privado = tipoPdf === 'profe' && /^\d+$/.test(String(leccion)) && typeof window.anPlaneamientoDocente === 'function';
+  const [propio, setPropio] = React.useState(null);
+  const [falla, setFalla] = React.useState('');
+  const [intento, setIntento] = React.useState(0);
+  React.useEffect(() => {
+    if (!privado) return undefined;
+    let vivo = true;
+    setPropio(null); setFalla('');
+    window.anPlaneamientoDocente(nivel, leccion).then(d => { if (vivo) setPropio(d); }).catch(e => { if (vivo) setFalla(e.message); });
+    return () => { vivo = false; };
+  }, [privado, nivel, leccion, intento]);
+  const embedUrl = privado ? propio?.url : `https://drive.google.com/file/d/${pdfId}/preview`;
+  const sinVisor = privado && window.navigator.pdfViewerEnabled === false;
 
   return (
     <div
@@ -3017,10 +3019,10 @@ function ModalPDF({ pdfId, pdfUrl, titulo, unidad, leccion, nivel, tipoPdf, onCe
           </div>
 
           {/* Abrir en Drive */}
-          {pdfUrl && (
+          {(privado ? propio : pdfUrl) && (
             <a
-              href={pdfUrl}
-              target="_blank" rel="noopener noreferrer"
+              href={privado ? propio.url : pdfUrl}
+              {...(privado ? { download:propio.nombre } : { target:'_blank', rel:'noopener noreferrer' })}
               style={{
                 display:'inline-flex', alignItems:'center', gap:7,
                 padding:'8px 14px',
@@ -3039,7 +3041,7 @@ function ModalPDF({ pdfId, pdfUrl, titulo, unidad, leccion, nivel, tipoPdf, onCe
                 <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/>
                 <path d="M15 3h6v6M10 14L21 3"/>
               </svg>
-              Abrir en Drive
+              {privado ? 'Descargar PDF' : 'Abrir en Drive'}
             </a>
           )}
 
@@ -3064,7 +3066,12 @@ function ModalPDF({ pdfId, pdfUrl, titulo, unidad, leccion, nivel, tipoPdf, onCe
 
         {/* Iframe Drive preview */}
         <div style={{ flex:1, minHeight:0, background:'#222', position:'relative' }}>
-          {pdfId ? (
+          {privado && (!propio || sinVisor) ? (
+            <div role={falla ? 'alert' : 'status'} style={{ position:'absolute', inset:0, display:'flex', flexDirection:'column', alignItems:'center', justifyContent:'center', gap:12, padding:20, textAlign:'center', color:'#fff', fontSize:14 }}>
+              <span>{falla || (sinVisor && propio ? 'Este dispositivo no muestra PDF dentro de la página. Tocá «Descargar PDF».' : 'Abriendo el planeamiento…')}</span>
+              {falla && <button type="button" className="btn btn-primary" onClick={() => setIntento(n => n + 1)}>Reintentar</button>}
+            </div>
+          ) : pdfId ? (
             <iframe
               src={embedUrl}
               title={`Material PDF — ${titulo || idLec}`}
@@ -3104,7 +3111,7 @@ function ModalPDF({ pdfId, pdfUrl, titulo, unidad, leccion, nivel, tipoPdf, onCe
                 : 'Material de la lección.'}
           </span>
           <span style={{ fontFamily:'var(--f-mono)' }}>
-            Embebido vía Google Drive · ESC para cerrar
+            {privado ? 'ESC para cerrar' : 'Embebido vía Google Drive · ESC para cerrar'}
           </span>
         </div>
       </div>

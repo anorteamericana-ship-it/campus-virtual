@@ -332,6 +332,22 @@ function extraerUnitDeNombreAudio(nombre) {
   return match ? Number(match[1]) : null;
 }
 
+// Las pistas de Progress Check cubren dos unidades («Unit 05-06 PC …»): salen en las dos.
+function unidadesDeNombreAudio(nombre) {
+  const primera = extraerUnitDeNombreAudio(nombre);
+  const par = String(nombre || '').match(/(?:UNIT|UNIDAD)S?[\s_-]*0*(\d{1,2})\s*[-_&]\s*0*(\d{1,2})(?=\D|$)/i);
+  return par && Number(par[2]) === primera + 1 && /\bPC\b|PROGRESS/i.test(String(nombre).replace(/_/g, ' ')) ? [primera, primera + 1] : [primera];
+}
+
+// R77: los PDF de los libros son privados (R55). Se leen en el visor del Campus, nunca con el enlace de Drive.
+function abrirLibroEnCampus(tipo) {
+  const visor = document.querySelector('section[data-screen-label*="CS21A75"][data-screen-label*="Libros"]');
+  if (!visor) { window.StudentContentAccessCS21A125?.open('libros_audios_estudiante'); return; }
+  const boton = Array.from(visor.querySelectorAll('button')).find(b => b.textContent.trim() === tipo);
+  if (boton && boton.getAttribute('aria-pressed') !== 'true') boton.click();
+  visor.scrollIntoView({ behavior:'smooth', block:'start' });
+}
+
 function BibliotecaCatalogoNivel({ nivelCode, codigoUsr, codGrupo, leccionInicial, modoDocente=false }) {
   const catalogoT = value => modoDocente ? value : (window.AN_I18N?.t(value) || value);
   const [estado, setEstado] = React.useState('load');
@@ -398,8 +414,11 @@ function BibliotecaCatalogoNivel({ nivelCode, codigoUsr, codGrupo, leccionInicia
       sessionStorage.removeItem('an_biblioteca_focus');
     } catch (_) {}
     if (!focus) return;
+    // «Recursos adicionales» tiene pantalla propia; «Biblioteca de la lección» es su planeamiento.
+    if (focus === 'recursos' && window.StudentContentAccessCS21A125) { window.StudentContentAccessCS21A125.open('recursos_adicionales'); return; }
     setTimeout(() => {
-      const el = document.getElementById(`biblioteca-${focus}`);
+      if (focus === 'libros' && !modoDocente) { abrirLibroEnCampus('SB'); return; }
+      const el = document.getElementById(`biblioteca-${focus === 'leccion' ? 'planeamiento' : focus}`);
       if (el) el.scrollIntoView({ behavior:'smooth', block:'start' });
     }, 120);
   }, [estado]);
@@ -523,11 +542,11 @@ function BibliotecaCatalogoNivel({ nivelCode, codigoUsr, codGrupo, leccionInicia
         const nombreReal = String(
           pista?.nombre || pista?.name || pista?.archivo_nombre || pista?.filename || ''
         ).trim();
-        const numeroEnArchivo = extraerUnitDeNombreAudio(nombreReal);
+        const unidadesEnArchivo = unidadesDeNombreAudio(nombreReal);
         const esMp3 = /\.mp3$/i.test(nombreReal);
         const id = String(pista?.id || nombreReal);
 
-        if (numeroEnArchivo !== unidadPlanNumero || !esMp3 || vistos.has(id)) return;
+        if (!unidadesEnArchivo.includes(unidadPlanNumero) || !esMp3 || vistos.has(id)) return;
         vistos.add(id);
         resultado.push({
           id,
@@ -656,14 +675,16 @@ function BibliotecaCatalogoNivel({ nivelCode, codigoUsr, codGrupo, leccionInicia
           <span style={{ fontSize:11, color:'var(--ink-3)' }}>{libros.length} {catalogoT('archivos oficiales')}</span>
         </div>
         <div style={{ marginTop:14, display:'grid', gridTemplateColumns:'repeat(auto-fit,minmax(250px,1fr))', gap:10 }}>
-          {libros.map(item => (
-            <a key={item.id} href={item.url} target="_blank" rel="noopener noreferrer" style={{ padding:'13px 14px', border:'1px solid var(--line)', borderRadius:'var(--r-md)', textDecoration:'none', background:'#fff', color:'var(--ink)', display:'flex', gap:10, alignItems:'center' }}>
-              <span style={{ fontSize:22 }}>{item.categoria==='teacher_book'?'📕':item.categoria==='silabus'?'📄':item.categoria==='planeamiento'?'🗂️':'📘'}</span>
+          {libros.map(item => ['silabus','planeamiento'].includes(item.categoria) ? (
+            <a key={item.id} href={item.url} target="_blank" rel="noopener noreferrer" className="btn btn-ghost">{item.categoria_label || item.nombre}</a>
+          ) : (
+            <button key={item.id} type="button" onClick={() => abrirLibroEnCampus(item.categoria === 'teacher_book' ? 'TB' : /-WB\b|workbook|WB\.pdf/i.test(`${item.nombre} ${item.categoria_label || ''}`) ? 'WB' : 'SB')} style={{ padding:'13px 14px', border:'1px solid var(--line)', borderRadius:'var(--r-md)', font:'inherit', textAlign:'left', cursor:'pointer', minWidth:0, background:'#fff', color:'var(--ink)', display:'flex', gap:10, alignItems:'center' }}>
+              <span style={{ fontSize:22 }}>📘</span>
               <span style={{ minWidth:0 }}>
                 <strong style={{ display:'block', fontSize:12.5, lineHeight:1.35 }}>{item.nombre}</strong>
-                <span style={{ display:'block', marginTop:3, fontSize:10.5, color:'var(--ink-3)' }}>{item.categoria_label || catalogoT('Abrir en Drive')}</span>
+                <span style={{ display:'block', marginTop:3, fontSize:10.5, color:'var(--ink-3)' }}>{catalogoT('Abrir en el Campus')}</span>
               </span>
-            </a>
+            </button>
           ))}
         </div>
       </section>
@@ -732,8 +753,7 @@ function BibliotecaCatalogoNivel({ nivelCode, codigoUsr, codGrupo, leccionInicia
                 {catalogoT("Tu navegador no puede reproducir este audio.")}
               </audio>
             ) : null}
-            <div style={{ display:'flex', justifyContent:'space-between', alignItems:'center', gap:10, flexWrap:'wrap', marginTop:8 }}>
-              <a href={audioSeleccionado.pista.url} target="_blank" rel="noopener noreferrer" style={{ fontSize:11, color:'var(--an-navy)' }}>{catalogoT("Abrir pista en Drive")}</a>
+            <div style={{ display:'flex', justifyContent:'flex-end', alignItems:'center', gap:10, flexWrap:'wrap', marginTop:8 }}>
               <button type="button" className="btn btn-ghost" style={{ fontSize:11, padding:'6px 10px' }} onClick={() => { setAudioQuery(''); setAudioSeleccionado(null); }}>{catalogoT("Limpiar selección")}</button>
             </div>
           </div>

@@ -56,6 +56,21 @@
       : 'No se pudo abrir el planeamiento. Intentá de nuevo.';
   }
 
+  // R77: los botones «Ver planeamiento» de clase y calendario usan esta misma entrega privada, no el enlace de Drive.
+  window.anPlaneamientoDocente = async function(nivel, leccion){
+    const code = String(nivel || '').toUpperCase() + '-L' + String(leccion).padStart(2, '0');
+    const listo = abiertos.get(code);
+    if (listo) return listo;
+    try {
+      const nuevo = await pedirPdf({ level:String(nivel || '').toUpperCase(), n:Number(leccion), code });
+      guardarAbierto(code, nuevo);
+      return nuevo;
+    } catch (e) {
+      console.error('[Planeamiento docente]', code, e);
+      throw new Error(mensajeError(e));
+    }
+  };
+
   function Header(){
     return <div style={{ background:'linear-gradient(135deg,#fff 0%,#F8F4EE 100%)', border:'1px solid var(--line,#e5e0d8)', borderRadius:18, padding:'18px 20px', boxShadow:'var(--sh-1,0 6px 22px rgba(0,0,0,.06))', marginBottom:14 }}>
       <div style={{ fontSize:11, fontWeight:950, letterSpacing:'.16em', textTransform:'uppercase', color:'var(--an-granate,#7A1E2C)' }}>Planificación Académica</div>
