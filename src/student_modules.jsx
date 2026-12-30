@@ -291,26 +291,6 @@ function _smNivelEval_(e) {
   if (txt.includes('INTERMEDIO I') || txt.includes('I1')) return 'I1';
   return '';
 }
-function _smOfficialType_(e) {
-  const direct = String(e?.tipo_oficial || '').trim().toUpperCase();
-  if (EVAL_SCHEMA_SM.some(d => d.key === direct)) return direct;
-  const tipo = String(e?.tipo || '').trim().toUpperCase().replace(/\s+/g,'_');
-  if (EVAL_SCHEMA_SM.some(d => d.key === tipo)) return tipo;
-  const txt = String(e?.titulo || e?.tipo || '').toLowerCase();
-  if (txt.includes('1.er examen oral') || txt.includes('oral_1')) return 'ORAL_1';
-  if (txt.includes('2.º examen oral') || txt.includes('2.o examen oral') || txt.includes('oral_2')) return 'ORAL_2';
-  if (txt.includes('3.er examen oral') || txt.includes('oral_3')) return 'ORAL_3';
-  if (txt.includes('4.º examen oral') || txt.includes('4.o examen oral') || txt.includes('oral_4')) return 'ORAL_4';
-  if (txt.includes('1.er examen escrito') || txt.includes('escrito_1')) return 'ESCRITO_1';
-  if (txt.includes('2.º examen escrito') || txt.includes('2.o examen escrito') || txt.includes('escrito_2')) return 'ESCRITO_2';
-  if (txt.includes('social') || txt.includes('particip')) return 'SOCIAL';
-  return '';
-}
-function _smEvalKind_(e) {
-  const key = _smOfficialType_(e);
-  const def = EVAL_SCHEMA_SM.find(d => d.key === key);
-  return def?.tipo || 'other';
-}
 function _smFechaLarga_(iso) {
   if (!iso) return '—';
   const raw = String(iso).trim();
@@ -325,29 +305,6 @@ function _smChipToneByStatus_(status) {
   if (s === 'CA') return 'gold';
   if (s === 'CNV') return 'navy';
   return 'navy';
-}
-function _smReposTone_(estado) {
-  const s = String(estado || '').toUpperCase();
-  if (s === 'PENDIENTE_PAGO') return { bg:'#FFF4D6', border:'#E5A823', kicker:'#8A5A00', title:'#6C1A1A' };
-  if (['JUSTIFICADA_GRATUITA','PAGADA_AUTORIZADA','AUTORIZADA','PROGRAMADA'].includes(s)) return { bg:'#EAF6EE', border:'#4CAF50', kicker:'#2E7D32', title:'#123524' };
-  return { bg:'#FFF7E8', border:'#E5A823', kicker:'#8A5A00', title:'#6C1A1A' };
-}
-function _smReposMensaje_(row) {
-  const s = String(row?.ESTADO || '').toUpperCase();
-  if (s === 'PENDIENTE_PAGO') return 'Administración indicó que la reposición requiere ₡10.000. Adjuntá el comprobante para habilitarla.';
-  if (['JUSTIFICADA_GRATUITA','PAGADA_AUTORIZADA','AUTORIZADA','PROGRAMADA'].includes(s)) return 'Tu reposición ya fue autorizada. El docente coordinará una fecha tentativa o podrá aplicarla cuando ambos estén disponibles.';
-  if (String(row?.SOLICITUD_ESTADO || '').toUpperCase() === 'ENVIADA') return 'Tu solicitud fue recibida y se encuentra en revisión por Administración.';
-  return 'Enviá la solicitud dentro de las primeras 24 horas y adjuntá el respaldo. Administración definirá si procede sin costo o requiere ₡10.000.';
-}
-function _smReposExamLabel_(row) {
-  const leccion = Number(row?.LECCION || row?.leccion || 0);
-  const labels = {
-    9:'1.er Examen Oral', 17:'2.º Examen Oral', 18:'1.er Examen Escrito',
-    25:'3.er Examen Oral', 31:'4.º Examen Oral', 32:'2.º Examen Escrito',
-  };
-  const tipo = String(row?.TIPO_EXAMEN || '').toUpperCase();
-  const fallback = tipo === 'ESCRITO' ? 'Examen Escrito' : tipo === 'ORAL' ? 'Examen Oral' : 'Evaluación';
-  return `${studentGradesT(labels[leccion] || fallback)}${leccion ? ` · ${studentGradesT('Lección')} ${String(leccion).padStart(2,'0')}` : ''}`;
 }
 function _smEvalRegistrada_(e) {
   return !!e && e.registrada===true && e.nota!=='' && e.nota!=null && Number.isFinite(Number(e.nota)) && Number.isFinite(Number(e.max)) && Number(e.max)>0 && Number(e.nota)>=0 && Number(e.nota)<=Number(e.max);

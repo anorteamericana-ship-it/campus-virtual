@@ -310,14 +310,6 @@ function estadoAsistenciaLabelSD(row) {
   if (['PENDIENTE','PROGRAMADA'].includes(e)) return 'Pendiente';
   return e ? e : 'Sin registro';
 }
-function toneAsistenciaSD(label) {
-  const v = String(label || '').toLowerCase();
-  if (v.includes('presente')) return { bg:'color-mix(in srgb, var(--ok) 12%, white)', fg:'#25683B' };
-  if (v.includes('ausente')) return { bg:'color-mix(in srgb, var(--danger) 10%, white)', fg:'#A03333' };
-  if (v.includes('just')) return { bg:'color-mix(in srgb, var(--an-gold) 18%, white)', fg:'#7A5A00' };
-  if (v.includes('tard')) return { bg:'color-mix(in srgb, var(--an-navy) 10%, white)', fg:'var(--an-navy)' };
-  return { bg:'var(--bg-deep)', fg:'var(--ink-2)' };
-}
 function extraerLeccionNumSD(item) {
   const direct = Number(item?.leccion || item?.LECCION || item?.leccion_num || item?.LECCION_NUM || item?.lec || item?.Lec || item?.numero || item?.NUMERO || 0);
   if (Number.isFinite(direct) && direct > 0) return direct;

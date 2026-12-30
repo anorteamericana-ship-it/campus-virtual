@@ -27,6 +27,8 @@ jobs:
         run: |
           set -euo pipefail
           test -f .github/workflows/qa-english-lab-source-truth-guard.yml
+          BASE="${{ github.event.pull_request.base.sha || github.event.before }}"
+          git diff --name-only "$BASE"...HEAD | tee /tmp/source-truth-changed.txt
           if [ -f scripts/qa_cs21a202_source_truth.mjs ]; then
             node scripts/qa_cs21a202_source_truth.mjs
           else

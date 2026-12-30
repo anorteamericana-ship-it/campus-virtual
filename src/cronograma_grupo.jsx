@@ -112,13 +112,6 @@ function normalizarEstatusCG(v) {
   return s;
 }
 
-const TIPO_BADGE = {
-  CLASE:           '',
-  PROGRESS_CHECK:  'PC',
-  EVAL_ORAL:       'Oral',
-  EVAL_ESCRITO:    'Escrito',
-  ICAN:            'I CAN',
-};
 const TIPO_LABEL_LARGO = {
   CLASE:           'Clase regular',
   PROGRESS_CHECK:  'Progress Check',
