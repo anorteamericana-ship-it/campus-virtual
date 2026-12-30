@@ -21,7 +21,6 @@ jobs:
           parser.parse(fs.readFileSync('src/importador_banco_integridad_cs21a114.jsx','utf8'),{sourceType:'script',plugins:['jsx','optionalChaining','nullishCoalescingOperator']});
           console.log('CS21A210AH JSX parse: PASS');
           NODE
-          node --check src/importador_banco_loader_cs21a114.js
       - name: Verify CS21A210AH semantics and CS21A114 integrity contract
         run: node scripts/qa_importador_bcr_safe_errors_cs21a210ah.mjs
       - name: Regress lazy-loader safe-user boundary

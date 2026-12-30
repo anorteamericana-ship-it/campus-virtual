@@ -504,7 +504,7 @@ function DocenteAtrasadoCard({ docente, abierto, onToggle, onCerrarLeccion }) {
                   Las {docente.sin_retro > 0 ? 'retros' : ''}
                   {docente.sin_retro > 0 && docente.sin_pc > 0 ? ' y ' : ''}
                   {docente.sin_pc > 0 ? 'Progress Checks' : ''} pendientes se editan
-                  desde el panel del docente (próximamente).
+                  desde el panel del docente.
                 </span>
               )}
             </div>

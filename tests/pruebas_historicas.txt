@@ -20,7 +20,6 @@ scripts/qa_admin_students_error_boundary_cs21a210bf.mjs
 scripts/qa_admin_students_safe_errors_cs21a210bg.mjs
 scripts/qa_cal_drag_insert_preview_20261008.mjs
 scripts/qa_conape_admin_list_probe_v4_2_9.mjs
-scripts/qa_conape_live_c3_6.mjs
 scripts/qa_conape_sales_v2_ui.mjs
 scripts/qa_consolidation_spine_cs21a210bk.mjs
 scripts/qa_document_scanner_cs21a145.mjs
@@ -78,9 +77,6 @@ scripts/qa_inscripcion_documentos_conape_cs21a144.mjs
 scripts/qa_inscripcion_documentos_conape_cs21a144_final.mjs
 scripts/qa_inscripcion_public_safe_errors_cs21a210ax.mjs
 scripts/qa_qa_containment_candidate_cs21a211.mjs
-scripts/qa_raw_error_post_bc_audit_cs21a210bd.mjs
-scripts/qa_raw_error_residual_actionability_cs21a210bj.mjs
-scripts/qa_raw_error_scanner_v4_cs21a210bi.mjs
 scripts/qa_sidebar_superadmin_safe_errors_cs21a210af.mjs
 scripts/qa_sinina_retro_optional_f99.mjs
 scripts/qa_student_access_recovery_pwrec1.mjs

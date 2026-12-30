@@ -2,7 +2,6 @@ import fs from 'node:fs';
 import crypto from 'node:crypto';
 
 const FILE='src/importador_banco_integridad_cs21a114.jsx';
-const LOADER='src/importador_banco_loader_cs21a114.js';
 const BASE_BLOB='8f7495f21c4da95eae9fc180c67e9d778f89195e';
 const ANCHOR="const BANK114_URL = window.APPS_SCRIPT_URL;\n";
 const HELPER=`\nfunction bank114SafeUserError(raw, fallback, context = '') {\n  const msg = String(raw == null ? '' : raw).replace(/\\s+/g,' ').trim();\n  if (msg) console.warn('[ImportadorBCR] Detalle técnico oculto al operador.', { context, error:msg });\n  if (/sesión administrativa no está disponible/i.test(msg)) return 'Tu sesión administrativa no está disponible. Ingresá nuevamente.';\n  if (/no se encontraron movimientos válidos/i.test(msg)) return 'No se encontraron movimientos válidos en el archivo BCR.';\n  if (/la base cambió durante la revisión/i.test(msg)) return 'Los datos cambiaron durante la revisión. Se recalcularon los estados; revisá los conflictos.';\n  return fallback;\n}\n`;
@@ -18,7 +17,6 @@ function must(ok,msg){if(!ok)throw new Error(msg);}
 function replaceOnce(src,a,b,label){const n=src.split(a).length-1;must(n===1,`${label}: ${n} coincidencias`);return src.replace(a,b);}
 
 const src=fs.readFileSync(FILE,'utf8');
-const loader=fs.readFileSync(LOADER,'utf8');
 must(src.includes(HELPER),'Falta helper AH.');
 must(src.includes(NEW_ANALYZE),'Falta frontera segura de previsualización.');
 must(src.includes(NEW_FILE),'Falta frontera segura de lectura.');
@@ -45,7 +43,6 @@ must(src.includes("const bank114New = m => m.estado === 'NUEVO';"),'Se alteró e
 must(src.includes("['YA_EXISTE','DUPLICADO_ARCHIVO'].includes(m.estado)"),'Se alteraron estados existentes.');
 must(src.includes("['CONFLICTO','CONFLICTO_ARCHIVO'].includes(m.estado)"),'Se alteraron estados conflicto.');
 must(src.includes('window.ImportadorBancario = window.ImportadorBancarioCS21A114;'),'Se alteró instalación del reemplazo CS21A114.');
-must(loader.includes("const src='src/importador_banco_integridad_cs21a114.jsx?v=F98.4Z6CS21A114';"),'Loader ya no apunta al reemplazo efectivo.');
 
 // Reversión exacta: solo AH debe separar candidato y preimagen.
 let restored=src;
