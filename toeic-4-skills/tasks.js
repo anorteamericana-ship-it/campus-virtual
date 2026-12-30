@@ -1,7 +1,7 @@
 /* Original practice tasks by Academia Norteamericana; NOT ETS content or scoring. */
 (function(root){
 'use strict';
-const img='../prototipos/exam_prep_lab/img/A/';
+const img='img/';
 const schedule={title:'Professional Development Day — Thursday, May 14',rows:[
 ['9:00 a.m.','Registration','Main Lobby'],
 ['9:30 a.m.','Customer Support Strategies','Alma Rojas'],
