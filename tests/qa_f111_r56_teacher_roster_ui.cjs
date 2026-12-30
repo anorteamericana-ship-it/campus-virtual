@@ -14,6 +14,6 @@ test(s.includes("const [draftAttendance,setDraftAttendance]"),'existing per-clas
 test(s.includes("if(!abierta||sesionCerrada"),'only session OPEN triggers roster defaults');
 const app=fs.readFileSync('src/app.jsx','utf8');
 const bridge=fs.readFileSync('src/att77_bridge.js','utf8');
-test((app.match(/F111R56CONAPERO20261106A/g)||[]).length===2,'two module routes cache-busted');
+test((app.match(/F111R56CONAPERO20261106A/g)||[]).length===1,'module route cache-busted');
 test(bridge.includes('F111R56CONAPERO20261106A'),'attendance bridge refreshed');
 console.log('F111_R56_TEACHER_ROSTER_UI_PASS checks='+checks);

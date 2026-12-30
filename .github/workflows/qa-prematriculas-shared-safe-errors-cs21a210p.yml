@@ -6,11 +6,9 @@ on:
       - fix/prematriculas-shared-safe-errors-cs21a210p
     paths:
       - 'src/free_user_admin.jsx'
-      - 'src/ventas_prematriculas.jsx'
   pull_request:
     paths:
       - 'src/free_user_admin.jsx'
-      - 'src/ventas_prematriculas.jsx'
       - 'scripts/qa_prematriculas_shared_safe_errors_cs21a210p.mjs'
       - '.github/workflows/qa-prematriculas-shared-safe-errors-cs21a210p.yml'
       - '00_DOCUMENTACION/PREMATRICULAS_SHARED_SAFE_ERRORS_CS21A210P_2026-08-31.md'

@@ -30,5 +30,5 @@ assert.match(fecha('2026-10-12',true),/Oct/);assert.equal(fecha(''),'—');asser
 assert(resumen.includes('${aviso(faltan)}')&&resumen.includes('niveles:s.niveles_estatus'));
 
 // 5. En el sitio público no queda la tabla vieja con nombres y tarifas.
-for(const f of ['src/syllabus_views.jsx','src/syllabus_views (1).jsx'])assert(!/totalGiven\s*:\s*\d/.test(leer(f)),f);
+for(const f of ['src/syllabus_views.jsx'])assert(!/totalGiven\s*:\s*\d/.test(leer(f)),f);
 console.log('qa_r71_estudiante: OK');

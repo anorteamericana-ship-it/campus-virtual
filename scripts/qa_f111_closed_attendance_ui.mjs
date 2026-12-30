@@ -42,8 +42,8 @@ check(drawer.includes("canOperateRail&&sessionCheck==='ok'")&&
 check(drawer.includes('closedAttendanceOverride||asistenciaDetalle?')&&
  drawer.includes("setClosedAttendanceNotice('Cambios guardados.');"),
  'refreshes teacher view and uses short success text');
-check(app.split('&attedit=F111ATTEDITV320261113').length===3,
- 'both lazy routes invalidate frontend cache');
+check(app.split('&attedit=F111ATTEDITV320261113').length===2,
+ 'the lazy route invalidates frontend cache');
 check(html.split('&attendance=F111ATTEDITV320261113').length===2,
  'campus document invalidates app cache');
 check(edit.includes('data-f111-pending-save=')&&

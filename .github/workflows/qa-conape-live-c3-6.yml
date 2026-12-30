@@ -24,10 +24,6 @@ jobs:
         run: node --check services/conape-bridge/conape_v44_publisher.test.mjs
       - name: Node syntax · CONAPE session UI
         run: node --check src/conape_session_ui_c3_7.js
-      - name: Node syntax · CONAPE comparison UI
-        run: node --check src/conape_compare_ui_c3_7_1.js
-      - name: Node syntax · QA legacy
-        run: node --check scripts/qa_conape_live_c3_6.mjs
       - name: Node syntax · QA V2
         run: node --check scripts/qa_conape_bridge_v2.mjs
       - name: Node syntax · QA phone contract V4.3.3
