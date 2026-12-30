@@ -43,26 +43,12 @@ async function freeStudentPost(fn,payload={}){
   }
   return json;
 }
-function freeStudentClean(v,fallback='—'){
-  const s=String(v==null?'':v).trim();
-  return s||fallback;
-}
 function freeStudentBool(v){return v===true||/^(TRUE|SI|SÍ|1|YES)$/i.test(String(v==null?'':v).trim());}
-function freeStudentFirstName(nombre){
-  const s=String(nombre||'').trim();
-  return (s.split(/\s+/)[0]||'estudiante').toUpperCase();
-}
 function freeStudentDateMs(v){
   if(!v)return 0;
   const raw=String(v||'');
   const d=v instanceof Date?v:new Date(raw.includes('T')?raw:raw.slice(0,10)+'T12:00:00');
   return Number.isNaN(d.getTime())?0:d.getTime();
-}
-function freeStudentFmtDate(v){
-  if(!v)return '—';
-  const raw=String(v||'');
-  const d=v instanceof Date?v:new Date(raw.includes('T')?raw:raw.slice(0,10)+'T12:00:00');
-  return Number.isNaN(d.getTime())?raw:d.toLocaleDateString('es-CR',{day:'2-digit',month:'short',year:'numeric'});
 }
 function freeStudentNormalizeRequests(list){
   return (Array.isArray(list)?list:[]).slice().sort((a,b)=>freeStudentDateMs(b.ULTIMA_ACCION_AT||b.FECHA_ISO||b.FECHA)-freeStudentDateMs(a.ULTIMA_ACCION_AT||a.FECHA_ISO||a.FECHA));
@@ -74,52 +60,6 @@ function freeStudentValue(obj,keys,fallback=''){
   }
   return fallback;
 }
-function freeStudentSolicitudTipoLabel(tipo){
-  const k=String(tipo||'').toUpperCase();
-  const map={QUIERO_MATRICULARME:'Prematrícula',FINANCIAMIENTO:'Pago / CONAPE',HABLAR_ASESOR:'Asesor',CORREGIR_DATOS:'Datos'};
-  return map[k]||freeStudentClean(tipo,'Solicitud');
-}
-function freeStudentEstadoLabel(estado){
-  const k=String(estado||'PENDIENTE').toUpperCase();
-  const map={PENDIENTE:['Pendiente','warn'],EN_GESTION:['En contacto','info'],RESPONDIDA:['Contactado','ok'],CONVERTIDA:['Prematrícula activa','ok'],CERRADA:['Cerrada','muted'],DESCARTADA:['Descartada','muted']};
-  return map[k]||[k,'muted'];
-}
-function FreeStatusPill({estado}){
-  const [label,tone]=freeStudentEstadoLabel(estado);
-  return <span className={`premat-pill ${tone}`}>{label}</span>;
-}
-function PrematPanel({kicker,title,children,action,compact}){
-  return <section className={`premat-panel ${compact?'compact':''}`}>
-    <div className="premat-panel-head"><div><span>{kicker}</span><h2>{title}</h2></div>{action}</div>
-    {children}
-  </section>;
-}
-function PrematAccessCard({label,value,tone='neutral',icon='profile'}){
-  return <article className={`premat-access-card ${tone}`}>
-    <div className="premat-access-icon">{typeof Icon==='function'?<Icon name={icon} size={18}/>:null}</div>
-    <div><span>{label}</span><strong>{value}</strong></div>
-  </article>;
-}
-function PrematGameCard({title,desc,tag,onClick,locked}){
-  return <button type="button" className={`premat-game-card ${locked?'locked':''}`} onClick={locked?undefined:onClick} disabled={locked}>
-    <span className="premat-game-tag">{tag}</span>
-    <strong>{title}</strong>
-    <small>{desc}</small>
-    <em>{locked?'Después de matrícula':'Abrir juego'}</em>
-  </button>;
-}
-function PrematRequestRow({solicitud,compact}){
-  const estado=String(solicitud?.ESTADO||'PENDIENTE').toUpperCase();
-  return <div className={`premat-request-row ${compact?'compact':''}`}>
-    <div>
-      <strong>{freeStudentSolicitudTipoLabel(solicitud?.TIPO)}</strong>
-      <small>{freeStudentFmtDate(solicitud?.FECHA_ISO||solicitud?.FECHA)} · {solicitud?.MENSAJE||''}</small>
-      {(solicitud?.RESPUESTA||solicitud?.ULTIMA_NOTA)&&<em>Nota: {solicitud.RESPUESTA||solicitud.ULTIMA_NOTA}</em>}
-    </div>
-    <FreeStatusPill estado={estado}/>
-  </div>;
-}
-
 const FREE_REQUEST_TYPES=[
   {id:'QUIERO_MATRICULARME',title:'Activar prematrícula',desc:'confirmar acceso',template:'Hola, quiero solicitar mi entrada a prematrícula.'},
   {id:'FINANCIAMIENTO',title:'Coordinar pago',desc:'pago o CONAPE',template:'Hola, quiero coordinar el pago o financiamiento de mi matrícula. Por favor indíquenme el paso que corresponde para completar la activación.'},

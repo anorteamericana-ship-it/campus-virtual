@@ -2171,15 +2171,6 @@ function FinRow({ label, val, bold, muted, green }) {
   );
 }
 
-// ─────────────────────────────────────────────────────────────────────────
-// PASO 5 — Cronograma automático multinivel
-// ─────────────────────────────────────────────────────────────────────────
-const TSTYLE_LEC = {
-  normal:   { lbl:'Lec'  },
-  oral:     { lbl:'Oral' },
-  escrito:  { lbl:'Esc'  },
-  progress: { lbl:'PC'   },
-};
 const TLBL_FALLBACK = {
   normal:'Lección', oral:'Examen Oral', escrito:'Examen Escrito',
   progress:'Progress Check', ican:'Club I CAN',

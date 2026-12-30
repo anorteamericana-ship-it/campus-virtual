@@ -249,7 +249,6 @@ function apSafePct(v) { return Math.max(0, Math.min(100, Math.round(Number(v) ||
 
 // ── Ruta del curso ─────────────────────────────────────────────────────────
 const AP_NIVELES = { B1: 'Básico I', B2: 'Básico II', I1: 'Intermedio I', I2: 'Intermedio II' };
-const AP_LECCION_PRUEBA = [9, 17, 25, 31]; // prueba oral que cierra las unidades 1–4, 5–8, 9–12 y 13–16
 const AP_DIAS = [2, 7, 21];
 const AP_PAQUETES = {}; // unidades ya bajadas en esta visita
 

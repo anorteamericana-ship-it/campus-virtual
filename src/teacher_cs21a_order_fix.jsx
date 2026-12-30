@@ -133,10 +133,6 @@
     return `https://drive.google.com/uc?export=download&id=${id}`;
   }
 
-  function driveFolder(id) {
-    return `https://drive.google.com/drive/folders/${id}`;
-  }
-
   function injectStyles() {
     if (document.getElementById('an-cs21a58-book-styles')) return;
     const style = document.createElement('style');

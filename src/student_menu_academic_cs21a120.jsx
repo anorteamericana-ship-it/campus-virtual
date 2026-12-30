@@ -195,24 +195,6 @@
     return <div className="sa120-state sa120-error"><strong>{studentAcademicT("No se pudo cargar la información")}</strong><span>{studentAcademicT(text)}</span>{onRetry&&<button className="btn btn-primary" onClick={onRetry}>{studentAcademicT("Reintentar")}</button>}</div>;
   }
 
-  function AsyncComponentRoute({ files, component, props={} }){
-    const [state,setState] = React.useState({ loading:true, error:'' });
-    const load = React.useCallback(()=>{
-      setState({loading:true,error:''});
-      const loader = window.anLazyCampus;
-      if (!loader?.loadMany) { setState({loading:false,error:'No pudimos preparar esta pantalla. Intentá de nuevo.'}); return; }
-      loader.loadMany(files || []).then(()=>{
-        if (typeof window[component] !== 'function') throw new Error('No se encontró el componente '+component+'.');
-        setState({loading:false,error:''});
-      }).catch(error=>setState({loading:false,error:studentAcademicSafeUserError(error, 'No pudimos preparar esta pantalla. Intentá de nuevo.', 'cargar_pantalla')}));
-    },[component,JSON.stringify(files||[])]);
-    React.useEffect(load,[load]);
-    if (state.loading) return <LoadingCard/>;
-    if (state.error) return <ErrorCard text={state.error} onRetry={load}/>;
-    const Component = window[component];
-    return <Component {...props}/>;
-  }
-
   function StudentSummaryRouteCS21A120({ onNavigate }){
     const ref = React.useRef(null);
     const [state,setState] = React.useState({loading:true,error:''});

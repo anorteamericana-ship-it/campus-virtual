@@ -184,19 +184,6 @@ function ModuloNoDisponibleView({ titulo = 'Módulo temporalmente no disponible'
   );
 }
 
-function SolicitudesEstudianteSafe(props) {
-  return typeof SolicitudesEstudianteView === 'function'
-    ? <SolicitudesEstudianteView {...props} />
-    : <ModuloNoDisponibleView titulo="Solicitudes del estudiante" />;
-}
-
-function SolicitudesUnificadasSafe(props) {
-  return typeof SolicitudesUnificadasView === 'function'
-    ? <SolicitudesUnificadasView {...props} />
-    : <ModuloNoDisponibleView titulo="Solicitudes administrativas" />;
-}
-
-
 async function postAppF87(fn, payload = {}, timeoutMs = 30000) {
   const url = window.APPS_SCRIPT_URL || 'https://script.google.com/macros/s/AKfycbx8O8dxCNhHQQLdRFd4vqOY_yIzE0KUG7ljk7vkieHf9hKWeund_WC0ZpuKU-Toj8sYHQ/exec';
   if (!window.APPS_SCRIPT_URL) window.APPS_SCRIPT_URL = url;
@@ -489,7 +476,6 @@ function appEvaluationTypeF984N(e){
   if(t.includes('2.º examen escrito')||t.includes('2.o examen escrito'))return'ESCRITO_2';
   return'';
 }
-function appLevelOrderF927(n){return({B1:1,B2:2,I1:3,I2:4})[String(n||'').toUpperCase()]||0;}
 function appStudentEvaluationRowsF984N(defs,state,level,activeRepos){
   return defs.map(def=>{
     const ev=state.evals.find(e=>String(e.nivel||'').toUpperCase()===level&&appEvaluationTypeF984N(e)===def.key)||{};

@@ -962,13 +962,6 @@ function f111ExamPageUrl(path,params){
  if(path==='modulos/examen_oral.html'&&String(params?.historial||'')==='1')url.searchParams.set('ui','F111R50ESTADOS20261103');url.searchParams.set('acciones','F111R49TWO20261102');if(path==='modulos/examen_oral.html')url.searchParams.set('r50fix','F112STORAGE20261212');if(path==='modulos/examen_oral.html')url.searchParams.set('oralLoad','F112ORALLOAD20261212');
  return url.href;
 }
-function f111TeacherGroups(){
- const ses=typeof window.getSesion==='function'?window.getSesion()||{}:{};
- const raw=[ses.grupo,ses.grupoActivo,ses.cod_grupo];
- if(Array.isArray(ses.grupos))
-  for(const g of ses.grupos)raw.push(typeof g==='string'?g:g&&(g.grupo||g.cod_grupo||g.codigo));
- return Array.from(new Set(raw.map(x=>String(x||'').trim()).filter(Boolean)));
-}
 // F111 R17: obtener la lista autorizada por APOLLO.GRUPOS, no por sesión local.
 // getDocenteGruposActuales devuelve todos (incluye niveles históricos) y grupos
 // (únicamente COMENTARIO=En curso). Para el historial se necesitan ambos casos.
